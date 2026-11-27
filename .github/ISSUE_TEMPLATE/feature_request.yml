@@ -1,0 +1,28 @@
+name: 功能建议
+description: 提议新能力或改进
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: 场景与问题
+      description: 你想解决什么评测问题？现在是怎么绕的？
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 建议方案
+      description: 期望的行为，最好给出 suite YAML 或 CLI 用法示意
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: 备选方案
+  - type: checkboxes
+    id: scope
+    attributes:
+      label: 确认
+      options:
+        - label: 我已查看[参考文档](https://github.com/yufeiminds/agentic-evals/blob/main/website/content/docs/zh/reference/index.mdx)与 [Roadmap](https://github.com/yufeiminds/agentic-evals/blob/main/docs/implementation-todo.md)，确认这不是已规划/预留的项

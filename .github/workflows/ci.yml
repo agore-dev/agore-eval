@@ -1,0 +1,71 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@c37c93293d6b742fc901e1406b8f764f6fb19dac # v2.4.4
+      - run: ./dx vet
+      - run: ./dx test -race ./...
+      - run: ./dx build
+      - run: ./dx docs-types
+      - run: ./dx docs-build
+
+  examples:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@c37c93293d6b742fc901e1406b8f764f6fb19dac # v2.4.4
+      - name: Validate example definitions
+        run: |
+          set -euo pipefail
+          for f in examples/*/eval.yaml; do ./dx validate "$f"; done
+      - name: Verify example locks
+        run: |
+          ./dx eval benchmark sync --offline ./examples/tiny-mmlu
+          ./dx eval benchmark sync --offline ./examples/matharena-apex
+      - name: Verify skills lock
+        run: npx -y skills list >/dev/null
+
+  # 守护 first wow time：在干净目录里按 README 快速开始完整跑一遍，
+  # 防止安装/脚手架/输出腐化后无人发现。
+  first-run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@c37c93293d6b742fc901e1406b8f764f6fb19dac # v2.4.4
+      - run: ./dx build
+      - name: Run the quickstart (init → validate → eval → report) in a clean directory
+        run: |
+          set -euo pipefail
+          tmp=$(mktemp -d)
+          cd "$tmp"
+          "$GITHUB_WORKSPACE/bin/agentic-evals" init
+          test -f agent-builtin.yaml
+          test -f model-mock.yaml
+          "$GITHUB_WORKSPACE/bin/agentic-evals" validate eval.yaml
+          "$GITHUB_WORKSPACE/bin/agentic-evals" eval eval.yaml >eval.out 2>eval.err
+          test ! -s eval.out
+          grep -q "run completed" eval.err
+          grep -q "results=1" eval.err
+          grep -q "passed=1" eval.err
+          grep -q 'cell="agent=agentic-evals model=mock"' eval.err
+          "$GITHUB_WORKSPACE/bin/agentic-evals" report latest --format json > summary.json
+          grep -q '"results": 1' summary.json
+          grep -q '"kind":"tool.call"' runs/*/results.jsonl
+          grep -q '"gen_ai.tool.name":"list_dir"' runs/*/results.jsonl

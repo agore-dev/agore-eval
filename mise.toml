@@ -1,0 +1,87 @@
+# mise 编排层：task 均为 ./dx 子命令的薄封装；工具链（go/node）由 [tools] 供给。
+# 命令实现在根目录 dx 脚本（唯一事实源）；./dx help 查看全部原子命令。
+
+[tools]
+go = "1.26.10" # ADK Go v2.8 requires Go 1.26.10+
+node = "20"  # 文档站要求 Node.js 20+
+vhs = "0.12" # 终端 Demo 录制（demo/demo.tape → README GIF）
+
+# ---------- 构建与质量 ----------
+
+[tasks.build]
+description = "构建 agentic-evals 单二进制"
+run = "./dx build"
+
+[tasks.test]
+description = "运行测试（参数透传：mise run test -race ./...）"
+raw = true
+run = "./dx test"
+
+[tasks.vet]
+description = "go vet ./..."
+alias = ["lint"]
+run = "./dx vet"
+
+[tasks.fmt]
+description = "gofmt 格式化 cmd internal"
+run = "./dx fmt"
+
+[tasks.check]
+description = "CI 本地预演：vet + test + build"
+run = "./dx check"
+
+[tasks.release-check]
+description = "发布前检查：Go/文档/示例/lock/skills/工作区"
+run = "./dx release-check"
+
+# ---------- 评测 ----------
+
+[tasks.eval]
+description = "透传 agentic-evals 子命令：mise run eval <args...>"
+raw = true
+run = "./dx eval"
+
+[tasks.validate]
+description = "校验 Evaluation：mise run validate <eval.yaml>"
+raw = true
+run = "./dx validate"
+
+[tasks.report]
+description = "渲染已保存 run 的报告：mise run report latest --format md"
+raw = true
+run = "./dx report"
+
+[tasks.models]
+description = "查看或刷新 models.dev 目录：mise run models show"
+raw = true
+run = "./dx models"
+
+# ---------- Demo ----------
+
+[tasks.demo]
+description = "录制 README 演示 GIF（vhs，脚本见 demo/demo.tape）"
+run = "./dx demo"
+
+# ---------- 文档站 ----------
+
+[tasks.docs-install]
+description = "安装文档站依赖"
+run = "./dx docs-install"
+
+[tasks.docs-dev]
+description = "启动文档站 dev server（http://localhost:3000）"
+run = "./dx docs-dev"
+
+[tasks.docs-build]
+description = "构建文档站"
+run = "./dx docs-build"
+
+[tasks.docs-types]
+description = "文档站类型检查"
+run = "./dx docs-types"
+
+# ---------- 清理 ----------
+
+[tasks.clean]
+description = "清理 bin/ runs/ website/.next"
+run = "./dx clean"

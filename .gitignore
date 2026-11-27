@@ -1,0 +1,14 @@
+runs/
+bin/
+dist/
+/mockmcp
+/agentic-evals
+.DS_Store
+*.log
+coverage.out
+
+.openchamber/
+.zcode/
+
+.venv/
+__pycache__/

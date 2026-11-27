@@ -1,0 +1,13 @@
+{
+  "version": 2,
+  "skills": {
+    "diataxis": {
+      "source": "yufeiminds/effective-skills",
+      "ref": "89622d46ea09e3969b39e4fa2d60ebedf4daef27",
+      "commit": "89622d46ea09e3969b39e4fa2d60ebedf4daef27",
+      "sourceType": "github",
+      "skillPath": "skills/diataxis/SKILL.md",
+      "computedHash": "326fcdb715cb88b296f385d94f93f6e5ef28878a503f830ca6671056e571ef46"
+    }
+  }
+}

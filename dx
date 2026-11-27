@@ -1,0 +1,232 @@
+#!/usr/bin/env bash
+# dx — agentic-evals 工程命令统一入口：原子化子命令，收口全部工程脚本逻辑。
+# mise.toml 中的 task 是对这些子命令的编排封装；go/node 工具链由 mise 按 mise.toml 供给。
+set -euo pipefail
+cd "$(dirname "$0")"
+
+BINARY=bin/agentic-evals
+MODULE=github.com/yufeiminds/agentic-evals
+
+need() { command -v "$1" >/dev/null 2>&1; }
+die() { echo "dx: $*" >&2; exit 2; }
+
+# ---------- 构建 ----------
+
+build_is_stale() {
+  [ -x "$BINARY" ] || return 0
+  local newer
+  newer=$(find cmd internal go.mod go.sum -type f -newer "$BINARY" -print -quit 2>/dev/null || true)
+  [ -n "$newer" ]
+}
+
+cmd_build() {
+  local version commit date
+  version=$(git describe --tags --always --dirty 2>/dev/null || echo dev)
+  commit=$(git rev-parse --short HEAD 2>/dev/null || echo none)
+  date=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+  echo "dx: go build → $BINARY" >&2
+  go build -ldflags "-X $MODULE/internal/cli.Version=$version -X $MODULE/internal/cli.Commit=$commit -X $MODULE/internal/cli.Date=$date" -o "$BINARY" ./cmd/agentic-evals
+}
+
+ensure_build() {
+  if build_is_stale; then
+    cmd_build
+  else
+    echo "dx: $BINARY 已是最新，跳过构建" >&2
+  fi
+}
+
+# ---------- Go 质量 ----------
+
+cmd_test() {
+  if [ $# -eq 0 ]; then set -- ./...; fi
+  go test "$@"
+}
+
+cmd_vet() { go vet ./...; }
+
+cmd_fmt() {
+  gofmt -w cmd internal
+  echo "dx: gofmt 已格式化 cmd internal"
+}
+
+cmd_check() {
+  cmd_vet
+  cmd_test
+  go build ./...
+  echo "dx: check 通过（vet + test + build）"
+}
+
+cmd_release_check() {
+  cmd_check
+  cmd_docs_types
+  cmd_docs_build
+  git diff --check
+  if need goreleaser; then
+    goreleaser check
+  else
+    echo "dx: goreleaser 未安装，跳过 .goreleaser.yaml 校验" >&2
+  fi
+  go mod tidy
+  if ! git diff --quiet -- go.mod go.sum; then
+    die "go mod tidy 修改了 go.mod/go.sum；请提交后再运行 release-check"
+  fi
+  ensure_build
+  local f
+  for f in examples/*/eval.yaml; do
+    echo "dx: validate $f" >&2
+    "$BINARY" validate "$f"
+  done
+  "$BINARY" benchmark sync --offline ./examples/tiny-mmlu
+  "$BINARY" benchmark sync --offline ./examples/matharena-apex
+  [ -f skills-lock.json ] || die "skills-lock.json 缺失"
+  npx -y skills list >/dev/null
+  if [ -n "$(git status --porcelain)" ]; then
+    die "工作区不干净；release-check 应在提交后运行"
+  fi
+  echo "dx: release-check 通过"
+}
+
+# ---------- 评测 ----------
+
+cmd_eval() {
+  ensure_build
+  "$BINARY" "$@"
+}
+
+cmd_validate() {
+  ensure_build
+  "$BINARY" validate "$@"
+}
+
+cmd_report() {
+  ensure_build
+  "$BINARY" report "$@"
+}
+
+cmd_models() {
+  ensure_build
+  "$BINARY" models "$@"
+}
+
+# ---------- Demo ----------
+
+cmd_demo() {
+  for dep in ffmpeg ttyd; do
+    if ! need "$dep"; then
+      die "vhs 运行需要 $dep。安装：brew install ffmpeg ttyd，或在 mise.toml [tools] 中追加 $dep（均已在 mise 注册表注册）。"
+    fi
+  done
+  ensure_build
+  if [ -z "${DEEPSEEK_API_KEY:-}" ]; then
+    die "demo 需要 DEEPSEEK_API_KEY（tinyMMLU 3 题 smoke，成本约 \$0.001）"
+  fi
+  local root tmp
+  root=$(pwd)
+  tmp=$(mktemp -d)
+  trap "rm -rf '$tmp'" EXIT
+  mkdir -p "$tmp/demo"
+  cp -R "$root/examples/tiny-mmlu/." "$tmp/"
+  echo "dx: 录制 demo/demo.tape → demo/demo.gif"
+  (
+    cd "$tmp"
+    PATH="$root/bin:$PATH" GLAMOUR_STYLE=dark vhs "$root/demo/demo.tape"
+  )
+  cp "$tmp/demo/demo.gif" "$root/demo/demo.gif"
+  cp "$root/demo/demo.gif" "$root/website/public/demo.gif"
+  echo "dx: 已同步 website/public/demo.gif（文档站引用）"
+}
+
+# ---------- 文档站 ----------
+
+ensure_docs_deps() {
+  if [ ! -e node_modules/.package-lock.json ] || [ package-lock.json -nt node_modules/.package-lock.json ]; then
+    echo "dx: npm ci（依赖缺失或 package-lock.json 有更新）" >&2
+    npm ci
+  fi
+}
+
+cmd_docs_install() { (cd website && npm ci); }
+cmd_docs_dev()     { (cd website && ensure_docs_deps && npm run dev); }
+cmd_docs_build()   { (cd website && ensure_docs_deps && npm run build); }
+cmd_docs_types()   { (cd website && ensure_docs_deps && npm run types:check); }
+
+# ---------- 其他 ----------
+
+cmd_clean() {
+  rm -rf bin runs website/.next
+  echo "dx: 已清理 bin/ runs/ website/.next"
+}
+
+usage() {
+  cat <<'EOF'
+dx — agentic-evals 工程命令统一入口（原子化子命令；mise task 编排见 mise.toml）
+
+构建与质量
+  dx build           构建 bin/agentic-evals（注入版本信息；源码未变时自动跳过）
+  dx test [args...]  go test（默认 ./...；如 dx test -race ./internal/planes/...）
+  dx vet | dx lint   go vet ./...
+  dx fmt             gofmt -w cmd internal
+  dx check           vet + test + build（CI 本地预演）
+  dx release-check   发布前检查：Go/文档/示例/lock/skills/工作区
+
+评测
+  dx eval <args...>  透传 agentic-evals 子命令（init/eval/validate/report/models/version）
+  dx validate <file> 校验 Evaluation 定义
+  dx report <run>    渲染已保存 run 的报告
+  dx models <args...> 查看或刷新 models.dev 目录
+
+Demo
+  dx demo            录制 README 演示 GIF（vhs；脚本 demo/demo.tape，需 ffmpeg 与 ttyd）
+
+文档站
+  dx docs-install    安装依赖（npm ci）
+  dx docs-dev        开发服务器 http://localhost:3000
+  dx docs-build      生产构建
+  dx docs-types      类型检查（next typegen + tsc --noEmit）
+
+其他
+  dx clean           清理 bin/ runs/ website/.next
+  dx help            显示本帮助
+EOF
+}
+
+# ---------- 入口 ----------
+
+CMD=${1:-help}
+[ $# -gt 0 ] && shift
+
+case "$CMD" in
+  build|test|vet|lint|fmt|check|release-check|eval|validate|report|models) NEED=go ;;
+  docs-install|docs-dev|docs-build|docs-types) NEED=node ;;
+  demo) NEED=vhs ;;
+  clean) cmd_clean; exit 0 ;;
+  help|-h|--help) usage; exit 0 ;;
+  *) usage >&2; die "未知命令：$CMD" ;;
+esac
+
+# 工具链自举：所需工具缺失且 mise 可用时，在 mise 环境中重入自身（mise 按 mise.toml 安装工具）
+if ! need "$NEED"; then
+  if need mise; then
+    exec mise x -- bash "$0" "$CMD" "$@"
+  fi
+  die "缺少 ${NEED}。安装 mise：curl https://mise.run | sh（工具链按 mise.toml 自动就绪），或单独安装 ${NEED}。"
+fi
+
+case "$CMD" in
+  build)        ensure_build ;;
+  test)         cmd_test "$@" ;;
+  vet|lint)     cmd_vet ;;
+  fmt)          cmd_fmt ;;
+  check)        cmd_check ;;
+  release-check) cmd_release_check ;;
+  eval)         cmd_eval "$@" ;;
+  validate)     cmd_validate "$@" ;;
+  report)       cmd_report "$@" ;;
+  models)       cmd_models "$@" ;;
+  demo)         cmd_demo ;;
+  docs-install) cmd_docs_install ;;
+  docs-dev)     cmd_docs_dev ;;
+  docs-build)   cmd_docs_build ;;
+  docs-types)   cmd_docs_types ;;
+esac
