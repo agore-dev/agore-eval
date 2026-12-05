@@ -78,7 +78,7 @@ func runOpenAI(ctx context.Context, rc *Context) (*core.Outcome, error) {
 	if sys := caseString(rc, "system", "system_prompt"); sys != "" {
 		messages = append(messages, map[string]any{"role": "system", "content": sys})
 	}
-	messages = append(messages, map[string]any{"role": "user", "content": rc.Case.Input})
+	messages = append(messages, map[string]any{"role": "user", "content": rc.Case.FirstInput()})
 	body := map[string]any{"model": rc.Model.ID, "messages": messages}
 	if v, ok := caseInt(rc, "max_tokens"); ok {
 		body["max_tokens"] = v
@@ -119,7 +119,7 @@ func runAnthropic(ctx context.Context, rc *Context) (*core.Outcome, error) {
 		"model":      rc.Model.ID,
 		"max_tokens": maxTokens(rc, rc.Model.Output, 4096),
 		"messages": []any{
-			map[string]any{"role": "user", "content": rc.Case.Input},
+			map[string]any{"role": "user", "content": rc.Case.FirstInput()},
 		},
 	}
 	if sys := caseString(rc, "system", "system_prompt"); sys != "" {
@@ -160,7 +160,7 @@ func runAnthropic(ctx context.Context, rc *Context) (*core.Outcome, error) {
 func runGoogle(ctx context.Context, rc *Context) (*core.Outcome, error) {
 	body := map[string]any{
 		"contents": []any{
-			map[string]any{"role": "user", "parts": []any{map[string]any{"text": rc.Case.Input}}},
+			map[string]any{"role": "user", "parts": []any{map[string]any{"text": rc.Case.FirstInput()}}},
 		},
 		"generationConfig": map[string]any{
 			"maxOutputTokens": maxTokens(rc, rc.Model.Output, 4096),

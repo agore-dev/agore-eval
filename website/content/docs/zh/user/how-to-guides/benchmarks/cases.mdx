@@ -1,0 +1,114 @@
+---
+title: 编写评测用例
+description: 编写 turn 序列，并声明判分依据。
+icon: ListOrdered
+---
+
+一个评测用例（case）声明两部分：受测对象的输入序列，以及判分依据。
+
+```yaml
+apiVersion: agore-eval/v2
+kind: Benchmark
+metadata: {name: capitals}
+cases:
+  - id: capital-france
+    turns:
+      - input: "法国的首都是哪里？只回答城市名。"
+    expected:
+      answer: "巴黎"
+scorers:
+  - ref: exact
+    args: {value: "{{ .Case.Expected.answer }}"}
+```
+
+- `turns` 是逐轮发给受测对象的用户输入。单轮就是只有一个元素的 `turns`，多轮写法见下文。
+- `expected` 的结构完全由 scorer 约定：示例假设 `exact` 从 `{{ .Case.Expected.answer }}` 读取期望值，因此 `expected` 只需写 `answer` 一个键。
+- `id` 用于报告定位与 `--filter` 匹配。
+
+题目来自数据集时，`cases` 写成模板逐行展开，见[编写数据集](/docs/user/how-to-guides/benchmarks/datasets)。全部字段的定义见 [Benchmark 参考](/docs/user/reference/config/benchmark#cases)。
+
+## 多轮
+
+```yaml
+cases:
+  - id: two-turns
+    turns:
+      - input: "先查看目录"
+        trajectory:
+          - tool: list_dir
+            args: {path: "."}
+      - input: "再总结"
+```
+
+多轮对话在同一个 session 内连续执行：第 2 轮开始时，受测对象仍保留前几轮的上下文。多轮目前支持内置 Agent 与 `acp` 两类执行路径。
+
+期望的工具轨迹可以写在 case 级（与整场调用的序列比对），也可以写在每个 turn（按轮次比对）。两种写法在[编写评分器](/docs/user/how-to-guides/benchmarks/write-scorers)的轨迹匹配一节说明。
+
+## workspace
+
+`workspace` 指向一个预置文件目录（fixture）。运行时它被复制到临时 workspace，受测对象在其中读写文件：
+
+```yaml
+cases:
+  - id: fix-bug
+    workspace: ./fixtures/broken-app
+    turns:
+      - input: "修复 config.py 中的语法错误，把结论写入 out/result.txt"
+scorers:
+  - ref: file_contains
+    args: {path: "out/result.txt", text: "syntax"}
+```
+
+scorer 的文件路径相对 workspace 解析。默认情况下临时 workspace 在结束后清理。正式运行加 `--keep-workspace` 可将其保留为产物，便于事后检查。
+
+## 答案抽取
+
+`answer` 从模型响应中抽取最终答案，常用于数学题与选择题：
+
+```yaml
+answer:
+  extract: boxed
+  fallback: last_integer
+```
+
+| 字段 | 说明 |
+|---|---|
+| `extract` | `boxed`（`\boxed{}` 内容）、`answer_line`（答案行）、`last_integer`（最后一个整数）或 `choice`。 |
+| `fallback` | 抽取为空时的退化策略，取值同 `extract`。 |
+
+抽取结果写入 `result.answer`，原始响应仍保留在 `result.final`。内置 `exact`、`contains`、`regex` 优先比对 `answer`，没有 `answer` 时缺省比对 `final`。
+
+`choice` 取响应中第一个独立的大写 A–D，适合 MMLU 这类以选项字母作答的数据集。配合 `letter` 模板函数把 0-based 索引转成字母，见[编写数据集](/docs/user/how-to-guides/benchmarks/datasets)。
+
+## prompt 契约
+
+Benchmark 的 `prompt` 定义题目的呈现格式，运行时拼在第一个 turn 的 input 前面：
+
+```text
+user message = prompt + "\n\n" + case.turns[0].input
+```
+
+```yaml
+prompt: |
+  Put your final answer within \boxed{}.
+```
+
+它只承担题目格式，不描述 Agent 行为。Agent 的系统指令由 `driver.instruction` 承担，二者不要混用。
+
+## tags 与过滤
+
+`tags` 是字符串列表，供运行时按正则过滤（匹配对象是 case ID 或 tags）：
+
+```yaml
+cases:
+  - id: smoke-echo
+    turns:
+      - input: "回显这句话"
+    tags: [smoke]
+```
+
+```bash
+agore-eval eval eval.yaml --filter smoke
+```
+
+`--filter` 与 `--limit` 的运行时行为见[运行与报告](/docs/user/how-to-guides/operate/run-and-report)。

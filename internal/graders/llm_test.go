@@ -19,7 +19,7 @@ func TestLLMJudge(t *testing.T) {
 	t.Setenv("AGORE_EVAL_JUDGE_MODEL", "judge-test")
 	t.Setenv("AGORE_EVAL_JUDGE_API_KEY", "test-key")
 
-	gc := &core.GradeContext{Case: core.CaseSpec{Input: "do it"}, Final: "done"}
+	gc := &core.GradeContext{Case: core.CaseSpec{Turns: []core.TurnSpec{{Input: "do it"}}}, Final: "done"}
 	s, err := (Builtin{Ref: "llm_judge", Args: map[string]any{"rubric": "Be correct."}}).Grade(context.Background(), gc)
 	if err != nil {
 		t.Fatal(err)
@@ -45,7 +45,7 @@ func TestJudgeCacheKeyIncludesSamplingAndProvider(t *testing.T) {
 func TestLLMJudgeSkippedWithoutKey(t *testing.T) {
 	t.Setenv("AGORE_EVAL_JUDGE_API_KEY", "")
 	t.Setenv("OPENAI_API_KEY", "")
-	gc := &core.GradeContext{Case: core.CaseSpec{Input: "do it"}, Final: "done"}
+	gc := &core.GradeContext{Case: core.CaseSpec{Turns: []core.TurnSpec{{Input: "do it"}}}, Final: "done"}
 	s, err := (Builtin{Ref: "llm_judge"}).Grade(context.Background(), gc)
 	if err != nil {
 		t.Fatal(err)

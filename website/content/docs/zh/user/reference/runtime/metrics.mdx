@@ -1,40 +1,161 @@
 ---
 title: Metrics
-description: 报告指标的算法与展示。
+description: 用可定义的 Metric schema 聚合结果。
 icon: ListChecks
 ---
 
-Benchmark 的 `metrics` 决定报告表格列。未知或重复的值会在加载时被拒绝。
-
-| metric | 含义 | 算法 |
-|---|---|---|
-| `pass_rate` | 通过率 | `passed / (results - skipped)` |
-| `mean_score` | 平均分 | 所有非 skipped score 的 `value` 平均 |
-| `cost_usd` | 总成本 | 所有结果 `usage.cost_usd` 之和 |
-| `latency_ms` | 平均延迟 | 所有结果 `usage.latency_ms` 平均 |
-| `error_rate` | 错误率 | `errors / results` |
-| `total` | 结果数 | 所有 Case × Cell × Trial |
-| `passed` | 通过数 | 状态为 `passed` |
-| `failed` | 失败数 | 状态为 `failed` |
-| `errors` | 错误数 | 状态为 `error` |
-| `skipped` | 跳过数 | 状态为 `skipped` |
-
-## 默认
+`metrics` 不再是一组固定名字，而是由 Benchmark 定义的聚合 schema。省略时使用默认的四项指标。
 
 ```yaml
-metrics: [pass_rate, mean_score, cost_usd, latency_ms]
+metrics:
+  - name: pass_rate
+    type: rate
+    numerator: {status: passed}
+    denominator: {status: scored}
+    format: percent
+  - name: p95_latency
+    type: percentile
+    source: usage.latency_ms
+    percentile: 95
+    format: ms
+  - name: exact_pass_rate
+    type: rate
+    numerator: {scorer: exact, scorer_status: pass}
+    denominator: {scorer: exact}
+    format: percent
 ```
 
-## 结果状态如何决定
+## 字段
 
-- driver 有错误 → `error`
-- 有 scorer 运行失败 → `error`
-- 所有 scorer 都 skipped/pending → `skipped`
-- 任一 scorer fail → `failed`
-- 其余 → `passed`
+| 字段 | 必填 | 说明 |
+|---|---|---|
+| `name` | 是 | 指标名，匹配 `[a-z][a-z0-9_]*`。同一 Benchmark 内唯一。 |
+| `type` | 是 | `count`、`rate`、`sum`、`mean`、`min`、`max`、`median`、`percentile`。 |
+| `source` | 数值指标必填 | 取数路径，见下表。 |
+| `filter` | 否 | 结果过滤条件，作用于数值聚合与 `count`。 |
+| `numerator` / `denominator` | `rate` 使用 | 分子 / 分母的结果过滤条件。 |
+| `percentile` | `percentile` 必填 | `0 < percentile <= 100`。 |
+| `format` | 否 | `number`（默认）、`percent`、`usd`、`ms`、`integer`、`raw`。 |
 
-## 报告中的位置
+## type
 
-- Markdown/HTML 的矩阵表按 metric 列展开。
-- `summary.json` 的 `total` 与每个 `cells[].totals` 都包含全部指标字段。
-- JUnit 按 cell 生成 testsuite，failed → `<failure>`，error → `<error>`，skipped → `<skipped>`。
+| type | 行为 |
+|---|---|
+| `count` | 满足 `filter` 的结果数。 |
+| `rate` | 满足 `numerator` 的结果数除以满足 `denominator` 的结果数。`denominator` 省略时用全部结果。 |
+| `sum` | 对 `source` 求和。 |
+| `mean` | 对 `source` 求平均。 |
+| `min` / `max` | 对 `source` 取最小 / 最大值。 |
+| `median` | 对 `source` 取中位数。 |
+| `percentile` | 对 `source` 取指定分位数。 |
+
+## source
+
+| source | 含义 |
+|---|---|
+| `score` | 结果中所有非 skipped/pending score 的均值。多个 scorer 时一起平均。 |
+| `score.<name>` | 指定 scorer 的 score 均值。 |
+| `usage.cost_usd` | 结果成本。 |
+| `usage.latency_ms` | 结果延迟。 |
+| `usage.input_tokens` / `usage.output_tokens` | token 用量。 |
+| `usage.steps` | 步数。 |
+| `trial` | trial 序号。 |
+
+## filter
+
+```yaml
+filter:
+  status: scored
+  trial: 1
+  scorer: exact
+  scorer_status: pass
+  turn: 2
+```
+
+| 字段 | 说明 |
+|---|---|
+| `status` | `passed`、`failed`、`error`、`skipped`、`scored`（排除 skipped/pending）、`all`，或 `"!skipped"`（需要引号）形式取反。 |
+| `trial` | 只统计指定 trial。 |
+| `scorer` | 结果中必须存在指定 scorer。 |
+| `scorer_status` | 指定 scorer 的 `pass` / `fail` / `error` / `skipped`。 |
+| `turn` | 只统计该 turn 的 score。`source: score` 时也只取该 turn 的 score。 |
+
+## 默认指标
+
+省略 `metrics` 时：
+
+```yaml
+metrics:
+  - name: pass_rate
+    type: rate
+    numerator: {status: passed}
+    denominator: {status: scored}
+    format: percent
+  - name: mean_score
+    type: mean
+    source: score
+    filter: {status: scored}
+    format: number
+  - name: cost_usd
+    type: sum
+    source: usage.cost_usd
+    format: usd
+  - name: latency_ms
+    type: mean
+    source: usage.latency_ms
+    format: ms
+```
+
+## 常用自定义指标
+
+单 scorer 通过率：
+
+```yaml
+- name: exact_pass_rate
+  type: rate
+  numerator: {scorer: exact, scorer_status: pass}
+  denominator: {scorer: exact}
+  format: percent
+```
+
+延迟分位数：
+
+```yaml
+- name: p95_latency
+  type: percentile
+  source: usage.latency_ms
+  percentile: 95
+  format: ms
+```
+
+单题成本：
+
+```yaml
+- name: mean_cost
+  type: mean
+  source: usage.cost_usd
+  format: usd
+```
+
+结果计数：
+
+```yaml
+- name: total
+  type: count
+  format: integer
+```
+
+只统计 passed：
+
+```yaml
+- name: passed
+  type: count
+  filter: {status: passed}
+  format: integer
+```
+
+## 输出位置
+
+- Markdown / HTML 的矩阵表按 `metrics[].name` 展开列。
+- 指标值可通过 `report --format json` 获取，`total` 与 `cells[]` 分别给出全局与分组聚合。
+- 指标先按 cell 计算，再对全部结果计算 total。同一个定义不会跨 cell 合并。

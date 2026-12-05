@@ -102,10 +102,6 @@ type driverSession struct {
 
 func (s driverSession) Run(ctx context.Context) (*core.Outcome, error) {
 	cse := s.in.Case
-	turns := cse.CaseTurns()
-	if len(turns) == 1 && cse.Input == "" {
-		cse.Input = turns[0].Input
-	}
 	command, env, agentCwd := s.in.Command, s.in.Env, s.in.Workspace
 	if s.in.Sandbox == "docker" {
 		command, env = dockerCommand(s.in)

@@ -160,7 +160,7 @@ func (r *Runner) prepare(ctx context.Context) error {
 		Description: r.ld.Evaluation.Metadata.Description,
 		ConfigHash:  r.ld.Hash,
 		Source:      r.ld.Evaluation.SourcePath,
-		Metrics:     append([]string(nil), r.bench.Metrics...),
+		Metrics:     append([]core.MetricSpec(nil), r.bench.Metrics...),
 		StartedAt:   store.Now().UTC(),
 		Cells:       cells,
 		Trials:      trials,
@@ -352,12 +352,8 @@ func filterCases(cases []core.CaseSpec, filter *regexp.Regexp) []core.CaseSpec {
 
 func (r *Runner) runOne(ctx context.Context, j job) (*core.Result, error) {
 	start := store.Now().UTC()
-	if p := strings.TrimSpace(r.bench.Prompt); p != "" {
-		if len(j.cse.Turns) > 0 {
-			j.cse.Turns[0].Input = p + "\n\n" + j.cse.Turns[0].Input
-		} else {
-			j.cse.Input = p + "\n\n" + j.cse.Input
-		}
+	if p := strings.TrimSpace(r.bench.Prompt); p != "" && len(j.cse.Turns) > 0 {
+		j.cse.Turns[0].Input = p + "\n\n" + j.cse.Turns[0].Input
 	}
 	turns := j.cse.CaseTurns()
 	firstInput := ""

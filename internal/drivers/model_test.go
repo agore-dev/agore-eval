@@ -23,7 +23,7 @@ func TestOpenAIModel(t *testing.T) {
 	}))
 	defer srv.Close()
 	out, err := (Model{}).Run(context.Background(), &Context{
-		Case: core.CaseSpec{Input: "hi", Expected: map[string]any{"system": "be brief"}},
+		Case: core.CaseSpec{Turns: []core.TurnSpec{{Input: "hi"}}, Expected: map[string]any{"system": "be brief"}},
 		Model: &ModelTarget{
 			Provider: "openai", ID: "m", Protocol: "openai", BaseURL: srv.URL + "/v1",
 			APIKey: "secret", CostInput: 1, CostOut: 2,
@@ -59,7 +59,7 @@ func TestAnthropicModel(t *testing.T) {
 	}))
 	defer srv.Close()
 	out, err := (Model{}).Run(context.Background(), &Context{
-		Case: core.CaseSpec{Input: "hi", Expected: map[string]any{"system": "be brief"}},
+		Case: core.CaseSpec{Turns: []core.TurnSpec{{Input: "hi"}}, Expected: map[string]any{"system": "be brief"}},
 		Model: &ModelTarget{
 			Provider: "anthropic", ID: "claude", Protocol: "anthropic", BaseURL: srv.URL,
 			APIKey: "secret",
@@ -88,7 +88,7 @@ func TestGoogleModel(t *testing.T) {
 	}))
 	defer srv.Close()
 	out, err := (Model{}).Run(context.Background(), &Context{
-		Case: core.CaseSpec{Input: "hi"},
+		Case: core.CaseSpec{Turns: []core.TurnSpec{{Input: "hi"}}},
 		Model: &ModelTarget{
 			Provider: "google", ID: "gemini-2.0-flash", Protocol: "google", BaseURL: srv.URL,
 			APIKey: "secret",
@@ -111,7 +111,7 @@ func TestModelHTTPErrorIsOutcome(t *testing.T) {
 	}))
 	defer srv.Close()
 	out, err := (Model{}).Run(context.Background(), &Context{
-		Case:  core.CaseSpec{Input: "hi"},
+		Case:  core.CaseSpec{Turns: []core.TurnSpec{{Input: "hi"}}},
 		Model: &ModelTarget{Provider: "p", ID: "m", Protocol: "openai", BaseURL: srv.URL},
 	})
 	if err != nil {

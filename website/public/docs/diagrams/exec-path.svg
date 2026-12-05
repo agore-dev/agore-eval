@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 518 523" width="518" height="523" font-family='-apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif'>
+<rect x="0" y="0" width="518" height="523" fill="#ffffff"/>
+<rect x="24" y="24" width="200" height="55" rx="12" fill="#e9ecef" stroke="#1e1e1e" stroke-width="2"/>
+<text font-size="15" fill="#1e1e1e"><tspan x="75" y="56.9">展开后的 cell</tspan></text>
+<path d="M 124 79 L 124 124" fill="none" stroke="#495057" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><polygon points="124,124 118.5,113 129.5,113" fill="#495057"/>
+<polygon points="24,174 124,124 224,174 124,224" fill="#a5d8ff" stroke="#1e1e1e" stroke-width="2" stroke-linejoin="round"/>
+<text font-size="15" fill="#1e1e1e"><tspan x="76" y="179.15">有 agent 轴？</tspan></text>
+<rect x="284" y="139" width="210" height="70" rx="12" fill="#b2f2bb" stroke="#1e1e1e" stroke-width="2"/>
+<text font-size="14" fill="#1e1e1e"><tspan x="344" y="168.84">由 Agent 执行</tspan><tspan x="344" y="188.44">builtin / acp</tspan></text>
+<path d="M 224 174 L 284 174" fill="none" stroke="#495057" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><polygon points="284,174 273,179.5 273,168.5" fill="#495057"/>
+<text font-size="13" fill="#495057"><tspan x="248" y="164.13">是</tspan></text>
+<path d="M 124 224 L 124 294" fill="none" stroke="#495057" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><polygon points="124,294 118.5,283 129.5,283" fill="#495057"/>
+<text font-size="13" fill="#495057"><tspan x="138" y="267.13">否</tspan></text>
+<polygon points="24,344 124,294 224,344 124,394" fill="#a5d8ff" stroke="#1e1e1e" stroke-width="2" stroke-linejoin="round"/>
+<text font-size="15" fill="#1e1e1e"><tspan x="76" y="349.15">有 model 轴？</tspan></text>
+<rect x="284" y="309" width="210" height="70" rx="12" fill="#a5d8ff" stroke="#1e1e1e" stroke-width="2"/>
+<text font-size="13" fill="#1e1e1e"><tspan x="302" y="339.78">直接调用 Model 协议</tspan><tspan x="302" y="357.98">openai / anthropic / google</tspan></text>
+<path d="M 224 344 L 284 344" fill="none" stroke="#495057" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><polygon points="284,344 273,349.5 273,338.5" fill="#495057"/>
+<text font-size="13" fill="#495057"><tspan x="248" y="334.13">是</tspan></text>
+<path d="M 124 394 L 124 444" fill="none" stroke="#495057" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><polygon points="124,444 118.5,433 129.5,433" fill="#495057"/>
+<text font-size="13" fill="#495057"><tspan x="138" y="427.13">否</tspan></text>
+<rect x="24" y="444" width="200" height="55" rx="12" fill="#ffe3e3" stroke="#e03131" stroke-width="2"/>
+<text font-size="14" fill="#1e1e1e"><tspan x="96" y="476.84">校验失败</tspan></text>
+<rect x="284" y="24" width="210" height="60" rx="12" fill="none" stroke="#495057" stroke-width="2" stroke-dasharray="9 6"/>
+<text font-size="13" fill="#1e1e1e"><tspan x="341" y="49.78">skill ≠ none 时</tspan><tspan x="341" y="67.98">必须有 agent 轴</tspan></text>
+<path d="M 389 84 L 389 139" fill="none" stroke="#495057" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="9 6"/><polygon points="389,139 383.5,128 394.5,128" fill="#495057"/>
+</svg>

@@ -96,15 +96,16 @@ kind: Benchmark
 metadata: {name: echo}
 cases:
   - id: hello-1
-    input: hello
+    turns:
+      - input: hello
     expected: {text: hello}
   - id: hello-2
-    input: hello
+    turns:
+      - input: hello
     expected: {text: hello}
 scorers:
   - ref: exact
     args: {value: "{{ .Case.Expected.text }}"}
-metrics: [pass_rate, mean_score, latency_ms]
 `)
 	ld := loadEval(t, dir, `
 apiVersion: agore-eval/v2
@@ -170,7 +171,8 @@ kind: Benchmark
 metadata: {name: skill}
 cases:
   - id: install
-    input: install
+    turns:
+      - input: install
 scorers:
   - ref: file_exists
     args: {path: .skills/pdf/SKILL.md}
@@ -218,7 +220,8 @@ kind: Benchmark
 metadata: {name: one}
 cases:
   - id: c
-    input: hi
+    turns:
+      - input: hi
 scorers:
   - ref: regex
     args: {pattern: "["}
@@ -265,9 +268,11 @@ kind: Benchmark
 metadata: {name: echo}
 cases:
   - id: keep
-    input: keep
+    turns:
+      - input: keep
   - id: drop
-    input: drop
+    turns:
+      - input: drop
 scorers:
   - ref: contains
     args: {text: done}
@@ -343,7 +348,8 @@ kind: Benchmark
 metadata: {name: math}
 cases:
   - id: sum
-    input: 2+2
+    turns:
+      - input: 2+2
     expected: {answer: "4"}
 scorers:
   - ref: contains
@@ -404,7 +410,8 @@ kind: Benchmark
 metadata: {name: first}
 cases:
   - id: list-workspace
-    input: "List the workspace"
+    turns:
+      - input: "List the workspace"
 scorers:
   - ref: contains
     args: {text: "workspace listed"}
@@ -482,7 +489,8 @@ kind: Benchmark
 metadata: {name: skill}
 cases:
   - id: use-skill
-    input: "Use the pdf skill"
+    turns:
+      - input: "Use the pdf skill"
 scorers:
   - ref: contains
     args: {text: "skill loaded"}
@@ -546,7 +554,8 @@ prompt: |
 answer: {extract: boxed, fallback: last_integer}
 cases:
   - id: c
-    input: "6 * 7"
+    turns:
+      - input: "6 * 7"
     expected: {answer: "42"}
 scorers:
   - ref: exact
@@ -685,7 +694,8 @@ kind: Benchmark
 metadata: {name: echo}
 cases:
   - id: replay
-    input: replay
+    turns:
+      - input: replay
 scorers:
   - ref: contains
     args: {text: replay}
@@ -744,7 +754,8 @@ kind: Benchmark
 metadata: {name: artifact}
 cases:
   - id: artifact
-    input: make a file
+    turns:
+      - input: make a file
 scorers:
   - ref: file_contains
     args: {path: out.txt, text: ok}

@@ -4,13 +4,13 @@ description: 工程命令入口与原子子命令。
 icon: Terminal
 ---
 
-`./dx` 是唯一工程入口；`mise.toml` 中的 task 是对 `./dx` 子命令的轻量封装。
+`./dx` 是唯一工程入口。`mise.toml` 中的 task 是对 `./dx` 子命令的轻量封装。
 
 ## 构建与质量
 
 | 命令 | 行为 |
 |---|---|
-| `./dx build` | 构建 `bin/agore-eval`，注入版本信息；源码未变时跳过。 |
+| `./dx build` | 构建 `bin/agore-eval`，注入版本信息。源码未变时跳过。 |
 | `./dx test [args...]` | `go test`，默认 `./...`。 |
 | `./dx vet` / `./dx lint` | `go vet ./...`。 |
 | `./dx fmt` | `gofmt -w cmd internal`。 |
@@ -30,7 +30,8 @@ icon: Terminal
 
 | 命令 | 行为 |
 |---|---|
-| `./dx demo` | 用 vhs 录制 `demo/demo.gif` 并同步到 `website/public`；需要 `DEEPSEEK_API_KEY`（tinyMMLU 3 题 smoke）。 |
+| `./dx demo` | 用 vhs 录制 `demo/demo.gif` 并同步到 `website/public`。需要 `DEEPSEEK_API_KEY`（tinyMMLU 3 题 smoke）。 |
+| `./dx diagrams` | 渲染 `website/diagrams/*.excalidraw` → `website/public/docs/diagrams/*.svg`（零依赖脚本，输出确定性）。 |
 | `./dx docs-install` | `npm ci`。 |
 | `./dx docs-dev` | 启动文档站。 |
 | `./dx docs-build` | 生产构建。 |

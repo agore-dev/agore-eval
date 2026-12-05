@@ -1,17 +1,20 @@
 ---
 title: 评测对象
-description: 评测 Agent、Model 还是 Skill——按目标选择入口。
+description: 声明受测对象：评测 Agent、Model 还是 Skill。
 icon: Target
 ---
 
-"测谁"由 Evaluation 的 `base` / `matrix` 轴决定：同一个 Benchmark 可以配合不同的 Agent、Model 与 Skill 组合使用。轴的完整规则见 [Evaluation 参考](/docs/user/reference/config/evaluation)。
+[Evaluation](/docs/user/reference/config/evaluation) 负责声明受测对象：在同一份 [Benchmark](/docs/user/how-to-guides/benchmarks) 的题目上，评测哪些 Agent、Model 或 [Skill](/docs/user/how-to-guides/evaluate/use-skills)，以及它们的组合。
 
-按你的目标选择入口：
+按受测对象选择入口：
 
 | 目标 | 入口 |
 |---|---|
 | 评测一个或多个 Agent | [评测 Agent](/docs/user/how-to-guides/evaluate/evaluate-agent) |
 | 评测 Model（单个或多个） | [评测 Model](/docs/user/how-to-guides/evaluate/evaluate-model) |
 | 比较 Skill 的增益 | [使用 Skill](/docs/user/how-to-guides/evaluate/use-skills) |
-| 题目来自数据集 | [数据驱动](/docs/user/how-to-guides/evaluate/data-driven) |
-| 先低成本验证流程 | [运行低成本冒烟评测](/docs/user/how-to-guides/evaluate/run-low-cost-smoke) |
+
+其余两个环节：
+
+- [编写 Benchmark](/docs/user/how-to-guides/benchmarks)：编写题目与判分规则。
+- [运行与分发](/docs/user/how-to-guides/operate)：调整运行方式、分发结果。

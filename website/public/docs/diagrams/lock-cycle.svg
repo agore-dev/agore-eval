@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 878 318" width="878" height="318" font-family='-apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif'>
+<rect x="0" y="0" width="878" height="318" fill="#ffffff"/>
+<rect x="24" y="104" width="230" height="70" rx="12" fill="#e9ecef" stroke="#1e1e1e" stroke-width="2"/>
+<text font-size="14" fill="#1e1e1e"><tspan x="72" y="133.84">上游发生变化</tspan><tspan x="72" y="153.44">数据集 · grader 文件</tspan></text>
+<rect x="314" y="104" width="210" height="70" rx="12" fill="#a5d8ff" stroke="#1e1e1e" stroke-width="2"/>
+<text font-size="14" fill="#1e1e1e"><tspan x="335" y="133.84">benchmark sync</tspan><tspan x="335" y="153.44">只读检查 · drift 退出码 1</tspan></text>
+<path d="M 254 139 L 314 139" fill="none" stroke="#495057" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><polygon points="314,139 303,144.5 303,133.5" fill="#495057"/>
+<rect x="584" y="24" width="220" height="60" rx="12" fill="#b2f2bb" stroke="#1e1e1e" stroke-width="2"/>
+<text font-size="14" fill="#1e1e1e"><tspan x="621" y="58.84">正常运行（lock 一致）</tspan></text>
+<path d="M 524 126 L 584 59" fill="none" stroke="#495057" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><polygon points="584,59 580.76,70.86 572.56,63.53" fill="#495057"/>
+<text font-size="13" fill="#495057"><tspan x="536" y="101.13">一致</tspan></text>
+<rect x="314" y="234" width="210" height="60" rx="12" fill="#ffe3e3" stroke="#1e1e1e" stroke-width="2"/>
+<text font-size="14" fill="#1e1e1e"><tspan x="374" y="268.84">人工确认 diff</tspan></text>
+<path d="M 419 174 L 419 234" fill="none" stroke="#495057" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><polygon points="419,234 413.5,223 424.5,223" fill="#495057"/>
+<text font-size="13" fill="#495057"><tspan x="424" y="211.13">drift</tspan></text>
+<rect x="584" y="234" width="220" height="60" rx="12" fill="#ffec99" stroke="#1e1e1e" stroke-width="2"/>
+<text font-size="13" fill="#1e1e1e"><tspan x="621" y="259.78">sync --apply 封存 @版本</tspan><tspan x="621" y="277.98">重算 hash · 写入 lock</tspan></text>
+<path d="M 524 264 L 584 264" fill="none" stroke="#495057" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><polygon points="584,264 573,269.5 573,258.5" fill="#495057"/>
+<path d="M 804 264 L 829 264 L 829 54 L 804 54" fill="none" stroke="#495057" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><polygon points="804,54 815,48.5 815,59.5" fill="#495057"/>
+<text font-size="12" fill="#495057"><tspan x="830" y="163.12">封存</tspan></text>
+</svg>

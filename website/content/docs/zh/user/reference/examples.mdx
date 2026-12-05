@@ -9,17 +9,17 @@ icon: FolderOpen
 | 示例 | 数据 / 任务 | 类型 | trials | 凭据 | 单次成本 |
 |---|---|---|---:|---|---|
 | [tinyMMLU](https://github.com/agore-dev/agore-eval/tree/main/examples/tiny-mmlu) | tinyMMLU，100 题 | agent | 1 | `DEEPSEEK_API_KEY` | 约 $0.03 off-peak / $0.06 peak |
-| [MathArena Apex](https://github.com/agore-dev/agore-eval/tree/main/examples/matharena-apex) | MathArena Apex 2025，12 题 | agent | 16 | `DEEPSEEK_API_KEY` | 1 trial 约 $0.60 peak；16 trials 约 $13–16 peak |
-| [数据驱动](https://github.com/agore-dev/agore-eval/tree/main/examples/data) | 本地 JSONL | agent | 1 | 无 | $0 |
+| [MathArena Apex](https://github.com/agore-dev/agore-eval/tree/main/examples/matharena-apex) | MathArena Apex 2025，12 题 | agent | 16 | `DEEPSEEK_API_KEY` | 1 trial 约 $0.60 peak。16 trials 约 $13–16 peak |
+| [数据集](https://github.com/agore-dev/agore-eval/tree/main/examples/data) | 本地 JSONL | agent | 1 | 无 | $0 |
 | [Skill](https://github.com/agore-dev/agore-eval/tree/main/examples/skill) | Skill 安装与 `SKILL_DIR` 注入 | agent | 1 | 无 | $0 |
-| [Trajectory](https://github.com/agore-dev/agore-eval/tree/main/examples/trajectory) | 多轮 case + 工具轨迹匹配 | agent | 1 | 无 | $0 |
+| [Trajectory](https://github.com/agore-dev/agore-eval/tree/main/examples/trajectory) | 多轮评测用例 + 工具轨迹匹配 | agent | 1 | 无 | $0 |
 | [Workspace](https://github.com/agore-dev/agore-eval/tree/main/examples/workspace) | mock Agent + fixture 目录，零成本 | agent | 1 | 无 | $0 |
 | [Model](https://github.com/agore-dev/agore-eval/tree/main/examples/model) | 算术题 | model | 1 | `OPENAI_API_KEY` | 取决于 Model 价格 |
 
 成本说明：
 
-- 成本按 Model 配置的 `cost.input` / `cost.output` 估算；DeepSeek 示例使用 off-peak 单价，peak 时段实际约为两倍。
-- 成本主要由输出 token 决定；tinyMMLU 实测 100 题输出 35,212 tokens，Apex 单题可达数万 tokens。
+- 成本按 Model 配置的 `cost.input` / `cost.output` 估算。DeepSeek 示例使用 off-peak 单价，peak 时段实际约为两倍。
+- 成本主要由输出 token 决定。tinyMMLU 实测 100 题输出 35,212 tokens，Apex 单题可达数万 tokens。
 - `$0` 表示不调用远程模型，仍可能产生本地 CPU 时间。
 
 tinyMMLU 和 Apex 示例还包含 `benchmark.lock.json`。

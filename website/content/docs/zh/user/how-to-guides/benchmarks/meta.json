@@ -1,0 +1,11 @@
+{
+  "title": "编写 Benchmark",
+  "pages": [
+    "index",
+    "datasets",
+    "cases",
+    "write-scorers",
+    "llm-judge",
+    "metrics"
+  ]
+}

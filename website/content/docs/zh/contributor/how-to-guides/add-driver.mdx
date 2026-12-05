@@ -33,10 +33,10 @@ case "mykind":
 ## 3. 约定
 
 - 不要修改 workspace 之外的文件。
-- 非零退出、超时与上游错误写入 `Outcome.Error`；只有 harness 自身的错误才作为 Go error 返回。
-- 用 `rc.record(...)` / `rc.recordPayload(...)` 写 session records；records 供报告与 `trajectory` scorer 使用。
+- 非零退出、超时与上游错误写入 `Outcome.Error`。只有 harness 自身的错误才作为 Go error 返回。
+- 用 `rc.record(...)` / `rc.recordPayload(...)` 写 session records。records 供报告与 `trajectory` scorer 使用。
 - 用 `MergeEnv` 叠加环境变量，保留父进程环境。
-- 设置 `Usage.LatencyMS`；如果知道 token/成本也一并填写。
+- 设置 `Usage.LatencyMS`。如果知道 token/成本也一并填写。
 
 ## 4. 配置
 
@@ -47,7 +47,7 @@ case "mykind":
 
 ## 5. 测试
 
-在 `internal/drivers` 加表驱动测试；涉及网络时用 `httptest`，涉及进程时用 `sh` 并跳过 Windows：
+在 `internal/drivers` 加表驱动测试。涉及网络时用 `httptest`，涉及进程时用 `sh` 并跳过 Windows：
 
 ```go
 if runtime.GOOS == "windows" {

@@ -294,12 +294,12 @@ metadata:
   version: "1"
 cases:
   - id: list-workspace
-    input: "List the workspace, then report that it was listed."
+    turns:
+      - input: "List the workspace, then report that it was listed."
 scorers:
   - ref: contains
     args:
       text: "workspace listed"
-metrics: [pass_rate, mean_score, latency_ms]
 `
 
 func newShowCmd() *cobra.Command {
@@ -780,7 +780,10 @@ func firstLogLine(s string) string {
 }
 
 func printSummary(w io.Writer, s *report.Summary) {
-	headers := append([]string{"EVALUATION", "RESULTS"}, s.Metrics...)
+	headers := []string{"EVALUATION", "RESULTS"}
+	for _, spec := range s.Metrics {
+		headers = append(headers, spec.Name)
+	}
 	table := ui.NewTable(headers...)
 	table.Right(1)
 	for i := range s.Metrics {
@@ -788,14 +791,14 @@ func printSummary(w io.Writer, s *report.Summary) {
 	}
 	for _, c := range s.Cells {
 		row := []string{c.CellLabel, fmt.Sprintf("%d", c.Totals.Results)}
-		for _, m := range s.Metrics {
-			row = append(row, report.MetricValue(m, c.Totals))
+		for _, spec := range s.Metrics {
+			row = append(row, report.MetricValue(spec, c.Totals))
 		}
 		table.Row(row...)
 	}
 	footer := []string{"TOTAL", fmt.Sprintf("%d", s.Total.Results)}
-	for _, m := range s.Metrics {
-		footer = append(footer, report.MetricValue(m, s.Total))
+	for _, spec := range s.Metrics {
+		footer = append(footer, report.MetricValue(spec, s.Total))
 	}
 	table.Footer(footer...)
 	fmt.Fprintln(w, table.Render())

@@ -4,7 +4,7 @@ description: 用 Provider/Model 定义或 models.dev 直接评测模型。
 icon: Cpu
 ---
 
-评测 Model 时不需要 Agent：只在 Evaluation 中声明 `model` 轴，harness 会直接调用模型协议。本页覆盖三种模型定义方式、解析优先级、协议选择与成本计算。
+评测 Model 时不需要 Agent：只在 Evaluation 中声明 `model` 轴，评测框架（harness）直接调用模型协议。
 
 ## 最小配置
 
@@ -31,13 +31,17 @@ matrix:
 
 ### 2. models.dev 引用
 
+<Callout title="models.dev 是什么" type="info">
+  [models.dev](https://models.dev) 是公开维护的模型信息目录，收录各 provider 的接口地址、上下文与输出上限、价格。评测框架把它的数据缓存到本地。`models show` / `models refresh` 查询与刷新这份目录。
+</Callout>
+
 ```yaml
 definitions:
   models:
     mini: models.dev:openai/gpt-4o-mini
 ```
 
-Provider 的 base URL、protocol、API key 环境变量、context/output 限制与价格都来自 models.dev 缓存，无需手工填写。
+Provider 的 base URL、protocol、API key 环境变量、context/output 限制与价格都来自目录缓存，无需手工填写。
 
 ### 3. 自定义 Provider + Model
 

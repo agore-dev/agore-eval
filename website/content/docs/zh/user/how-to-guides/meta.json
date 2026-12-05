@@ -1,4 +1,9 @@
 {
   "title": "操作指南",
-  "pages": ["index", "evaluate", "grading", "operate"]
+  "pages": [
+    "index",
+    "evaluate",
+    "benchmarks",
+    "operate"
+  ]
 }

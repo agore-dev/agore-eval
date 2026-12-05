@@ -4,8 +4,6 @@
     "index",
     "evaluate-agent",
     "evaluate-model",
-    "use-skills",
-    "data-driven",
-    "run-low-cost-smoke"
+    "use-skills"
   ]
 }

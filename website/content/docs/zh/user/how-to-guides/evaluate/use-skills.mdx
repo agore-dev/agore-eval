@@ -4,7 +4,7 @@ description: 安装 Skill 到 Agent workspace，并通过环境变量暴露路�
 icon: Puzzle
 ---
 
-Skill 是 Agent 的可复用能力包，通常是一个包含 `SKILL.md` 的目录。评测框架负责复制与注入：把 Skill 复制进 workspace，并把路径通过环境变量暴露给 Agent；Agent 如何读取与使用，框架不作规定。本页说明 Skill 定义、Agent 侧契约、条件比较与评分方式。
+Skill 是 Agent 的可复用能力包，通常是一个包含 `SKILL.md` 的目录。评测框架负责复制与注入：把 Skill 复制进 workspace，并把路径通过环境变量暴露给 Agent。Agent 如何读取与使用，框架不作规定。
 
 ## Skill 定义
 
@@ -30,8 +30,8 @@ skills:
 
 运行某个 skill cell 时，harness 依次完成三件事：
 
-1. 把 `skill.path` 复制到 `<workspace>/<install>/<cell.skill>`；
-2. 把该绝对路径写入 `skills.env` 指定的环境变量；
+1. 把 `skill.path` 复制到 `<workspace>/<install>/<cell.skill>`。
+2. 把该绝对路径写入 `skills.env` 指定的环境变量。
 3. 同时注入 `AGORE_EVAL_SKILL` 与 `AGORE_EVAL_SKILL_DIR`。
 
 `install` 必须是相对路径，不能逃出 workspace。

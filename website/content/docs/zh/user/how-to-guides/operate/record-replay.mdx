@@ -1,0 +1,55 @@
+---
+title: 录制与回放
+description: 复用已有 run 的录制结果重新评分，或重放录制的 ACP 协议。
+icon: RotateCcw
+---
+
+<ImageZoom
+  src="/docs/diagrams/replay-lanes.svg"
+  width={991}
+  height={348}
+  alt="正式运行与两种回放的路径对比"
+  caption="三种路径的差别：是否运行 Agent，输入来自配置还是录制"
+/>
+
+评测自动录制，无需任何开关：每个 Case × Cell × Trial 在 run 目录的 `sessions/` 下写入独立目录，包含完整会话、工具调用、workspace 快照，ACP 场景还录制原始协议消息。图中三条泳道只有一处差别：是否运行 Agent。
+
+## 语义回放：重新评分
+
+```bash
+agore-eval eval eval.yaml --replay runs/<run-id>
+```
+
+`--replay` 不调用 Agent：加载指定 run（run ID、run 目录或 `latest`），恢复每个 result 最近一次 workspace 快照，然后重跑当前 Benchmark 的 scorer。适合修改 scorer、验证轨迹匹配或调整指标后快速重评，结果立即可比且不产生模型成本。
+
+约束：当前配置展开出的每个 Case × Cell × Trial 都必须能在指定 run 中找到，缺一个整体报错。修改 case 或矩阵之后想回放旧 run，需要先切回对应的配置。
+
+## 协议回放：重放 ACP 消息
+
+```bash
+agore-eval eval eval.yaml --replay runs/<run-id> --replay-protocol
+```
+
+加 `--replay-protocol` 后，回放的不是语义结果，而是录制的 ACP 原始协议消息：录制内容伪装成一个 ACP Agent，由全新的 client 走完整执行路径，Agent 本身不运行。适合验证协议层改动（消息处理、工具回调、权限应答）对结果的影响。
+
+`--replay-protocol` 必须与 `--replay` 一起使用，且只对 ACP 录制有效。
+
+## workspace 的保留
+
+两种场景需要注意 workspace 的去向：
+
+- 正式运行默认在结束后清理临时 workspace。
+- `--keep-workspace` 把每个 case 的 workspace 保留为产物，便于事后检查文件改动。
+- 语义回放从录制中最近一次 workspace 快照恢复文件内容，供文件类 scorer 使用。
+
+## 典型用途
+
+| 场景 | 做法 |
+|---|---|
+| 调整 scorer 或 rubric 后重评 | `--replay` |
+| 比较不同 metric 口径 | `--replay`（修改 `metrics` 后重跑） |
+| 验证轨迹匹配逻辑 | `--replay` |
+| 验证协议层改动 | `--replay --replay-protocol` |
+| 检查 Agent 实际改动了哪些文件 | 正式运行加 `--keep-workspace` |
+
+回放产生与普通运行一致的 run 目录与报告，照常用 `agore-eval report` 查看。

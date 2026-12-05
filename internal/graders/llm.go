@@ -207,7 +207,7 @@ func buildJudgePrompt(gc *core.GradeContext, rubric string) string {
 	var b strings.Builder
 	b.WriteString("Evaluate the agent result against the rubric.\n\n")
 	b.WriteString("TASK:\n")
-	b.WriteString(gc.Case.Input)
+	b.WriteString(gc.Case.FirstInput())
 	b.WriteString("\n\nFINAL OUTPUT:\n")
 	b.WriteString(truncate(gc.Final, 12000))
 	b.WriteString("\nEVIDENCE IDS:\n")

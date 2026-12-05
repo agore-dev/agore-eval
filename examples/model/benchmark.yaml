@@ -5,7 +5,8 @@ metadata:
   description: Small deterministic prompts.
 cases:
   - id: sum
-    input: "What is 17 + 25? Reply with the number only."
+    turns:
+      - input: "What is 17 + 25? Reply with the number only."
     expected:
       answer: "42"
       system: "Answer with a single number and nothing else."
@@ -13,4 +14,3 @@ scorers:
   - ref: contains
     args:
       text: "{{ .Case.Expected.answer }}"
-metrics: [pass_rate, mean_score, cost_usd, latency_ms]

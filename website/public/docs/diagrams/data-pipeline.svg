@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 968 170" width="968" height="170" font-family='-apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif'>
+<rect x="0" y="0" width="968" height="170" fill="#ffffff"/>
+<rect x="24" y="24" width="140" height="80" rx="12" fill="#e9ecef" stroke="#1e1e1e" stroke-width="2"/>
+<text font-size="15" fill="#1e1e1e"><tspan x="49" y="58.9">data</tspan><tspan x="49" y="79.9">题目数据来源</tspan></text>
+<rect x="180" y="24" width="140" height="80" rx="12" fill="#a5d8ff" stroke="#1e1e1e" stroke-width="2"/>
+<text font-size="15" fill="#1e1e1e"><tspan x="205" y="58.9">cases</tspan><tspan x="205" y="79.9">渲染评测用例</tspan></text>
+<path d="M 164 64 L 180 64" fill="none" stroke="#495057" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><polygon points="180,64 169,69.5 169,58.5" fill="#495057"/>
+<rect x="336" y="24" width="140" height="80" rx="12" fill="#d0bfff" stroke="#1e1e1e" stroke-width="2"/>
+<text font-size="15" fill="#1e1e1e"><tspan x="357" y="58.9">执行</tspan><tspan x="357" y="79.9">Agent / Model</tspan></text>
+<path d="M 320 64 L 336 64" fill="none" stroke="#495057" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><polygon points="336,64 325,69.5 325,58.5" fill="#495057"/>
+<rect x="492" y="24" width="140" height="80" rx="12" fill="#ffec99" stroke="#1e1e1e" stroke-width="2"/>
+<text font-size="15" fill="#1e1e1e"><tspan x="527" y="58.9">sessions/</tspan><tspan x="527" y="79.9">自动录制</tspan></text>
+<path d="M 476 64 L 492 64" fill="none" stroke="#495057" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><polygon points="492,64 481,69.5 481,58.5" fill="#495057"/>
+<rect x="648" y="24" width="140" height="80" rx="12" fill="#b2f2bb" stroke="#1e1e1e" stroke-width="2"/>
+<text font-size="15" fill="#1e1e1e"><tspan x="688" y="58.9">scorers</tspan><tspan x="688" y="79.9">四态判分</tspan></text>
+<path d="M 632 64 L 648 64" fill="none" stroke="#495057" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><polygon points="648,64 637,69.5 637,58.5" fill="#495057"/>
+<rect x="804" y="24" width="140" height="80" rx="12" fill="#e9ecef" stroke="#1e1e1e" stroke-width="2"/>
+<text font-size="15" fill="#1e1e1e"><tspan x="829" y="58.9">metrics</tspan><tspan x="829" y="79.9">聚合为报告列</tspan></text>
+<path d="M 788 64 L 804 64" fill="none" stroke="#495057" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><polygon points="804,64 793,69.5 793,58.5" fill="#495057"/>
+<text font-size="13" fill="#495057"><tspan x="363" y="142.13">每个 Case × Cell × Trial 产生一条结果</tspan></text>
+</svg>

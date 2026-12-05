@@ -53,7 +53,7 @@ icon: CheckCheck
 | 工作目录 | Benchmark 文件所在目录。 |
 | 相对路径 | `command[0]` 含 `/` 时相对 Benchmark 目录解析。 |
 | 超时 | 固定 60 秒。 |
-| 环境变量 | 只继承 `PATH`、`HOME`、`TMPDIR`、`LANG`、`LC_ALL`；不继承模型密钥。 |
+| 环境变量 | 只继承 `PATH`、`HOME`、`TMPDIR`、`LANG`、`LC_ALL`。不继承模型密钥。 |
 
 stdin：
 
@@ -84,12 +84,12 @@ stdout：
 
 约束：
 
-- `value` 必须在 `[0,1]`；
-- 缺少 `value`、非法 JSON、非零退出或超时都记为 scorer error，而不是判 0；
-- `label` 省略时按 `value` 推导；
+- `value` 必须在 `[0,1]`。
+- 缺少 `value`、非法 JSON、非零退出或超时都记为 scorer error，而不是判 0。
+- `label` 省略时按 `value` 推导。
 - `status` 省略时为 `scored`。
 
-没有 `image`、`runtime`、`env` 参数；需要隔离时把 `docker run` 写进 `command` 本身。
+没有 `image`、`runtime`、`env` 参数。需要隔离时把 `docker run` 写进 `command` 本身。
 
 ## 文件
 
@@ -131,13 +131,13 @@ stdout：
 | `in_order` | 期望调用是实际调用的子序列，允许额外调用 |
 | `any_order` | 期望调用都出现，顺序不限，允许额外调用 |
 
-- `match` 必填；
-- `ignore_args: true` 只比较工具名；
-- `threshold` 默认 `1.0`；每轮分别匹配后取平均值，低于阈值即判定为 fail；
-- 参数按 JSON 归一化后比较，数值类型不影响结果；
-- 实际工具调用来自 session records；`builtin` 与 `acp` 都会产生工具记录。
+- `match` 必填。
+- `ignore_args: true` 只比较工具名。
+- `threshold` 默认 `1.0`。每轮分别匹配后取平均值，低于阈值即判定为 fail。
+- 参数按 JSON 归一化后比较，数值类型不影响结果。
+- 实际工具调用来自 session records。`builtin` 与 `acp` 都会产生工具记录。
 
-多轮 case 的 `turns[].trajectory` 按轮次分别匹配；没有 `trajectory` 的轮次不参与评分。
+多轮评测用例的 `turns[].trajectory` 按轮次分别匹配。没有 `trajectory` 的轮次不参与评分。
 
 ## 效率
 
@@ -166,4 +166,4 @@ stdout：
     samples: 2
 ```
 
-详见 [LLM Judge](/docs/user/how-to-guides/grading/llm-judge)。
+详见[配置 LLM 评审](/docs/user/how-to-guides/benchmarks/llm-judge)。

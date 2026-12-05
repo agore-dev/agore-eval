@@ -79,7 +79,7 @@ scorers:
 执行顺序：
 
 ```text
-prompt + case.input → Agent → Final
+prompt + case.turns[0].input → Agent → Final
 Final → answer.extract → Answer
 Answer + Expected → command grader → Score
 ```
@@ -110,10 +110,10 @@ agore-eval benchmark sync ./examples/matharena-apex
 agore-eval benchmark sync --offline ./examples/matharena-apex
 
 # 校验目标版本，不写入
-agore-eval benchmark sync ./examples/matharena-apex@1.0.2
+agore-eval benchmark sync ./examples/matharena-apex@1.0.3
 
 # 重新封存 lock，并把版本写成目标版本
-agore-eval benchmark sync --apply ./examples/matharena-apex@1.0.2
+agore-eval benchmark sync --apply ./examples/matharena-apex@1.0.3
 ```
 
 `--apply` 不会自动推进已有的 revision/ref，只会在当前 pin 上重算 hash 并封存；上游确实变化时，先审查 diff，再手动更新 lock 中的 revision/ref，然后 `--apply`。

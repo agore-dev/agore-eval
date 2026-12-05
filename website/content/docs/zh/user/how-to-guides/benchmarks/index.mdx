@@ -1,0 +1,62 @@
+---
+title: 编写 Benchmark
+description: 声明题目来源、判分规则与报告口径。
+icon: FlaskConical
+---
+
+一份 Benchmark 就是一个 YAML 文件，声明评测方法的四个部分：
+
+```yaml
+apiVersion: agore-eval/v2
+kind: Benchmark
+metadata: {name: demo}
+data:                      # 题目数据来源：本地 JSONL 或 HuggingFace 数据集
+  source: file
+  path: ./data.jsonl
+cases:                     # 每一行数据如何渲染成一个评测用例
+  - id: "{{ .Row.id }}"
+    turns:
+      - input: "{{ .Row.question }}"
+scorers:                   # 判分规则，每个用例执行完按顺序运行
+  - ref: exact
+    args: {value: "{{ .Case.Expected.answer }}"}
+metrics:                   # 报告表格展示哪些列、如何聚合
+  - name: pass_rate
+    type: rate
+    numerator: {status: passed}
+    denominator: {status: scored}
+    format: percent
+```
+
+这四部分与执行主体无关：同一份 Benchmark 可以配合任意 Agent 或 Model 使用，受测对象由 Evaluation 声明。
+
+<ImageZoom
+  src="/docs/diagrams/data-pipeline.svg"
+  width={968}
+  height={170}
+  alt="从一行数据到报告一列的流水线"
+  caption="一行数据如何变成报告中的一列"
+/>
+
+每个 Case × Cell × Trial 执行完后按顺序运行 scorer，结果有四种状态：
+
+| 状态 | 含义 |
+|---|---|
+| `passed` | 所有非 skipped scorer 都通过。 |
+| `failed` | 至少一个 scorer 返回 fail。 |
+| `error` | driver 执行失败，或 scorer 运行出错。 |
+| `skipped` | 所有 scorer 都 skipped/pending。 |
+
+driver 返回非空 `Error` 时不会继续评分，结果直接为 `error`。
+
+按任务选择入口：
+
+| 目标 | 入口 |
+|---|---|
+| 题目来自 JSONL 文件或 HuggingFace 数据集 | [编写数据集](/docs/user/how-to-guides/benchmarks/datasets) |
+| 编写单轮或多轮评测用例 | [编写评测用例](/docs/user/how-to-guides/benchmarks/cases) |
+| 组合内置 scorer，或接入外部判分 | [编写评分器](/docs/user/how-to-guides/benchmarks/write-scorers) |
+| 主观质量维度交给 judge 模型 | [配置 LLM 评审](/docs/user/how-to-guides/benchmarks/llm-judge) |
+| 自定义报告的聚合口径 | [定义指标](/docs/user/how-to-guides/benchmarks/metrics) |
+
+字段与约束的完整清单见 [Benchmark 参考](/docs/user/reference/config/benchmark)。

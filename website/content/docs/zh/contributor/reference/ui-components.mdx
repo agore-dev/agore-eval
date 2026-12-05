@@ -138,7 +138,7 @@ ui.StatusLine(ui.StatusSuccess, "ok")   // ✓ ok
 | `StatusInfo` | `·` | 普通信息 |
 
 <Callout title="使用约定">
-  结论行放在输出底部（例如 `✓ ok`、`✓ created`、`✓ 1 passed`）；逐条进度使用 `StatusMark`；颜色与符号不在 CLI 命令中硬编码。
+  结论行放在输出底部（例如 `✓ ok`、`✓ created`、`✓ 1 passed`）。逐条进度使用 `StatusMark`。颜色与符号不在 CLI 命令中硬编码。
 </Callout>
 
 当前用于：`validate` 底部结论、`eval` 逐条进度与底部结论、`init` 底部结论、`models refresh` 底部结论。
@@ -181,7 +181,7 @@ ui.Spinner("Refreshing catalog", fn)
 组件选择：行列数据用 `Table`，key/value 用 `Properties`，文件列表用 `FileTree`，下一步命令用 `Steps`，动作/结果结论用 `StatusLine`，运行中临时状态用 `Progress`。
 
 <Callout title="输出纪律">
-  结论统一放到底部；状态不在 CLI 中用 `ui.Green` / `ui.Red` / `ui.Yellow` 拼装；非 TTY 输出保持无 ANSI、可脚本消费。
+  结论统一放到底部。状态不在 CLI 中用 `ui.Green` / `ui.Red` / `ui.Yellow` 拼装。非 TTY 输出保持无 ANSI、可脚本消费。
 </Callout>
 
 ## 使用位置
@@ -195,4 +195,4 @@ ui.Spinner("Refreshing catalog", fn)
 | `models refresh` | `Properties`、`StatusLine`、`Spinner` |
 | `report` / `show` | `Markdown`、`JSON` |
 
-`eval` 与 `report` 的交互式 TUI（`internal/cli/tui_*.go`）另使用 `bubbles/table`（单行密集表格，Selected 样式实现整行选中）、手写过滤表单（`/` 打开）、`bubbles/viewport`、`bubbles/help`（键位栏）与 ntcharts `linechart`（通过率趋势）；每 cell 条形图因 ntcharts barchart 在单 cell 下标签与条宽不可用，改为手工渲染。应用框架（`tui_chrome.go` + `tui_modal.go`）提供 k9s 风格元素：lipgloss.Border 绘制的标题外框、右置 Logo 页眉、公共模态框组件（统一 header/content/footer，crush 风格边框与底色区分）。
+`eval` 与 `report` 的交互式 TUI（`internal/cli/tui_*.go`）另使用 `bubbles/table`（单行密集表格，Selected 样式实现整行选中）、手写过滤表单（`/` 打开）、`bubbles/viewport`、`bubbles/help`（键位栏）与 ntcharts `linechart`（通过率趋势）。每 cell 条形图因 ntcharts barchart 在单 cell 下标签与条宽不可用，改为手工渲染。应用框架（`tui_chrome.go` + `tui_modal.go`）提供 k9s 风格元素：lipgloss.Border 绘制的标题外框、右置 Logo 页眉、公共模态框组件（统一 header/content/footer，crush 风格边框与底色区分）。

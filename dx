@@ -114,7 +114,7 @@ cmd_models() {
 cmd_demo() {
   for dep in ffmpeg ttyd; do
     if ! need "$dep"; then
-      die "vhs 运行需要 $dep。安装：brew install ffmpeg ttyd，或在 mise.toml [tools] 中追加 $dep（均已在 mise 注册表注册）。"
+      die "vhs 运行需要 $dep。安装：brew install ffmpeg ttyd，或在 mise.toml [tools] 中追加 ${dep}（均已在 mise 注册表注册）。"
     fi
   done
   ensure_build
@@ -137,6 +137,49 @@ cmd_demo() {
   echo "dx: 已同步 website/public/demo.gif（文档站引用）"
 }
 
+# ---------- 文档快照 ----------
+
+# docs-snapshots：把教程中的终端输出录成真实 vhs 快照（website/public/docs/terminal/*.gif）。
+# 每个 tape 在准备好的目录中执行：first-* 在已 init 的空目录，tiny-*/smoke-* 在 tinyMMLU 示例副本中。
+# tiny-eval 与 smoke-eval 需要真实模型（DEEPSEEK_API_KEY）；Key 缺失时跳过并提示补录。
+cmd_snapshots() {
+  for dep in ffmpeg ttyd; do
+    if ! need "$dep"; then
+      die "vhs 运行需要 $dep。安装：brew install ffmpeg ttyd，或在 mise.toml [tools] 中追加 ${dep}（均已在 mise 注册表注册）。"
+    fi
+  done
+  ensure_build
+  local root tmp out t base d
+  root=$(pwd)
+  out=website/public/docs/terminal
+  tmp=$(mktemp -d)
+  trap "rm -rf '$tmp'" EXIT
+  mkdir -p "$out" "$tmp/first-fresh" "$tmp/first" "$tmp/tiny"
+  (cd "$tmp/first" && "$root/bin/agore-eval" init >/dev/null)
+  cp -R "$root/examples/tiny-mmlu/." "$tmp/tiny/"
+  for t in "$root"/demo/docs/*.tape; do
+    base=$(basename "$t" .tape)
+    case "$base" in
+      first-init) d="$tmp/first-fresh" ;;
+      first-*) d="$tmp/first" ;;
+      tiny-*|smoke-*) d="$tmp/tiny" ;;
+      *) d="$tmp" ;;
+    esac
+    case "$base" in
+      tiny-eval|smoke-eval)
+        if [ -z "${DEEPSEEK_API_KEY:-}" ]; then
+          echo "dx: 跳过 ${base}（需要 DEEPSEEK_API_KEY；设置后重跑 ./dx docs-snapshots 补录）" >&2
+          continue
+        fi
+        ;;
+    esac
+    echo "dx: 录制 $base" >&2
+    (cd "$d" && PATH="$root/bin:$PATH" vhs "$t")
+    mv "$d/$base.gif" "$root/$out/$base.gif"
+    echo "dx: 已写出 $out/$base.gif" >&2
+  done
+}
+
 # ---------- 文档站 ----------
 
 ensure_docs_deps() {
@@ -150,6 +193,10 @@ cmd_docs_install() { (cd website && npm ci); }
 cmd_docs_dev()     { (cd website && ensure_docs_deps && npm run dev); }
 cmd_docs_build()   { (cd website && ensure_docs_deps && npm run build); }
 cmd_docs_types()   { (cd website && ensure_docs_deps && npm run types:check); }
+
+cmd_diagrams() {
+  node website/scripts/render-diagrams.mjs
+}
 
 # ---------- 其他 ----------
 
@@ -178,8 +225,10 @@ dx — agore-eval 工程命令统一入口（原子化子命令；mise task 编�
 
 Demo
   dx demo            录制 README 演示 GIF（vhs；脚本 demo/demo.tape，需 ffmpeg 与 ttyd）
+  dx docs-snapshots  录制文档终端快照（demo/docs/*.tape → website/public/docs/terminal/；tiny-eval 与 smoke-eval 需 DEEPSEEK_API_KEY）
 
 文档站
+  dx diagrams        渲染 website/diagrams/*.excalidraw → website/public/docs/diagrams/*.svg
   dx docs-install    安装依赖（npm ci）
   dx docs-dev        开发服务器 http://localhost:3000
   dx docs-build      生产构建
@@ -198,8 +247,9 @@ CMD=${1:-help}
 
 case "$CMD" in
   build|test|vet|lint|fmt|check|release-check|eval|validate|report|models) NEED=go ;;
-  docs-install|docs-dev|docs-build|docs-types) NEED=node ;;
+  docs-install|docs-dev|docs-build|docs-types|diagrams) NEED=node ;;
   demo) NEED=vhs ;;
+  docs-snapshots) NEED=vhs ;;
   clean) cmd_clean; exit 0 ;;
   help|-h|--help) usage; exit 0 ;;
   *) usage >&2; die "未知命令：$CMD" ;;
@@ -225,8 +275,10 @@ case "$CMD" in
   report)       cmd_report "$@" ;;
   models)       cmd_models "$@" ;;
   demo)         cmd_demo ;;
+  docs-snapshots) cmd_snapshots ;;
   docs-install) cmd_docs_install ;;
   docs-dev)     cmd_docs_dev ;;
   docs-build)   cmd_docs_build ;;
   docs-types)   cmd_docs_types ;;
+  diagrams)     cmd_diagrams ;;
 esac

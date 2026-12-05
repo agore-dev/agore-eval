@@ -1,0 +1,85 @@
+---
+title: 定义指标
+description: 用 MetricSpec 自定义报告的聚合口径。
+icon: Gauge
+---
+
+`metrics` 决定报告表格展示哪些列、如何计算。省略时使用默认四项：`pass_rate`、`mean_score`、`cost_usd`、`latency_ms`。需要其他口径（例如 p95 延迟、某个 scorer 的通过率、总成本）时，在 Benchmark 中定义 MetricSpec。字段与算法的完整清单见 [Metrics 参考](/docs/user/reference/runtime/metrics)。
+
+## 常用配方
+
+```yaml
+metrics:
+  # 通过率：passed 占已评分结果的比例
+  - name: pass_rate
+    type: rate
+    numerator: {status: passed}
+    denominator: {status: scored}
+    format: percent
+  # 单个 scorer 的通过率：exact 判 pass 的比例
+  - name: exact_pass_rate
+    type: rate
+    numerator: {scorer: exact, scorer_status: pass}
+    denominator: {scorer: exact}
+    format: percent
+  # p95 延迟：对每次结果的延迟毫秒数取 95 分位
+  - name: p95_latency
+    type: percentile
+    source: usage.latency_ms
+    percentile: 95
+    format: ms
+  # 总成本：把每次结果的成本求和
+  - name: total_cost
+    type: sum
+    source: usage.cost_usd
+    format: usd
+  # 错误数：只数状态为 error 的结果
+  - name: errors
+    type: count
+    filter: {status: error}
+```
+
+<ImageZoom
+  src="/docs/diagrams/metrics-pipeline.svg"
+  width={878}
+  height={123}
+  alt="一个 metric 的聚合管道"
+  caption="每个指标都是一条管道：筛选 → 取数 → 聚合 → 格式化"
+/>
+
+## source
+
+`source` 指定数值指标从哪里取数：
+
+| source | 含义 |
+|---|---|
+| `score` | 结果综合分。 |
+| `score.<name>` | 指定 scorer 的分数。 |
+| `usage.cost_usd` / `usage.latency_ms` | 成本与延迟。 |
+| `usage.input_tokens` / `usage.output_tokens` | token 用量。 |
+| `usage.steps` | 工具调用或步数。 |
+| `trial` | trial 序号。 |
+
+## filter
+
+`filter` 缩小聚合范围，可用于数值聚合与 `count`：
+
+| 字段 | 说明 |
+|---|---|
+| `status` | 结果状态（`passed` / `failed` / `error` / `skipped`）。`!` 前缀取反，如 `!skipped`。 |
+| `trial` | trial 序号。 |
+| `scorer` / `scorer_status` | 按 scorer 名称与 pass / fail / skip 过滤。 |
+| `turn` | 轮次。 |
+
+`rate` 类型用 `numerator` / `denominator` 各写一个过滤器。`denominator` 省略时使用全部结果。
+
+## format
+
+`format` 决定展示格式：`number`（默认）、`percent`、`usd`、`ms`、`integer`、`raw`。
+
+## 约束
+
+- `name` 匹配 `[a-z][a-z0-9_]*`，同一 Benchmark 内唯一。
+- `percentile` 类型的 `percentile` 取值范围是 `0 < percentile <= 100`。
+- `rate` 必须提供 `numerator` 或 `filter`。
+- 未知 name、type、source 或重复 name 会在加载时失败。

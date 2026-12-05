@@ -1,12 +1,12 @@
 ---
-title: 第一次真实评测：tinyMMLU
+title: 评测 tinyMMLU 数据集
 description: 用 tinyMMLU 的 100 道题跑完 validate、eval 与 report。
 icon: Play
 ---
 
-本教程使用真实的 tinyMMLU 数据集完成一次模型评测：校验、运行 100 题、生成报告。全程约 1–2 分钟，单次成本约 **$0.03（off-peak；peak 时段约 $0.06）**。
+本教程使用真实的 tinyMMLU 数据集完成一次模型评测：校验、运行 100 题、生成报告。全程约 1–2 分钟，单次成本约 **$0.03（off-peak，peak 时段约 $0.06）**。
 
-终点是一份 tinyMMLU 报告：100 个结果、0 个执行错误、一个可读的通过率。分数会因模型采样略有波动，这属于正常现象；出现 `error` 才是需要排查的信号。开始前请确认 `agore-eval` 已安装，并准备好一个 DeepSeek API Key。
+终点是一份 tinyMMLU 报告：100 个结果、0 个执行错误、一个可读的通过率。分数会因模型采样略有波动，这属于正常现象。出现 `error` 才是需要排查的信号。开始前请确认 `agore-eval` 已安装，并准备好一个 DeepSeek API Key。
 
 <Steps>
 
@@ -25,7 +25,10 @@ icon: Play
   <File name="provider-deepseek.yaml" />
 </Files>
 
-其中 `benchmark.lock.json` 固定了数据集的版本与哈希，保证每次运行的题目完全一致；其余文件依次是 Evaluation、Benchmark、Agent、模型与 Provider 的定义。
+目录内容分两类：
+
+- `benchmark.lock.json`：固定数据集的版本与哈希，保证每次运行的题目完全一致。
+- 其余五个文件：Evaluation、Benchmark、Agent、模型与 Provider 的定义。
 
 </Step>
 
@@ -43,7 +46,7 @@ read -rs "DEEPSEEK_API_KEY?DeepSeek API key: "; export DEEPSEEK_API_KEY
 [ -n "$DEEPSEEK_API_KEY" ] && echo "key is set"
 ```
 
-tinyMMLU 使用 HuggingFace 公开数据集，首次运行需要网络；不需要 `HF_TOKEN`。
+tinyMMLU 使用 HuggingFace 公开数据集，首次运行需要网络。不需要 `HF_TOKEN`。
 
 </Step>
 
@@ -55,16 +58,15 @@ tinyMMLU 使用 HuggingFace 公开数据集，首次运行需要网络；不需�
 agore-eval validate eval.yaml
 ```
 
-输出节选如下：
+实际运行如下（真实拉取数据并校验 lock）：
 
-```text
- benchmark    tiny-mmlu
- trials       1
- cases        100
- models       resolved
-
-✓ ok  tiny-mmlu (1)
-```
+<ImageZoom
+  src="/docs/terminal/tiny-validate.gif"
+  width={760}
+  height={380}
+  alt="tinyMMLU 校验的实际输出"
+  caption="validate 的实际输出：100 个 case 展开且与 lock 匹配"
+/>
 
 `cases 100` 表示数据已展开且与 lock 匹配。若出现 `data hash ... does not match`，说明本地数据与锁定版本不一致，请先执行 `agore-eval benchmark sync ./` 查看变化，不要跳过。
 
@@ -78,21 +80,18 @@ agore-eval validate eval.yaml
 agore-eval eval eval.yaml
 ```
 
-TTY 下运行期间会显示交互式进度界面；完成后打印摘要（分数随采样波动）：
+TTY 下运行期间会显示交互式进度界面。完成后打印矩阵摘要（分数随采样波动）：
 
 ```text
- agent=agore-eval model=deepseek-flash   100   93.0%   0.930   $0.0324   2919 ms
- TOTAL                                      100   93.0%   0.930   $0.0324   2919 ms
-
-✓ 93 passed · 7 failed
+…
 ```
 
 请留意两处信号：
 
-- `100 results`：所有题目都已执行，没有中途遗漏；
-- 底部没有 `error`：模型、数据、答案抽取与判分的整个流程均正常。
+- 结果数与 case 数一致，没有中途遗漏。
+- 结果中没有 `error`，说明模型、数据、答案抽取与判分的整个流程均正常。
 
-`$0.0324` 是按 Model 配置的 off-peak 单价计算的；如果运行在 peak 时段，实际账单约为两倍。
+成本按 Model 配置的单价估算：off-peak 约 $0.03，peak 时段约为两倍。
 
 </Step>
 
@@ -121,10 +120,10 @@ agore-eval show report.md
 
 完整报告的 Details 中可以看到：
 
-- `Input`：数据集提供的格式化题目文本；
-- `Final`：模型的原始输出；
-- `Answer`：`choice` 抽取出的选项字母；
-- `Scores`：`exact` 的判定结果。
+- `Input`：数据集提供的格式化题目文本。
+- `Final`：模型的原始输出。
+- `Answer`：按 Benchmark 的 `answer` 规则从响应中抽取的最终答案（这里用 `choice` 取选项字母，抽取规则详见[编写评测用例](/docs/user/how-to-guides/benchmarks/cases)）。
+- `Scores`：`exact`（逐字匹配）的判定结果。
 
 打开 HTML 版本：
 
@@ -140,15 +139,11 @@ agore-eval report latest --format html -o report.html
 
 ```files
 runs/<run-id>/
-├── run.json
-├── results.jsonl
-├── cases.json
-├── sessions/
-├── summary.json
-└── report.md
+├── report.md
+└── sessions/
 ```
 
-其中 `summary.json` 适合脚本消费，`results.jsonl` 保留逐题输入、输出、答案与分数，`sessions/<id>/session.jsonl` 保存完整会话与 workspace 快照。
+`report.md` 是可存档的完整报告。`sessions/` 保存每个用例的完整会话与 workspace 快照，回放方式见[录制与回放](/docs/user/how-to-guides/operate/record-replay)。
 
 </Step>
 
@@ -156,6 +151,6 @@ runs/<run-id>/
 
 ## 下一步
 
-- 想先花不到一美分验证 Key 和流程：[如何运行低成本冒烟评测](/docs/user/how-to-guides/evaluate/run-low-cost-smoke)
+- 想先花不到一美分验证 Key 和流程：[低成本冒烟评测](/docs/user/how-to-guides/operate/run-low-cost-smoke)
 - 想理解为什么默认演示选 tinyMMLU：[关于默认演示](/docs/user/explanation/default-demo)
 - 想评测更难的数据集：[MathArena Apex 示例](https://github.com/agore-dev/agore-eval/tree/main/examples/matharena-apex)

@@ -177,7 +177,7 @@ type Benchmark struct {
 	Answer     *AnswerSpec       `yaml:"answer,omitempty"`
 	Cases      []core.CaseSpec   `yaml:"cases,omitempty"`
 	Scorers    []core.GraderSpec `yaml:"scorers"`
-	Metrics    []string          `yaml:"metrics,omitempty"`
+	Metrics    []core.MetricSpec `yaml:"metrics,omitempty"`
 	SourcePath string            `yaml:"-"`
 	SourceDir  string            `yaml:"-"`
 	LockPath   string            `yaml:"-"`
@@ -413,7 +413,7 @@ func prepareBenchmark(b *Benchmark) error {
 	}
 	b.Lock = lk
 	if len(b.Metrics) == 0 {
-		b.Metrics = []string{"pass_rate", "mean_score", "cost_usd", "latency_ms"}
+		b.Metrics = core.DefaultMetrics()
 	}
 	if b.Data != nil {
 		if b.Data.Source == "" {
@@ -889,11 +889,8 @@ func validateBenchmark(b *Benchmark) error {
 		}
 	}
 	for i, c := range b.Cases {
-		if c.Input == "" && len(c.Turns) == 0 {
-			return fmt.Errorf("case %d: input or turns is required", i)
-		}
-		if c.Input != "" && len(c.Turns) > 0 {
-			return fmt.Errorf("case %d: input and turns cannot both be set", i)
+		if len(c.Turns) == 0 {
+			return fmt.Errorf("case %d: turns is required", i)
 		}
 		for j, turn := range c.Turns {
 			if turn.Input == "" {
@@ -941,13 +938,13 @@ func validateBenchmark(b *Benchmark) error {
 	}
 	seen := map[string]bool{}
 	for _, metric := range b.Metrics {
-		if !ValidateMetric(metric) {
-			return fmt.Errorf("unknown metric %q", metric)
+		if err := core.ValidateMetricSpec(metric); err != nil {
+			return err
 		}
-		if seen[metric] {
-			return fmt.Errorf("duplicate metric %q", metric)
+		if seen[metric.Name] {
+			return fmt.Errorf("duplicate metric %q", metric.Name)
 		}
-		seen[metric] = true
+		seen[metric.Name] = true
 	}
 	return nil
 }
@@ -1156,9 +1153,6 @@ func expandCase(c core.CaseSpec, data any) (core.CaseSpec, error) {
 	if out.ID, err = renderDataTemplate(c.ID, data); err != nil {
 		return out, err
 	}
-	if out.Input, err = renderDataTemplate(c.Input, data); err != nil {
-		return out, err
-	}
 	if c.Workspace != "" {
 		if out.Workspace, err = renderDataTemplate(c.Workspace, data); err != nil {
 			return out, err
@@ -1172,23 +1166,21 @@ func expandCase(c core.CaseSpec, data any) (core.CaseSpec, error) {
 	if out.Trajectory, err = renderExpectedCalls(c.Trajectory, data); err != nil {
 		return out, err
 	}
-	if len(c.Turns) > 0 {
-		out.Turns = make([]core.TurnSpec, 0, len(c.Turns))
-		for _, turn := range c.Turns {
-			rendered := core.TurnSpec{}
-			if rendered.Input, err = renderDataTemplate(turn.Input, data); err != nil {
-				return out, err
-			}
-			if turn.Expected != nil {
-				if rendered.Expected, err = renderDataMap(turn.Expected, data); err != nil {
-					return out, err
-				}
-			}
-			if rendered.Trajectory, err = renderExpectedCalls(turn.Trajectory, data); err != nil {
-				return out, err
-			}
-			out.Turns = append(out.Turns, rendered)
+	out.Turns = make([]core.TurnSpec, 0, len(c.Turns))
+	for _, turn := range c.Turns {
+		rendered := core.TurnSpec{}
+		if rendered.Input, err = renderDataTemplate(turn.Input, data); err != nil {
+			return out, err
 		}
+		if turn.Expected != nil {
+			if rendered.Expected, err = renderDataMap(turn.Expected, data); err != nil {
+				return out, err
+			}
+		}
+		if rendered.Trajectory, err = renderExpectedCalls(turn.Trajectory, data); err != nil {
+			return out, err
+		}
+		out.Turns = append(out.Turns, rendered)
 	}
 	if c.Metadata != nil {
 		if out.Metadata, err = renderDataMap(c.Metadata, data); err != nil {
@@ -1376,27 +1368,7 @@ func RenderValue(v any, data TemplateData) (any, error) {
 	}
 }
 
-var (
-	metricName = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
-	envName    = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
-)
-
-var supportedMetrics = map[string]bool{
-	"pass_rate":  true,
-	"mean_score": true,
-	"cost_usd":   true,
-	"latency_ms": true,
-	"error_rate": true,
-	"total":      true,
-	"passed":     true,
-	"failed":     true,
-	"errors":     true,
-	"skipped":    true,
-}
-
-func ValidateMetric(metric string) bool {
-	return metricName.MatchString(metric) && supportedMetrics[metric]
-}
+var envName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
 func (l *Loaded) computeHash() (string, error) {
 	type source struct {

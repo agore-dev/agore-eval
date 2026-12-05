@@ -38,8 +38,9 @@ answer:
   extract: choice
 cases:
   - id: "tiny-mmlu-{{ .RowIndex }}"
-    input: |
-      {{ .Row.input_formatted }}
+    turns:
+      - input: |
+          {{ .Row.input_formatted }}
     expected:
       answer: "{{ letter .Row.answer }}"
 scorers:

@@ -1,9 +1,10 @@
 {
-  "title": "运行与观测",
+  "title": "运行与分发",
   "pages": [
     "index",
     "run-and-report",
-    "benchmark-lock",
+    "record-replay",
+    "run-low-cost-smoke",
     "ci"
   ]
 }

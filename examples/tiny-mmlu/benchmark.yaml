@@ -2,7 +2,7 @@ apiVersion: agore-eval/v2
 kind: Benchmark
 metadata:
   name: tiny-mmlu
-  version: "1.0.2"
+  version: "1.0.3"
   description: tinyMMLU (100-question MMLU subset) for a cheap default demo
 data:
   source: huggingface
@@ -13,12 +13,12 @@ answer:
   extract: choice
 cases:
   - id: "tiny-mmlu-{{ .RowIndex }}"
-    input: |
-      {{ .Row.input_formatted }}
+    turns:
+      - input: |
+          {{ .Row.input_formatted }}
     expected:
       answer: "{{ letter .Row.answer }}"
 scorers:
   - ref: exact
     args:
       value: "{{ .Case.Expected.answer }}"
-metrics: [pass_rate, mean_score, cost_usd, latency_ms]

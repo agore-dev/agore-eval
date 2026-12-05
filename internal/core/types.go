@@ -65,24 +65,23 @@ func (c Cell) Label() string {
 
 // Run is the persisted metadata of one Evaluation execution.
 type Run struct {
-	ID          string     `json:"id"`
-	Evaluation  string     `json:"evaluation"`
-	Version     string     `json:"version,omitempty"`
-	Description string     `json:"description,omitempty"`
-	ConfigHash  string     `json:"config_hash"`
-	Source      string     `json:"source,omitempty"`
-	Metrics     []string   `json:"metrics,omitempty"`
-	StartedAt   time.Time  `json:"started_at"`
-	FinishedAt  *time.Time `json:"finished_at,omitempty"`
-	Cells       []Cell     `json:"cells"`
-	Trials      int        `json:"trials"`
-	ResultsFile string     `json:"results_file"`
+	ID          string       `json:"id"`
+	Evaluation  string       `json:"evaluation"`
+	Version     string       `json:"version,omitempty"`
+	Description string       `json:"description,omitempty"`
+	ConfigHash  string       `json:"config_hash"`
+	Source      string       `json:"source,omitempty"`
+	Metrics     []MetricSpec `json:"metrics,omitempty"`
+	StartedAt   time.Time    `json:"started_at"`
+	FinishedAt  *time.Time   `json:"finished_at,omitempty"`
+	Cells       []Cell       `json:"cells"`
+	Trials      int          `json:"trials"`
+	ResultsFile string       `json:"results_file"`
 }
 
 type CaseSpec struct {
 	ID         string             `json:"id" yaml:"id"`
-	Input      string             `json:"input,omitempty" yaml:"input,omitempty"`
-	Turns      []TurnSpec         `json:"turns,omitempty" yaml:"turns,omitempty"`
+	Turns      []TurnSpec         `json:"turns" yaml:"turns"`
 	Workspace  string             `json:"workspace,omitempty" yaml:"workspace,omitempty"`
 	Expected   map[string]any     `json:"expected,omitempty" yaml:"expected,omitempty"`
 	Trajectory []ExpectedToolCall `json:"trajectory,omitempty" yaml:"trajectory,omitempty"`
@@ -90,21 +89,28 @@ type CaseSpec struct {
 	Metadata   map[string]any     `json:"metadata,omitempty" yaml:"metadata,omitempty"`
 }
 
-// TurnSpec is one user turn of a multi-turn case. A case uses either Input or
-// Turns, never both.
+// TurnSpec is one user turn. Every case has at least one turn; a single-turn
+// case is simply a case with one turn.
 type TurnSpec struct {
 	Input      string             `json:"input" yaml:"input"`
 	Expected   map[string]any     `json:"expected,omitempty" yaml:"expected,omitempty"`
 	Trajectory []ExpectedToolCall `json:"trajectory,omitempty" yaml:"trajectory,omitempty"`
 }
 
-// CaseTurns returns the normalized turn list. Single-turn cases become one turn.
-func (c CaseSpec) CaseTurns() []TurnSpec {
-	if len(c.Turns) > 0 {
-		return c.Turns
+// CaseTurns returns the case turns.
+func (c CaseSpec) CaseTurns() []TurnSpec { return c.Turns }
+
+// Input is the first turn input. It exists for templates and convenience; the
+// canonical configuration field is turns.
+func (c CaseSpec) Input() string {
+	if len(c.Turns) == 0 {
+		return ""
 	}
-	return []TurnSpec{{Input: c.Input, Expected: c.Expected, Trajectory: c.Trajectory}}
+	return c.Turns[0].Input
 }
+
+// FirstInput is the same as Input, for Go callers.
+func (c CaseSpec) FirstInput() string { return c.Input() }
 
 type GraderSpec struct {
 	Ref  string         `json:"ref" yaml:"ref"`

@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 808 417" width="808" height="417" font-family='-apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif'>
+<rect x="0" y="0" width="808" height="417" fill="#ffffff"/>
+<rect x="24" y="24" width="340" height="300" rx="12" fill="none" stroke="#1e1e1e" stroke-width="2"/>
+<text font-size="15" fill="#1e1e1e"><tspan x="172" y="51.15">宿主机</tspan></text>
+<rect x="54" y="74" width="280" height="55" rx="12" fill="#e9ecef" stroke="#1e1e1e" stroke-width="2"/>
+<text font-size="15" fill="#1e1e1e"><tspan x="139" y="106.9">case workspace</tspan></text>
+<rect x="54" y="169" width="280" height="55" rx="12" fill="#e9ecef" stroke="#1e1e1e" stroke-width="2"/>
+<text font-size="15" fill="#1e1e1e"><tspan x="106" y="201.9">harness（评测框架进程）</tspan></text>
+<text font-size="12" fill="#1e1e1e"><tspan x="89" y="259.32">注入环境变量（-e）</tspan><tspan x="89" y="277.32">AGORE_EVAL_RUN_ID / CASE_ID / …</tspan></text>
+<text font-size="12" fill="#e03131"><tspan x="79" y="305.12">AGORE_EVAL_MODEL_API_KEY ✕ 不注入</tspan></text>
+<rect x="464" y="24" width="320" height="300" rx="12" fill="#ffec99" stroke="#1e1e1e" stroke-width="2"/>
+<text font-size="15" fill="#1e1e1e"><tspan x="535" y="51.15">容器（sandbox: docker）</tspan></text>
+<rect x="494" y="74" width="260" height="55" rx="12" fill="#ffec99" stroke="#1e1e1e" stroke-width="2"/>
+<text font-size="15" fill="#1e1e1e"><tspan x="568" y="106.9">/work（挂载点）</tspan></text>
+<rect x="494" y="169" width="260" height="55" rx="12" fill="#b2f2bb" stroke="#1e1e1e" stroke-width="2"/>
+<text font-size="15" fill="#1e1e1e"><tspan x="538" y="201.9">Agent 进程 · cwd = /work</tspan></text>
+<path d="M 334 101 L 494 101" fill="none" stroke="#495057" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><polygon points="494,101 483,106.5 483,95.5" fill="#495057"/>
+<text font-size="13" fill="#495057"><tspan x="393" y="89.13">-v 挂载</tspan></text>
+<path d="M 334 196 L 494 196" fill="none" stroke="#495057" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><polygon points="494,196 483,201.5 483,190.5" fill="#495057"/>
+<text font-size="13" fill="#495057"><tspan x="393" y="184.13">-e 注入</tspan></text>
+<path d="M 624 324 L 624 364" fill="none" stroke="#e03131" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="9 6"/><polygon points="624,364 618.5,353 629.5,353" fill="#e03131"/>
+<text font-size="13" fill="#e03131"><tspan x="534" y="389.13">✕ network: none（默认禁网）</tspan></text>
+</svg>
