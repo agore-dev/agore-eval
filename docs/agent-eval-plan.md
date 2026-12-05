@@ -27,7 +27,7 @@ Stage 1 至 Stage 8 已按顺序落地，全部提交位于本地 `main` 分支�
 - `definitions.providers` 与 `kind: Provider` 在代码中保留只读兼容路径，公开文档只描述 Model 内联网关字段。
 - MCP Gateway 的 loopback 端点是 `/mcp/<name>`。`run` 生命周期通过 `?session=<id>` 归属记录，而不是把 session 放进路径。
 - `supportedMetrics` 在六个核心指标之外还接受 `error_rate`，用于诊断。
-- `Setup` 命令目前只在 `cli` driver 中执行。
+- `Setup` 由 runner 在 driver 执行前统一执行，覆盖 `builtin`、`cli` 与直连 `model`。
 
 ---
 

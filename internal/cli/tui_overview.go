@@ -33,8 +33,12 @@ var costFill = lipgloss.NewStyle().Foreground(lipgloss.Color("12"))
 
 func (s *reportState) overviewView(w, h int) string {
 	if s.summary == nil || len(s.summary.Cells) == 0 {
+		msg := "尚无汇总"
+		if s.errMsg != "" {
+			msg = s.errMsg
+		}
 		trendH := min(10, max(5, h-1))
-		return panel("score trend (live)", s.trend.View(), w, trendH)
+		return panel("eval", ui.Render(ui.Dim, msg), w, trendH)
 	}
 	cells := s.summary.Cells
 	if s.selectedCell >= len(cells) {

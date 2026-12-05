@@ -15,7 +15,10 @@ export const translations = i18n
     },
   });
 
-export function baseOptions(locale: string): BaseLayoutProps {
+export function baseOptions(
+  locale: string,
+  { links = true }: { links?: boolean } = {},
+): BaseLayoutProps {
   return {
     nav: {
       title: (
@@ -29,19 +32,23 @@ export function baseOptions(locale: string): BaseLayoutProps {
       url: locale === 'zh' ? '/' : '/en',
     },
     githubUrl: `https://github.com/${gitConfig.user}/${gitConfig.repo}`,
-    links: [
-      {
-        text: locale === 'zh' ? '文档' : 'Docs',
-        url: locale === 'zh' ? '/docs' : '/en/docs',
-      },
-      {
-        text: locale === 'zh' ? '教程' : 'Tutorial',
-        url: locale === 'zh' ? '/docs/user/tutorials' : '/en/docs/user/tutorials',
-      },
-      {
-        text: locale === 'zh' ? '贡献者' : 'Contributors',
-        url: locale === 'zh' ? '/docs/contributor' : '/en/docs/contributor',
-      },
-    ],
+    ...(links
+      ? {
+          links: [
+            {
+              text: locale === 'zh' ? '文档' : 'Docs',
+              url: locale === 'zh' ? '/docs' : '/en/docs',
+            },
+            {
+              text: locale === 'zh' ? '教程' : 'Tutorial',
+              url: locale === 'zh' ? '/docs/user/tutorials' : '/en/docs/user/tutorials',
+            },
+            {
+              text: locale === 'zh' ? '贡献者' : 'Contributors',
+              url: locale === 'zh' ? '/docs/contributor' : '/en/docs/contributor',
+            },
+          ],
+        }
+      : {}),
   };
 }

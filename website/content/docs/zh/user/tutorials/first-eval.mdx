@@ -1,10 +1,10 @@
 ---
 title: 运行内置示例评测
-description: 用 init 生成的 Evaluation 跑完 inspect、eval 与 report。
+description: 用 init 生成的 Evaluation 依次执行 inspect、eval 与 report。
 icon: Play
 ---
 
-本教程使用内置示例完成一次完整评测：生成配置、校验、运行、查看报告。全程不需要 API Key，也不需要克隆仓库，约一分钟即可完成。开始前只需确认 `agore-eval` 已安装并位于 `PATH` 中。
+本教程用内置示例走一遍完整评测：生成配置、校验、运行、查看报告。全程不需要 API Key，也不需要克隆仓库，约一分钟即可完成。开始前确认 `agore-eval` 已安装并位于 `PATH` 中，并在一个空目录中执行。
 
 <Steps>
 
@@ -12,11 +12,11 @@ icon: Play
 
 ## 生成评测文件
 
+执行 `init`，在当前目录生成可运行的配置：
+
 ```bash
 agore-eval init
 ```
-
-`init` 在当前目录生成四个文件，并打印后续步骤：
 
 ```files
 .
@@ -34,22 +34,13 @@ agore-eval init
   caption="init 的实际输出：生成四个文件并打印后续步骤"
 />
 
-四个文件各司其职：
-
-- `eval.yaml`：Evaluation，声明受测对象。
-- `benchmark.yaml`：Benchmark，定义评测方法。
-- `agent-builtin.yaml` 与 `model-mock.yaml`：受测 Agent 与模型的定义。
-
-如需查看文件内容，可以使用 `cat eval.yaml`。
-
-生成的 Evaluation 如下：
+四个文件分别是 Evaluation、Agent、Model 与 Benchmark 定义。生成的 `eval.yaml` 摘录如下：
 
 ```yaml
 apiVersion: agore-eval/v2
 kind: Evaluation
 metadata:
   name: first-eval
-  version: "1"
 definitions:
   agents:
     agore-eval: ./agent-builtin.yaml
@@ -64,13 +55,7 @@ base:
 trials: 1
 ```
 
-其中几个字段值得注意：
-
-- `definitions` 把配置里使用的名字（`agore-eval`、`mock`、`first`）映射到对应的定义文件。
-- `base.agent: agore-eval` 指定内置 Agent 作为受测对象。
-- `base.model: mock` 指定脚本化模型，因此全程不需要 API Key。
-- `trials: 1` 表示每个组合只运行一次。调大它，同一评测用例会重复执行，用于观察模型采样带来的波动。
-- mock 模型并非直接返回固定文本，而是走完整的 Agent 循环：先调用 `list_dir` 工具，再根据工具结果给出最终回答。
+`base.model: mock` 指定[脚本化模型（Mock）](/docs/user/reference/glossary)，因此全程不需要 API Key。`trials: 1` 表示每个组合只运行一次，调大后同一[评测用例（Case）](/docs/user/reference/glossary)会重复执行，用于观察采样波动。字段含义见 [Evaluation 参考](/docs/user/reference/config/evaluation)。
 
 </Step>
 
@@ -78,13 +63,11 @@ trials: 1
 
 ## 校验
 
-运行之前，先校验配置：
-
 ```bash
 agore-eval inspect eval.yaml
 ```
 
-校验只读取配置，不运行 Agent。输出列出 Benchmark、cell 数与 case 数，并展开数据、解析模型：
+校验只读取配置，不运行 Agent。输出列出 Benchmark、矩阵、组合数与评测用例数，并完成模型解析：
 
 <ImageZoom
   src="/docs/terminal/first-inspect.gif"
@@ -94,7 +77,7 @@ agore-eval inspect eval.yaml
   caption="inspect 的实际输出：属性表与展开后的组合"
 />
 
-输出里的每个组合称为一个 `cell`。本例的 Evaluation 没有声明 `matrix` 变量轴，所以只有一个组合，即“内置 Agent + mock 模型”。引入 `matrix` 后，各轴列表按笛卡尔积展开成多个 cell。看到 `✓ ok` 即表示校验通过。
+结果行出现 `✓ valid` 即表示校验通过。
 
 </Step>
 
@@ -106,17 +89,17 @@ agore-eval inspect eval.yaml
 agore-eval eval eval.yaml
 ```
 
-TTY 下，运行期间会显示交互式进度界面（进度条、实时 cell 矩阵、最近结果，按 `q` 可取消）。结束后界面退出，stdout 打印矩阵摘要、运行 ID、下一步提示与结论：
+TTY 下会先显示居中的进度界面：旋转指示、进度条、百分比与已用时间。完成后自动切到报告屏，按 `q` 退出，stdout 打印矩阵摘要、运行 ID、下一步提示与结论：
 
 <ImageZoom
   src="/docs/terminal/first-eval.gif"
   width={860}
   height={620}
   alt="agore-eval eval 的实际运行录屏"
-  caption="eval 的实际运行：TUI 进度界面，按 q 后打印终态摘要"
+  caption="eval 的实际运行：居中的进度界面，完成后进入报告屏，按 q 后打印终态摘要"
 />
 
-摘要中 `pass_rate 100.0%` 表示唯一的结果通过了判分。评测运行以运行 ID 标识，`report latest` 引用最近一次运行。完整会话与工作目录快照由框架自动录制，查看与复用方式见[录制与回放](/docs/user/how-to-guides/operate/record-replay)。
+摘要中的 `pass_rate 100.0%` 表示唯一的结果通过了判分。[评测运行（Run）](/docs/user/reference/glossary)以运行 ID 标识，`report latest` 引用最近一次运行。
 
 </Step>
 
@@ -128,8 +111,6 @@ TTY 下，运行期间会显示交互式进度界面（进度条、实时 cell �
 agore-eval report latest
 ```
 
-`latest` 是最近一次 run 的别名，也可以换成 run 目录路径或 run ID。
-
 <ImageZoom
   src="/docs/tui-overview.png"
   width={1150}
@@ -138,7 +119,7 @@ agore-eval report latest
   caption="Overview：运行状态、通过率与成本"
 />
 
-`report` 支持 `--format md|html|json|junit`，也可以 `-o report.html` 将报告写入文件。
+报告屏出现 Overview、Explorer 与 Failures 三个视图，说明从配置到报告的整条链路工作正常。`report` 支持 `--format md|html|json|junit`，也可以用 `-o report.html` 写入文件。
 
 </Step>
 
@@ -146,8 +127,8 @@ agore-eval report latest
 
 ## 接下来
 
-至此，无需 API Key 的完整流程已经跑通：配置生成、校验、运行与报告。建议按以下顺序深入：
+至此，零 Key 条件下的完整流程已全部执行过一遍，报告也已生成。后续可以按以下顺序深入：
 
 - 用真实的 tinyMMLU 数据集评测模型：[评测 tinyMMLU 数据集](/docs/user/tutorials/tiny-mmlu)
-- 了解 Agent 与 Model 的评测差异：[评测对象](/docs/user/how-to-guides/evaluate)
+- 了解 Agent 与 Model 两类受测对象的接入差异：[评测对象](/docs/user/how-to-guides/evaluate)
 - 查看仓库中其它可运行示例：[示例](/docs/user/reference/examples)

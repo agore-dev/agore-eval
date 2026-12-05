@@ -4,23 +4,19 @@ description: 用 tinyMMLU 的 3 道题验证 API Key、数据、抽取与判分�
 icon: Zap
 ---
 
-正式运行 100 题之前，可以先用 3 道题确认模型凭据、数据与判分流程可用，成本低于一美分。
+正式运行 100 题之前，可以先用 3 道题确认模型凭据、数据与判分流程可用，成本低于一美分。开始前需要：
 
-<Steps>
+- tinyMMLU 示例目录，包含 `eval.yaml`、模型定义与数据锁定，可从 [tinyMMLU 示例](https://github.com/agore-dev/agore-eval/tree/main/examples/tiny-mmlu) 获取。
+- DeepSeek API Key，示例模型 `deepseek-flash` 通过 `DEEPSEEK_API_KEY` 读取。
+- 已安装的 `agore-eval` 命令。
 
-<Step>
-
-## 设置 API Key
+## 第 1 步：设置 API Key
 
 ```zsh
 read -rs "DEEPSEEK_API_KEY?DeepSeek API key: "; export DEEPSEEK_API_KEY
 ```
 
-</Step>
-
-<Step>
-
-## 只运行 3 题
+## 第 2 步：只运行 3 题
 
 在 tinyMMLU 示例目录中执行：
 
@@ -30,13 +26,9 @@ agore-eval eval eval.yaml \
   --concurrency 1
 ```
 
-`--limit 3` 在过滤后只取前 3 个评测用例。它只用于冒烟验证，不要用来生成正式结果。
+`--limit 3` 在过滤后只取前 3 个[评测用例（Case）](/docs/user/reference/glossary)。它只用于冒烟验证，不要用来生成正式结果。
 
-</Step>
-
-<Step>
-
-## 查看结果
+## 第 3 步：查看结果
 
 ```bash
 agore-eval report latest
@@ -44,28 +36,22 @@ agore-eval report latest
 
 报告摘要包含结果数、通过率、平均分、成本与延迟。终端输出以实际运行环境为准：
 
-```text
-...
-```
+<Terminal title="报告摘要">...</Terminal>
 
-3 题全部通过说明整个流程正常。单题通过与否并非重点，关键是结果中没有 `error`。
+判断标准只有一条：结果中没有 `error`。单题是否通过不是重点。
 
-</Step>
-
-<Step>
-
-## 排查
+## 如果失败
 
 | 现象 | 处理 |
 |---|---|
 | `402 Payment Required` | DeepSeek 余额不足，充值后重试。 |
 | `401 Unauthorized` | `DEEPSEEK_API_KEY` 未设置或无效。 |
 | `data hash ... does not match` | 数据集已变化，执行 `agore-eval benchmark sync ./` 查看差异，确认后封存。 |
-| `local files differ from the version lock` | 示例文件被修改，执行 `benchmark sync ./` 后决定是否 `--apply`。 |
+| `local files differ from the version lock` | 示例文件与[版本锁定（Benchmark lock）](/docs/user/reference/glossary)不一致，执行 `benchmark sync ./` 后决定是否 `--apply`。 |
 | `response output did not contain text or tool content` | reasoning 占满输出上限，提高 Model 的 `limits.output` 后重试。 |
 
-</Step>
+## 下一步
 
-</Steps>
-
-冒烟通过后，按[评测 tinyMMLU 数据集](/docs/user/tutorials/tiny-mmlu)执行完整的 100 题。
+- 运行完整的 100 题：[评测 tinyMMLU 数据集](/docs/user/tutorials/tiny-mmlu)
+- 修改判分规则：[编写评分器](/docs/user/how-to-guides/benchmarks/write-scorers)
+- 把冒烟评测接入合并门禁：[为 PR 加评测门禁](/docs/user/how-to-guides/operate/ci)

@@ -1,62 +1,20 @@
 ---
-title: 在 CI 中运行
-description: 用 ci gate 与 ci comment 把评测接入流水线。
+title: 为 PR 加评测门禁
+description: 在 GitHub Actions 中运行评测，并用 policy 决定 PR 是否通过。
 icon: GitBranch
 ---
 
-`eval` 只记录评测结果，不因评测用例失败而改变退出码。CI 的判定与 PR 反馈由两个显式命令承担：
+`eval` 只记录评测结果，不因[评测用例（Case）](/docs/user/reference/glossary)失败而改变退出码。是否阻塞合并由 `ci gate` 的 policy 决定，PR 评论由 `ci comment` 生成。两条命令接入 GitHub Actions 后，形成一条完整的 PR 合并门禁。
 
-```text
-ci gate     读取评测运行与 policy，输出问题，并在 GitHub Actions 中更新 Check Run
-ci comment  读取评测运行，在 GitHub Actions 中创建或更新 PR 评论
-```
+开始前需要：
 
-这样评测记录保持客观，流水线策略由仓库自行定义。
+- 仓库已启用 GitHub Actions。
+- 一个可以在 CI 中运行的 Evaluation，本地执行 `agore-eval eval` 能正常完成。
+- 模型密钥可以写入仓库 Secrets。
 
-## CI 环境识别
+## 第 1 步：写门禁策略
 
-`ci` 命令读取各平台的环境变量，自行判断当前运行环境。识别顺序为 GitHub Actions、GitLab CI、Jenkins、CircleCI、Buildkite、Azure Pipelines、Travis CI、通用 CI，均不匹配时为本地模式。
-
-| 环境 | 识别变量 | 仓库 | 修订 | PR |
-|---|---|---|---|---|
-| GitHub Actions | `GITHUB_ACTIONS=true` | `GITHUB_REPOSITORY` | `GITHUB_SHA` | 事件或 API |
-| GitLab CI | `GITLAB_CI=true` | `CI_PROJECT_PATH` | `CI_COMMIT_SHA` | `CI_MERGE_REQUEST_IID` |
-| Jenkins | `JENKINS_URL` 或 `BUILD_TAG` | `GIT_URL` | `GIT_COMMIT` | `CHANGE_ID` |
-| CircleCI | `CIRCLECI=true` | `CIRCLE_PROJECT_*` | `CIRCLE_SHA1` | `CIRCLE_PULL_REQUEST` |
-| Buildkite | `BUILDKITE=true` | `BUILDKITE_REPO` | `BUILDKITE_COMMIT` | `BUILDKITE_PULL_REQUEST` |
-| Azure Pipelines | `TF_BUILD=True` | `BUILD_REPOSITORY_NAME` | `BUILD_SOURCEVERSION` | `SYSTEM_PULLREQUEST_*` |
-| Travis CI | `TRAVIS=true` | `TRAVIS_REPO_SLUG` | `TRAVIS_COMMIT` | `TRAVIS_PULL_REQUEST` |
-| 其它 CI | `CI` 非空 | `AGORE_EVAL_CI_REPO` | `AGORE_EVAL_CI_SHA` | `AGORE_EVAL_CI_PR` |
-| 本地 | 无 | 无 | 无 | 无 |
-
-GitHub Actions 中，存在 token 时上报 Check Run 与 PR 评论。其它环境只输出文本或 JSON，不调用 GitHub API。在其它 CI 中需要上报 GitHub 时，显式传入 `--repo owner/name`，并提供 `GITHUB_TOKEN` 或 `GH_TOKEN`。
-
-## 退出码
-
-| 命令 | 码 | 含义 |
-|---|---|---|
-| `eval` | `0` | 评测运行完成，即使存在 failed 或 error。 |
-| `eval` | `1` | 执行层错误，或 benchmark drift。 |
-| `eval` | `2` | 参数或配置错误。 |
-| `ci gate` | `0` | 全部规则通过。 |
-| `ci gate` | `1` | 存在 error 级规则违规。 |
-| `ci gate` | `2` | 评测运行、policy 或 API 配置错误。 |
-
-## ci gate
-
-```bash
-agore-eval ci gate --policy .agore/gate.yaml
-```
-
-默认行为：
-
-- `--runs-dir` 来自全局 `--out`。
-- `--policy` 默认 `.agore/gate.yaml`。
-- 自动识别运行环境，读取对应的仓库、修订与 PR。
-- GitHub Actions 中创建 Check Run 并更新为 completed。
-- 其它环境只输出结果，退出码与 JSON 供流水线消费。
-
-策略文件：
+在仓库根目录创建 `.agore/gate.yaml`。`level: error` 的违规让检查失败，`level: warning` 只标记为中性：
 
 ```yaml
 version: 1
@@ -76,104 +34,123 @@ rules:
     level: error
     message: 通过率低于 90%
 
-  - metric: pass@k
-    op: ">="
-    value: 0.8
-    level: warning
-
   - metric: mean_score
     op: ">="
     value: 65.0
-    level: error
-
-  - metric: scorer.unit-test
-    op: ">="
-    value: 0.8
-    level: error
-    cell: agent=solver model=mini
+    level: warning
 ```
 
-指标来自评测运行的聚合摘要：
+`metric` 取[评测运行（Run）](/docs/user/reference/glossary)的聚合摘要，包括 `pass_rate`、`mean_score`、`cost_usd`、`latency_ms` 与 `scorer.<id>`。`cell` 可选，按[测评组合（Cell）](/docs/user/reference/glossary)标签过滤。`mean_score` 与 `scorer.<id>` 的阈值同时接受 `[0,1]` 与 100 分制。可用[指标（Metric）](/docs/user/reference/glossary)见[Metrics 参考](/docs/user/reference/runtime/metrics)。
 
-- `results`、`passed`、`failed`、`errors`、`skipped`
-- `pass_rate`、`pass@k`、`pass^k`、`error_rate`、`mean_score`
-- `cost_usd`、`latency_ms`
-- `scorer.<id>`
+## 第 2 步：放评测工作流
 
-`cell` 可选，按测评组合标签精确匹配，也接受子串匹配。`mean_score` 与 `scorer.<id>` 的阈值同时接受 `[0,1]` 与 100 分制写法，`65.0` 与 `0.65` 等价。
+评测工作流只在 `pull_request` 上运行，把产物上传为 artifact：
 
-`level: error` 违规时 conclusion 为 `failure`。`level: warning` 违规时 conclusion 为 `neutral`，不阻塞流水线。
+```yaml
+name: agore-eval
 
-需要机器可读结果时使用 JSON：
+on: pull_request
+
+permissions:
+  contents: read
+
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26.10"
+
+      - run: go install github.com/agore-dev/agore-eval/cmd/agore-eval@latest
+
+      - run: agore-eval eval eval.yaml --out eval-out --quiet
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: agore-eval-report
+          path: eval-out/
+          retention-days: 7
+```
+
+`--out` 指定产物目录，artifact 与报告工作流必须使用同一目录名。非 TTY 环境下 `eval` 的进度写入 stderr，`--quiet` 保持日志干净。密钥变量按 Model 定义填写，这里以 OpenAI 为例。
+
+## 第 3 步：放报告工作流
+
+报告工作流由评测工作流触发，拥有写权限但不执行 PR 代码，触发与输出关系如下图：
+
+```mermaid
+flowchart TD
+  EW["eval workflow<br/>pull_request<br/>产出 artifact"] -- 上传 --> A["artifact<br/>--out 产物目录"]
+  A -- workflow_run --> RW["report workflow<br/>workflow_run completed"]
+  P["默认分支 policy<br/>.agore/gate.yaml"] -- 读取 policy --> RW
+  RW --> CR["Check Run<br/>上报检查结果"]
+  RW --> PR["PR 评论<br/>汇总门禁结论"]
+  RW --> G["gate 退出码<br/>0 通过 · 1 违规"]
+```
+
+```yaml
+name: agore-eval report
+
+on:
+  workflow_run:
+    workflows:
+      - agore-eval
+    types:
+      - completed
+
+permissions:
+  contents: read
+  checks: write
+  pull-requests: write
+
+jobs:
+  report:
+    if: github.event.workflow_run.event == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: agore-eval-report
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: eval-out
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26.10"
+
+      - run: go install github.com/agore-dev/agore-eval/cmd/agore-eval@latest
+
+      - run: agore-eval ci gate --out eval-out --policy .agore/gate.yaml
+
+      - run: agore-eval ci comment --out eval-out
+```
+
+`workflow_run` 在默认分支上运行，因此 fork PR 也无法修改判分逻辑。`permissions` 中的 `checks: write` 与 `pull-requests: write` 是上报 Check Run 与评论所必需。
+
+## 第 4 步：验证门禁
+
+先在本地用一次已有运行验证 policy：
 
 ```bash
-agore-eval ci gate --policy .agore/gate.yaml --format json
+agore-eval ci gate --out eval-out --policy .agore/gate.yaml
+agore-eval ci comment --out eval-out
 ```
 
-JSON 输出包含 `provider`、`violations` 与 Check Run 信息，适合其它 CI 系统消费。
-
-## ci comment
-
-```bash
-agore-eval ci comment
-```
-
-行为：
-
-- 从评测运行的摘要与结果生成简短 Markdown。
-- 通过固定 marker 查找已有评论。
-- 找到时更新，未找到时创建。
-- 自动识别运行环境，GitHub Actions 中解析 PR。
-- 其它环境将评论正文输出到标准输出。
-- `--dry-run` 只渲染评论。
-- `--output` 将评论写入文件。
-
-本地预览：
-
-```bash
-agore-eval ci comment --output comment.md
-```
-
-评论包含状态、指标、测评组合摘要与主要失败评测用例，不包含完整会话与逐条详情。
-
-## GitHub Actions
-
-<Callout title="外部概念">
-GitHub Actions 的工作流与权限属于 GitHub 平台行为。模板位于仓库的 `examples/github-actions/`。
-</Callout>
-
-双工作流模板：
-
-```text
-agore-eval.yml          pull_request：运行评测并上传评测产物
-agore-eval-report.yml   workflow_run：下载 artifacts，执行 gate 与 comment
-```
-
-`pull_request` 工作流只读，适合 fork PR。`workflow_run` 工作流拥有 `checks: write` 与 `pull-requests: write`，只读取 artifact 与默认分支 policy，不执行 PR 代码。
-
-工作流不需要 `jq`。PR 编号与 head SHA 由 `ci` 命令从事件与 GitHub API 内部解析。
+本地模式下两条命令只输出文本，不调用 GitHub API。`ci gate` 退出码为 0 表示全部规则通过，1 表示存在 error 级违规，2 表示运行、policy 或 API 配置错误。推送分支并打开 PR 后，检查列表中出现 policy 的 `check.name`，PR 中出现一条汇总评论。再次推送时评论原地更新，不会重复创建。
 
 ## 其它 CI 系统
 
-GitLab CI、Jenkins、CircleCI、Buildkite、Azure Pipelines 与 Travis CI 由各自的变量自动识别，无需额外参数。退出码与 JSON 输出是稳定的集成接口。
+GitLab CI、Jenkins、CircleCI、Buildkite、Azure Pipelines 与 Travis CI 由各自的变量自动识别，仓库、修订与 PR 编号无需额外参数。非 GitHub 环境只输出文本或 JSON，退出码与 JSON 是稳定的集成接口。需要上报到 GitHub 时显式传入 `--repo owner/name` 并提供 token。
 
-`ci comment` 在这些环境中输出评论正文，由流水线发布到合并请求或构建摘要。`--output` 可直接写入文件。
-
-通用 CI 可用以下变量补充元数据：
-
-```text
-AGORE_EVAL_CI_REPO
-AGORE_EVAL_CI_SHA
-AGORE_EVAL_CI_PR
-AGORE_EVAL_CI_RUN_URL
-AGORE_EVAL_CI_TOKEN
-```
-
-需要把结果上报到 GitHub 时，显式传入 `--repo owner/name` 与 token。
-
-## 缓存
-
-- models.dev 目录缓存在用户缓存目录，24 小时内复用。
-- HuggingFace 数据源缓存到用户缓存目录。
-- 本地 JSONL 不缓存。
-- LLM judge 的评分缓存跨评测运行复用。
+`ci comment` 在其它环境中把评论正文写到标准输出，可用 `--output comment.md` 写入文件，由流水线发布到合并请求或构建摘要。`--format json` 输出机器可读的门禁结果。

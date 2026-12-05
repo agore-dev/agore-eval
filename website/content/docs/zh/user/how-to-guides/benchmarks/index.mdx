@@ -1,26 +1,29 @@
 ---
 title: 编写 Benchmark
-description: 声明题目来源、判分规则与报告口径。
+description: 用一个 YAML 文件声明题目数据、评测用例、评分规则与报告口径。
 icon: FlaskConical
 ---
 
-一份 Benchmark 是一个 YAML 文件，声明评测方法的四个部分：
+一份 Benchmark 是一个 YAML 文件，声明评测方法的四个部分。声明与执行主体无关，同一份 Benchmark 可以配合任意 Agent 或 Model 使用，[受测对象（subject under test）](/docs/user/reference/glossary)由 Evaluation 声明。
 
 ```yaml
 apiVersion: agore-eval/v2
 kind: Benchmark
-metadata: {name: demo}
+metadata:
+  name: demo
 data:                      # 题目数据来源：本地 JSONL 或 HuggingFace 数据集
   source: file
   path: ./data.jsonl
 cases:                     # 每一行数据如何渲染成一个评测用例
   - id: "{{ .Row.id }}"
-    input: "{{ .Row.question }}"
+    turns:
+      - input: "{{ .Row.question }}"
     expected:
       answer: "{{ .Row.answer }}"
 scorers:                   # 判分规则，每个评测用例执行完按顺序运行
   - ref: exact
-    args: {value: "{{ .Case.Expected.answer }}"}
+    args:
+      value: "{{ .Case.Expected.answer }}"
 metrics:                   # 报告表格展示哪些列
   - pass_rate
   - mean_score
@@ -28,32 +31,25 @@ metrics:                   # 报告表格展示哪些列
   - latency_ms
 ```
 
-这四部分与执行主体无关。同一份 Benchmark 可以配合任意 Agent 或 Model 使用，受测对象由 Evaluation 声明。
+从题目数据到报告列的衔接如下图：
 
-```text
-data ──→ cases ──→ 受测对象执行 ──→ scorers ──→ metrics
- 行数据   评测用例    Agent 或 Model    判分规则    报告列
+```mermaid
+flowchart LR
+  D["data<br/>题目数据来源<br/>JSONL · HuggingFace"] --> C["cases<br/>渲染评测用例<br/>prompt · answer"]
+  C --> E["受测对象执行<br/>Agent 或 Model<br/>prompt → answer"]
+  E --> S["评分器<br/>四态判分"]
+  S --> M["指标<br/>聚合为报告列"]
 ```
 
-每个 Case × Cell × Trial 执行完后按顺序运行评分器，结果有四种状态：
+每条结果对应一个评测用例、测评组合与重复次数。
 
-| 状态 | 含义 |
-|---|---|
-| `passed` | 所有非 skipped 评分器都通过。 |
-| `failed` | 至少一个评分器返回 fail。 |
-| `error` | driver 执行失败，或评分器运行出错。 |
-| `skipped` | 所有评分器都 skipped 或 pending。 |
+[评测用例（Case）](/docs/user/reference/glossary)执行完成后，[评分器（Scorer）](/docs/user/reference/glossary)按声明顺序判分。driver 返回非空 `error` 时不会继续评分，结果直接为 `error`。状态判定与聚合口径见 [Metrics 参考](/docs/user/reference/runtime/metrics)。
 
-driver 返回非空 `error` 时不会继续评分，结果直接为 `error`。
+## 下一步
 
-按任务选择入口：
-
-| 目标 | 入口 |
-|---|---|
-| 题目来自 JSONL 文件或 HuggingFace 数据集 | [编写数据集](/docs/user/how-to-guides/benchmarks/datasets) |
-| 编写单轮或多轮评测用例 | [编写评测用例](/docs/user/how-to-guides/benchmarks/cases) |
-| 组合内置评分器，或接入外部判分 | [编写评分器](/docs/user/how-to-guides/benchmarks/write-scorers) |
-| 主观质量维度交给评审模型 | [配置 LLM 评审](/docs/user/how-to-guides/benchmarks/llm-judge) |
-| 选择报告指标与自定义评分器指标 | [定义指标](/docs/user/how-to-guides/benchmarks/metrics) |
-
-字段与约束的完整清单见 [Benchmark 参考](/docs/user/reference/config/benchmark)。
+- 题目来自 JSONL 文件或 HuggingFace 数据集：[编写数据集](/docs/user/how-to-guides/benchmarks/datasets)
+- 编写单轮或多轮评测用例：[编写评测用例](/docs/user/how-to-guides/benchmarks/cases)
+- 组合内置评分器，或接入外部判分：[编写评分器](/docs/user/how-to-guides/benchmarks/write-scorers)
+- 主观质量维度交给[评审模型（Judge model）](/docs/user/reference/glossary)：[配置 LLM 评审](/docs/user/how-to-guides/benchmarks/llm-judge)
+- 选择报告[指标（Metric）](/docs/user/reference/glossary)与自定义评分器指标：[定义指标](/docs/user/how-to-guides/benchmarks/metrics)
+- 字段与约束的完整清单：[Benchmark 参考](/docs/user/reference/config/benchmark)

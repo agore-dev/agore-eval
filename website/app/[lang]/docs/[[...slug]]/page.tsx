@@ -5,7 +5,7 @@ import {
   DocsPage,
   DocsTitle,
 } from 'fumadocs-ui/layouts/docs/page';
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { getMDXComponents } from '@/components/mdx';
 import type { Metadata } from 'next';
 import { createRelativeLink } from 'fumadocs-ui/mdx';
@@ -15,6 +15,9 @@ export default async function Page(
   props: PageProps<'/[lang]/docs/[[...slug]]'>,
 ) {
   const params = await props.params;
+  if (params.lang === 'zh' && !params.slug?.length) {
+    redirect('/docs/user');
+  }
   const page = source.getPage(params.slug, params.lang);
   if (!page) notFound();
 

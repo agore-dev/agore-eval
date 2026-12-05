@@ -59,6 +59,10 @@ cmd_check() {
 
 cmd_release_check() {
   cmd_check
+  cmd_diagrams
+  if ! git diff --exit-code -- website/public/docs/diagrams; then
+    die "生成的图与提交不一致；请提交 ./dx diagrams 的输出"
+  fi
   cmd_docs_types
   cmd_docs_build
   git diff --check
@@ -125,7 +129,7 @@ cmd_demo() {
   root=$(pwd)
   tmp=$(mktemp -d)
   trap "rm -rf '$tmp'" EXIT
-  mkdir -p "$tmp/demo"
+  mkdir -p "$tmp/demo" "$tmp/website/public/docs"
   cp -R "$root/examples/tiny-mmlu/." "$tmp/"
   echo "dx: 录制 demo/demo.tape → demo/demo.gif"
   (
@@ -134,6 +138,10 @@ cmd_demo() {
   )
   cp "$tmp/demo/demo.gif" "$root/demo/demo.gif"
   cp "$root/demo/demo.gif" "$root/website/public/demo.gif"
+  if [ -f "$tmp/website/public/docs/tui-explorer.png" ]; then
+    cp "$tmp/website/public/docs/tui-explorer.png" "$root/website/public/docs/tui-explorer.png"
+    echo "dx: 已更新 website/public/docs/tui-explorer.png" >&2
+  fi
   echo "dx: 已同步 website/public/demo.gif（文档站引用）"
 }
 
@@ -215,7 +223,7 @@ dx — agore-eval 工程命令统一入口（原子化子命令；mise task 编�
   dx vet | dx lint   go vet ./...
   dx fmt             gofmt -w cmd internal
   dx check           vet + test + build（CI 本地预演）
-  dx release-check   发布前检查：Go/文档/示例/lock/skills/工作区
+  dx release-check   发布前检查：Go/图/文档/示例/lock/skills/工作区
 
 评测
   dx eval <args...>  透传 agore-eval 子命令（init/eval/inspect/report/ci/models/version）
@@ -228,7 +236,7 @@ Demo
   dx docs-snapshots  录制文档终端快照（demo/docs/*.tape → website/public/docs/terminal/；tiny-eval 与 smoke-eval 需 DEEPSEEK_API_KEY）
 
 文档站
-  dx diagrams        渲染 website/diagrams/*.excalidraw → website/public/docs/diagrams/*.svg
+  dx diagrams        渲染 excalidraw 图并复制 website/diagrams/animated/*.svg → website/public/docs/diagrams/
   dx docs-install    安装依赖（npm ci）
   dx docs-dev        开发服务器 http://localhost:3000
   dx docs-build      生产构建

@@ -1,10 +1,10 @@
 ---
 title: 运行时
-description: Drivers、Scorers、models.dev、Metrics 与两个本地网关。
+description: 执行期事实按 driver、评分器、模型目录与指标四类分组查询。
 icon: Cog
 ---
 
-运行时参考描述执行期的事实：driver 的行为、评分器的参数、模型目录、指标算法，以及 LLM Proxy 与 MCP Gateway 的作用。
+执行期的行为分四类：driver 如何驱动[受测对象（subject under test）](/docs/user/reference/glossary)、[评分器（Scorer）](/docs/user/reference/glossary)如何判定、Model 如何解析与计价、[指标（Metric）](/docs/user/reference/glossary)如何聚合。本地网关只接管边界流量，其设计取舍见[设计](/docs/user/explanation/design)，driver 与网关的协作见 [Drivers](/docs/user/reference/runtime/drivers)。
 
 - [Drivers](/docs/user/reference/runtime/drivers)
 - [Scorers](/docs/user/reference/runtime/scorers)

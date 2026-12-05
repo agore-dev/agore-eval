@@ -1,5 +1,6 @@
-// 统一 TUI 应用：eval 与 report 共用同一个报告屏（crush 式布局——
-// 进度显示在全局顶部，结果实时流入 Explorer）。q 取消/退出。
+// 统一 TUI 应用：eval 与 report 共用同一个报告屏（crush 式布局）。
+// live 期间主区居中显示旋转指示与进度条，完成后切到报告屏（结果实时流入 Explorer）。
+// q 取消/退出。
 package cli
 
 import (
@@ -10,6 +11,7 @@ import (
 	"charm.land/bubbles/v2/key"
 	"charm.land/bubbles/v2/progress"
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/agore-dev/agore-eval/internal/core"
 	"github.com/agore-dev/agore-eval/internal/report"
 	"github.com/agore-dev/agore-eval/internal/session"
@@ -26,6 +28,8 @@ type appModel struct {
 	height     int
 	cancel     func()
 	done       *evalDoneMsg
+	finishing  bool // 完成态：进度到 100% 后短暂停留，再收起 live 视图
+	spin       int
 	status     string
 	help       help.Model
 	filterForm *filterForm
@@ -38,6 +42,28 @@ type runState struct {
 	bar                           progress.Model
 	started                       time.Time
 	finished                      time.Time
+}
+
+// spinTickMsg 推进 live 视图的旋转指示；只在运行中继续。
+type spinTickMsg time.Time
+
+// finishTickMsg 是完成态停留计时：到达后收起 live 视图，露出报告屏。
+type finishTickMsg time.Time
+
+// spinFrames 是 120ms 一帧的 braille 旋转序列。
+var spinFrames = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}
+
+const (
+	spinInterval   = 120 * time.Millisecond
+	finishHoldTime = 600 * time.Millisecond
+)
+
+func spinTick() tea.Cmd {
+	return tea.Tick(spinInterval, func(t time.Time) tea.Msg { return spinTickMsg(t) })
+}
+
+func finishTick() tea.Cmd {
+	return tea.Tick(finishHoldTime, func(t time.Time) tea.Msg { return finishTickMsg(t) })
 }
 
 func newEvalApp(evalName string, cancel func()) appModel {
@@ -67,6 +93,7 @@ func (m appModel) Init() tea.Cmd {
 	}
 	return tea.Batch(
 		m.run.bar.SetPercent(0),
+		spinTick(),
 		tea.Tick(500*time.Millisecond, func(t time.Time) tea.Msg { return evalTickMsg(t) }),
 	)
 }
@@ -103,11 +130,22 @@ func (m appModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.width, m.height = msg.Width, msg.Height
 		inner := msg.Width - 4
 		mw, _, _ := layoutWidths(inner)
-		m.report.resize(mw, msg.Height-frameH-1-1-footerH)
+		bodyH := msg.Height - frameH - 1 - 1 - footerH
+		if m.run != nil {
+			m.run.setBarWidth(mw)
+		}
+		m.report.resize(mw, bodyH)
 		return m, nil
 
 	case evalPlanMsg:
+		if m.run == nil {
+			return m, nil
+		}
 		m.run.total = int(msg)
+		if m.width > 0 {
+			mw, _, _ := layoutWidths(m.width - 4)
+			m.run.setBarWidth(mw)
+		}
 		return m, nil
 
 	case evalResultMsg:
@@ -125,7 +163,6 @@ func (m appModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.run.skipped++
 		}
 		idx := len(m.live) - 1
-		m.report.trend.add(resultMeanScore(r), r.Status == core.StatusPassed)
 		m.report.explorer.appendRow(explorerRow(r), idx)
 		if r.Status == core.StatusFailed || r.Status == core.StatusError || r.Status == core.StatusSkipped {
 			m.report.failures.appendRow(failureRow(r), idx)
@@ -137,7 +174,12 @@ func (m appModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case evalDoneMsg:
 		m.done = &msg
-		m.run.finished = time.Now()
+		if m.run != nil {
+			m.run.finished = time.Now()
+		}
+		if msg.err != nil && m.report != nil {
+			m.report.errMsg = msg.err.Error()
+		}
 		if msg.err == nil {
 			m.report.run = msg.run
 			m.report.summary = msg.summary
@@ -148,6 +190,25 @@ func (m appModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			failRows, failRefs := buildFailureRows(msg.results)
 			m.report.failures.setRows(failRows, failRefs)
 		}
+		if m.run != nil {
+			// 完成态：先让进度条动画到 100%，停留片刻再收起 live 视图。
+			m.finishing = true
+			return m, tea.Batch(m.run.bar.SetPercent(1), finishTick())
+		}
+		return m, nil
+
+	case finishTickMsg:
+		if m.finishing {
+			m.run = nil
+			m.finishing = false
+		}
+		return m, nil
+
+	case spinTickMsg:
+		if m.run != nil && m.done == nil {
+			m.spin++
+			return m, spinTick()
+		}
 		return m, nil
 
 	case evalTickMsg:
@@ -157,6 +218,9 @@ func (m appModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tea.Tick(500*time.Millisecond, func(t time.Time) tea.Msg { return evalTickMsg(t) })
 
 	case progress.FrameMsg:
+		if m.run == nil {
+			return m, nil
+		}
 		var cmd tea.Cmd
 		m.run.bar, cmd = m.run.bar.Update(msg)
 		return m, cmd
@@ -279,6 +343,10 @@ func mainW(inner int) int {
 	return main
 }
 
+func (m appModel) isLive() bool {
+	return m.run != nil && (m.done == nil || m.finishing)
+}
+
 func (m appModel) View() tea.View {
 	w, h := m.width, m.height
 	if w <= 0 {
@@ -292,14 +360,20 @@ func (m appModel) View() tea.View {
 	}
 	inner := w - 4
 	mw, _, showSide := layoutWidths(inner)
-	bodyH := max(6, h-frameH-1-1-footerH) // 外框2 + tabs1 + 分割线1 + 底栏1
-	tabs := m.report.TabsRow(mw, m.status)
-	body := padLines(m.report.View(mw, bodyH), bodyH)
-	main := tabs + "\n" + divider(mw) + "\n" + body
+	var main string
+	if m.isLive() {
+		// live 主区独占：居中显示旋转指示、进度条与耗时，不显示 tabs 与分割线。
+		main = m.liveView(mw, max(6, h-frameH-footerH))
+	} else {
+		bodyH := max(6, h-frameH-1-1-footerH) // 外框2 + tabs1 + 分割线1 + 底栏1
+		tabs := m.report.TabsRow(mw, m.status)
+		body := padLines(m.report.View(mw, bodyH), bodyH)
+		main = tabs + "\n" + divider(mw) + "\n" + body
+	}
 	content := main
 	if showSide {
 		var side string
-		if m.run != nil {
+		if m.isLive() {
 			side = m.runPanel()
 		} else {
 			side = m.reportPanel()
@@ -322,23 +396,67 @@ func (m appModel) View() tea.View {
 	return v
 }
 
-// runPanel 是 eval 运行期的右栏：状态 + 计数 + 顶部进度条。
+// ---- live 首屏 ----
+
+// liveBarWidth 给居中的进度条分配轨道宽度，最多 56 列，窄终端留出边距。
+func liveBarWidth(w int) int {
+	return min(56, max(12, w-8))
+}
+
+func (r *runState) setBarWidth(w int) {
+	r.bar.SetWidth(liveBarWidth(w))
+}
+
+// liveView 在 w×h 区域内居中渲染旋转指示、「评测中」、进度条、百分比/计数与耗时。
+// 进度条用 View() 读取弹簧动画的当前值；标签百分比由进度条自带的动画百分比承担。
+func (m appModel) liveView(w, h int) string {
+	r := m.run
+	title := "评测中"
+	mark := ui.Render(ui.Green, spinFrames[m.spin%len(spinFrames)])
+	if m.finishing {
+		title = "评测完成"
+		mark = ui.Render(ui.Green, "✓")
+	}
+	head := mark + "  " + ui.Render(ui.Header, title)
+
+	r.bar.SetWidth(liveBarWidth(w))
+	count := "准备评测…"
+	if r.total > 0 {
+		count = fmt.Sprintf("%d/%d", r.done, r.total)
+	}
+	barLine := r.bar.View() + "  " + ui.Render(ui.Dim, count)
+
+	elapsed := r.finished.Sub(r.started)
+	if !m.finishing {
+		elapsed = time.Since(r.started)
+	}
+	if elapsed < 0 {
+		elapsed = 0
+	}
+	timer := ui.Render(ui.Dim, "已用时间 "+elapsed.Round(time.Second).String())
+
+	block := lipgloss.JoinVertical(lipgloss.Center, head, barLine, timer)
+	return lipgloss.Place(w, h, lipgloss.Center, lipgloss.Center, block)
+}
+
+// runPanel 是 eval 运行期的右栏：状态 + 计数（进度条由主区居中显示）。
 func (m appModel) runPanel() string {
 	r := m.run
 	status := ui.Render(ui.Dim, "running · elapsed "+time.Since(r.started).Round(time.Second).String())
 	if m.done != nil {
 		status = ui.Render(ui.Green, "✓ completed in "+r.finished.Sub(r.started).Round(time.Second).String())
 	}
+	count := "planning…"
+	if r.total > 0 {
+		count = fmt.Sprintf("%d/%d", r.done, r.total)
+	}
 	info := kvBlock([][2]string{
 		{"eval", short(m.evalName, sidebarW-12)},
 		{"status", status},
 		{"results", fmt.Sprintf("✓%d ✗%d !%d -%d", r.passed, r.failed, r.errs, r.skipped)},
+		{"progress", count},
 	})
-	prog := ui.Render(ui.Dim, "planning…")
-	if r.total > 0 {
-		prog = fmt.Sprintf("%s %d/%d", r.bar.View(), r.done, r.total)
-	}
-	return sidebar(info + "\n\n" + prog)
+	return sidebar(info)
 }
 
 // reportPanel 是报告屏的右栏：run 元信息。

@@ -64,7 +64,7 @@ agore-eval report latest
 agore-eval
 ├── init                                  # 生成可运行的初始 Evaluation
 ├── inspect <evaluation.yaml>             # 检查环境与校验结果
-├── eval <evaluation.yaml> [--concurrency N] [--trials N] [--filter REGEXP] [--limit N]
+├── eval <evaluation.yaml> [flags]        # 运行评测并保存结果
 ├── report <run-id|run-dir|latest> [--format md|html|json|junit] [-o FILE]
 ├── ci
 │   ├── gate [run]                        # 按 gate policy 判定并上报 Check Run
@@ -74,8 +74,22 @@ agore-eval
 ├── models
 │   ├── show [query] [--provider ID] [--limit N]
 │   └── refresh
+├── completion [bash|zsh|fish|powershell] # 生成 shell 补全脚本
 └── version
 ```
+
+`eval` 参数：
+
+| 参数 | 默认 | 说明 |
+|---|---|---|
+| `--concurrency` | CPU 数，最多 8 | 并行结果数。 |
+| `--trials` | Evaluation 的 `trials` | 覆盖重复次数。 |
+| `--filter` | 空 | 正则匹配 case ID 或 tags。 |
+| `--limit` | `0` | 过滤后只运行前 N 个 case。 |
+| `--replay` | 空 | 用已有 run 的录制结果重新评分，不执行受测对象。 |
+| `--offline` | `false` | 只用缓存目录。没有缓存时自定义 Model 仍可运行。 |
+| `--keep-workspace` | `false` | 保留 case 工作目录。 |
+| `--quiet` | `false` | 不打印逐条进度。 |
 
 全局参数：`--out` 与 `--no-color`。`eval` 即使有 case 失败也以 0 退出，CI 判定交给 `ci gate`。执行层错误退出 1，参数或配置错误退出 2。
 
@@ -101,10 +115,11 @@ agore-eval
 | [`examples/model`](examples/model) | 自定义 Model 与内联网关参数，Model 评测 |
 | [`examples/data`](examples/data) | 本地 JSONL 展开 cases |
 | [`examples/skill`](examples/skill) | Skill 目录安装与 `SKILL_DIR` 注入 |
-| [`examples/mcp`](examples/mcp) | stdio MCP Server、跨轮次记忆与 MCP 工具轨迹 |
+| [`examples/mcp`](examples/mcp) | stdio MCP Server、跨轮次调用与 MCP 工具轨迹 |
 | [`examples/trajectory`](examples/trajectory) | 多轮 case + 工具轨迹匹配，零成本 |
 | [`examples/workspace`](examples/workspace) | 文件 workspace 与轨迹匹配 |
 | [`examples/matharena-apex`](examples/matharena-apex) | MathArena Apex 2025：12 道极难题 |
+| [`examples/github-actions`](examples/github-actions) | GitHub Actions 工作流模板（CI 示例，不是可运行的 Evaluation） |
 
 ## 从源码开发
 

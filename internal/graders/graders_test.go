@@ -235,6 +235,46 @@ func TestTrajectoryPerTurnThreshold(t *testing.T) {
 	}
 }
 
+func TestTrajectoryCrossTurnMCPCalls(t *testing.T) {
+	gc := &core.GradeContext{
+		Case: core.CaseSpec{Turns: []core.TurnSpec{
+			{Input: "Store the value kept in memory.", Trajectory: []core.ExpectedToolCall{{
+				Tool: "mcp:memory/set_value",
+				Args: map[string]any{"value": "kept"},
+			}}},
+			{Input: "Read the value back.", Trajectory: []core.ExpectedToolCall{{
+				Tool: "mcp:memory/get_value",
+			}}},
+		}},
+		Records: []session.Record{
+			{Type: session.TypeToolCall, Seq: 1, Turn: 1, Attrs: map[string]any{
+				"gen_ai.tool.name": "mcp:memory/set_value", "gen_ai.tool.call.arguments": map[string]any{"value": "kept"},
+			}},
+			{Type: session.TypeToolCall, Seq: 2, Turn: 2, Attrs: map[string]any{
+				"gen_ai.tool.name": "mcp:memory/get_value",
+			}},
+		},
+	}
+	s, err := (Builtin{Ref: "trajectory", Args: map[string]any{"match": "in_order"}}).Grade(context.Background(), gc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Value != 1 || s.Label != "pass" {
+		t.Fatalf("score = %+v", s)
+	}
+
+	// A second turn that never calls get_value must fail the example's
+	// per-turn expectation instead of passing on the first turn alone.
+	gc.Records = gc.Records[:1]
+	s, err = (Builtin{Ref: "trajectory", Args: map[string]any{"match": "in_order"}}).Grade(context.Background(), gc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Value != 0.5 || s.Label != "fail" || !strings.Contains(s.Rationale, "turn 2") {
+		t.Fatalf("missing second-turn call score = %+v", s)
+	}
+}
+
 func TestTrajectorySubsetAndMCPNames(t *testing.T) {
 	gc := &core.GradeContext{
 		Case: core.CaseSpec{Trajectory: []core.ExpectedToolCall{{

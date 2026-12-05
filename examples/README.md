@@ -7,7 +7,7 @@
 | [`tiny-mmlu`](./tiny-mmlu) | 推荐默认演示：tinyMMLU 100 题 + 内置 Agent + DeepSeek，单次约 $0.03 | 是（`DEEPSEEK_API_KEY`） |
 | [`data`](./data) | 本地 JSONL 展开 cases | 否 |
 | [`skill`](./skill) | Skill 目录安装与 `SKILL_DIR` 注入 | 否 |
-| [`mcp`](./mcp) | stdio MCP Server、跨轮次记忆与 MCP 工具轨迹 | 否 |
+| [`mcp`](./mcp) | stdio MCP Server、跨轮次工具轨迹，状态保留由 runner 单测断言 | 否 |
 | [`trajectory`](./trajectory) | 多轮 case + 工具轨迹匹配 | 否 |
 | [`workspace`](./workspace) | 文件 workspace：快照树、变更与轨迹匹配 | 否 |
 | [`model`](./model) | 自定义 Model 与内联网关参数，Model 评测 | 是（`OPENAI_API_KEY`） |

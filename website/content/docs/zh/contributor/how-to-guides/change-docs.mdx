@@ -1,49 +1,69 @@
 ---
 title: 修改文档
-description: 两套文档、Diátaxis 与校验。
+description: 新增或修改文档站页面：建页、按风格写作、录快照、过校验。
 icon: FileText
 ---
 
-## 目录
+新增页面经过建页、写作、快照与校验四步。为什么分两套文档、为什么按四象限组织、页面归属如何判断，见[文档信息架构](/docs/contributor/explanation/docs-architecture)。
+
+## 1 建页并登记 meta.json
+
+在对应象限目录下新建 `.mdx` 文件：
 
 ```files
-website/content/docs/zh/
-├── user/
-│   ├── tutorials/
-│   ├── how-to-guides/
-│   ├── reference/
-│   └── explanation/
-└── contributor/
-    ├── tutorials/
-    ├── how-to-guides/
-    ├── reference/
-    └── explanation/
+website/content/docs/zh/contributor/
+├── tutorials/
+├── how-to-guides/
+├── reference/
+└── explanation/
 ```
 
-`user/` 面向安装后的二进制，`contributor/` 面向源码开发。
+把页面名追加到该目录 `meta.json` 的 `pages` 数组。根 `meta.json` 可以列出 `index`，子目录 `meta.json` 只列普通页面，落地页由目录行承载。
 
-每个目录的 `meta.json` 控制侧边栏顺序。
+frontmatter 至少包含三项：
 
-## Diátaxis
+```yaml
+---
+title: 页面标题
+description: 一句完整陈述句，说明读者能完成的任务。
+icon: FileText
+---
+```
 
-四象限的定义与判断方法见 [文档信息架构](/docs/contributor/explanation/docs-architecture)。一句话原则：不要把教程写成参考，也不要把参考写成教程。
+## 2 按风格指南写作
 
-## 用户 vs 贡献者
+写作规则以[文档风格指南](/docs/contributor/reference/docs-style)为准。落笔前逐条对照其中的语域、概念引入、结构与事实基线，交付前完成逐页自查清单。
 
-- 用户文档不出现 `./dx`、`./bin`、`internal/` 或仓库路径。
-- 贡献者文档可以写源码路径、包结构与测试命令。
+页面只承担一个象限的职责：
 
-## 事实核对
+- 教程给完整路径。
+- 操作指南给可执行步骤。
+- 参考只描述事实。
+- 解释回答设计取舍。
 
-- 字段名、默认值、命令参数必须对照源码。
-- 示例输出必须来自真实运行。不要虚构。
-- 引用第三方行为前先查证。不确定的标注出来。
+发现一页混用两种职责时，拆成两页并互相链接。
 
-## 校验
+事实核对同样按风格指南执行。字段名、默认值与命令参数对照源码，示例输出来自真实运行，引用第三方行为前先查证。
+
+## 3 录制终端快照
+
+页面包含终端输出时，用 vhs 录制真实快照：
+
+```bash
+./dx docs-snapshots
+```
+
+脚本读取 `demo/docs/*.tape`，把 GIF 写到 `website/public/docs/terminal/`。依赖 `ffmpeg` 与 `ttyd`。`tiny-eval` 与 `smoke-eval` 需要 `DEEPSEEK_API_KEY`，密钥缺失时脚本跳过这两项并提示补录。
+
+录制不可得时，终端窗口只保留省略号，不预写输出内容：
+
+<Terminal title="快照输出">...</Terminal>
+
+## 4 运行校验
 
 ```bash
 ./dx docs-types
 ./dx docs-build
 ```
 
-`docs-build` 会检查 MDX 与侧边栏配置。外部链接需人工核对。
+`docs-types` 执行 Next 类型生成与 `tsc --noEmit`。`docs-build` 构建整站并检查 MDX 与侧边栏配置。页内链接需要可达，外部链接人工核对。预览页面时运行 `./dx docs-dev`，访问 http://localhost:3000。

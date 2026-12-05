@@ -1,68 +1,124 @@
 ---
 title: 环境变量与模板
-description: 框架注入的变量，以及 driver 与评分器可用的模板上下文。
+description: 框架向 Agent 注入一组环境变量，driver 与评分器的配置字段借模板上下文取用运行信息。
 icon: Braces
 ---
 
+运行信息沿两条路径到达配置：框架向 Agent 进程注入环境变量，配置字段中的模板在渲染时读取评测用例、Model 与测评组合的细节。前者影响[受测对象（subject under test）](/docs/user/reference/glossary)的运行时，后者影响 `driver.command`、`driver.env` 与评分器 `args` 的生成结果。
+
 ## 注入的环境变量
 
-Agent 启动时继承父进程环境，再叠加以下变量。`driver.env` 最后应用，可以覆盖同名变量。
+Agent 启动时继承父进程环境，再叠加以下变量。变量按运行、[评测用例（Case）](/docs/user/reference/glossary)、[测评组合（Cell）](/docs/user/reference/glossary)、Model、Skill 与 MCP 分组。`driver.env` 最后应用，可以覆盖同名变量。
+
+### 运行、评测用例与测评组合
 
 | 变量 | 内容 |
 |---|---|
-| `AGORE_EVAL_RUN_ID` | 当前评测运行 ID。 |
-| `AGORE_EVAL_CASE_ID` | 当前评测用例 ID。 |
-| `AGORE_EVAL_CELL` | 测评组合标签，如 `agent=solver model=mini mcp=memory`。 |
-| `AGORE_EVAL_WORKSPACE` | 当前工作目录的绝对路径。 |
-| `AGORE_EVAL_MODEL` | 模型引用 `provider/id`。 |
+| `AGORE_EVAL_RUN_ID` | 当前[评测运行（Run）](/docs/user/reference/glossary) ID。 |
+| `AGORE_EVAL_CASE_ID` | 当前[评测用例（Case）](/docs/user/reference/glossary) ID。 |
+| `AGORE_EVAL_CELL` | [测评组合（Cell）](/docs/user/reference/glossary)标签，如 `agent=solver model=mini mcp=memory`。 |
+| `AGORE_EVAL_WORKSPACE` | 当前[工作目录（Workspace）](/docs/user/reference/glossary)的绝对路径。 |
+
+### Model
+
+| 变量 | 内容 |
+|---|---|
+| `AGORE_EVAL_MODEL` | 模型在 Evaluation 中的维度取值，即 `definitions.models` 的键名或直接写入的引用。 |
 | `AGORE_EVAL_MODEL_PROVIDER` | provider ID。 |
 | `AGORE_EVAL_MODEL_ID` | 模型 ID。 |
-| `AGORE_EVAL_MODEL_PROTOCOL` | `openai`、`anthropic` 或 `google`。 |
+| `AGORE_EVAL_MODEL_PROTOCOL` | `openai`、`anthropic`、`google` 或 `mock`。 |
 | `AGORE_EVAL_MODEL_BASE_URL` | 模型上游地址。 |
 | `AGORE_EVAL_MODEL_API_KEY_ENV` | 密钥环境变量名。 |
 | `AGORE_EVAL_MODEL_API_KEY` | 密钥值，仅在能解析到时注入。 |
+
+### Skill
+
+| 变量 | 内容 |
+|---|---|
 | `AGORE_EVAL_SKILL` | 当前 Skill 名。 |
 | `AGORE_EVAL_SKILL_DIR` | 安装后的 Skill 目录。 |
+
+### MCP
+
+| 变量 | 内容 |
+|---|---|
 | `AGORE_EVAL_MCP` | 当前 MCP 名。 |
 | `AGORE_EVAL_MCP_URL` | 本地 MCP Gateway 端点。 |
 | `AGORE_EVAL_MCP_CONFIG` | 生成的 MCP 客户端配置绝对路径。 |
 
-没有 model 轴时 `AGORE_EVAL_MODEL*` 不注入。Skill 或 MCP 为 `none` 时，对应的变量与 Agent 声明的自定义变量同样不注入。
+未配置 Model 维度时 `AGORE_EVAL_MODEL*` 不注入。Skill 或 MCP 为 `none` 时，对应的变量与 Agent 声明的自定义变量同样不注入。
 
 ## 模板上下文
 
-`driver.command`、`driver.env` 的值，以及评分器 `args` 的字符串，都使用 Go `text/template`。缺失的 key 会报错。
+`driver.command`、`driver.env` 的值，以及[评分器（Scorer）](/docs/user/reference/glossary) `args` 的字符串，都使用 Go `text/template`，取值缺失会使渲染失败。模板键按命名空间分组：
 
-```text
-.Case.ID              .Case.Input
-.Case.Workspace       .Case.Expected.<key>
-.Case.Tags            .Case.Metadata.<key>
+<Tabs items={['评测用例与工作目录', '测评组合', 'Model', 'Skill', 'MCP']}>
+<Tab>
 
-.Workspace            .Turn
-.SessionID            .Input
-.Run.ID
-.Agent.Name
-.Benchmark.Name
-.Env.NAME             # 进程环境变量
+| 键 | 含义 |
+|---|---|
+| `.Case.ID` | 当前[评测用例（Case）](/docs/user/reference/glossary) ID。 |
+| `.Case.Input` | 评测用例输入。 |
+| `.Case.Workspace` | 评测用例指定的 fixture 目录。 |
+| `.Case.Expected.<key>` | `expected` 中指定键的值。 |
+| `.Case.Tags` | 评测用例标签列表。 |
+| `.Case.Metadata.<key>` | `metadata` 中指定键的值。 |
+| `.Workspace` | 当前[工作目录（Workspace）](/docs/user/reference/glossary)的绝对路径。 |
+| `.Turn` | 当前[轮次（Turn）](/docs/user/reference/glossary)，从 1 开始。 |
+| `.SessionID` | 当前评测用例、测评组合与重复次数的[会话记录（Session）](/docs/user/reference/glossary) ID。 |
+| `.Input` | 当前轮次的输入。 |
+| `.Run.ID` | 当前[评测运行（Run）](/docs/user/reference/glossary) ID。 |
+| `.Agent.Name` | 当前 Agent 名称。 |
+| `.Benchmark.Name` | 当前 Benchmark 名称。 |
+| `.Env.NAME` | 进程环境变量 `NAME` 的值。 |
 
-.Cell.Agent           .Cell.Model
-.Cell.Skill           .Cell.MCP
-.Cell.Benchmark
+</Tab>
+<Tab>
 
-.Model.Provider       .Model.ID
-.Model.Ref            # definitions 中的名字（轴值）
-.Model.Protocol       .Model.BaseURL
-.Model.APIKey         # 真实密钥，谨慎使用
-.Model.APIKeyEnv
-.Model.Context        .Model.Output
+| 键 | 含义 |
+|---|---|
+| `.Cell.Agent` | agent 维度取值。 |
+| `.Cell.Model` | model 维度取值。 |
+| `.Cell.Skill` | skill 维度取值，未配置时为 `none`。 |
+| `.Cell.MCP` | mcp 维度取值，未配置时为 `none`。 |
+| `.Cell.Benchmark` | benchmark 维度取值。 |
 
-.Skill.Name           .Skill.Dir
+</Tab>
+<Tab>
 
-.MCP.Name             .MCP.URL
-.MCP.ConfigPath
-```
+| 键 | 含义 |
+|---|---|
+| `.Model.Provider` | provider ID。 |
+| `.Model.ID` | 模型 ID。 |
+| `.Model.Ref` | 模型在 Evaluation 中的维度取值，即 `definitions.models` 的键名。 |
+| `.Model.Protocol` | `openai`、`anthropic`、`google` 或 `mock`。 |
+| `.Model.BaseURL` | 模型上游地址。 |
+| `.Model.APIKey` | 解析后的密钥值，谨慎使用。 |
+| `.Model.APIKeyEnv` | 密钥环境变量名。 |
+| `.Model.Context` | 上下文窗口，取 `limits.context`。 |
+| `.Model.Output` | 输出窗口，取 `limits.output`。 |
 
-`Turn` 从 1 开始，`SessionID` 是当前 Case × Cell × Trial 的会话 ID。`cli` Agent 的 `driver.command` 与 `driver.env` 在每个轮次重新渲染，因此可以直接把当前输入放进命令行参数。
+</Tab>
+<Tab>
+
+| 键 | 含义 |
+|---|---|
+| `.Skill.Name` | 当前 Skill 名。 |
+| `.Skill.Dir` | 安装后的 Skill 目录。 |
+
+</Tab>
+<Tab>
+
+| 键 | 含义 |
+|---|---|
+| `.MCP.Name` | 当前 MCP 名。 |
+| `.MCP.URL` | 本地 MCP Gateway 端点。 |
+| `.MCP.ConfigPath` | 生成的 MCP 客户端配置绝对路径。 |
+
+</Tab>
+</Tabs>
+
+[轮次（Turn）](/docs/user/reference/glossary)从 1 开始，`SessionID` 是当前评测用例、测评组合与[重复次数（Trial）](/docs/user/reference/glossary)的[会话记录（Session）](/docs/user/reference/glossary) ID。`cli` Agent 的 `driver.command` 与 `driver.env` 在每个轮次重新渲染，因此可以直接把当前输入放进命令行参数。
 
 ## 模板函数
 
@@ -104,7 +160,7 @@ scorers:
 
 ## 注意
 
-- 模板渲染发生在执行或评分前，渲染失败会把该结果标为 `error`。
+- 模板在执行或评分前渲染，渲染失败会把该结果标记为 `error`。
 - `driver.env` 的 key 不渲染，只有 value 渲染。
 
 <Callout title="密钥安全" type="warn">

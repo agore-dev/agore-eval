@@ -1,23 +1,42 @@
 ---
 title: 发布产物
-description: goreleaser 构建的平台、归档、校验和与签名。
+description: tag 发布产出的构建矩阵、归档内容、校验和与签名，在此逐项查询。
 icon: Package
 ---
 
-## 触发条件
+`.github/workflows/release.yml` 在 `v*` tag 上产出的文件在此逐项列出。操作步骤见[发布版本](/docs/contributor/how-to-guides/release)。
 
-`.github/workflows/release.yml` 监听 `v*` tag，执行 `goreleaser release --clean`。
+## 触发与作业
+
+工作流监听 `v*` tag，包含两个作业：
+
+| 作业 | 运行内容 |
+|---|---|
+| `check` | 检出完整历史，安装 mise 工具链，执行 `./dx release-check`。 |
+| `goreleaser` | 依赖 `check` 通过，安装 cosign 后执行 `goreleaser release --clean`。 |
+
+`goreleaser` 作业申请 `contents: write` 以创建 GitHub Release，申请 `id-token: write` 以完成 cosign keyless 签名。
 
 ## 构建矩阵
 
-| 维度 | 值 |
+| 类别 | 值 |
 |---|---|
 | OS | `darwin`、`linux`、`windows` |
 | Arch | `amd64`、`arm64` |
 | CGO | `0` |
-| 归档 | `tar.gz`。Windows 为 `zip` |
+| 归档 | `tar.gz`（Windows 为 `zip`） |
+| 编译参数 | `-trimpath`、`-s -w` |
 
-主程序：`./cmd/agore-eval`，产物名 `agore-eval`。
+主程序为 `./cmd/agore-eval`，产物名 `agore-eval`。
+
+## 归档内容
+
+每个归档包含：
+
+- `agore-eval` 二进制
+- `LICENSE`
+- `README.md`
+- `CHANGELOG.md`
 
 ## 注入信息
 
@@ -37,8 +56,21 @@ goreleaser 通过 `-ldflags -X` 写入：
 | `checksums.txt.sig` | cosign keyless 签名 |
 | `checksums.txt.pem` | cosign 证书 |
 
+校验归档：
+
 ```bash
 sha256sum -c checksums.txt
+```
+
+macOS 默认没有 `sha256sum`，改用：
+
+```bash
+shasum -a 256 -c checksums.txt
+```
+
+校验签名：
+
+```bash
 cosign verify-blob --signature checksums.txt.sig \
   --certificate checksums.txt.pem \
   --certificate-identity-regexp "^https://github.com/agore-dev/agore-eval" \

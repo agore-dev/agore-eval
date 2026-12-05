@@ -6,66 +6,90 @@
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-05
+
 ### Added
 
-- 四轴评测模型：`agent`、`model`、`skill`、`mcp` 按笛卡尔积展开，`Cell` 新增 `mcp` 字段与标签。
-- 五种定义实体：`Evaluation`、`Benchmark`、`Agent`、`Model`、`MCP`。Skill 直接指向包含 `SKILL.md` 的目录，移除独立的 Provider 与 Skill 包装文件。
-- `MCP` 定义：支持本地 stdio（`command` + `env`）与远端 HTTP（`url` + `headers`）Server，`lifecycle` 可选 `session` 或 `run`。
-- `cli` Agent driver：以子进程运行外部命令行 Agent，支持单轮与多轮、命令与环境的逐轮模板渲染。
+- 四轴评测模型：`agent`、`model`、`skill`、`mcp` 按笛卡尔积展开为 `Cell`。Evaluation 以 `base` 固定轴、`matrix` 声明变量轴，`trials` 控制每个评测用例的重复次数。
+- 五种定义实体：`Evaluation`、`Benchmark`、`Agent`、`Model`、`MCP`。Skill 直接指向包含 `SKILL.md` 的目录。
+- Benchmark 契约：`data` 支持本地 JSONL 与 HuggingFace datasets-server，`cases` 支持单轮 `input` 与多轮 `turns`，并提供 `workspace`、`setup`、`expected`、`trajectory` 与 `tags`。数据行通过 `{{ .Row }}` 与 `{{ .RowIndex }}` 展开为评测用例。
+- 答案抽取与输入模板：`prompt` 拼接在首轮输入前，`answer.extract` 支持 `boxed`、`answer_line`、`last_integer`、`choice` 与 `regex`，命令、环境变量与评分器参数共享模板上下文。
+- Model 定义：支持 OpenAI、Anthropic 与 Google 三种协议，网关字段 `protocol`、`base_url`、`api_key_env` 与 `headers` 直接写在 `kind: Model` 中，并可按 `models.dev` 引用补全。`params`、`cost` 与 `limits` 覆盖采样、价格与窗口配置。
+- `builtin` Agent driver：内置 Agent 循环、`read_file`、`write_file`、`list_dir` 与 `shell` 工具、Skill 安装，并可将 MCP Server 的工具直接注册为内置工具。
+- `cli` Agent driver：以子进程运行外部命令行 Agent，支持单轮与多轮，命令与环境变量按轮次渲染。
 - 透明 LLM Proxy：接管 `cli` Agent 的 OpenAI、Anthropic 与 Google 请求，录制请求、响应、工具调用与 token 用量，检测 Skill 激活，并实时执行 `max_steps` 与 `max_usd` 熔断。
 - LLM Proxy 的 `mock` 模型支持 OpenAI、Anthropic 与 Google 三种协议，并生成协议形状的流式 SSE。
 - Model 轴的 `protocol: mock` 支持零 Key 评测：不运行 Agent 循环，按 `mock:` 脚本记录工具步骤并取最后一个 `final`。
-- MCP 工具名归一化：`mcp__<server>__<tool>`、`<server>__<tool>` 与 `mcp.<server>.<tool>` 统一匹配 Gateway 的裸工具名，避免重复记录。
 - 统一 MCP Gateway：托管 stdio 与 HTTP MCP Server，暴露本地标准 HTTP MCP 端点，跨轮次保活 stdio 进程，录制 `mcp:<server>/<tool>` 的调用与结果。
-- `builtin` Agent 的 MCP 桥接：MCP 工具直接注册为内置 Agent 的可用工具。
-- 六个核心 Scorer：`exact`、`regex`、`file`、`trajectory`、`llm_judge`、`command`。`file` 统一文件存在、包含、全等与正则检查。
+- MCP 工具名归一化：`mcp__<server>__<tool>`、`<server>__<tool>` 与 `mcp.<server>.<tool>` 统一匹配 Gateway 的裸工具名，避免重复记录。
+- 六个核心 Scorer：`exact`、`regex`、`file`、`trajectory`、`llm_judge`、`command`。`file` 统一文件存在、包含、全等与正则检查，`contains`、`file_exists`、`file_contains` 与 `file_equals` 保留为兼容别名。
 - Scorer 自定义 `id`，`scorer.<id>` 可以作为一等指标出现在报告与 `ci gate` 中。
-- `trajectory` 升级：参数默认子集匹配，支持 `$contains:`、`$regex:`、`forbidden` 与 MCP 工具名匹配。
-- `command` 升级：接收 trajectory 与 usage，支持零 JSON 的退出码模式，非零退出判 fail 而不是框架 error。
-- `llm_judge` 支持通过 `args.model` 或 `args.models` 选择 OpenAI、Anthropic、Google 协议模型。
-- 指标：`pass@k`、`pass^k`、`error_rate` 与 `scorer.<id>`。
+- `trajectory` 匹配：参数默认子集匹配，支持 `$contains:`、`$regex:`、`forbidden` 与 MCP 工具名匹配。
+- `command` Scorer：接收 trajectory 与 usage，支持零 JSON 的退出码模式，非零退出判 fail 而不是框架 error。
+- `llm_judge` 支持通过 `args.model` 或 `args.models` 选择 OpenAI、Anthropic 与 Google 协议模型。
+- 指标：`pass_rate`、`pass@k`、`pass^k`、`mean_score`、`cost_usd`、`latency_ms`、`error_rate` 与 `scorer.<id>`。
 - 展示层统一为 100 分制：`mean_score` 与 Scorer 均值显示为 `0.0` 到 `100.0`，比率显示为百分数。JSON 与内部存储保持 `[0,1]`。
-- `ci gate` 支持 `cell` 过滤、`pass@k`、`pass^k`、`scorer.<id>`，评分阈值同时接受 `[0,1]` 与 100 分制写法。
-- `examples/mcp`：零 Key 的 stdio MCP 示例，跨两个轮次验证进程保活与状态保留。
-- 文档站按四轴、双驱动、双网关、六个 Scorer 与 100 分制全面更新。
+- `ci gate` 支持 `cell` 过滤、`pass@k`、`pass^k` 与 `scorer.<id>`，评分阈值同时接受 `[0,1]` 与 100 分制写法。`ci comment` 按 marker 创建或更新 PR 评论。`ci` 按环境变量识别 GitHub Actions、GitLab CI、Jenkins、CircleCI、Buildkite、Azure Pipelines、Travis CI 与本地环境。
+- `inspect` 命令：只读检查并输出环境与校验结果，支持 text、JSON（`inspect/v1`）、Markdown 与 SARIF 2.1.0，并提供 `--strict`、`--offline` 与 `--verbose`。
+- `init` 命令：生成可直接运行的内置 Agent 与脚本化模型评测，包含一次 `list_dir` 工具调用，无需 API Key。
+- CLI 命令集：`init`、`inspect`、`eval`、`report`、`ci gate`、`ci comment`、`benchmark sync`、`models show`、`models refresh`、`completion` 与 `version`。
+- `eval` 参数：`--concurrency`、`--trials`、`--filter`、`--limit`、`--replay`、`--offline`、`--keep-workspace` 与 `--quiet`。
+- 报告格式：Markdown、HTML、JSON 与 JUnit。JSON 保留 `[0,1]` 原始值。Markdown 输出到 stdout 时是摘要，`-o` 写出的文件是完整报告。
+- 统一交互式 TUI：`eval` 与 `report` 共用报告屏，包含 Overview、Explorer、Failures、评测用例详情与测评组合详情。支持过滤、排序、下钻与导出，底栏键位随当前页面变化。
+- 运行产物：`run.json`、`results.jsonl`、`cases.json`、`sessions/`、`summary.json` 与 `report.md`。每个评测用例的会话写入独立 `sessions/<id>/`，包含 `session.jsonl`、payload CAS 与 workspace 快照。
+- 语义回放：`eval --replay <run>` 使用已有会话重新评分，不执行受测对象，并从最近的 workspace 快照恢复工作区。`Session.StateAt(seq)` 可按序列号重建对话、工具调用与 workspace 树。
+- `benchmark.lock.json` 与 `benchmark sync`：固定数据集 revision、上游评分器与本地 grader，支持离线检查、版本校验和封存。schema 为 `agore-eval.benchmark-lock/v1`。
+- 示例：`tiny-mmlu`、`matharena-apex`、`data`、`model`、`skill`、`mcp`、`trajectory` 与 `workspace` 共 8 个可运行 Evaluation，另有 `examples/github-actions` 工作流模板。
+- `examples/mcp`：零 Key 的 stdio MCP 示例，演示跨轮次调用，状态保留由 runner 单测断言。
+- 文档站：Fumadocs 构建，中文默认，用户文档与贡献者文档分立，并按 Diátaxis 四象限组织。README 与站点提供 VHS 演示，主页自动播放报告片段。
+- 文档站组件：新增 Terminal 终端输出组件，终端输出、文件树、步骤与并列内容分别改用 Terminal、Files、Steps 与 Tabs 组件呈现。
+- 文档快照：`./dx docs-snapshots` 使用 vhs 录制教程终端输出，live eval 与 TUI 截图随进度条改版重新录制。
+- 贡献者文档记录 run 目录、`session.jsonl`、payload CAS、workspace 快照与 benchmark lock 的内部格式。
+- 工程入口 `./dx` 与 mise 工具链：提供 `check`、`docs-build`、`release-check`、`demo`、`docs-snapshots` 与 `diagrams` 等原子命令，并接入 CI、goreleaser、OpenSSF Scorecard 与依赖更新配置。
 
 ### Changed
 
-- 执行路径由四个轴推导。`skill` 或 `mcp` 不是 `none` 时必须配置 Agent 轴，`builtin` Agent 必须有 model 轴。
-- Model 的网关参数内联到 `kind: Model`，通过 `protocol`、`base_url`、`api_key_env` 与 `headers` 声明。私有网关不再需要独立 Provider 文件。
-- Case 的 `setup` 由 runner 在 driver 前统一执行一次，覆盖 `builtin` 与 `cli`，并受 Case 超时约束。
+- 执行路径由轴组合推导。`skill` 或 `mcp` 不是 `none` 时必须配置 Agent 轴，`builtin` Agent 必须有 model 轴。
+- Model 的网关参数内联到 `kind: Model`，私有网关不再需要独立 Provider 文件。`definitions.providers` 与 `kind: Provider` 保留只读兼容路径，公开文档只描述内联网关字段。
+- `definitions.skills` 直接指向包含 `SKILL.md` 的目录。指向 `kind: Skill` 的 YAML 包装文件保留只读兼容。
 - `driver.kind` 成为推荐字段，`builtin` 与 `cli` 是仅有的两种 Agent driver。
 - Agent 的 `limits.timeout_s` 取代 `wall_clock_s`，`max_steps` 与 `max_usd` 在运行期生效。
-- `inspect` 的矩阵摘要加入 `mcp` 维度。
-- TUI 的维度列、过滤与 cell 详情加入 MCP。
-- 报告与 CI 的评分展示改为 100 分制，聚合与 JSON 契约不变。
+- Case 的 `setup` 由 runner 在 driver 前统一执行一次，覆盖 `builtin`、`cli` 与直连 `model`，并受 Case 超时约束。
+- `inspect` 的矩阵摘要加入 `mcp` 维度，TUI 的维度列、过滤与测评组合详情同步加入 MCP。
 - TTY 下 `eval` 使用交互式 TUI。非 TTY 或 `--quiet` 时 stdout 保持静默，逐条进度与汇总以结构化日志写到 stderr。
 - TTY 下 `report` 默认打开交互式报告屏。管道、`-o` 文件与 `html/json/junit` 格式保持非交互。
-- `benchmark.lock.json` schema 为 `agore-eval.benchmark-lock/v1`，tinyMMLU 与 MathArena Apex 示例锁为 1.0.2 与 1.0.1。
-- `report` 的 Markdown stdout 是摘要，`-o` 写出的文件是完整报告。
+- `benchmark.lock.json` 的示例锁为 tinyMMLU 1.0.2 与 MathArena Apex 1.0.1，`examples/data` 增加锁定 `benchmark.yaml` 的本地锁。
 - 模型成本、token 与延迟统一进入 `usage`，报告与 TUI 使用同一份数据。
+- 文档站的执行链、指标、评分器、定义与命令结构改为 Mermaid 图，跟随站点明暗主题。复杂拓扑与动画图保留 Excalidraw 与 SVG，记录类型改为表格。
+- 文档站移除顶部导航链接，`/docs` 根重定向到 `/docs/user`。
+- 示例迁移到 v2 schema：删除 `provider-*.yaml` 与 `skill-pdf.yaml`，模型网关字段内联到 `kind: Model`，`definitions.skills` 直接指向目录。`examples/skill` 的文件检查由 `file_exists` 迁移为 `file`。
+- `./dx release-check` 增加图渲染校验，生成结果与提交不一致时失败。
 
 ### Fixed
 
+- 修复 LLM Proxy 在恰好用满 `max_steps` 或 `max_usd` 后仍触发熔断的问题：限额只在收到新请求前检查，用满上限后正常结束不再被误判超限。
+- 修复 `cli` Agent 在 `params.temperature` 未配置时未回退到 `driver.temperature` 的问题。
+- 修复 Model 轴只配置 `mock` 时无法运行，以及 `builtin` Agent 未应用模型参数的问题。
+- 修复 LLM Proxy 的流式 `mock` SSE 响应未被完整录制的问题。
 - 修复 TUI 列宽预算不足时渲染宽度超出容器、触发折行挤碎侧栏的问题。
 - 运行存在错误时不再自动切换到 Failures。Failures 新增 REASON 列展示首个报错原因。
-- case 详情的 Conversation 末尾以回答样式用红色展示完整错误信息与失败 Scorer 的判分理由。
+- 评测用例详情的 Conversation 末尾以回答样式用红色展示完整错误信息与失败 Scorer 的判分理由。
 - 窄终端隐藏右侧栏，避免 Logo 与信息面板挤压主内容。
 - 修复暗色终端探测在 TUI 启动时阻塞读、吞掉首个按键的问题。Markdown 主题固定为 Tokyo Night，可由 `GLAMOUR_STYLE` 覆盖。
-- 修复 eval 进度条不刷新、完成后残留状态栏、报告摘要被逐条详情淹没的问题。
+- 修复 `eval` 进度条不刷新、完成后残留状态栏、报告摘要被逐条详情淹没的问题。
+- 修复 `eval` TUI 进度条固定 24 字符且直接跳到目标值的问题：live 主区居中显示旋转指示、弹簧动画进度条与百分比和计数，完成后显示 100% 再切到报告屏，报告页不再残留进度条。
 - 修复 HTML 报告总计行与 CI 评论中的自定义 `scorer.<id>` 指标显示为 `-` 的问题。
 - 修复 `scorer.<id>` 总计按未加权评测组合均值计算的问题，HTML、Markdown、CI 评论与 `ci gate` 统一按全部非 skipped 结果聚合。
 - 修复 MCP 工具调用与结果未按当前轮次归属的问题。
-- 修复 CLI 上报 `mcp__<server>__<tool>` 等命名空间工具名时，原始调用与 Gateway 记录重复导致 exact 轨迹失败的问题。
+- 修复 CLI 上报 `mcp__<server>__<tool>` 等命名空间工具名时，原始调用与 Gateway 记录重复导致 `exact` 轨迹失败的问题。
 - 修复 `setup` 缺少超时、进程组清理与输出上限的问题，超时或失败时结果标记为 `error`。
 - 修复 TUI Explorer 缺少 MCP 列与 MCP 过滤维度的问题。
+- 修复 Markdown 报告表格使用截断标签而非完整测评组合标签的问题。
 - 修复 README 中 `./dx eval` 示例参数错误、无法直接执行的问题。
 
 ### Breaking
 
 - 移除 `acp` Agent driver 与内置 Docker sandbox。外部 Agent 改由 `cli` driver 接入，隔离交给外部容器环境。
-- 移除独立 `Provider` 定义与 `definitions.providers`。Model 直接声明网关字段，或按 `models.dev` 引用补全。
-- 移除独立 Skill 包装文件。`definitions.skills` 直接指向目录。
 - 移除 `max_usd`、`max_steps`、`max_latency` 三个 Scorer。预算与超时改用 `agent.limits` 与 CI 指标规则。
 - 移除 `eval --replay-protocol`。回放只保留语义回放，协议层录制不再公开。
 - 移除 `show` 与 `validate` 命令。文件查看改用系统工具或编辑器，配置校验改用 `inspect`。

@@ -788,25 +788,25 @@ func (r *Runner) target(cell core.Cell) (*config.Agent, drivers.Driver, *drivers
 			if err != nil {
 				return nil, nil, nil, err
 			}
-			return agent, driver, r.modelTarget(cell.Model), nil
+			return agent, driver, r.modelTarget(cell.Model, agent), nil
 		}
 		if cell.Model == "" {
 			return nil, nil, nil, fmt.Errorf("agent %q: builtin driver requires a model", cell.Agent)
 		}
-		return agent, nil, r.modelTarget(cell.Model), nil
+		return agent, nil, r.modelTarget(cell.Model, agent), nil
 	}
 	driver, err := drivers.New("model")
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	target := r.modelTarget(cell.Model)
+	target := r.modelTarget(cell.Model, nil)
 	if target == nil {
 		return nil, nil, nil, fmt.Errorf("model axis requires a model")
 	}
 	return nil, driver, target, nil
 }
 
-func (r *Runner) modelTarget(name string) *drivers.ModelTarget {
+func (r *Runner) modelTarget(name string, agent *config.Agent) *drivers.ModelTarget {
 	if name == "" {
 		return nil
 	}
@@ -817,6 +817,13 @@ func (r *Runner) modelTarget(name string) *drivers.ModelTarget {
 	output := m.Limits.Output
 	if m.Params.MaxTokens > 0 {
 		output = m.Params.MaxTokens
+	}
+	// Model params win. For a non-mock model driven by an agent, fall back to
+	// the legacy driver.temperature when params.temperature is unset. A direct
+	// model-axis cell has no agent, so this fallback does not apply there.
+	temperature := m.Params.Temperature
+	if temperature == nil && agent != nil && !strings.EqualFold(m.Protocol, "mock") {
+		temperature = agent.Driver.Temperature
 	}
 	return &drivers.ModelTarget{
 		Provider:    m.Provider,
@@ -829,7 +836,7 @@ func (r *Runner) modelTarget(name string) *drivers.ModelTarget {
 		Headers:     m.Headers,
 		Context:     m.Limits.Context,
 		Output:      output,
-		Temperature: m.Params.Temperature,
+		Temperature: temperature,
 		CostInput:   m.Cost.Input,
 		CostOut:     m.Cost.Output,
 	}

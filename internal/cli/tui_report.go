@@ -59,6 +59,7 @@ type reportState struct {
 	results []core.Result
 	fullMD  string
 	cases   map[string]core.CaseSpec
+	errMsg  string
 
 	active int
 
@@ -67,8 +68,6 @@ type reportState struct {
 
 	// selectedCell 是 Overview 的 cell 条形图光标（j/k 移动、enter 下钻）。
 	selectedCell int
-
-	trend scoreTrend
 }
 
 func newReportState(run *core.Run, summary *report.Summary, results []core.Result, fullMD string, cases map[string]core.CaseSpec, w, h int) *reportState {
@@ -78,10 +77,6 @@ func newReportState(run *core.Run, summary *report.Summary, results []core.Resul
 	s.explorer = newTableView(explorerCols, rows, refs, w, h)
 	s.failures = newTableView(failureCols, failRows, failRefs, w, h)
 	s.failures.filterDims = []int{0, -1, -1, -1}
-	s.trend = newScoreTrend(w, 7)
-	for _, r := range results {
-		s.trend.add(resultMeanScore(r), r.Status == core.StatusPassed)
-	}
 	s.resize(w, h)
 	return s
 }
@@ -164,7 +159,6 @@ func (s *reportState) resize(w, h int) {
 	tw, th := max(40, w), max(6, h-1)
 	s.explorer.setSize(tw, th)
 	s.failures.setSize(tw, th)
-	s.trend.resize(w, 7)
 }
 
 // activeTable 返回活动表格（Overview 无表格）。

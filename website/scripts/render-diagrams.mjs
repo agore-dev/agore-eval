@@ -133,10 +133,33 @@ ${parts.join("\n")}
   return { name, svg, w, h };
 }
 
+function failAnimated(name, reason) {
+  throw new Error(`render-diagrams: ${name} ${reason}`);
+}
+
+// 动画 SVG 由手写维护，只做约束校验与字节级复制，保证输出确定。
+function validateAnimated(name, svg) {
+  const viewBox = svg.match(/viewBox\s*=\s*["']([^"']+)["']/i);
+  if (!viewBox) failAnimated(name, "缺少 viewBox");
+  if (/<script[\s/>]/i.test(svg)) failAnimated(name, "包含 <script>");
+  if (/\b(?:href|xlink:href)\s*=\s*["'](?!#|data:)/i.test(svg)) {
+    failAnimated(name, "引用外部 href");
+  }
+  if (/url\(\s*["']?\s*(?:https?:)?\/\//i.test(svg)) failAnimated(name, "引用外部 url()");
+  if (!/<style[\s/>]/i.test(svg) && !/<(?:animate|animateTransform|animateMotion|set)[\s/>]/i.test(svg)) {
+    failAnimated(name, "缺少 <style> 或 SMIL 动画");
+  }
+  return viewBox[1];
+}
+
 mkdirSync(outDir, { recursive: true });
 const files = existsSync(srcDir) ? readdirSync(srcDir).filter((f) => f.endsWith(".excalidraw")).sort() : [];
-if (files.length === 0) {
-  console.log("render-diagrams: website/diagrams/ 下没有 .excalidraw 源文件");
+const animatedDir = join(srcDir, "animated");
+const animated = existsSync(animatedDir)
+  ? readdirSync(animatedDir).filter((f) => f.endsWith(".svg")).sort()
+  : [];
+if (files.length === 0 && animated.length === 0) {
+  console.log("render-diagrams: website/diagrams/ 下没有图源");
   process.exit(0);
 }
 for (const f of files) {
@@ -144,4 +167,11 @@ for (const f of files) {
   const { name, svg, w, h } = renderScene(basename(f, ".excalidraw"), scene);
   writeFileSync(join(outDir, `${name}.svg`), svg);
   console.log(`render-diagrams: ${name}.svg (${w}x${h})`);
+}
+for (const f of animated) {
+  const svg = readFileSync(join(animatedDir, f), "utf8");
+  const viewBox = validateAnimated(f, svg);
+  writeFileSync(join(outDir, f), svg);
+  const dims = viewBox.trim().split(/\s+/).slice(2).join("x");
+  console.log(`render-diagrams: ${f} (animated ${dims})`);
 }

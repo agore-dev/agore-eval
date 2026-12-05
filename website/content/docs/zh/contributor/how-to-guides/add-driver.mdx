@@ -1,65 +1,201 @@
 ---
 title: 新增 Driver
-description: 在 internal/drivers 增加一种执行方式。
+description: 在 internal/drivers 接入一种新的 Agent 执行方式，完成实现、注册、放行、验证与测试。
 icon: Plug
 ---
 
-新增一种执行方式分为五步：实现接口、注册、遵守约定、补配置校验、写测试。
+新执行方式依次经过实现、注册、配置放行、链路验证与补测试五步。执行链路的分层与 driver 分派规则见[架构与生命周期](/docs/contributor/explanation/architecture)，内置 driver 的行为见 [Drivers 参考](/docs/user/reference/runtime/drivers)。
 
-## 1. 实现接口
+## 1. 实现 Driver 接口
 
-`internal/drivers/driver.go`：
+在 `internal/drivers` 新建实现文件。下面的 `Echo` 只回显评测用例输入，用于验证链路。实际实现时替换 `Run` 的主体即可：
 
 ```go
-type Driver interface {
-    Name() string
-    Run(ctx context.Context, rc *Context) (*core.Outcome, error)
+package drivers
+
+import (
+	"context"
+	"time"
+
+	"github.com/agore-dev/agore-eval/internal/core"
+)
+
+type Echo struct{}
+
+func (Echo) Name() string { return "echo" }
+
+func (Echo) Run(ctx context.Context, rc *Context) (*core.Outcome, error) {
+	start := time.Now()
+	return &core.Outcome{
+		Final: rc.Case.Input,
+		Usage: core.Usage{LatencyMS: time.Since(start).Milliseconds()},
+	}, nil
 }
 ```
 
-`Context` 提供 case、workspace、command、env、timeout、model target、session 记录回调与 MCP Gateway 端点。
+runner 在调用 driver 前已经渲染好 `rc.Command` 与 `rc.Env`，driver 直接使用这两项启动子进程。实现时遵守三条边界：
 
-## 2. 注册
+- 只写 workspace 之内的文件。
+- 非零退出、超时与上游错误写入 `Outcome.Error`，只有 harness 自身的错误才作为 Go error 返回。
+- 用 `rc.Record` 或 `rc.recordPayload` 写入会话记录。
 
-在 `drivers.New` 的 switch 里增加分支：
+`Context` 的完整字段以 `internal/drivers/driver.go` 为准。子进程环境用 `MergeEnv` 叠加父进程变量，模型流量录制复用 `internal/planes/llmproxy`。记录格式见[产物与内部格式](/docs/contributor/reference/run-formats)。
 
-```go
-case "mykind":
-    return MyKind{}, nil
+验证编译：
+
+```bash
+./dx build
 ```
 
-`builtin` 不经过 `drivers.New` 注册。`internal/agentsession` 把它分派给 `internal/agentruntime`。`drivers.New` 当前负责 `model` 与 `cli`。
+<Terminal title="构建输出">...</Terminal>
 
-## 3. 约定
+构建退出码为 0。方法签名与接口不一致时，构建会在这里失败。
 
-- 不修改 workspace 之外的文件。
-- 非零退出、超时与上游错误写入 `Outcome.Error`。只有 harness 自身的错误才作为 Go error 返回。
-- 用 `rc.Record` 与 `rc.recordPayload` 写 session records。records 供报告与 `trajectory` 评分器使用。
-- 用 `MergeEnv` 叠加环境变量，保留父进程环境。
-- 设置 `Usage.LatencyMS`。知道 token 与成本时一并填写。
-- 需要模型流量录制时复用 `internal/planes/llmproxy`，不要在 driver 内重新实现代理。
+## 2. 注册到 drivers.New
 
-## 4. 配置
-
-在 `internal/config/config.go` 的 `AgentDriver` 增加字段，并在 `validateAgents` 中校验：
-
-- Agent driver 目前只接受 `builtin` 与 `cli`。
-- `cli` 需要 `driver.command`。
-- 新增 kind 时同步 `runner.target` 的分派逻辑与 `agent session` 的选择逻辑。
-
-## 5. 测试
-
-在 `internal/drivers` 加表驱动测试。涉及网络时用 `httptest`，涉及进程时用 `sh` 并跳过 Windows：
+在 `internal/drivers/driver.go` 的 `drivers.New` 中增加分支：
 
 ```go
-if runtime.GOOS == "windows" {
-    t.Skip("uses sh")
+case "echo":
+	return Echo{}, nil
+```
+
+验证：
+
+```bash
+./dx build
+```
+
+<Terminal title="构建输出">...</Terminal>
+
+构建退出码为 0。`inspect` 不调用 `drivers.New`，缺少注册只会在执行阶段暴露，下一节的 `eval` 会报 `unsupported driver "echo"`。
+
+## 3. 放行 Agent 配置
+
+在 `internal/config/config.go` 的 `validateAgents` 中把新 kind 加入白名单：
+
+```go
+switch kind {
+case "builtin", "cli", "echo":
+```
+
+Agent 定义用 `driver.kind` 选择新 driver：
+
+```yaml
+apiVersion: agore-eval/v2
+kind: Agent
+metadata:
+  name: echo
+driver:
+  kind: echo
+```
+
+未放行时，`./dx inspect` 报 `unsupported driver kind "echo" (available: builtin, cli)`。多轮评测用例目前只接受 `builtin` 与 `cli`，新 driver 只用于单轮用例，分派逻辑见[架构与生命周期](/docs/contributor/explanation/architecture)。
+
+## 4. 用最小 Evaluation 验证
+
+在 `/tmp` 下创建验证目录，写入三份文件：
+
+<Files>
+  <Folder name="my-driver-check" defaultOpen>
+    <File name="agent.yaml" />
+    <File name="benchmark.yaml" />
+    <File name="eval.yaml" />
+  </Folder>
+</Files>
+
+`agent.yaml`：
+
+```yaml
+apiVersion: agore-eval/v2
+kind: Agent
+metadata:
+  name: echo
+driver:
+  kind: echo
+```
+
+`benchmark.yaml`：
+
+```yaml
+apiVersion: agore-eval/v2
+kind: Benchmark
+metadata:
+  name: echo
+scorers:
+  - ref: exact
+    args:
+      value: hello
+cases:
+  - id: one
+    input: hello
+```
+
+`eval.yaml`：
+
+```yaml
+apiVersion: agore-eval/v2
+kind: Evaluation
+metadata:
+  name: echo-check
+definitions:
+  agents:
+    echo: ./agent.yaml
+  benchmarks:
+    echo: ./benchmark.yaml
+base:
+  benchmark: echo
+  agent: echo
+trials: 1
+```
+
+在仓库根目录执行：
+
+```bash
+./dx inspect /tmp/my-driver-check/eval.yaml
+./dx eval eval /tmp/my-driver-check/eval.yaml
+```
+
+<Terminal title="运行输出">...</Terminal>
+
+`inspect` 输出 10 个检查项，其中 9 项通过，`Resolve model` 因没有 model 维度取值而跳过。`eval` 输出一条 `status=passed` 的结果与 `pass_rate=1.0000` 的汇总。缺少 `drivers.New` 注册时，`eval` 报 `unsupported driver "echo"`。
+
+## 5. 补测试并运行全量检查
+
+在 `internal/drivers` 增加测试：
+
+```go
+package drivers
+
+import (
+	"context"
+	"testing"
+
+	"github.com/agore-dev/agore-eval/internal/core"
+)
+
+func TestEcho(t *testing.T) {
+	got, err := (Echo{}).Run(context.Background(), &Context{
+		Case: core.CaseSpec{Input: "hello"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Final != "hello" {
+		t.Fatalf("final = %q", got.Final)
+	}
 }
 ```
 
-最后运行：
+验证：
 
 ```bash
 ./dx test ./internal/drivers
 ./dx check
 ```
+
+<Terminal title="检查输出">...</Terminal>
+
+两条命令退出码均为 0。`check` 依次执行 vet、test 与 build。
+
+driver 的 session、workspace 与错误映射约定见[产物与内部格式](/docs/contributor/reference/run-formats)与[架构与生命周期](/docs/contributor/explanation/architecture)。

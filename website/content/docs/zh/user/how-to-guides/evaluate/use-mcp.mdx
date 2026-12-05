@@ -4,24 +4,36 @@ description: 把 stdio 或 HTTP MCP Server 接入评测，并校验工具调用�
 icon: Cable
 ---
 
-[MCP（Model Context Protocol）](/docs/user/reference/glossary) 是向 Agent 提供工具与上下文的协议。MCP 是 Evaluation 的第四个轴：框架启动或连接 Server，通过本地 MCP Gateway 暴露标准 HTTP 端点，并记录每一次工具调用。
+[MCP（Model Context Protocol）](/docs/user/reference/glossary)是向 Agent 提供工具与上下文的协议。评测 MCP 时，框架启动或连接 Server，通过本地 MCP Gateway 暴露标准 HTTP 端点，并记录每一次工具调用。开始前需要：
 
-```text
-Evaluation.mcp 轴
-  └── MCP Gateway（本地 HTTP 端点）
-        ├── stdio Server   由网关拉起进程，跨轮次保活
-        └── HTTP Server    由网关反向代理
-              │
-              ├── builtin Agent  工具直接注册进 Agent 循环
-              └── cli Agent      生成 .mcp.json 并注入路径
+- 一个 Agent 文件，driver 为 `builtin` 或 `cli`。
+- 一个可启动的 MCP Server：stdio 命令，或 HTTP 端点。
+- 一个 Benchmark 与至少一个[评分器（Scorer）](/docs/user/reference/glossary)。
+
+MCP 维度的两类 Server 经本地 Gateway 统一托管，再由 Agent 取得工具：
+
+```mermaid
+flowchart TD
+  M["MCP 维度"] --> G["MCP Gateway<br/>本地 HTTP 端点"]
+  G --> S["stdio Server<br/>网关拉起进程 · 跨轮次保活"]
+  G --> H["HTTP Server<br/>网关反向代理"]
+  S --> B["builtin Agent<br/>工具注册进循环"]
+  S --> C["cli Agent<br/>生成 .mcp.json 并注入路径"]
+  H --> B
+  H --> C
 ```
 
-## 定义 MCP
+builtin Agent 直接获得注册的工具，cli Agent 通过生成的 `.mcp.json` 读取 Server 列表。两类调用统一记录为 `mcp:<server>/<tool>`。
+
+## 第 1 步：写 MCP 定义
+
+stdio Server 用 `command` 声明启动命令：
 
 ```yaml
 apiVersion: agore-eval/v2
 kind: MCP
-metadata: {name: memory}
+metadata:
+  name: memory
 command:
   - python3
   - "{{ .Workspace }}/mcp_server.py"
@@ -30,28 +42,35 @@ env:
 lifecycle: session
 ```
 
-`command` 与 `url` 二选一：
+远端 Server 用 `url` 与 `headers`：
 
 ```yaml
 apiVersion: agore-eval/v2
 kind: MCP
-metadata: {name: remote}
+metadata:
+  name: remote
 url: https://mcp.example.com/mcp
 headers:
   Authorization: "Bearer <token>"
 ```
 
-| 字段 | 说明 |
-|---|---|
-| `command` | 本地 stdio Server 的 argv，支持 `{{ .Workspace }}` 与 `{{ .Env.NAME }}` 模板。 |
-| `env` | 启动 stdio Server 时附加的环境变量。 |
-| `url` | 远端 HTTP Server 地址。 |
-| `headers` | 访问远端 HTTP Server 时附加的请求头。 |
-| `lifecycle` | `session`（默认）或 `run`。 |
+`command` 与 `url` 二选一。`lifecycle: session`（默认）为每条结果单独启动 Server 并跨[轮次（Turn）](/docs/user/reference/glossary)保活，`run` 在整个[评测运行（Run）](/docs/user/reference/glossary)内共享同一个实例。字段与模板见 [定义文件参考](/docs/user/reference/config/definitions#mcp)。
 
-`session` 生命周期为每个 Case × Cell × Trial 独立启动 Server，跨多个轮次保活。`run` 生命周期在整个评测运行内共享同一个 Server 实例。
+## 第 2 步：让 Agent 获得 MCP 工具
 
-## 在 Evaluation 中使用
+`builtin` Agent 无需额外配置。Gateway 在 `initialize` 与 `tools/list` 之后，把每个 MCP 工具注册为 Agent 的可用工具。
+
+框架会在 workspace 中生成 MCP 客户端配置，默认路径 `.mcp.json`，指向本地 Gateway 的 HTTP 端点。`cli` Agent 从这里读取 Server 列表，Agent 文件可以改写路径与暴露变量：
+
+```yaml
+mcp:
+  config: .agent/mcp.json
+  env: AGENT_MCP_CONFIG
+```
+
+框架始终注入 `AGORE_EVAL_MCP`、`AGORE_EVAL_MCP_URL` 与 `AGORE_EVAL_MCP_CONFIG`，`mcp.env` 指定的变量额外指向配置文件。
+
+## 第 3 步：声明 MCP 维度
 
 ```yaml
 definitions:
@@ -70,52 +89,23 @@ base:
   mcp: memory
 ```
 
-或者把 `none` 与 MCP 作为变量轴比较：
+把 `none` 与 MCP 放进变量维度，可以对照带工具与不带工具的结果：
 
 ```yaml
 base:
   benchmark: memory
   agent: agore-eval
 matrix:
-  mcp: [none, memory]
+  mcp:
+    - none
+    - memory
 ```
 
-MCP 需要 Agent 轴。没有 Agent 时，模型直连路径没有可挂载 MCP 工具的执行环境。
+MCP 需要 Agent 维度。Model 直连路径没有可挂载 MCP 工具的执行环境。
 
-## Agent 侧契约
+## 第 4 步：写工具调用期望
 
-### builtin
-
-`builtin` Agent 无需额外配置。MCP Gateway 在 `initialize` 与 `tools/list` 之后，把每个 MCP 工具注册为内置 Agent 的可用工具。调用经网关转发，并写入会话记录。
-
-### cli
-
-`cli` Agent 在 workspace 中生成 MCP 客户端配置，默认路径 `.mcp.json`：
-
-```json
-{
-  "mcpServers": {
-    "memory": {
-      "type": "http",
-      "url": "http://127.0.0.1:<port>/mcp/memory"
-    }
-  }
-}
-```
-
-Agent 可以声明配置路径与暴露变量：
-
-```yaml
-mcp:
-  config: .agent/mcp.json
-  env: AGENT_MCP_CONFIG
-```
-
-框架始终注入 `AGORE_EVAL_MCP`、`AGORE_EVAL_MCP_URL` 与 `AGORE_EVAL_MCP_CONFIG`。`mcp.env` 指定的变量额外指向配置文件。
-
-## 校验工具调用
-
-工具名统一记为 `mcp:<server>/<tool>`。轨迹期望可以写完整名，也可以写裸工具名：
+工具名统一记为 `mcp:<server>/<tool>`。在[评测用例（Case）](/docs/user/reference/glossary)中写期望轨迹，再用 `trajectory` 评分器比对：
 
 ```yaml
 cases:
@@ -135,12 +125,9 @@ scorers:
       match: in_order
 ```
 
-- `tool: query` 同时匹配裸工具与任意 `mcp:<server>/query`。
-- `tool: mcp:memory/query` 只匹配该 Server 的工具。
-- `args` 采用子集匹配，值支持 `$contains:` 与 `$regex:`。
-- `forbidden` 可以禁用指定工具，命中后直接判 0 分。
+`tool: query` 同时匹配裸工具名与任意 `mcp:<server>/query`，`tool: mcp:memory/query` 只匹配该 Server 的工具。`args` 按子集匹配，`forbidden` 命中后直接判 0 分。完整匹配规则见[评分器参考](/docs/user/reference/runtime/scorers#trajectory)。
 
-## 运行
+## 第 5 步：运行并查看报告
 
 ```bash
 agore-eval inspect eval.yaml
@@ -148,4 +135,10 @@ agore-eval eval eval.yaml
 agore-eval report latest
 ```
 
-零 Key 的完整示例见 [`examples/mcp`](https://github.com/agore-dev/agore-eval/tree/main/examples/mcp)。示例使用 stdio Server 与 `mock` 模型，跨两个轮次验证进程保活与状态保留。
+`inspect` 列出的[测评组合（Cell）](/docs/user/reference/glossary)数由 Agent 维度、Model 维度与 MCP 维度共同决定。报告详情的 Trajectory 一节展示每次工具调用的顺序与参数。
+
+## 下一步
+
+- 同时安装 Skill：[使用 Skill](/docs/user/how-to-guides/evaluate/use-skills)
+- 轨迹匹配的完整规则：[评分器参考](/docs/user/reference/runtime/scorers#trajectory)
+- 零 Key 的完整示例：[MCP 示例](https://github.com/agore-dev/agore-eval/tree/main/examples/mcp)

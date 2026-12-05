@@ -46,7 +46,6 @@
 ```text
 examples/matharena-apex/
 ├── eval.yaml
-├── provider-deepseek.yaml
 ├── model-deepseek-flash.yaml
 ├── agent-solver.yaml
 ├── benchmark.yaml
@@ -57,6 +56,18 @@ examples/matharena-apex/
     ├── uv.lock
     └── vendor/matharena/   # parser.py + parse_manual.py，MIT
 ```
+
+v2 把模型接入字段直接写在 `model-deepseek-flash.yaml`，不再使用独立的 Provider 文件：
+
+```yaml
+provider: deepseek
+protocol: openai
+id: deepseek-flash
+base_url: https://api.deepseek.com
+api_key_env: DEEPSEEK_API_KEY
+```
+
+`base_url` 可替换为内联网关地址。网关需要额外请求头时，在同一 Model 定义中增加 `headers` 映射。密钥只由 `api_key_env` 指向的环境变量提供。
 
 `grader/vendor` 只复制 MathArena 的答案解析代码，不安装它完整的 vLLM/CUDA 依赖。首次运行 `uv run --project grader` 会创建 `grader/.venv` 并安装 `sympy`、`regex`、`loguru`、`antlr4`。
 

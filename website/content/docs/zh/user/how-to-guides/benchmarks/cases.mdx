@@ -1,15 +1,20 @@
 ---
 title: 编写评测用例
-description: 编写轮次序列，并声明判分依据。
+description: 按单轮问答、多轮轨迹与工作目录判分三类场景，编写可直接运行的评测用例。
 icon: ListOrdered
 ---
 
-一个评测用例（Case）声明两部分：受测对象的输入序列，以及判分依据。
+[评测用例（Case）](/docs/user/reference/glossary)声明[受测对象（subject under test）](/docs/user/reference/glossary)的输入序列与判分依据。开始前需要一个 Benchmark 文件和一个已确定的[评分器（Scorer）](/docs/user/reference/glossary)，评分器怎么选见[编写评分器](/docs/user/how-to-guides/benchmarks/write-scorers)。全部字段与取值见 [Benchmark 参考](/docs/user/reference/config/benchmark#cases)。
+
+## 单轮问答
+
+最小形态是一个[轮次（Turn）](/docs/user/reference/glossary)加一个精确匹配评分器：
 
 ```yaml
 apiVersion: agore-eval/v2
 kind: Benchmark
-metadata: {name: capitals}
+metadata:
+  name: capitals
 cases:
   - id: capital-france
     turns:
@@ -18,16 +23,19 @@ cases:
       answer: "巴黎"
 scorers:
   - ref: exact
-    args: {value: "{{ .Case.Expected.answer }}"}
+    args:
+      value: "{{ .Case.Expected.answer }}"
 ```
 
-- `turns` 是逐轮发给受测对象的用户输入。单轮就是只有一个元素的 `turns`，多轮写法见下文。
-- `expected` 的结构由评分器约定。示例假设 `exact` 从 `{{ .Case.Expected.answer }}` 读取期望值，因此 `expected` 只需写 `answer` 一个键。
-- `id` 用于报告定位与 `--filter` 匹配。
+- `turns` 按顺序逐轮发给受测对象，单轮就是只有一个元素的列表。
+- `expected` 的结构由评分器约定，`exact` 从 `{{ .Case.Expected.answer }}` 读取期望值。
+- `id` 用于报告定位与 `--filter` 匹配，`tags` 同样参与过滤，见[运行与报告](/docs/user/how-to-guides/operate/run-and-report)。
 
-题目来自数据集时，`cases` 写成模板逐行展开，见[编写数据集](/docs/user/how-to-guides/benchmarks/datasets)。全部字段的定义见 [Benchmark 参考](/docs/user/reference/config/benchmark#cases)。
+对引用该 Benchmark 的 Evaluation 执行 `agore-eval inspect eval.yaml`，输出出现 `cases 1`，说明用例已展开。
 
-## 多轮
+## 多轮与工具轨迹
+
+把后续输入追加到 `turns`，受测对象在同一会话内连续执行。第 2 轮开始时，前几轮的上下文仍然保留。
 
 ```yaml
 cases:
@@ -36,17 +44,20 @@ cases:
       - input: "先查看目录"
         trajectory:
           - tool: list_dir
-            args: {path: "."}
+            args:
+              path: "."
       - input: "再总结"
+scorers:
+  - ref: trajectory
+    args:
+      match: in_order
 ```
 
-多轮对话在同一会话内连续执行。第 2 轮开始时，受测对象仍保留前几轮的上下文。多轮支持 `builtin` 与 `cli` 两类执行路径。
+期望轨迹写在每个轮次的 `trajectory` 下时逐轮比对，写在评测用例级时与全部轮次合并后的调用序列比对。匹配方式与参数见[评分器参考](/docs/user/reference/runtime/scorers#trajectory)。多轮评测要求 `builtin` 或 `cli` Agent，未声明 Agent 维度会在加载时报错。
 
-期望的工具轨迹可以写在评测用例级（与整场调用的序列比对），也可以写在每个 turn（按轮次比对）。两种写法在[编写评分器](/docs/user/how-to-guides/benchmarks/write-scorers)的轨迹匹配一节说明。
+## 工作目录与文件判分
 
-## workspace 与 setup
-
-`workspace` 指向预置文件目录（fixture）。运行时它被复制到临时工作目录，受测对象在其中读写文件：
+需要让受测对象读写文件时，用 `workspace` 提供初始文件，用 `setup` 在执行前准备目录：
 
 ```yaml
 cases:
@@ -58,68 +69,19 @@ cases:
       - input: "修复 config.py 中的语法错误，把结论写入 out/result.txt"
 scorers:
   - ref: file
-    args: {path: "out/result.txt", contains: "syntax"}
+    args:
+      path: "out/result.txt"
+      contains: "syntax"
 ```
 
-评分器的文件路径相对工作目录解析。`setup` 在 workspace 准备好后、Agent 执行前由 runner 统一运行一次，对所有 driver 生效。
+`workspace` 指向一个目录，运行时复制到临时[工作目录（Workspace）](/docs/user/reference/glossary)，受测对象在其中读写。`setup` 在复制完成后、Agent 执行前由 runner 统一运行一次，对所有 driver 生效。评分器的文件路径相对工作目录解析。
 
-默认情况下临时工作目录在结束后清理。正式运行加 `--keep-workspace` 可将其保留为产物，便于事后检查。
+默认情况下临时[工作目录（Workspace）](/docs/user/reference/glossary)在结束后清理。需要事后检查时加 `--keep-workspace` 保留产物。
 
-## 答案抽取
+题目格式与答案抽取是两个独立配置：`prompt` 决定题目如何呈现，`answer` 决定如何从响应中取出最终答案。两者的字段见 [Benchmark 参考](/docs/user/reference/config/benchmark#prompt)。
 
-`answer` 从模型响应中抽取最终答案，常用于数学题与选择题：
+## 下一步
 
-```yaml
-answer:
-  extract: boxed
-  fallback: last_integer
-```
-
-| 字段 | 说明 |
-|---|---|
-| `extract` | `boxed`（`\boxed{}` 内容）、`answer_line`（答案行）、`last_integer`（最后一个整数）、`choice` 或 `regex`。 |
-| `pattern` | `extract: regex` 时必填。 |
-| `fallback` | 抽取为空时的退化策略，取值同 `extract`。 |
-
-抽取结果写入结果的 `answer` 字段，原始响应保留在 `final`。内置 `exact` 与 `regex` 优先比对 `answer`，没有 `answer` 时比对 `final`。
-
-`choice` 取响应中第一个独立的大写 A–D，适合 MMLU 这类以选项字母作答的数据集。配合 `letter` 模板函数把 0-based 索引转成字母，见[编写数据集](/docs/user/how-to-guides/benchmarks/datasets)。
-
-```yaml
-answer:
-  extract: regex
-  pattern: "final answer:\\s*([0-9]+)"
-```
-
-## prompt 契约
-
-Benchmark 的 `prompt` 定义题目的呈现格式，运行时拼在第一个 turn 的 input 前面：
-
-```text
-user message = prompt + "\n\n" + case.turns[0].input
-```
-
-```yaml
-prompt: |
-  Put your final answer within \boxed{}.
-```
-
-它只承担题目格式，不描述 Agent 行为。Agent 的系统指令由 `driver.instruction` 承担，二者不要混用。
-
-## tags 与过滤
-
-`tags` 是字符串列表，供运行时按正则过滤。匹配对象是评测用例 ID 或 tags：
-
-```yaml
-cases:
-  - id: smoke-echo
-    turns:
-      - input: "回显这句话"
-    tags: [smoke]
-```
-
-```bash
-agore-eval eval eval.yaml --filter smoke
-```
-
-`--filter` 与 `--limit` 的运行时行为见[运行与报告](/docs/user/how-to-guides/operate/run-and-report)。
+- 组合多个评分器：[编写评分器](/docs/user/how-to-guides/benchmarks/write-scorers)
+- 题目来自文件或数据集：[编写数据集](/docs/user/how-to-guides/benchmarks/datasets)
+- 主观质量评分：[配置 LLM 评审](/docs/user/how-to-guides/benchmarks/llm-judge)

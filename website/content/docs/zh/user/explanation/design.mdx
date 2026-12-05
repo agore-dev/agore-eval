@@ -1,43 +1,35 @@
 ---
 title: 设计
-description: Benchmark 与 Evaluation 分离，四轴矩阵与双网关的可观测性。
+description: Benchmark 与 Evaluation 分离，组合矩阵与本地网关共同支撑可复现的黑盒评测。
 icon: Compass
 ---
 
-v2 的设计围绕一个核心问题：评测内容与受测对象如何互不牵制。
+框架的设计围绕一个核心问题：评测内容与[受测对象（subject under test）](/docs/user/reference/glossary)如何互不牵制。
 
 ## 两个对象
 
 <ImageZoom
   src="/docs/diagrams/eval-benchmark.svg"
-  width={929}
+  width={868}
   height={398}
   alt="Evaluation 与 Benchmark 的分工"
   caption="Evaluation 声明受测对象，Benchmark 声明评测方法"
 />
 
-Benchmark 只描述评测协议：题目、评分器与指标。Evaluation 只描述受测对象：引用哪些定义、固定哪些轴、变化哪些轴。二者各司其职，因此同一份 Benchmark 既可用于 Agent 评测，也可用于 Model 评测，无需任何改动。
+Benchmark 只描述评测方法：题目、[评分器（Scorer）](/docs/user/reference/glossary)与[指标（Metric）](/docs/user/reference/glossary)。Evaluation 只描述受测对象：引用哪些定义、固定哪些[维度（axis）](/docs/user/reference/glossary)、展开哪些维度。二者各司其职，同一份 Benchmark 既能用于 Agent 评测，也能用于 Model 评测，不需要任何改动。
 
-## 为什么执行主体交给轴推导
+## 为什么执行主体交给维度推导
 
-Benchmark 不声明执行主体，执行路径完全由 Evaluation 的轴推导：
-
-```text
-cell.agent != ""
-  ├── agent.driver.kind = builtin  内置 Agent 循环
-  └── agent.driver.kind = cli      外部命令行 Agent + LLM Proxy
-cell.agent == "" 且 cell.model != ""
-  └── 直接调用 Model 协议
-```
+Benchmark 不声明执行主体，执行路径完全由 Evaluation 的维度推导：Agent 维度按 driver 走内置循环或命令行 Agent，只有 Model 维度时直接调用模型协议。具体规则见 [Evaluation 参考](/docs/user/reference/config/evaluation#维度与执行路径)。
 
 Benchmark 若再声明一次执行主体，会带来两个问题：
 
-- 与轴推导的结论冲突，两处声明可能相互矛盾。
-- 声明了“测模型”的 Benchmark 无法直接用于 Agent。
+- 与维度推导的结论冲突，两处声明可能相互矛盾。
+- 一旦 Benchmark 声明受测对象是 Model，这份题目就无法直接用于 Agent 评测。
 
-把执行主体交给轴推导，这类矛盾在结构上就不可能出现。
+把执行主体交给维度推导，这类矛盾在结构上就不可能出现。
 
-## 为什么是四轴矩阵
+## 为什么要用组合矩阵
 
 评测的典型需求是比较而非单次运行：
 
@@ -46,11 +38,24 @@ Benchmark 若再声明一次执行主体，会带来两个问题：
 - 不同 MCP Server 提供的工具是否改变任务完成率。
 - 多个 Agent 的稳定性。
 
-矩阵正为此设。`base` 固定不变量，`matrix` 展开变量，四轴构成笛卡尔积，每个组合是一个测评组合。报告按测评组合聚合，比较因此成为默认视图，而非事后手工整理。
+组合矩阵正是为这类需求而设。
+
+```mermaid
+flowchart LR
+  B["base 固定维度<br/>固定不变量"]
+  M["matrix 变量维度<br/>展开变量"]
+  C["测评组合（Cell）<br/>{Agent, Model, Skill, MCP, Benchmark}"]
+  J["评测任务<br/>测评组合 ×<br/>评测用例 × 重复次数"]
+  B --> C
+  M --> C
+  C --> J
+```
+
+展开出的每一组条件都是一个[测评组合（Cell）](/docs/user/reference/glossary)。报告按测评组合聚合，比较成为默认视图，不再依赖事后手工整理。
 
 ## 为什么是五个定义
 
-只保留五个定义实体：
+定义实体收敛为五种：
 
 - Evaluation。
 - Benchmark。
@@ -58,7 +63,7 @@ Benchmark 若再声明一次执行主体，会带来两个问题：
 - Model。
 - MCP。
 
-Skill 直接指向目录。Model 的网关参数内联在 Model 中。定义数量减少后，配置的引用关系与校验路径都更短。
+Skill 直接指向目录，Model 的网关参数内联在 Model 中。实体少，配置的引用关系与校验路径随之变短。
 
 ## 为什么有双网关
 
@@ -71,16 +76,16 @@ Skill 直接指向目录。Model 的网关参数内联在 Model 中。定义数�
 
 ## 为什么 CI 判定独立于执行
 
-`eval` 只记录结果，不因评测用例失败而改变退出码。是否阻塞合并由 `ci gate` 的 policy 决定。这样评测记录保持客观，流水线阈值属于仓库策略，可以独立演进。
+评测执行只记录结果，不因[评测用例（Case）](/docs/user/reference/glossary)失败而改变退出码。是否阻塞合并由 CI 门禁的 policy 决定。这样评测记录保持客观，流水线阈值属于仓库策略，可以独立演进。
 
 ## 能力边界
 
-v2 的功能面保持收敛：
+功能面保持收敛：
 
 - 五个定义：Evaluation、Benchmark、Agent、Model、MCP。
-- 四个轴：`agent`、`model`、`skill`、`mcp`。
+- 四个维度：`agent`、`model`、`skill`、`mcp`。
 - 两种 Agent 执行路径：`builtin` 与 `cli`。
 - 四种 Model 后端：OpenAI、Anthropic、Google 与 mock。
 - 两个本地网关：LLM Proxy 与 MCP Gateway。
 
-OTLP 导出、人工复核与 Prompt 定义文件不在范围内。框架只做“运行矩阵并判分”这一件事，其余集成留给外部工作区与脚本。
+OTLP 导出、人工复核与 Prompt 定义文件不在范围内。框架的职责止于矩阵执行与判分，其余集成留给外部脚本与工作区。

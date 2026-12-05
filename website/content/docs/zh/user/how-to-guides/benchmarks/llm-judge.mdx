@@ -4,7 +4,7 @@ description: 用 llm_judge 做主观质量评分。
 icon: Sparkles
 ---
 
-程序化评分器无法覆盖主观质量维度时，可以使用 `llm_judge`。它把任务、最终输出、工具调用证据与评分标准（rubric）发给评审模型，返回 0 到 1 的分数。
+程序化[评分器（Scorer）](/docs/user/reference/glossary)无法覆盖主观质量判断时，可以使用 `llm_judge`。它把任务、最终输出、工具调用证据与评分标准（rubric）发给[评审模型（Judge model）](/docs/user/reference/glossary)，返回 0 到 1 的分数。
 
 ## 基本用法
 
@@ -42,10 +42,15 @@ scorers:
 ## 成本与缓存
 
 - 评审的 token 成本按模型价格估算，并累加到结果的 `cost_usd`。
-- 相同 prompt 的评分会缓存，跨评测运行复用。
+- 相同 prompt 的评分会缓存，跨[评测运行（Run）](/docs/user/reference/glossary)复用。
 
 ## 稳定性建议
 
 - rubric 写清什么算通过，避免只写“回答要好”。
-- 对确定性任务优先使用程序化评分器。LLM judge 只用于无法规则化的质量维度。
+- 对确定性任务优先使用程序化评分器。评审模型只承担无法用规则表达的主观判断。
 - 设置 `samples: 2` 或更多，以降低单次采样的波动。
+
+## 下一步
+
+- 组合多个评分器：[编写评分器](/docs/user/how-to-guides/benchmarks/write-scorers)
+- 把评审分数纳入报告列：[定义指标](/docs/user/how-to-guides/benchmarks/metrics)

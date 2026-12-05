@@ -326,24 +326,11 @@ func writeOverview(b *strings.Builder, s *Summary) {
 	fmt.Fprintf(b, "- **Generated:** %s\n\n", s.GeneratedAt.Format(time.RFC3339))
 }
 
-func cellHeader(c core.Cell) string {
-	if c.Model != "" {
-		return c.Model
-	}
-	if c.Agent != "" {
-		return c.Agent
-	}
-	if c.Benchmark != "" {
-		return c.Benchmark
-	}
-	return "score"
-}
-
 func writeSummary(b *strings.Builder, s *Summary) {
 	b.WriteString("## Summary\n\n")
 	b.WriteString("| Metric |")
 	for _, c := range s.Cells {
-		fmt.Fprintf(b, " %s |", mdCell(cellHeader(c.Cell)))
+		fmt.Fprintf(b, " %s |", mdCell(c.CellLabel))
 	}
 	b.WriteString(" Total |\n|---|")
 	for range s.Cells {
@@ -460,7 +447,7 @@ func writeCaseMatrix(b *strings.Builder, s *Summary) {
 	}
 	cells := make([]matrixCol, 0, len(s.Cells))
 	for _, c := range s.Cells {
-		cells = append(cells, matrixCol{header: cellHeader(c.Cell), key: c.CellLabel})
+		cells = append(cells, matrixCol{header: c.CellLabel, key: c.CellLabel})
 	}
 	if len(cells) == 0 {
 		cells = []matrixCol{{header: "score", key: "score"}}

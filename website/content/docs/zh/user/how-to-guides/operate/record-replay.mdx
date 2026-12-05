@@ -4,45 +4,58 @@ description: 复用已有评测运行的录制结果重新评分。
 icon: RotateCcw
 ---
 
-评测自动录制，无需任何开关。每条结果都保存完整会话、工具调用与工作目录快照，回放因此不需要重新执行受测对象。
+评测自动录制，无需开关。每条结果保存完整的[会话记录（Session）](/docs/user/reference/glossary)、工具调用与[工作目录（Workspace）](/docs/user/reference/glossary)快照。[回放（Replay）](/docs/user/reference/glossary)建立在这些录制之上：跳过[受测对象（subject under test）](/docs/user/reference/glossary)，恢复工作目录后重跑[评分器（Scorer）](/docs/user/reference/glossary)。开始前需要：
 
-```text
-正式运行   执行受测对象 ──→ 评分器 ──→ 新运行
-回放       读取已有录制 ──→ 恢复工作目录 ──→ 重跑评分器 ──→ 新运行
+- 一次已完成的[评测运行（Run）](/docs/user/reference/glossary)，可用运行 ID、目录或 `latest` 指定。
+- 与录制一致的[评测用例（Case）](/docs/user/reference/glossary)与矩阵。
+
+正式运行与回放的差异如下图：
+
+<ImageZoom
+  src="/docs/diagrams/record-replay.svg"
+  width={900}
+  height={300}
+  alt="正式运行与回放两条泳道：正式运行执行受测对象，回放读取既有录制并恢复工作目录，两条路径最后都汇入新运行"
+  caption="两条泳道从同一份评测配置出发，回放跳过执行，多出恢复工作目录一步。"
+/>
+
+## 第 1 步：完成一次正式运行
+
+```bash
+agore-eval eval eval.yaml
 ```
 
-两条路径的差别只有一处：是否执行受测对象。
+正式运行默认录制每条结果的会话与工作目录快照。工作目录在结束后清理，只保留快照。
 
-## 回放：重新评分
+## 第 2 步：修改评分器或指标
+
+调整评分器、rubric 或 `metrics`，保存配置。回放只重跑当前 Benchmark 的评分器，报告按当前[指标（Metric）](/docs/user/reference/glossary)重新计算。
+
+## 第 3 步：执行回放
 
 ```bash
 agore-eval eval eval.yaml --replay latest
 ```
 
-`--replay` 不调用受测对象。它加载指定评测运行（运行 ID、目录或 `latest`），恢复每条结果最近一次工作目录快照，然后重跑当前 Benchmark 的评分器。
+`--replay` 加载指定运行（运行 ID、目录或 `latest`），恢复每条结果最近一次工作目录快照，然后重跑当前 Benchmark 的评分器。
 
-适用场景：
+回放按评测用例、[测评组合（Cell）](/docs/user/reference/glossary)与[重复次数（Trial）](/docs/user/reference/glossary)逐条对齐。当前配置展开出的每一条结果都必须能在指定运行中找到，任意一条缺失都会导致回放失败。修改过评测用例或矩阵时，先切回对应的配置再回放。
 
-- 修改评分器或 rubric 后快速重评。
-- 验证轨迹匹配逻辑。
-- 调整指标后复用已有结果。
-- 不产生模型成本地复核判分。
+## 第 4 步：查看报告
 
-约束：当前配置展开出的每个 Case × Cell × Trial 都必须能在指定评测运行中找到，缺一个整体报错。修改评测用例或矩阵之后想回放旧运行，需要先切回对应的配置。
+```bash
+agore-eval report latest
+```
+
+回放产生与普通运行一致的报告，结果状态与分数来自本次重新评分。
 
 ## 工作目录的去向
 
-- 正式运行默认在结束后清理临时工作目录。
 - `--keep-workspace` 把每个评测用例的工作目录保留为产物，便于事后检查文件改动。
 - 回放从录制中最近一次工作目录快照恢复文件内容，供文件类评分器使用。
 
-## 典型用途
+## 下一步
 
-| 场景 | 做法 |
-|---|---|
-| 调整评分器或 rubric 后重评 | `--replay` |
-| 比较不同指标口径 | 修改 `metrics` 后 `--replay` |
-| 验证轨迹匹配逻辑 | `--replay` |
-| 检查 Agent 实际改动了哪些文件 | 正式运行加 `--keep-workspace` |
-
-回放产生与普通运行一致的报告，照常用 `agore-eval report` 查看。
+- 修改判分规则后重评：[编写评分器](/docs/user/how-to-guides/benchmarks/write-scorers)
+- 报告格式与产物：[CLI 参考](/docs/user/reference/cli#report)
+- 在 CI 中复用产物：[为 PR 加评测门禁](/docs/user/how-to-guides/operate/ci)

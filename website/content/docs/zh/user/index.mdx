@@ -1,12 +1,12 @@
 ---
 title: 用户文档
-description: 面向评测使用者的教程、操作指南、参考与解释。
+description: 按目标进入教程、操作指南、参考与解释。
 icon: BookOpen
 ---
 
 import { BookOpen, GraduationCap, Lightbulb, ListChecks } from 'lucide-react';
 
-Agore Eval 是一个黑盒评测框架，回答一个具体的问题：Agent 或模型在真实任务中的表现如何。
+Agore Eval 是一个黑盒评测框架，回答一个具体的问题：Agent 或 Model 在真实任务中的表现如何。
 
 <ImageZoom
   src="/docs/diagrams/workflow.svg"
@@ -16,9 +16,9 @@ Agore Eval 是一个黑盒评测框架，回答一个具体的问题：Agent 或
   caption="两份配置，一次执行，一份报告"
 />
 
-Benchmark 与 Evaluation 职责分明。受测对象由四个轴声明：Agent、Model、Skill 与 MCP。更换受测对象时，Benchmark 原样可用。
+Benchmark 与 Evaluation 职责分明。[受测对象（subject under test）](/docs/user/reference/glossary)由 Agent、Model、Skill 与 MCP 四个维度声明，更换受测对象时 Benchmark 无需修改。
 
-本套文档面向使用已安装 `agore-eval` 的读者，按目标选择入口：
+四类文档各对应一种阅读目标，按目标进入即可。首次使用从教程开始，安装步骤与第一份报告都在其中。
 
 <Cards>
   <Card title="教程" href="/docs/user/tutorials" icon={<GraduationCap />}>
@@ -34,15 +34,3 @@ Benchmark 与 Evaluation 职责分明。受测对象由四个轴声明：Agent�
     为什么这样设计，边界在哪里。
   </Card>
 </Cards>
-
-## 安装
-
-安装方式有两种：
-
-- 归档：从 [GitHub Releases](https://github.com/agore-dev/agore-eval/releases) 下载对应操作系统与架构的归档，解压后将 `agore-eval` 放入 `PATH`。
-- Go 1.26+：`go install github.com/agore-dev/agore-eval/cmd/agore-eval@latest`，安装后执行 `agore-eval version` 验证。
-
-安装完成后：
-
-- 从[教程](/docs/user/tutorials)开始，先运行内置示例评测。
-- 或直接打开仓库的 [`examples/`](https://github.com/agore-dev/agore-eval/tree/main/examples)，查看可运行示例。

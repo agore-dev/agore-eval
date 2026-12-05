@@ -14,6 +14,7 @@ import (
 
 	"github.com/agore-dev/agore-eval/internal/config"
 	"github.com/agore-dev/agore-eval/internal/core"
+	"github.com/agore-dev/agore-eval/internal/models"
 	"github.com/agore-dev/agore-eval/internal/session"
 	"github.com/agore-dev/agore-eval/internal/store"
 )
@@ -378,6 +379,76 @@ matrix:
 	}
 }
 
+func TestModelTargetTemperatureFallback(t *testing.T) {
+	driverTemp := 0.7
+	paramsTemp := 0.2
+	ld := &config.Loaded{Agents: map[string]*config.Agent{
+		"cli": {
+			Driver: config.AgentDriver{KindField: "cli", Temperature: &driverTemp},
+		},
+	}}
+	r := &Runner{
+		ld: ld,
+		modelMap: map[string]*models.Resolved{
+			"m": {
+				Provider: "openai",
+				ID:       "m",
+				Protocol: "openai",
+				Params:   models.Params{},
+				Limits:   models.Limits{Output: 128},
+			},
+			"m-params": {
+				Provider: "openai",
+				ID:       "m-params",
+				Protocol: "openai",
+				Params:   models.Params{Temperature: &paramsTemp},
+				Limits:   models.Limits{Output: 128},
+			},
+			"mock": {
+				Provider: "mock",
+				ID:       "mock",
+				Protocol: "mock",
+				Params:   models.Params{},
+			},
+		},
+	}
+
+	tests := []struct {
+		name     string
+		agent    string
+		model    string
+		wantTemp *float64
+	}{
+		{name: "cli falls back to driver temperature", agent: "cli", model: "m", wantTemp: &driverTemp},
+		{name: "model params win over driver temperature", agent: "cli", model: "m-params", wantTemp: &paramsTemp},
+		{name: "direct model axis has no agent fallback", model: "m"},
+		{name: "mock model ignores driver temperature", agent: "cli", model: "mock"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, _, target, err := r.target(core.Cell{Agent: tt.agent, Model: tt.model})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if target == nil {
+				t.Fatal("target is nil")
+			}
+			if tt.wantTemp == nil {
+				if target.Temperature != nil {
+					t.Fatalf("temperature = %v, want nil", *target.Temperature)
+				}
+				return
+			}
+			if target.Temperature == nil {
+				t.Fatalf("temperature = nil, want %v", *tt.wantTemp)
+			}
+			if *target.Temperature != *tt.wantTemp {
+				t.Fatalf("temperature = %v, want %v", *target.Temperature, *tt.wantTemp)
+			}
+		})
+	}
+}
+
 func TestRunBuiltinMock(t *testing.T) {
 	dir := t.TempDir()
 	write(t, dir, "agent-builtin.yaml", `
@@ -616,6 +687,47 @@ base: {benchmark: setup, agent: cli}
 		// A second run of setup would append to the file and fail both scorers.
 		if results[0].Final != "setup" {
 			t.Fatalf("final = %q (setup must run exactly once)", results[0].Final)
+		}
+	})
+
+	t.Run("model", func(t *testing.T) {
+		dir := t.TempDir()
+		write(t, dir, "model.yaml", `
+apiVersion: agore-eval/v2
+kind: Model
+metadata: {name: mock}
+protocol: mock
+mock: [{final: "setup done"}]
+`)
+		write(t, dir, "benchmark.yaml", `
+apiVersion: agore-eval/v2
+kind: Benchmark
+metadata: {name: setup-model}
+cases:
+  - id: setup-once
+    input: run setup
+    setup:
+      - "echo setup >> setup.txt"
+scorers:
+  - ref: file
+    args: {path: setup.txt, equals: setup}
+`)
+		ld := loadEval(t, dir, `
+apiVersion: agore-eval/v2
+kind: Evaluation
+metadata: {name: setup-model}
+definitions:
+  models: {mock: ./model.yaml}
+  benchmarks: {setup: ./benchmark.yaml}
+base: {benchmark: setup, model: mock}
+`)
+		st := store.New(t.TempDir())
+		_, results, err := Run(context.Background(), Options{Loaded: ld, Store: st})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(results) != 1 || results[0].Status != core.StatusPassed {
+			t.Fatalf("results = %+v", results)
 		}
 	})
 }

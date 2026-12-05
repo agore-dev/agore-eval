@@ -310,6 +310,8 @@ func wantsStream(kind, path string, req map[string]any) bool {
 	return false
 }
 
+// checkLimits runs before each new request. Limits are not checked after a
+// completion, so an agent that finishes exactly at max_steps is not killed.
 func (s *Server) checkLimits() string {
 	s.mu.Lock()
 	reason := s.limitReasonLocked()
@@ -1222,7 +1224,6 @@ func (s *Server) complete(comp completion, raw []byte, responseID string, stream
 	s.stats.OutputTokens += comp.OutputTokens
 	s.stats.CostUSD += s.target.CostUSD(comp.InputTokens, comp.OutputTokens)
 	stats := s.stats
-	reason := s.limitReasonLocked()
 	s.mu.Unlock()
 
 	s.record(session.Record{Type: session.TypeUsage, Attrs: map[string]any{
@@ -1235,9 +1236,6 @@ func (s *Server) complete(comp completion, raw []byte, responseID string, stream
 		"eval.usage.steps":           stats.Steps,
 		"gen_ai.response.model":      s.target.ID,
 	}})
-	if reason != "" {
-		s.trip(reason)
-	}
 }
 
 func (s *Server) recordResponse(comp completion, raw []byte, status, responseID string, streamed bool) {

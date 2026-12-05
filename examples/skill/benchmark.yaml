@@ -7,7 +7,7 @@ cases:
   - id: install-pdf
     input: install the pdf skill
 scorers:
-  - ref: file_exists
+  - ref: file
     args:
       path: .agore-eval/skills/pdf/SKILL.md
 metrics: [pass_rate, mean_score, latency_ms]

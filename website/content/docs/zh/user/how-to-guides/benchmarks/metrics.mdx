@@ -1,43 +1,57 @@
 ---
 title: 定义指标
-description: 选择报告列，并把自定义评分器暴露为一等指标。
+description: 选择报告列，并把自定义评分器的均值纳入报告。
 icon: Gauge
 ---
 
-`metrics` 决定报告表格展示哪些列。省略时使用默认四项：`pass_rate`、`mean_score`、`cost_usd` 与 `latency_ms`。
+`metrics` 决定报告表格展示哪些列，省略时使用默认四个指标：`pass_rate`、`mean_score`、`cost_usd` 与 `latency_ms`。开始前需要一个已定义[评分器（Scorer）](/docs/user/reference/glossary)的 Benchmark，评分器编写见[编写评分器](/docs/user/how-to-guides/benchmarks/write-scorers)。
+
+## 第 1 步：选择指标列
+
+把要展示的[指标（Metric）](/docs/user/reference/glossary)名写进列表：
 
 ```yaml
-metrics: [pass_rate, pass@k, pass^k, mean_score, cost_usd, latency_ms]
+metrics:
+  - pass_rate
+  - pass@k
+  - pass^k
+  - mean_score
+  - cost_usd
+  - latency_ms
 ```
 
-指标名的完整清单与算法见 [Metrics 参考](/docs/user/reference/runtime/metrics)。
+指标名、算法与展示口径见 [Metrics 参考](/docs/user/reference/runtime/metrics)。`cost_usd` 与 `latency_ms` 也适合作为 `ci gate` 的阈值指标，用法见[为 PR 加评测门禁](/docs/user/how-to-guides/operate/ci)。
 
-## 常用配方
+## 第 2 步：重复运行看稳定性
 
-### 可靠性
-
-重复运行同一批评测用例时，用 `pass@k` 与 `pass^k` 观察波动：
+需要观察采样波动时，设置[重复次数（Trial）](/docs/user/reference/glossary)并同时取 `pass@k` 与 `pass^k`：
 
 ```yaml
 trials: 5
-metrics: [pass_rate, pass@k, pass^k, mean_score]
+metrics:
+  - pass_rate
+  - pass@k
+  - pass^k
+  - mean_score
 ```
 
-`pass@k` 表示每个评测用例至少一次通过的比例。`pass^k` 表示所有试验都通过的比例，对采样方差更敏感。
+`pass@k` 表示每个[评测用例（Case）](/docs/user/reference/glossary)至少一次通过的比例，`pass^k` 表示 k 次重复全部通过的比例，后者对采样波动更敏感。
 
-### 自定义评分器
+## 第 3 步：把自定义评分器纳入报告列
 
-`scorer.<id>` 把任意评分器的均值提升为一等指标：
+`scorer.<id>` 把任意评分器的均值增加为一个指标列：
 
 ```yaml
 scorers:
   - id: unit-test
     ref: command
     args:
-      command: ["./run-tests.sh"]
+      command:
+        - ./run-tests.sh
   - id: format
     ref: regex
-    args: {pattern: "^\\d+$"}
+    args:
+      pattern: "^\\d+$"
 
 metrics:
   - pass_rate
@@ -46,22 +60,10 @@ metrics:
   - scorer.format
 ```
 
-`<id>` 必须是同一 Benchmark 中已定义的评分器 `id`。省略 `id` 时使用 `ref`。
+`<id>` 必须是同一 Benchmark 中已定义的评分器 `id`。省略 `id` 时使用 `ref`。指标名必须在支持列表内且不能重复，未知或拼写错误的值会在加载时报错。
 
-### 成本与延迟
+## 下一步
 
-```yaml
-metrics: [pass_rate, mean_score, cost_usd, latency_ms]
-```
-
-`cost_usd` 是所有结果成本之和，`latency_ms` 是平均延迟。两者也适合作为 `ci gate` 的阈值指标。
-
-## 展示口径
-
-`mean_score` 与 `scorer.<id>` 按 100 分制显示，保留一位小数。`pass_rate`、`pass@k`、`pass^k` 与 `error_rate` 按百分数显示。JSON 报告保留 `[0,1]` 原始值，终端、Markdown 与 HTML 报告负责换算。
-
-## 约束
-
-- 指标名必须受支持，`scorer.<id>` 必须指向已定义的评分器。
-- 同一 Benchmark 内指标不能重复。
-- 未知或拼写错误的指标会在加载时失败。
+- 修改评分规则：[编写评分器](/docs/user/how-to-guides/benchmarks/write-scorers)
+- 加入主观质量评分：[配置 LLM 评审](/docs/user/how-to-guides/benchmarks/llm-judge)
+- 导出报告：[运行与报告](/docs/user/how-to-guides/operate/run-and-report)

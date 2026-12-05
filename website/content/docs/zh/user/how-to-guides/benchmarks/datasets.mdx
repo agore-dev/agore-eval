@@ -4,17 +4,21 @@ description: 从本地 JSONL 或 HuggingFace 数据集展开评测用例，并�
 icon: Database
 ---
 
-手写评测用例适合少量题目。当题目来自文件或数据集时，改用数据驱动：
+手写[评测用例（Case）](/docs/user/reference/glossary)适合少量题目。题目来自文件或数据集时，用 `data` 声明行数据源，再用 `cases` 模板把每一行渲染成一个评测用例。开始前需要：
 
-- `data` 声明行数据源。
-- `cases` 用模板把每一行渲染成一个评测用例。
+- 一个 Benchmark 文件。
+- 本地 JSONL 文件，或可访问的 HuggingFace 数据集。
+- 至少一个[评分器（Scorer）](/docs/user/reference/glossary)，编写方式见[编写评分器](/docs/user/how-to-guides/benchmarks/write-scorers)。
 
-## 本地 JSONL
+## 第 1 步：声明数据源
+
+本地 JSONL 用 `source: file` 与相对路径：
 
 ```yaml
 apiVersion: agore-eval/v2
 kind: Benchmark
-metadata: {name: jsonl-echo}
+metadata:
+  name: jsonl-echo
 data:
   source: file
   path: ./data.jsonl
@@ -26,12 +30,13 @@ cases:
       answer: "{{ .Row.answer }}"
 scorers:
   - ref: regex
-    args: {pattern: "{{ .Case.Expected.answer }}"}
+    args:
+      pattern: "{{ .Case.Expected.answer }}"
 ```
 
-`data.path` 相对 Benchmark 文件解析。本地文件每次直接读取，不使用缓存，因此修改数据后立即生效。
+`data.path` 相对 Benchmark 文件解析。本地文件每次直接读取，不使用缓存，修改数据后立即生效。
 
-## HuggingFace
+HuggingFace 数据集用 `repo` 与 `split`：
 
 ```yaml
 data:
@@ -41,21 +46,18 @@ data:
   limit: 100
 ```
 
-- 通过 datasets-server `/rows` API 分页拉取。
-- 公开数据集匿名可读，gated 数据集设置 `HF_TOKEN`。
-- `HF_ENDPOINT` 可指向自托管镜像。
+- 数据通过 HuggingFace datasets-server 的分页接口拉取。
+- 公开数据集匿名可读，gated 数据集需要 `HF_TOKEN`。
+- `HF_ENDPOINT` 可以指向自托管镜像。
 - 拉取结果缓存在用户缓存目录，离线可复用。
 
-## 模板
+字段与取值见 [Benchmark 参考](/docs/user/reference/config/benchmark#data)。
 
-cases 模板的数据上下文：
+## 第 2 步：用模板渲染评测用例
 
-| 字段 | 内容 |
-|---|---|
-| `.Row` | 当前行，所有字段已字符串化。 |
-| `.RowIndex` | 从 0 开始的行号。 |
+`cases` 的字符串字段支持两个模板变量：`.Row` 是当前行，所有字段已字符串化，`.RowIndex` 是从 0 开始的行号。可用的模板位置与字段见 [Benchmark 参考](/docs/user/reference/config/benchmark#cases)。
 
-模板可用于 `id`、`input`、`workspace`、`setup`、`expected`、`trajectory` 与 `metadata`。评分器的 `args` 在评分时才渲染，那时使用 `.Case` 而不是 `.Row`：
+评分器的 `args` 在评分时才渲染，那里使用 `.Case` 而不是 `.Row`：
 
 ```yaml
 scorers:
@@ -64,9 +66,9 @@ scorers:
       value: "{{ .Case.Expected.answer }}"
 ```
 
-其余上下文（`.Cell`、`.Model` 等）见[环境与上下文参考](/docs/user/reference/config/environment)。
+不写 `id` 时按 `case-N` 或 `row-N` 生成，展开后重复的 ID 会自动加 `#2`、`#3` 后缀。建议让模板产生稳定且唯一的 ID，便于在报告中定位。按 ID 或 tags 过滤数据见[运行与报告](/docs/user/how-to-guides/operate/run-and-report)。
 
-### 模板函数
+## 第 3 步：把整数答案转成选项字母
 
 `letter` 把 0-based 选项索引转成 A–Z，适合 MMLU 这类 `answer` 是整数的数据集：
 
@@ -77,21 +79,24 @@ expected:
 
 非数字或超出 0–25 的值会原样返回。
 
-## 评测用例 ID
+## 第 4 步：用 benchmark sync 固定版本
 
-- 不写 `id` 时按 `case-N` 或 `row-N` 生成。
-- 展开后重复的 ID 会自动加 `#2`、`#3` 后缀。
-- 建议让模板产生稳定、唯一的 ID，便于在报告中定位。
-
-## 固定数据版本
-
-数据集与上游评分器都会随时间变化。缺少固定机制时，两次运行的分数差异可能来自数据，而不是受测对象。版本锁定固定三件事：
+数据集与上游评分器都会随时间变化。缺少[版本锁定（Benchmark lock）](/docs/user/reference/glossary)时，两次运行的分数差异可能来自数据，而不是[受测对象（subject under test）](/docs/user/reference/glossary)。版本锁定固定三件事：
 
 - HuggingFace 数据集的 revision 与内容哈希。
 - 上游评分器仓库的版本与文件内容哈希。
 - 本地 Benchmark 文件与 `grader/` 脚本的内容哈希。
 
-`grader/` 存放 `command` 外部评分器的脚本，见[编写评分器](/docs/user/how-to-guides/benchmarks/write-scorers)。锁定会把它与 Benchmark 文件一并固定。
+上游变化后的检查、确认与封存流程如下图：
+
+```mermaid
+flowchart TD
+  U["上游发生变化<br/>数据集 · grader<br/>文件"] --> S["benchmark sync<br/>只读检查<br/>drift 退出码 1"]
+  S -- 一致 --> OK["正常运行<br/>lock 一致"]
+  S -- drift --> D["人工确认 diff"]
+  D --> A["sync --apply<br/>封存 @版本<br/>重算 hash<br/>写入 lock"]
+  A -- 封存 --> OK
+```
 
 存在锁定时：
 
@@ -107,10 +112,12 @@ agore-eval benchmark sync --offline ./my-benchmark      # 只校验本地文件�
 agore-eval benchmark sync --apply ./my-benchmark@1.1.0  # 封存新版本
 ```
 
-`--apply` 按锁定记录中已有的 revision 重新取数、重算 hash 并写入，同时把 `metadata.version` 推进到目标版本。它不会自动把 revision 推进到最新。上游变化时，先运行 `sync` 查看差异，人工确认后再封存。任何影响分数的上游变化都必须经过一次显式提交。
+`--apply` 按锁定记录中已有的 revision 重新取数、重算 hash 并写入，同时把 `metadata.version` 推进到目标版本。它不会自动把 revision 推进到最新。
 
-锁定文件的 JSON 结构属于工程细节，见贡献者文档[产物与内部格式](/docs/contributor/reference/run-formats)。`ref` 语法与全部参数见 [CLI 参考](/docs/user/reference/cli#benchmark)。在 CI 中作为只读检查的用法见[在 CI 中运行](/docs/user/how-to-guides/operate/ci)。
+锁定文件的 JSON 结构属于工程细节，见贡献者文档[产物与内部格式](/docs/contributor/reference/run-formats)。`ref` 语法与全部参数见 [CLI 参考](/docs/user/reference/cli#benchmark)。
 
 ## 下一步
 
-可运行示例见 [`examples/data`](https://github.com/agore-dev/agore-eval/tree/main/examples/data)。真实 HuggingFace 数据集示例见 [`examples/tiny-mmlu`](https://github.com/agore-dev/agore-eval/tree/main/examples/tiny-mmlu)（默认演示，100 题）与 [`examples/matharena-apex`](https://github.com/agore-dev/agore-eval/tree/main/examples/matharena-apex)（12 道极难题）。
+- 可运行示例：[数据示例](https://github.com/agore-dev/agore-eval/tree/main/examples/data)
+- 真实数据集：[tinyMMLU 示例](https://github.com/agore-dev/agore-eval/tree/main/examples/tiny-mmlu)（默认演示，100 题）与 [MathArena 示例](https://github.com/agore-dev/agore-eval/tree/main/examples/matharena-apex)（12 道极难题）
+- 在 CI 中作只读校验：[为 PR 加评测门禁](/docs/user/how-to-guides/operate/ci)

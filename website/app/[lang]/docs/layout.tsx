@@ -26,7 +26,7 @@ export default async function Layout({
         },
       ]}
       sidebar={{ collapsible: false }}
-      {...baseOptions(lang)}
+      {...baseOptions(lang, { links: false })}
     >
       {children}
     </DocsLayout>

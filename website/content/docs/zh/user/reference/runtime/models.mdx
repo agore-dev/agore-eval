@@ -1,8 +1,10 @@
 ---
 title: Models 与 models.dev
-description: 目录缓存、引用格式、解析优先级与私有网关。
+description: Model 的三种写法、目录缓存、解析优先级与私有网关字段都在本页说明。
 icon: Cloud
 ---
+
+Model 的字段、引用格式与解析优先级以本页为准。
 
 <Callout title="models.dev 是什么" type="info">
   [models.dev](https://models.dev) 是公开维护的模型信息目录。框架从中解析价格、上下文限制与接口信息，并缓存到本地。
@@ -13,7 +15,7 @@ icon: Cloud
 | 写法 | 含义 |
 |---|---|
 | `models.dev:openai/gpt-4o-mini` | Model，字段从目录补全。 |
-| `openai/gpt-4o-mini`（model 轴） | Model 简写，等价于 `models.dev:openai/gpt-4o-mini`。 |
+| `openai/gpt-4o-mini`（Model 维度） | Model 简写，等价于 `models.dev:openai/gpt-4o-mini`。 |
 | `kind: Model` 文件 | 自定义 Model，可覆盖目录字段或声明私有网关。 |
 
 `definitions.models` 可以把名字映射到引用：
@@ -29,71 +31,83 @@ definitions:
 ```yaml
 apiVersion: agore-eval/v2
 kind: Model
-metadata: {name: gateway-model}
+metadata:
+  name: gateway-model
 provider: openai
 protocol: openai
 id: gpt-4o-mini
 base_url: https://gateway.example/v1
 api_key_env: GATEWAY_KEY
-headers: {X-Tenant: evals}
-limits: {context: 128000, output: 16384}
-cost: {input: 0.15, output: 0.60}
+headers:
+  X-Tenant: evals
+limits:
+  context: 128000
+  output: 16384
+cost:
+  input: 0.15
+  output: 0.60
 ```
 
 `provider` 用于查询 models.dev。私有网关只需要同时写 `protocol`、`base_url` 与 `api_key_env`，无需额外的定义文件。
 
-## mock 模型
+## 脚本化模型（Mock）
 
-`protocol: mock` 不访问 models.dev，也不需要 API Key。它按 `mock:` 步骤列表返回工具调用或最终文本，用于 `init` 脚手架、框架自测与 `cli` Agent 的零 Key 演练。
+[脚本化模型（Mock）](/docs/user/reference/glossary)在 `protocol: mock` 时不访问 models.dev，也不需要 API Key。它按 `mock:` 步骤列表返回工具调用或最终文本，用于 `init` 脚手架、框架自测与 `cli` Agent 的零 Key 演练。
 
-Model 轴上的 mock 只评测模型协议本身，不运行 Agent 循环。框架按 `mock:` 顺序记录每个工具步骤，并取最后一个 `final` 作为回答。这类步骤可用于 `trajectory` 与 `contains` 等程序化评分器，但模型不会真正执行工具。
+配置在 Model 维度的脚本化模型只评测模型协议本身，不运行 Agent 循环。框架按 `mock:` 顺序记录每个工具步骤，并取最后一个 `final` 作为回答。这类步骤可用于 `trajectory` 与 `contains` 等程序化[评分器（Scorer）](/docs/user/reference/glossary)，但模型不会真正执行工具。
 
 ```yaml
 apiVersion: agore-eval/v2
 kind: Model
-metadata: {name: mock}
+metadata:
+  name: mock
 protocol: mock
 mock:
   - tool: read_file
-    args: {path: answer.txt}
+    args:
+      path: answer.txt
   - final: "42"
 ```
 
 ```yaml
 definitions:
-  models: {mock: ./model.yaml}
-  benchmarks: {arithmetic: ./benchmark.yaml}
-base: {benchmark: arithmetic}
+  models:
+    mock: ./model.yaml
+  benchmarks:
+    arithmetic: ./benchmark.yaml
+base:
+  benchmark: arithmetic
 matrix:
-  model: [mock]
+  model:
+    - mock
 ```
 
-Agent 轴上的 mock 走 LLM Proxy，由 Proxy 把同一份步骤列表转换成带工具调用的模型响应，供 `builtin` 或 `cli` Agent 消费。两种用法的区别只在执行主体，步骤列表的结构一致。
+配置在 Agent 维度的脚本化模型走 LLM Proxy，由 Proxy 把同一份步骤列表转换成带工具调用的模型响应，供 `builtin` 或 `cli` Agent 消费。两种用法的区别只在执行主体，步骤列表的结构一致。
 
 ## 目录缓存
 
 - `agore-eval models refresh` 拉取 `https://models.dev/api.json`。
 - 缓存 24 小时，位于用户缓存目录。
-- `eval` 默认使用最新缓存。需要强制刷新时先执行 `models refresh`，`--offline` 只用缓存。
+- `eval` 默认使用最新缓存，需要强制刷新时先执行 `models refresh`。开启 `--offline` 则只使用缓存。
 - 网络失败时使用磁盘缓存兜底。没有缓存时，字段完整的自定义 Model 仍可运行。
 
 ## 解析优先级
 
 1. Model 文件显式字段：`base_url`、`protocol`、`api_key_env`、`limits`、`cost`、`headers`、`params`。
 2. models.dev：provider 的接口地址、密钥变量，model 的上下文与价格。
-3. 缺少 base URL 或 protocol 时报错。
+3. 前两层仍补不出 base URL 或 protocol 时，解析失败。
 
 ## 价格
 
 - `cost.input` 与 `cost.output` 的单位是 USD / 1M tokens。
 - Model driver 计算 `usage.cost_usd`。
 - Agent 上报 token 数但未上报成本时，框架用解析后的 Model 价格补算。
-- LLM judge 的成本单独计算后累加到结果。
+- [评审模型（Judge model）](/docs/user/reference/glossary)的成本单独计算后累加到结果。
 
 ## Provider 兼容性
 
-- DeepSeek 的 OpenAI 兼容接口忽略 `max_completion_tokens`，默认输出上限为 64K。runtime 对 `deepseek-*` 模型改用 `max_tokens`，值来自 `limits.output`，避免推理输出占满上限后最终回答没有空间。
-- 其他 OpenAI 兼容 provider 使用 ADK 默认的 `max_completion_tokens`。
+- DeepSeek 的 OpenAI 兼容接口忽略 `max_completion_tokens`，默认输出上限为 64K。框架对 `deepseek-*` 模型改用 `max_tokens` 传递输出上限，值来自 `limits.output`，避免推理输出占满窗口后没有空间给出最终回答。
+- 其他 OpenAI 兼容 provider 沿用 `max_completion_tokens` 参数。
 
 ## 命令
 

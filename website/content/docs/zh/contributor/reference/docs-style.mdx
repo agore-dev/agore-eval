@@ -1,10 +1,10 @@
 ---
 title: 文档风格指南
-description: 全部文档页共用的语域、结构与事实基线规则，附逐页自查清单。
+description: 全部文档页共用同一套语域、结构与事实基线规则，改动前按第 6 节清单自查。
 icon: ScrollText
 ---
 
-本指南约束 `content/docs` 下全部页面的写作。改动任何文档页前，先对照第 5 节的清单自查。规则的修订由维护者裁定，裁定结果回写到这里。
+本指南约束 `website/content/docs` 下全部页面的写作。改动任何文档页前，先对照第 6 节的清单自查。规则的修订由维护者裁定，裁定结果回写到这里。
 
 ## 1 语域
 
@@ -15,7 +15,7 @@ icon: ScrollText
 | 原句 | 改写 |
 |---|---|
 | Benchmark 与 Evaluation 各管一半、互不牵连 | Benchmark 与 Evaluation 职责分明 |
-| 谁来回题完全由 Evaluation 的轴推导 | 执行路径完全由 Evaluation 的轴推导 |
+| 谁来回答完全由 Evaluation 的轴推导 | 执行路径完全由 Evaluation 的维度推导 |
 
 本节与第 2 节的中文语域、中文术语规则仅适用中文页面。en 树使用自然英语。第 3 节的结构规则与第 4 节的事实基线对 en 同样适用。
 
@@ -28,7 +28,8 @@ icon: ScrollText
 - 术语遵循[《术语表》](/docs/user/reference/glossary)的两类行文规则。内部概念以中文名行文：每页首次出现用「[中文名（English）](链接)」的形式并交叉引用，绘图标签同形，此后用中文名。概念清单以术语表为准，此处不枚举。
 - Benchmark、Evaluation、Agent、Model、MCP、Skill、Driver 等配置种类名保持英文。外部事物（models.dev、Harness）与专有名词（tinyMMLU 等）不中文化。
 - frontmatter 的 description 写读者可完成的任务，不做概念罗列。禁止裸词堆叠（反例：「data + cases + scorers + metrics。」）。
-- 概念的说明自然覆盖三件事：它是什么（一句定义）、解决什么问题（没有它时会怎样）、怎么用（示例与字段表）。三件事融入行文与结构，不得以标题或字样形式生硬出现。参考页每个概念小节按此检查。
+- 本指南把概念说明的检查点称为「三问」：它是什么（一句定义）、解决什么问题（没有它时会怎样）、怎么用（示例与字段表）。
+- 三问融入行文与结构，不得以标题或字样形式生硬出现。参考页每个概念小节按三问检查。
 - 定义、边界与职责说明用完整句子陈述：做什么、面向谁、覆盖哪段流程。不用名词串罗列代替解释。枚举可选值、目录项与字段清单不受限。
 
 | 原句 | 改写 |
@@ -44,7 +45,7 @@ icon: ScrollText
 - 一项一义：一个列表项只说一件事，不用分号拼接第二个事实。
 - 正文不使用分号与破折号，图表文字与站点文案同样禁用。并列改列表，补充说明改括号或冒号，转折拆成两句。
 - 目录句禁用：「本页覆盖…」「本篇按…展开」整句删除。
-- 导航结构（`meta.json` 不列出 index，文件夹行即落地页链接）的约定见[文档架构](/docs/contributor/explanation/docs-architecture)。
+- 导航结构：顶层语言根与 `root: true` 的两套文档根可列 `index`，其余子目录 `meta.json` 不列 `index`，文件夹行即落地页链接。
 
 | 原句 | 改写 |
 |---|---|
@@ -53,11 +54,24 @@ icon: ScrollText
 
 ## 4 事实基线
 
+### 4.1 示例与输出
+
 - 终端示例输出一律用 vhs 真实录制（`./dx docs-snapshots`），不手打。录制不可得时，用只含省略号的占位代码块，不预写输出内容。
-- 存储布局不进用户树：run、session、benchmark lock 的目录结构、文件名与 JSON schema（runs/、sessions/、run.json、results.jsonl、summary.json、cases.json）只出现在贡献者文档。用户树只有工具接口层面的定位：run ID、`report latest`、`--out` 产物目录。脚本判定使用 `report --format json`。
-- 只描述现行版本：无演进史、无兼容别名、无「曾经支持/现已移除」的叙述。
-- 参考文档的字段逐项对照源码核实，示例输出来自真实运行。
+- `./dx docs-snapshots` 依赖 vhs、ffmpeg 与 ttyd。`tiny-eval` 与 `smoke-eval` 需要 `DEEPSEEK_API_KEY`，密钥缺失时脚本跳过这两项并提示补录。
+- 参考文档的示例输出来自真实运行。
+
+### 4.2 存储与内部格式
+
+- 存储布局不进入用户树：run、session、benchmark lock 的目录结构、文件名与 JSON schema（runs/、sessions/、run.json、results.jsonl、summary.json、cases.json）只出现在贡献者文档。用户树只有工具接口层面的定位：run ID、`report latest`、`--out` 产物目录。脚本判定使用 `report --format json`。
 - 用户文档不出现 `./dx`、`./bin` 或仓库路径。
+
+### 4.3 版本口径
+
+- 只描述现行版本：无演进史、无兼容别名、无「曾经支持/现已移除」的叙述。
+
+### 4.4 字段核实
+
+- 参考文档的字段逐项对照源码核实。
 
 ## 5 落地页与营销文案
 

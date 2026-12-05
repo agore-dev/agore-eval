@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 868 427" width="868" height="427" font-family='-apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif'>
+<rect x="0" y="0" width="868" height="427" fill="#ffffff"/>
+<rect x="24" y="47" width="150" height="110" rx="12" fill="#a5d8ff" stroke="#1e1e1e" stroke-width="2"/>
+<text font-size="14" text-anchor="middle" fill="#1e1e1e"><tspan x="99" y="97.59">cli 子进程</tspan><tspan x="99" y="116.49">模型请求</tspan></text>
+<rect x="214" y="43" width="220" height="32" rx="10.67" fill="#ffec99" stroke="#1e1e1e" stroke-width="2"/>
+<text font-size="13" text-anchor="middle" fill="#1e1e1e"><tspan x="324" y="63.68">OPENAI_BASE_URL</tspan></text>
+<rect x="214" y="83" width="220" height="32" rx="10.67" fill="#ffec99" stroke="#1e1e1e" stroke-width="2"/>
+<text font-size="13" text-anchor="middle" fill="#1e1e1e"><tspan x="324" y="103.68">ANTHROPIC_BASE_URL</tspan></text>
+<rect x="214" y="123" width="220" height="32" rx="10.67" fill="#ffec99" stroke="#1e1e1e" stroke-width="2"/>
+<text font-size="13" text-anchor="middle" fill="#1e1e1e"><tspan x="324" y="143.68">GOOGLE_GEMINI_BASE_URL</tspan></text>
+<text font-size="13" text-anchor="middle" fill="#495057"><tspan x="324" y="37.46">三组 Base URL</tspan></text>
+<rect x="474" y="47" width="160" height="110" rx="12" fill="#ffec99" stroke="#1e1e1e" stroke-width="2"/>
+<text font-size="13" text-anchor="middle" fill="#1e1e1e"><tspan x="554" y="89.13">LLM Proxy</tspan><tspan x="554" y="106.68">max_steps / max_usd</tspan><tspan x="554" y="124.23">超限返回 429</tspan></text>
+<rect x="674" y="47" width="170" height="110" rx="12" fill="#a5d8ff" stroke="#1e1e1e" stroke-width="2"/>
+<text font-size="14" text-anchor="middle" fill="#1e1e1e"><tspan x="759" y="97.59">上游 Model</tspan><tspan x="759" y="116.49">协议原样转发</tspan></text>
+<path d="M 174 102 L 214 64" fill="none" stroke="#495057" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><polygon points="214,64 209.81,75.56 202.24,67.59" fill="#495057"/>
+<path d="M 174 102 L 214 102" fill="none" stroke="#495057" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><polygon points="214,102 203,107.5 203,96.5" fill="#495057"/>
+<path d="M 174 102 L 214 141" fill="none" stroke="#495057" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><polygon points="214,141 202.28,137.26 209.96,129.38" fill="#495057"/>
+<path d="M 434 59 L 474 74" fill="none" stroke="#495057" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><polygon points="474,74 461.77,75.29 465.63,64.99" fill="#495057"/>
+<path d="M 434 103 L 474 103" fill="none" stroke="#495057" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><polygon points="474,103 463,108.5 463,97.5" fill="#495057"/>
+<path d="M 434 147 L 474 132" fill="none" stroke="#495057" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><polygon points="474,132 465.63,141.01 461.77,130.71" fill="#495057"/>
+<path d="M 634 102 L 674 102" fill="none" stroke="#495057" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><polygon points="674,102 663,107.5 663,96.5" fill="#495057"/>
+<path d="M 474 157 L 474 198 L 99 198 L 99 157" fill="none" stroke="#e03131" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="9 6"/><polygon points="99,157 104.5,168 93.5,168" fill="#e03131"/>
+<text font-size="13" fill="#e03131"><tspan x="224" y="188.46">429 取消 cli 子进程</tspan></text>
+<rect x="24" y="268" width="150" height="100" rx="12" fill="#b2f2bb" stroke="#1e1e1e" stroke-width="2"/>
+<text font-size="14" text-anchor="middle" fill="#1e1e1e"><tspan x="99" y="313.59">MCP 客户端</tspan><tspan x="99" y="332.49">cli 与 builtin</tspan></text>
+<rect x="214" y="253" width="220" height="120" rx="12" fill="#ffec99" stroke="#1e1e1e" stroke-width="2"/>
+<text font-size="14" text-anchor="middle" fill="#1e1e1e"><tspan x="324" y="308.59">MCP Gateway</tspan><tspan x="324" y="327.49">loopback HTTP 端点</tspan></text>
+<rect x="494" y="228" width="160" height="70" rx="12" fill="#e9ecef" stroke="#1e1e1e" stroke-width="2"/>
+<text font-size="13" text-anchor="middle" fill="#1e1e1e"><tspan x="574" y="258.9">stdio Server</tspan><tspan x="574" y="276.46">网关保活进程</tspan></text>
+<rect x="494" y="318" width="160" height="70" rx="12" fill="#e9ecef" stroke="#1e1e1e" stroke-width="2"/>
+<text font-size="13" text-anchor="middle" fill="#1e1e1e"><tspan x="574" y="348.91">HTTP Server</tspan><tspan x="574" y="366.46">网关反向代理</tspan></text>
+<path d="M 174 318 L 214 313" fill="none" stroke="#495057" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><polygon points="214,313 203.77,319.82 202.4,308.91" fill="#495057"/>
+<path d="M 434 278 L 494 263" fill="none" stroke="#495057" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><polygon points="494,263 484.66,271 481.99,260.33" fill="#495057"/>
+<path d="M 434 348 L 494 353" fill="none" stroke="#495057" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><polygon points="494,353 482.58,357.57 483.49,346.61" fill="#495057"/>
+<path d="M 324 373 L 324 398 L 674 398" fill="none" stroke="#495057" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><polygon points="674,398 663,403.5 663,392.5" fill="#495057"/>
+<rect x="674" y="163" width="170" height="240" rx="12" fill="#e9ecef" stroke="#1e1e1e" stroke-width="2"/>
+<text font-size="13" text-anchor="middle" fill="#1e1e1e"><tspan x="759" y="214.88">写入 session.jsonl</tspan><tspan x="759" y="233.08"></tspan><tspan x="759" y="251.28">LLM Proxy</tspan><tspan x="759" y="269.48">model · usage</tspan><tspan x="759" y="287.68">tool.call · tool.result</tspan><tspan x="759" y="305.88"></tspan><tspan x="759" y="324.08">MCP Gateway</tspan><tspan x="759" y="342.28">mcp:&lt;server&gt;/&lt;tool&gt;</tspan><tspan x="759" y="360.48">tool.call · tool.result</tspan></text>
+<path d="M 594 157 L 674 188" fill="none" stroke="#495057" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><polygon points="674,188 661.76,189.15 665.73,178.9" fill="#495057"/>
+</svg>

@@ -1,18 +1,18 @@
 ---
 title: 示例
-description: 仓库内可运行的 Evaluation 及其数据、类型、重复次数与成本。
+description: 仓库内每个示例都标注数据、受测对象、重复次数与单次成本，可直接运行。
 icon: FolderOpen
 ---
 
-仓库提供若干可独立运行的 Evaluation 示例。每个示例包含 `eval.yaml` 与它引用的定义文件。
+仓库提供若干可独立运行的 Evaluation 示例。每个示例包含 `eval.yaml` 与它引用的定义文件，场景从单轮题目延伸到多轮[评测用例（Case）](/docs/user/reference/glossary)与文件[工作目录（Workspace）](/docs/user/reference/glossary)。
 
-| 示例 | 数据或任务 | 类型 | 重复次数 | 凭据 | 单次成本 |
+| 示例 | 数据或任务 | 受测对象 | [重复次数（Trial）](/docs/user/reference/glossary) | 凭据 | 单次成本 |
 |---|---|---|---:|---|---|
 | [tinyMMLU](https://github.com/agore-dev/agore-eval/tree/main/examples/tiny-mmlu) | tinyMMLU，100 题 | agent | 1 | `DEEPSEEK_API_KEY` | 约 $0.03 off-peak 或 $0.06 peak |
 | [MathArena Apex](https://github.com/agore-dev/agore-eval/tree/main/examples/matharena-apex) | MathArena Apex 2025，12 题 | agent | 16 | `DEEPSEEK_API_KEY` | 1 次约 $0.60 peak，16 次约 $13–16 peak |
 | [数据集](https://github.com/agore-dev/agore-eval/tree/main/examples/data) | 本地 JSONL | agent | 1 | 无 | $0 |
 | [Skill](https://github.com/agore-dev/agore-eval/tree/main/examples/skill) | Skill 安装与目录注入 | agent | 1 | 无 | $0 |
-| [MCP](https://github.com/agore-dev/agore-eval/tree/main/examples/mcp) | stdio MCP Server，跨轮次记忆 | agent | 1 | 无 | $0 |
+| [MCP](https://github.com/agore-dev/agore-eval/tree/main/examples/mcp) | stdio MCP Server，跨[轮次（Turn）](/docs/user/reference/glossary)记忆 | agent | 1 | 无 | $0 |
 | [Trajectory](https://github.com/agore-dev/agore-eval/tree/main/examples/trajectory) | 多轮评测用例与工具轨迹匹配 | agent | 1 | 无 | $0 |
 | [Workspace](https://github.com/agore-dev/agore-eval/tree/main/examples/workspace) | 文件工作目录与轨迹匹配 | agent | 1 | 无 | $0 |
 | [Model](https://github.com/agore-dev/agore-eval/tree/main/examples/model) | 算术题与内联网关参数 | model | 1 | `OPENAI_API_KEY` | 取决于 Model 价格 |
@@ -23,4 +23,4 @@ icon: FolderOpen
 - 成本主要由输出 token 决定。tinyMMLU 实测 100 题输出约 35,212 tokens，Apex 单题可达数万 tokens。
 - `$0` 表示不调用远程模型，仍可能产生本地 CPU 时间。
 
-tinyMMLU 与 Apex 示例随附版本锁定信息，运行时会校验数据与本地文件。
+tinyMMLU 与 Apex 示例随附[版本锁定（Benchmark lock）](/docs/user/reference/glossary)信息，运行时会校验数据与本地文件。

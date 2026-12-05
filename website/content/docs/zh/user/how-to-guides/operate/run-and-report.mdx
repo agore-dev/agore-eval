@@ -4,37 +4,41 @@ description: 执行评测，找到运行结果，并把报告交给他人或 CI�
 icon: Play
 ---
 
-评测配置就绪后，用 `eval` 执行评测，用 `report` 查看结果并对外分发。字段级参数见 [CLI 参考](/docs/user/reference/cli)。
+评测配置就绪后，用 `eval` 执行评测，用 `report` 查看结果并对外分发。开始前需要：
 
-## 运行
+- 一个能加载的 Evaluation，可先用 `inspect` 确认。
+- 模型密钥已写入环境变量。
+- 需要分发时，先确定报告格式与接收方。
+
+## 第 1 步：执行评测
 
 ```bash
 agore-eval eval eval.yaml
 ```
 
-常用调整（完整参数见 [CLI 参考](/docs/user/reference/cli#eval)）：
+- TTY 下运行期间显示交互式进度界面，按 `q` 取消，结束后打印摘要与下一步提示。
+- 非 TTY（管道、CI）时 stdout 不打印内容，进度与汇总以结构化日志写入 stderr。
+- 中断的[评测运行（Run）](/docs/user/reference/glossary)会保留已完成的结果。
+
+## 第 2 步：调整并发、重复与过滤
 
 ```bash
 agore-eval eval eval.yaml --concurrency 4 --trials 3 --filter smoke
 ```
 
-- TTY 下运行期间显示交互式进度界面，按 `q` 取消。结束后打印摘要与下一步提示。
-- 非 TTY（管道、CI）时 stdout 不打印内容，进度与汇总以结构化日志写入 stderr。脚本使用 `report --format json` 取数。
-- `--filter` 是正则，匹配评测用例 ID 或 tags。`--limit N` 在过滤后取前 N 个，两者用于试跑子集，不用于正式结果。
-- 中断的评测运行会保留已完成结果。
-- `--out` 指定产物目录，默认目录由 CLI 决定。报告通过运行 ID、目录或 `latest` 引用。
+- `--concurrency` 设置并行结果数，默认取 CPU 数且上限为 8。
+- `--trials` 覆盖[重复次数（Trial）](/docs/user/reference/glossary)。
+- `--filter` 是正则，匹配[评测用例（Case）](/docs/user/reference/glossary) ID 或 tags，`--limit N` 在过滤后取前 N 个。
 
-## 复用录制结果
+`--filter` 与 `--limit` 用于挑选子集做试运行，不用于生成正式结果。全部参数见 [CLI 参考](/docs/user/reference/cli#eval)。
 
-评测自动录制每个 Case × Cell × Trial 的完整会话与工作目录快照。指定一个已有评测运行，即可不执行受测对象、复用录制结果重跑当前 Benchmark 的评分器：
+## 第 3 步：定位产物
 
-```bash
-agore-eval eval eval.yaml --replay latest
-```
+- `--out` 指定产物目录，未指定时写入默认位置。
+- 报告通过运行 ID、产物目录或 `latest` 引用已有运行。
+- 脚本取数使用 `agore-eval report latest --format json`。
 
-适合修改评分器、验证轨迹或调整指标后快速重评。约束见[录制与回放](/docs/user/how-to-guides/operate/record-replay)。
-
-## 报告
+## 第 4 步：导出报告
 
 ```bash
 agore-eval report latest
@@ -42,11 +46,20 @@ agore-eval report <run-id> --format html -o report.html
 agore-eval report latest --format json
 ```
 
-格式选择：
-
-- Markdown：`-o` 写出完整报告，包含逐条 Details（Input、Final、Answer、Scores、Rationale、Session、Turns、Trajectory、Artifacts），适合存档与分享。
+- Markdown：`-o` 写出完整报告，包含逐条 Details（Input、Final、Answer、Scores、Rationales、Session、Turns、Trajectory、Artifacts），适合存档与分享。
 - HTML：自包含摘要页。
 - JSON：供脚本消费的完整聚合结果。
 - JUnit：用于 CI。
 
 格式与交互式报告屏的完整行为见 [CLI 参考](/docs/user/reference/cli#report)。
+
+## 第 5 步：复用录制结果
+
+评测会自动录制每条结果的[会话记录（Session）](/docs/user/reference/glossary)、工具调用与[工作目录（Workspace）](/docs/user/reference/glossary)快照。修改[评分器（Scorer）](/docs/user/reference/glossary)或[指标（Metric）](/docs/user/reference/glossary)后，用 `--replay latest` 复用已有录制重跑评分，不需要再次执行[受测对象（subject under test）](/docs/user/reference/glossary)。回放的适用条件见[录制与回放](/docs/user/how-to-guides/operate/record-replay)。
+
+## 下一步
+
+- 保留工作目录检查文件改动：[录制与回放](/docs/user/how-to-guides/operate/record-replay)
+- 把评测接入合并门禁：[为 PR 加评测门禁](/docs/user/how-to-guides/operate/ci)
+- 调整报告列：[定义指标](/docs/user/how-to-guides/benchmarks/metrics)
+- 先低成本验证流程：[低成本冒烟评测](/docs/user/how-to-guides/operate/run-low-cost-smoke)

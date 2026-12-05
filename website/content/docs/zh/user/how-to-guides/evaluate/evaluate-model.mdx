@@ -1,17 +1,22 @@
 ---
 title: 评测 Model
-description: 用 models.dev 引用或自定义 Model 直接评测模型。
+description: 用 models.dev 引用或自定义 Model，在 Benchmark 上直接评测模型协议。
 icon: Cpu
 ---
 
-评测 Model 时不需要 Agent。只在 Evaluation 中声明 `model` 轴，框架直接调用模型协议。
+评测 Model 不需要 Agent。Evaluation 只声明 Model 维度时，框架直接调用模型协议。开始前需要：
 
-## 最小配置
+- 一个能加载的 Benchmark 文件，编写方式见[编写 Benchmark](/docs/user/how-to-guides/benchmarks)。
+- 一个可解析的 Model：models.dev 目录中的 `provider/model`，或字段完整的自定义 Model 文件。
+- 使用私有网关时，网关地址与密钥环境变量名。
+
+## 第 1 步：声明 Model 维度
 
 ```yaml
 apiVersion: agore-eval/v2
 kind: Evaluation
-metadata: {name: model-arithmetic}
+metadata:
+  name: model-arithmetic
 definitions:
   models:
     mini: models.dev:openai/gpt-4o-mini
@@ -20,89 +25,48 @@ definitions:
 base:
   benchmark: arithmetic
 matrix:
-  model: [mini]
+  model:
+    - mini
 ```
 
-## 三种 Model 写法
+`matrix.model` 中的每个名称展开为一个[测评组合（Cell）](/docs/user/reference/glossary)。Model 维度上的 `provider/model` 简写等价于 `models.dev:provider/model`，引用格式与解析顺序见 [Models 参考](/docs/user/reference/runtime/models)。
 
-### 1. 轴上直接写 `provider/model`
+## 第 2 步：需要私有网关时改用自定义 Model
 
-最省事的方式。在 model 轴写 `provider/model`，等价于 `models.dev:provider/model`，详见 [Model 引用](/docs/user/reference/runtime/models)。
+私有网关、自定义字段与 `mock` 协议见 [Models 参考](/docs/user/reference/runtime/models)。
 
-### 2. models.dev 引用
+不同协议与请求映射见 [Drivers 参考](/docs/user/reference/runtime/drivers#model-driver)。
 
-<Callout title="models.dev 是什么" type="info">
-  [models.dev](https://models.dev) 是公开维护的模型信息目录，收录各 provider 的接口地址、上下文与输出上限、价格。框架把数据缓存到本地，`models show` 与 `models refresh` 查询与刷新这份目录。
-</Callout>
+## 第 3 步：比较多个模型
 
-```yaml
-definitions:
-  models:
-    mini: models.dev:openai/gpt-4o-mini
-```
-
-provider 的 base URL、protocol、API key 环境变量、context/output 限制与价格都来自目录缓存，无需手工填写。
-
-### 3. 自定义 Model
-
-需要覆盖网关、密钥或价格时，直接定义 Model：
+把要对比的 Model 都写进 Model 维度：
 
 ```yaml
-apiVersion: agore-eval/v2
-kind: Model
-metadata: {name: gpt-4o-mini}
-provider: openai
-protocol: openai
-id: gpt-4o-mini
-base_url: https://gateway.example/v1
-api_key_env: GATEWAY_KEY
-limits: {context: 128000, output: 16384}
-cost: {input: 0.15, output: 0.60}
-```
-
-私有网关只需要同时写 `protocol`、`base_url` 与 `api_key_env`，无需独立定义文件。
-
-## 解析优先级
-
-字段按以下顺序取值，前者覆盖后者：
-
-1. Model 文件中的显式字段：`base_url`、`protocol`、`api_key_env`、`cost`、`limits`、`headers`、`params`
-2. models.dev 目录
-
-因此本地网关可以只覆盖 `base_url` 与 `api_key_env`，其余字段从目录继承。
-
-## 协议
-
-`protocol` 接受：
-
-- `openai`（含 `openai-compatible` 别名）
-- `anthropic`
-- `google`
-
-不同协议的请求与响应映射见 [Drivers](/docs/user/reference/runtime/drivers#model-driver)。
-
-## 矩阵
-
-每个 Model 是一个测评组合。比较多个模型时，把名称都写进 model 轴：
-
-```yaml
-base: {benchmark: math}
+base:
+  benchmark: math
 matrix:
-  model: [mini, claude, gemini]
+  model:
+    - mini
+    - claude
+    - gemini
 ```
 
-没有 Agent 轴时不能使用 `skill` 或 `mcp`，因为两者都需要挂载到 Agent 的执行环境。
+没有 Agent 维度时不能使用 `skill` 或 `mcp`，两者的工具都需要挂载到 Agent 的执行环境。
 
-## 成本
-
-- Model driver 按 `cost.input` 与 `cost.output`（USD / 1M tokens）计算 `usage.cost_usd`。
-- 评分器自身的成本（例如 LLM judge）累加到同一结果的 `cost_usd`。
-- 报告中的 `cost_usd` 是矩阵内所有结果之和。
-
-## 常用命令
+## 第 4 步：运行并查看结果
 
 ```bash
-agore-eval models show openai/gpt-4o-mini
-agore-eval models refresh
 agore-eval inspect eval.yaml
+agore-eval eval eval.yaml
+agore-eval report latest
 ```
+
+`inspect` 列出的测评组合覆盖 Model 维度的每个取值，可用来确认 Model 已解析。`report latest` 的矩阵表按模型并排展示[指标（Metric）](/docs/user/reference/glossary)。
+
+Model 的成本按价格计算并写入结果的 `cost_usd`，[评审模型（Judge model）](/docs/user/reference/glossary)的成本累加到同一结果，报告总计是矩阵内全部结果之和。口径见 [Metrics 参考](/docs/user/reference/runtime/metrics)。
+
+## 下一步
+
+- 让 Agent 作为[受测对象（subject under test）](/docs/user/reference/glossary)：[评测 Agent](/docs/user/how-to-guides/evaluate/evaluate-agent)
+- 调整报告列：[定义指标](/docs/user/how-to-guides/benchmarks/metrics)
+- 查询目录缓存与刷新：[Models 参考](/docs/user/reference/runtime/models)

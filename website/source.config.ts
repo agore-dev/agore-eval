@@ -4,6 +4,7 @@ import {
   transformerIcon,
 } from 'fumadocs-core/mdx-plugins/rehype-code';
 import { remarkMdxFiles } from 'fumadocs-core/mdx-plugins/remark-mdx-files';
+import { remarkMermaid } from './lib/remark-mermaid';
 
 const languageTitles: Record<string, string> = {
   bash: 'Shell',
@@ -43,7 +44,7 @@ function transformerDefaultTitle() {
 
 export default defineConfig({
   mdxOptions: {
-    remarkPlugins: (plugins) => [remarkMdxFiles, ...plugins],
+    remarkPlugins: (plugins) => [remarkMdxFiles, remarkMermaid, ...plugins],
     rehypeCodeOptions: {
       ...rehypeCodeDefaultOptions,
       transformers: [

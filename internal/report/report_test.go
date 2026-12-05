@@ -197,11 +197,64 @@ func TestMarkdownCaseMatrixMultipleCells(t *testing.T) {
 		Scores: []core.Score{{GraderID: "exact", Value: 1, Label: "pass", Status: "scored"}},
 	})
 	md := string(MarkdownSummary(Build(run, results)))
-	for _, want := range []string{"| Case | a | b |", "| c1 | 100.0 | 100.0 |"} {
+	for _, want := range []string{"| Case | agent=a | agent=b |", "| c1 | 100.0 | 100.0 |"} {
 		if !strings.Contains(md, want) {
 			t.Fatalf("case matrix missing %q:\n%s", want, md)
 		}
 	}
+}
+
+func TestMarkdownHeadersUseFullCellLabels(t *testing.T) {
+	now := time.Now().UTC()
+	cellA := core.Cell{Agent: "a", Model: "mock", Benchmark: "b"}
+	cellB := core.Cell{Agent: "b", Model: "mock", Benchmark: "b"}
+	run := &core.Run{
+		ID:         "run_labels",
+		Evaluation: "labels",
+		StartedAt:  now,
+		FinishedAt: &now,
+		Trials:     1,
+		Cells:      []core.Cell{cellA, cellB},
+		Metrics:    []string{"pass_rate"},
+	}
+	results := []core.Result{
+		{ID: "a1", RunID: run.ID, CaseID: "c1", Cell: cellA, Trial: 1, Status: core.StatusPassed},
+		{ID: "b1", RunID: run.ID, CaseID: "c1", Cell: cellB, Trial: 1, Status: core.StatusPassed},
+	}
+	md := string(MarkdownSummary(Build(run, results)))
+	summary := headerLine(t, md, "| Metric |")
+	matrix := headerLine(t, md, "| Case |")
+	for _, line := range []string{summary, matrix} {
+		cols := strings.Split(strings.Trim(line, "|"), "|")
+		seen := map[string]bool{}
+		for _, col := range cols {
+			col = strings.TrimSpace(col)
+			if col == "Metric" || col == "Case" || col == "Total" {
+				continue
+			}
+			if seen[col] {
+				t.Fatalf("duplicate header %q in %q:\n%s", col, line, md)
+			}
+			seen[col] = true
+			if !strings.Contains(col, "model=mock") {
+				t.Fatalf("header %q lacks the model axis in %q:\n%s", col, line, md)
+			}
+		}
+		if len(seen) != 2 {
+			t.Fatalf("headers = %v, want one per cell:\n%s", seen, md)
+		}
+	}
+}
+
+func headerLine(t *testing.T, md, prefix string) string {
+	t.Helper()
+	for _, line := range strings.Split(md, "\n") {
+		if strings.HasPrefix(line, prefix) {
+			return line
+		}
+	}
+	t.Fatalf("markdown missing header %q:\n%s", prefix, md)
+	return ""
 }
 
 func TestPassAtKPassHatK(t *testing.T) {

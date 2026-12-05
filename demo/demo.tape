@@ -18,7 +18,7 @@ Set TypingSpeed 18ms
 Type "agore-eval inspect eval.yaml" Enter
 Sleep 5s
 
-# ── 第 2 幕 · 统一 TUI：顶部进度条，结果实时流入 Explorer ──
+# ── 第 2 幕 · 统一 TUI：主区居中进度，结果实时流入 Explorer ──
 Type "agore-eval eval eval.yaml --limit 3 --out runs" Enter
 Sleep 12s
 Type "2"
@@ -34,6 +34,7 @@ Enter
 Sleep 2500ms
 Escape
 Sleep 1s
+Screenshot "website/public/docs/tui-explorer.png"
 Type "1"
 Sleep 1500ms
 Type "q"

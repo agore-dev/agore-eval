@@ -779,6 +779,17 @@ func TestProxyMaxStepsBreaker(t *testing.T) {
 	if status, raw := postJSON(t, srv.OpenAIURL()+"/chat/completions", body); status != http.StatusOK {
 		t.Fatalf("first status = %d body = %s", status, raw)
 	}
+	// Reaching max_steps in a completed response is not an overrun: the trip
+	// only happens when the next request asks for another step.
+	if got := trips.Load(); got != 0 {
+		t.Fatalf("OnLimitExceeded calls after first response = %d, want 0", got)
+	}
+	if got := srv.LimitReason(); got != "" {
+		t.Fatalf("limit reason after first response = %q, want empty", got)
+	}
+	if errs := recordsOfType(sess, session.TypeError); len(errs) != 0 {
+		t.Fatalf("error records after first response = %+v", errs)
+	}
 	status, raw := postJSON(t, srv.OpenAIURL()+"/chat/completions", body)
 	if status != http.StatusTooManyRequests {
 		t.Fatalf("second status = %d body = %s", status, raw)
@@ -792,6 +803,32 @@ func TestProxyMaxStepsBreaker(t *testing.T) {
 	errs := recordsOfType(sess, session.TypeError)
 	if len(errs) == 0 || !strings.Contains(fmt.Sprint(errs[0].Attrs["eval.error.message"]), "max_steps") {
 		t.Fatalf("error records = %+v", errs)
+	}
+}
+
+func TestProxyMaxStepsAtLimitWithoutFurtherRequest(t *testing.T) {
+	var trips atomic.Int64
+	target := &Target{Protocol: "mock", ID: "mock", Mock: []MockStep{{Final: "ok"}}}
+	srv, sess := startTestProxy(t, target, func(cfg *Config) {
+		cfg.MaxSteps = 1
+		cfg.OnLimitExceeded = func() { trips.Add(1) }
+	})
+	body := map[string]any{"model": "m", "messages": []any{map[string]any{"role": "user", "content": "hi"}}}
+	status, raw := postJSON(t, srv.OpenAIURL()+"/chat/completions", body)
+	if status != http.StatusOK {
+		t.Fatalf("status = %d body = %s", status, raw)
+	}
+	if got := srv.Stats().Steps; got != 1 {
+		t.Fatalf("steps = %d, want 1", got)
+	}
+	if got := trips.Load(); got != 0 {
+		t.Fatalf("OnLimitExceeded calls = %d, want 0", got)
+	}
+	if got := srv.LimitReason(); got != "" {
+		t.Fatalf("limit reason = %q, want empty", got)
+	}
+	if errs := recordsOfType(sess, session.TypeError); len(errs) != 0 {
+		t.Fatalf("error records = %+v, want none", errs)
 	}
 }
 
@@ -811,6 +848,12 @@ func TestProxyMaxUSDBreaker(t *testing.T) {
 	body := map[string]any{"model": "m", "messages": []any{map[string]any{"role": "user", "content": "hi"}}}
 	if status, raw := postJSON(t, srv.OpenAIURL()+"/chat/completions", body); status != http.StatusOK {
 		t.Fatalf("first status = %d body = %s", status, raw)
+	}
+	if got := trips.Load(); got != 0 {
+		t.Fatalf("OnLimitExceeded calls after first response = %d, want 0", got)
+	}
+	if errs := recordsOfType(sess, session.TypeError); len(errs) != 0 {
+		t.Fatalf("error records after first response = %+v", errs)
 	}
 	status, raw := postJSON(t, srv.OpenAIURL()+"/chat/completions", body)
 	if status != http.StatusTooManyRequests || !strings.Contains(string(raw), "max_usd") {
