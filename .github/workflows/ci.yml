@@ -55,17 +55,19 @@ jobs:
           set -euo pipefail
           tmp=$(mktemp -d)
           cd "$tmp"
-          "$GITHUB_WORKSPACE/bin/agentic-evals" init
+          "$GITHUB_WORKSPACE/bin/agore-eval" init
           test -f agent-builtin.yaml
           test -f model-mock.yaml
-          "$GITHUB_WORKSPACE/bin/agentic-evals" validate eval.yaml
-          "$GITHUB_WORKSPACE/bin/agentic-evals" eval eval.yaml >eval.out 2>eval.err
+          "$GITHUB_WORKSPACE/bin/agore-eval" validate eval.yaml
+          "$GITHUB_WORKSPACE/bin/agore-eval" eval eval.yaml >eval.out 2>eval.err
           test ! -s eval.out
           grep -q "run completed" eval.err
           grep -q "results=1" eval.err
           grep -q "passed=1" eval.err
-          grep -q 'cell="agent=agentic-evals model=mock"' eval.err
-          "$GITHUB_WORKSPACE/bin/agentic-evals" report latest --format json > summary.json
+          grep -q 'cell="agent=agore-eval model=mock"' eval.err
+          "$GITHUB_WORKSPACE/bin/agore-eval" report latest --format json > summary.json
           grep -q '"results": 1' summary.json
-          grep -q '"kind":"tool.call"' runs/*/results.jsonl
-          grep -q '"gen_ai.tool.name":"list_dir"' runs/*/results.jsonl
+          sess=$(find runs -path '*/sessions/*/session.jsonl' -print -quit)
+          test -n "$sess"
+          grep -q '"type":"tool.call"' "$sess"
+          grep -q '"gen_ai.tool.name":"list_dir"' "$sess"

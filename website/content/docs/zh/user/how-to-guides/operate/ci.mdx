@@ -1,0 +1,46 @@
+---
+title: 在 CI 中运行
+description: 退出码、JUnit 与 artifact。
+icon: GitBranch
+---
+
+把评测接入 CI 需要回答三个问题：用什么退出码判断成败、产物如何保存、阈值如何判定。v2 不内置 CI gate：是否因失败而阻塞流水线由你自己决定，框架提供判断所需的全部数据。
+
+## 退出码
+
+| 码 | 含义 |
+|---|---|
+| `0` | run 完成（即使有 case failed/error）。 |
+| `1` | 执行层错误（workspace、store、取消等）；`benchmark sync` 检测到数据 drift（数据变更）。 |
+| `2` | 参数或配置错误。 |
+
+## 推荐步骤
+
+```bash
+agore-eval validate eval.yaml
+agore-eval benchmark sync ./benchmarks/example
+agore-eval eval eval.yaml --out runs --quiet
+agore-eval report latest --format junit -o runs/junit.xml
+agore-eval report latest --format html -o runs/report.html
+```
+
+`benchmark sync` 是只读检查；数据 revision、上游 grader 或本地文件变化时退出码为 `1`，用于阻止带 drift 的评测进入流水线。
+
+把 `runs/` 作为 artifact 上传，保留 `results.jsonl`、`sessions/` 与 `summary.json` 以便复现。
+
+## 用脚本判断
+
+`summary.json` 的 `total` 包含 `passed`、`failed`、`errors`、`pass_rate`。例如：
+
+```bash
+agore-eval report latest --format json > summary.json
+jq -e '.total.errors == 0 and .total.pass_rate >= 0.9' summary.json
+```
+
+如果希望失败即退出，可在脚本里根据 `summary.json` 自行返回非零。
+
+## 缓存
+
+- models.dev 目录缓存在用户缓存目录，24 小时内复用；CI 可缓存该文件。
+- HuggingFace 数据源会缓存到用户缓存目录；本地 JSONL 不缓存。
+- LLM judge 的评分缓存在 `runs/.cache/judge`。

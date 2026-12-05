@@ -1,16 +1,16 @@
 name: 缺陷报告
-description: 报告 agentic-evals 的问题
+description: 报告 agore-eval 的问题
 labels: [bug]
 body:
   - type: markdown
     attributes:
-      value: 感谢反馈！安全漏洞请走[私密报告](https://github.com/yufeiminds/agentic-evals/security/advisories/new)，不要在此公开。
+      value: 感谢反馈！安全漏洞请走[私密报告](https://github.com/agore-dev/agore-eval/security/advisories/new)，不要在此公开。
   - type: input
     id: version
     attributes:
       label: 版本
-      description: `./bin/agentic-evals version` 的输出
-      placeholder: agentic-evals v0.1.0 (commit …)
+      description: `./bin/agore-eval version` 的输出
+      placeholder: agore-eval v0.1.0 (commit …)
     validations:
       required: true
   - type: input

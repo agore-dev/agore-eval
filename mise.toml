@@ -9,7 +9,7 @@ vhs = "0.12" # 终端 Demo 录制（demo/demo.tape → README GIF）
 # ---------- 构建与质量 ----------
 
 [tasks.build]
-description = "构建 agentic-evals 单二进制"
+description = "构建 agore-eval 单二进制"
 run = "./dx build"
 
 [tasks.test]
@@ -37,7 +37,7 @@ run = "./dx release-check"
 # ---------- 评测 ----------
 
 [tasks.eval]
-description = "透传 agentic-evals 子命令：mise run eval <args...>"
+description = "透传 agore-eval 子命令：mise run eval <args...>"
 raw = true
 run = "./dx eval"
 

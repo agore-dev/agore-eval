@@ -1,0 +1,169 @@
+---
+title: Scorers
+description: 内置 scorer 的 ref、args 与行为。
+icon: CheckCheck
+---
+
+所有 scorer 都通过 `ref` 选择，`args` 的字符串支持模板。
+
+## 输出匹配
+
+### exact
+
+```yaml
+- ref: exact
+  args: {value: "42"}
+```
+
+`final` 与 `value` 去首尾空白后完全相等。`value` 省略时使用 `case.expected.output`。
+
+### contains
+
+```yaml
+- ref: contains
+  args: {text: "42"}
+```
+
+`final` 包含 `text`。`text` 省略时使用 `case.expected.contains`。
+
+### regex
+
+```yaml
+- ref: regex
+  args: {pattern: "^\\d+$"}
+```
+
+`exact`、`contains`、`regex` 在 Benchmark 配置了 `answer` 时匹配抽取后的 `answer`，否则匹配原始 `final`。
+
+## 外部 grader
+
+### command
+
+`command` 执行一个外部程序，通过 stdin/stdout 交换 JSON。它适合复用官方 benchmark 的判分代码（例如 MathArena 的 sympy 等价判定）。
+
+```yaml
+- ref: command
+  args:
+    command: ["uv", "run", "--project", "grader", "python", "grader/grade.py"]
+```
+
+| 项 | 语义 |
+|---|---|
+| `args.command` | 必填，argv 数组，不经过 shell。 |
+| 工作目录 | Benchmark 文件所在目录。 |
+| 相对路径 | `command[0]` 含 `/` 时相对 Benchmark 目录解析。 |
+| 超时 | 固定 60 秒。 |
+| 环境变量 | 只继承 `PATH`、`HOME`、`TMPDIR`、`LANG`、`LC_ALL`；不继承模型密钥。 |
+
+stdin：
+
+```json
+{
+  "schema": "agore-eval.grader/v1",
+  "case": {
+    "id": "apex-3",
+    "expected": {"answer": "\\frac{1980}{169}"}
+  },
+  "final": "So the answer is \\boxed{\\frac{1980}{169}}.",
+  "answer": "\\frac{1980}{169}",
+  "workspace": "/tmp/agore-eval/case-3"
+}
+```
+
+stdout：
+
+```json
+{
+  "value": 1,
+  "label": "pass",
+  "status": "scored",
+  "dimension": "correctness",
+  "rationale": "sympy equality"
+}
+```
+
+约束：
+
+- `value` 必须在 `[0,1]`；
+- 缺少 `value`、非法 JSON、非零退出或超时都记为 scorer error，而不是判 0；
+- `label` 省略时按 `value` 推导；
+- `status` 省略时为 `scored`。
+
+没有 `image`、`runtime`、`env` 参数；需要隔离时把 `docker run` 写进 `command` 本身。
+
+## 文件
+
+### file_exists
+
+```yaml
+- ref: file_exists
+  args: {path: out/result.json}
+```
+
+路径相对 workspace。
+
+### file_contains / file_equals
+
+```yaml
+- ref: file_contains
+  args: {path: out/result.json, text: ok}
+- ref: file_equals
+  args: {path: out/result.txt, text: "done\n"}
+```
+
+## 轨迹
+
+### trajectory
+
+```yaml
+- ref: trajectory
+  args:
+    match: in_order      # exact | in_order | any_order
+    ignore_args: false
+    threshold: 1.0       # 0..1
+```
+
+对比 `case.trajectory` 与 session records 中的 `tool.call`。
+
+| mode | 语义 |
+|---|---|
+| `exact` | 数量、顺序、工具名、参数完全一致 |
+| `in_order` | 期望调用是实际调用的子序列，允许额外调用 |
+| `any_order` | 期望调用都出现，顺序不限，允许额外调用 |
+
+- `match` 必填；
+- `ignore_args: true` 只比较工具名；
+- `threshold` 默认 `1.0`；每轮分别匹配后取平均值，低于阈值即判定为 fail；
+- 参数按 JSON 归一化后比较，数值类型不影响结果；
+- 实际工具调用来自 session records；`builtin` 与 `acp` 都会产生工具记录。
+
+多轮 case 的 `turns[].trajectory` 按轮次分别匹配；没有 `trajectory` 的轮次不参与评分。
+
+## 效率
+
+### max_usd / max_steps / max_latency
+
+```yaml
+- ref: max_usd
+  args: {value: 0.02}
+- ref: max_steps
+  args: {value: 20}
+- ref: max_latency
+  args: {value: 5000}
+```
+
+分别比较 `usage.cost_usd`、`usage.steps`、`usage.latency_ms`。
+
+## LLM
+
+### llm_judge
+
+```yaml
+- ref: llm_judge
+  args:
+    rubric: |
+      回答必须正确、完整，并遵守格式要求。
+    samples: 2
+```
+
+详见 [LLM Judge](/docs/user/how-to-guides/grading/llm-judge)。

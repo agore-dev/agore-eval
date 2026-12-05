@@ -1,0 +1,14 @@
+apiVersion: agore-eval/v2
+kind: Evaluation
+metadata:
+  name: trajectory
+  description: Multi-turn mock case with trajectory scoring.
+definitions:
+  agents: {agore-eval: ./agent.yaml}
+  models: {mock: ./model.yaml}
+  benchmarks: {trajectory: ./benchmark.yaml}
+base:
+  benchmark: trajectory
+  agent: agore-eval
+  model: mock
+trials: 1

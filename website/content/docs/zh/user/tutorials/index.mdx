@@ -1,0 +1,18 @@
+---
+title: 教程
+description: 从零生成第一份报告。
+icon: GraduationCap
+---
+
+教程是一条完整的学习路径：从空目录或一个示例开始，按顺序执行，每一步都有可见结果。第一次使用建议先跑零 Key 的 mock 教程，再跑真实的 tinyMMLU。
+
+<Cards>
+  <Card title="第一次评测" href="/docs/user/tutorials/first-eval">
+    用 init 生成零 Key 的 mock Evaluation，跑完 validate → eval → report。
+  </Card>
+  <Card title="第一次真实评测：tinyMMLU" href="/docs/user/tutorials/tiny-mmlu">
+    用真实的 100 题 tinyMMLU 跑完一次 DeepSeek 评测，约 $0.03。
+  </Card>
+</Cards>
+
+教程假定你已经安装 `agore-eval`。mock 教程不需要 API Key；tinyMMLU 教程需要 `DEEPSEEK_API_KEY` 和网络。

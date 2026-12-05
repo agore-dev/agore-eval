@@ -1,0 +1,43 @@
+---
+title: 运行与报告
+description: 把评测跑起来，找到结果文件，并把报告交给他人或 CI。
+icon: Play
+---
+
+本页是一条最短操作路径：跑评测、查看结果、分发报告。字段级参数、产物清单与格式事实见 [CLI 参考](/docs/user/reference/cli) 与 [Run 目录与产物](/docs/user/reference/runtime/session)。
+
+## 运行
+
+```bash
+agore-eval eval eval.yaml
+```
+
+常用调整（完整参数见 [CLI 参考](/docs/user/reference/cli#eval)）：
+
+```bash
+agore-eval eval eval.yaml --concurrency 4 --trials 3 --filter smoke
+```
+
+- TTY 下运行期间显示交互式进度界面（按 `q` 取消）；结束后打印摘要与下一步提示。
+- 非 TTY（管道、CI）时 stdout 不打印内容，进度与汇总以结构化日志写到 stderr；脚本请读取 `summary.json` 或 `report --format json`。
+- 中断的 run 会保留已完成结果，`run.json` 没有 `finished_at`。
+
+## 录制与重放
+
+每个 result 的 `sessions/<id>/session.jsonl` 记录完整会话、工具调用与 workspace tree。指定一个已有 run，即可复用其录制结果并恢复 workspace，重跑当前 Benchmark 的 scorer——不调用 Agent：
+
+```bash
+agore-eval eval eval.yaml --replay runs/<run-id>
+```
+
+适合修改 scorer、验证 Trajectory 或调整报告。当前配置展开出的每个 Case × Cell × Trial 都必须能在指定 run 中找到。录制内容与产物布局见 [Run 目录与产物](/docs/user/reference/runtime/session)。
+
+## 报告
+
+```bash
+agore-eval report latest
+agore-eval report <run-id> --format html -o report.html
+agore-eval report runs/<run-id> --format junit
+```
+
+格式与交互式报告屏的行为见 [CLI 参考](/docs/user/reference/cli#report)。Markdown 完整报告包含逐条 Details（Input、Final、Answer、Scores、Rationale、Session、Turns、Trajectory、Artifacts），适合存档与分享；HTML 是自包含摘要页；JUnit 用于 CI。

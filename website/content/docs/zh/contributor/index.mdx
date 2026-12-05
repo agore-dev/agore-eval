@@ -1,0 +1,36 @@
+---
+title: 贡献者文档
+description: 面向源码开发者的教程、操作指南、参考与解释。
+icon: Code
+---
+
+import { BookOpen, GraduationCap, Lightbulb, ListChecks } from 'lucide-react';
+
+本套文档面向需要修改 agore-eval 源码的读者。命令使用 `./dx` 与 `./bin/agore-eval`，并假定你已经克隆源码。
+
+<Cards>
+  <Card title="教程" href="/docs/contributor/tutorials" icon={<GraduationCap />}>
+    从源码构建、运行测试，并启动文档站。
+  </Card>
+  <Card title="操作指南" href="/docs/contributor/how-to-guides" icon={<ListChecks />}>
+    新增 driver/scorer、修改文档站、发布版本。
+  </Card>
+  <Card title="参考" href="/docs/contributor/reference" icon={<BookOpen />}>
+    仓库结构、`dx` 命令、测试矩阵与发布产物。
+  </Card>
+  <Card title="解释" href="/docs/contributor/explanation" icon={<Lightbulb />}>
+    runner 生命周期、配置加载、报告与文档信息架构。
+  </Card>
+</Cards>
+
+## 提交纪律
+
+本仓库的自动化与 AI 代理遵循 [AGENTS.md](https://github.com/agore-dev/agore-eval/blob/main/AGENTS.md)：
+
+- 只允许 `git commit` 到本地分支；推送、打 tag、创建 PR 由人类维护者执行。
+- 提交前运行 `./dx check`；涉及文档站时另跑 `./dx docs-build`。
+- 面向用户的变更同步 `CHANGELOG.md`。
+
+## 只想使用？
+
+请转到[用户文档](/docs/user)。用户文档只描述安装后的二进制，不需要 Go 工具链或仓库源码。

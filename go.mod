@@ -1,4 +1,4 @@
-module github.com/yufeiminds/agentic-evals
+module github.com/agore-dev/agore-eval
 
 go 1.26.10
 

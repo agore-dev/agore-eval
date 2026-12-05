@@ -1,0 +1,9 @@
+{
+  "title": "运行与观测",
+  "pages": [
+    "index",
+    "run-and-report",
+    "benchmark-lock",
+    "ci"
+  ]
+}

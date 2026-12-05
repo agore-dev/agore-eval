@@ -1,0 +1,43 @@
+---
+title: dx 命令
+description: 工程命令入口与原子子命令。
+icon: Terminal
+---
+
+`./dx` 是唯一工程入口；`mise.toml` 中的 task 是对 `./dx` 子命令的轻量封装。
+
+## 构建与质量
+
+| 命令 | 行为 |
+|---|---|
+| `./dx build` | 构建 `bin/agore-eval`，注入版本信息；源码未变时跳过。 |
+| `./dx test [args...]` | `go test`，默认 `./...`。 |
+| `./dx vet` / `./dx lint` | `go vet ./...`。 |
+| `./dx fmt` | `gofmt -w cmd internal`。 |
+| `./dx check` | vet + test + build。 |
+| `./dx release-check` | 发布预检：check、文档构建、goreleaser 校验、示例 validate、benchmark lock 离线检查、工作区洁净。 |
+
+## 评测
+
+| 命令 | 行为 |
+|---|---|
+| `./dx eval <args...>` | 确保构建后透传 CLI。 |
+| `./dx validate <file>` | 透传 `validate`。 |
+| `./dx report <run>` | 透传 `report`。 |
+| `./dx models <args...>` | 透传 `models`。 |
+
+## Demo 与文档
+
+| 命令 | 行为 |
+|---|---|
+| `./dx demo` | 用 vhs 录制 `demo/demo.gif` 并同步到 `website/public`；需要 `DEEPSEEK_API_KEY`（tinyMMLU 3 题 smoke）。 |
+| `./dx docs-install` | `npm ci`。 |
+| `./dx docs-dev` | 启动文档站。 |
+| `./dx docs-build` | 生产构建。 |
+| `./dx docs-types` | 类型检查。 |
+
+## 清理
+
+| 命令 | 行为 |
+|---|---|
+| `./dx clean` | 删除 `bin/`、`runs/`、`website/.next`。 |

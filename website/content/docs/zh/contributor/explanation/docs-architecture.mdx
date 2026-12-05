@@ -1,0 +1,37 @@
+---
+title: 文档信息架构
+description: 两套文档与 Diátaxis 四象限。
+icon: FolderTree
+---
+
+## 两套
+
+- `/docs/user`：安装后的 `agore-eval`。
+- `/docs/contributor`：仓库源码开发。
+
+英文目前只有入口页，未翻译的页面缺省展示中文内容。
+
+## 四象限
+
+每个读者集合都分：
+
+```text
+tutorials/      学习导向，按步骤
+how-to-guides/  任务导向，解决问题
+reference/      信息导向，可查询
+explanation/    理解导向，讲取舍
+```
+
+## 判断归属
+
+- “怎么做 X” → how-to。
+- “X 的字段/参数是什么” → reference。
+- “为什么这样设计” → explanation。
+- “第一次完整跑通” → tutorial。
+
+## 维护
+
+- 新页面必须加入对应 `meta.json`。
+- 用户文档不出现 `./dx`、`./bin`、`internal/`。
+- 字段与默认值对照源码；示例输出来自真实运行。
+- 修改后运行 `./dx docs-build`。

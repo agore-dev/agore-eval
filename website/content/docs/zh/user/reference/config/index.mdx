@@ -1,0 +1,22 @@
+---
+title: 配置
+description: Evaluation 文件、定义文件、环境变量与模板。
+icon: Settings2
+---
+
+配置参考按文件类型组织：Evaluation 主文件、Benchmark、四种定义文件，以及贯穿其中的环境变量与模板。一个 Evaluation 文件包含：
+
+```yaml
+apiVersion: agore-eval/v2
+kind: Evaluation
+metadata: {...}
+definitions: {...}
+base: {...}
+matrix: {...}
+trials: 1
+```
+
+- [Evaluation 字段](/docs/user/reference/config/evaluation)
+- [Benchmark 字段](/docs/user/reference/config/benchmark)
+- [Provider / Agent / Model / Skill](/docs/user/reference/config/definitions)
+- [环境变量与模板](/docs/user/reference/config/environment)

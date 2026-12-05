@@ -1,0 +1,145 @@
+---
+title: 定义文件
+description: Provider、Agent、Model、Skill 的字段。
+icon: Blocks
+---
+
+## definitions
+
+```yaml
+definitions:
+  providers: {openai: ./provider.yaml}
+  agents: {pi: ./agent.yaml}
+  models: {mini: ./model.yaml, fast: models.dev:openai/gpt-4o-mini}
+  skills: {pdf: ./skill.yaml}
+  benchmarks: {tasks: ./benchmark.yaml}
+```
+
+值是相对 Evaluation 文件的路径；Model/Provider 也接受 `models.dev:` 引用。
+
+## Provider
+
+```yaml
+apiVersion: agore-eval/v2
+kind: Provider
+metadata: {name: openai}
+protocol: openai
+base_url: https://api.openai.com/v1
+api_key_env: OPENAI_API_KEY
+headers:
+  X-Team: evals
+```
+
+| 字段 | 说明 |
+|---|---|
+| `protocol` | `openai`、`anthropic`、`google`；也接受 `openai-compatible`。 |
+| `base_url` | 显式 Provider 必填。 |
+| `api_key_env` | 读取密钥的环境变量名；为空则不发送鉴权头。 |
+| `headers` | 附加到每个模型请求。 |
+
+也可以写 `openai: models.dev:openai`，从 catalog 继承 base URL、protocol 与 env。
+
+## Agent
+
+```yaml
+apiVersion: agore-eval/v2
+kind: Agent
+metadata: {name: pi}
+driver:
+  protocol: acp
+  command: ["pi", "{{ .Case.Input }}"]
+  env:
+    OPENAI_BASE_URL: "{{ .Model.BaseURL }}"
+skills:
+  install: .pi/skills
+  env: PI_SKILL_DIR
+limits:
+  wall_clock_s: 300
+  max_steps: 50
+  max_usd: 1.0
+```
+
+| 字段 | 说明 |
+|---|---|
+| `driver.protocol` | `acp`、`builtin`。`driver.type` 仍可用。 |
+| `driver.command` | argv；`acp` 必填。 |
+| `driver.env` | 注入的环境变量；值支持模板。 |
+| `driver.sandbox` | `none` 或 `docker`；`docker` 仅用于 `acp`。 |
+| `driver.image` | `sandbox: docker` 必填。 |
+| `driver.network` | Docker 网络，默认 `none`。 |
+| `driver.permissions` | ACP 权限策略：`allow`（默认）或 `deny`。 |
+| `driver.auth_method` | ACP 认证方法 ID；需要时在 initialize 后调用 `authenticate`。 |
+| `driver.session_id` | ACP 已有 session ID；设置后使用 `session/load`。 |
+| `driver.instruction` | 仅 `builtin`：系统提示；省略时使用内置评测提示。 |
+| `driver.tools` | 仅 `builtin`：工具白名单，默认 `read_file`、`write_file`、`list_dir`。 |
+| `driver.temperature` | 仅 `builtin`：采样温度；建议评测使用 `0`。 |
+| `skills.install` | 相对 workspace 的安装目录；有 Skill 时必填。 |
+| `skills.env` | 暴露安装路径的环境变量；有 Skill 时必填。 |
+| `limits.wall_clock_s` | 单次运行超时，默认 `300` 秒。 |
+| `limits.max_steps` / `max_usd` | 结果返回后检查，超限标为 error；`builtin` 的 `max_steps` 同时限制 LLM 调用次数。 |
+
+## Model
+
+```yaml
+apiVersion: agore-eval/v2
+kind: Model
+metadata: {name: gpt-4o-mini}
+provider: openai
+id: gpt-4o-mini
+base_url: https://gateway.example/v1   # 可选覆盖
+protocol: openai                        # 可选覆盖
+api_key_env: GATEWAY_KEY                # 可选覆盖
+headers: {X-Tenant: evals}
+limits: {context: 128000, output: 16384}
+cost: {input: 0.15, output: 0.60}       # USD / 1M tokens
+```
+
+| 字段 | 说明 |
+|---|---|
+| `provider` | Provider 定义名，或 models.dev provider ID。 |
+| `id` | 上游模型 ID。 |
+| `base_url` / `protocol` / `api_key_env` | 覆盖 Provider 或 catalog。 |
+| `headers` | 合并到 Provider headers，Model 优先。 |
+| `limits.context` / `output` | token 限制。 |
+| `cost.input` / `output` | USD / 1M tokens。 |
+| `mock` | 仅 `protocol: mock`：脚本化的模型步骤。 |
+
+解析优先级：Model 显式字段 → Provider 定义 → models.dev；全部缺失时报错。
+
+### mock 模型
+
+`protocol: mock` 用于零 Key 脚手架和框架自测：
+
+```yaml
+apiVersion: agore-eval/v2
+kind: Model
+metadata: {name: mock}
+protocol: mock
+mock:
+  - tool: list_dir
+    args: {path: "."}
+  - final: "workspace listed"
+```
+
+- 每个 step 对应一次模型调用。
+- `tool` 返回一次工具调用；`final` 返回最终文本。
+- 不需要 `provider` / `id` / `base_url`。
+- 它执行与真实模型相同的 Agent 循环，但结果不代表模型能力。
+
+
+## Skill
+
+```yaml
+apiVersion: agore-eval/v2
+kind: Skill
+metadata: {name: pdf}
+path: ./skills/pdf
+```
+
+`path` 相对 Skill 文件解析，必须是目录。安装时复制到 `<workspace>/<install>/<skill-name>`，skill 名取 `metadata.name`（即 definitions 中的键名）。
+
+## 引用简写
+
+- `models.dev:provider/model`：Model。
+- `models.dev:provider`：Provider。
+- 在 model 轴直接写 `provider/model`：等价于 `models.dev:provider/model`。

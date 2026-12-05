@@ -1,0 +1,40 @@
+---
+title: Metrics
+description: 报告指标的算法与展示。
+icon: ListChecks
+---
+
+Benchmark 的 `metrics` 决定报告表格列。未知或重复的值会在加载时被拒绝。
+
+| metric | 含义 | 算法 |
+|---|---|---|
+| `pass_rate` | 通过率 | `passed / (results - skipped)` |
+| `mean_score` | 平均分 | 所有非 skipped score 的 `value` 平均 |
+| `cost_usd` | 总成本 | 所有结果 `usage.cost_usd` 之和 |
+| `latency_ms` | 平均延迟 | 所有结果 `usage.latency_ms` 平均 |
+| `error_rate` | 错误率 | `errors / results` |
+| `total` | 结果数 | 所有 Case × Cell × Trial |
+| `passed` | 通过数 | 状态为 `passed` |
+| `failed` | 失败数 | 状态为 `failed` |
+| `errors` | 错误数 | 状态为 `error` |
+| `skipped` | 跳过数 | 状态为 `skipped` |
+
+## 默认
+
+```yaml
+metrics: [pass_rate, mean_score, cost_usd, latency_ms]
+```
+
+## 结果状态如何决定
+
+- driver 有错误 → `error`
+- 有 scorer 运行失败 → `error`
+- 所有 scorer 都 skipped/pending → `skipped`
+- 任一 scorer fail → `failed`
+- 其余 → `passed`
+
+## 报告中的位置
+
+- Markdown/HTML 的矩阵表按 metric 列展开。
+- `summary.json` 的 `total` 与每个 `cells[].totals` 都包含全部指标字段。
+- JUnit 按 cell 生成 testsuite，failed → `<failure>`，error → `<error>`，skipped → `<skipped>`。

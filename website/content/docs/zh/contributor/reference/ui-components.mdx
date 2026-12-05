@@ -1,0 +1,198 @@
+---
+title: UI 组件
+description: internal/ui 的公共终端组件与使用约定。
+icon: Cog
+---
+
+`internal/ui` 统一 CLI 的终端输出。所有用户可见的表格、属性、文件树、步骤、状态行和进度都从这里渲染，避免各命令各自拼字符串、符号和颜色。
+
+入口在 `internal/cli/root.go`：
+
+```go
+ui.Init(noColor)
+```
+
+`Init` 之后：
+
+- `ui.Interactive()` 报告是否为交互终端
+- `ui.Width()` 返回终端宽度，非 TTY 返回稳定默认值
+- `ui.Render(style, text)` 在非交互模式下直接返回原文
+
+## Table
+
+用于矩阵、列表等行列数据。
+
+```go
+table := ui.NewTable("EVALUATION", "RESULTS", "pass_rate", "latency_ms")
+table.Right(1, 2, 3)
+table.Row("agent=pi model=mini", "12", "91.7%", "820 ms")
+table.Footer("TOTAL", "12", "91.7%", "820 ms")
+fmt.Fprintln(w, table.Render())
+```
+
+行为：
+
+- 表头加粗、蓝色
+- 数字列用 `Right`
+- 表尾用 `Footer`
+- 非 TTY 自动去除 ANSI
+- 窄终端会截断单元格，而不是把一行数字拆成多行
+- 行尾空格自动清理
+
+## Properties
+
+用于 `key: value` 属性列表，自动按最长 key 对齐。
+
+```go
+props := ui.NewProperties()
+props.Row("benchmark", "first")
+props.Row("benchmark", "first")
+props.Row("evaluations", "1")
+fmt.Fprintln(w, props.Render())
+```
+
+需要数字右对齐时：
+
+```go
+props.RightValues()
+```
+
+当前用于：
+
+- `validate`
+- `models show <provider/model>`
+- `models refresh`
+
+## FileTree
+
+基于 `charm.land/lipgloss/v2/tree`，用于文件列表。
+
+```go
+tree := ui.NewFileTree(".",
+    "eval.yaml",
+    "agent-builtin.yaml",
+    "configs/model.yaml",
+)
+fmt.Fprintln(w, tree.Render())
+```
+
+输出：
+
+```files
+.
+├── eval.yaml
+├── agent-builtin.yaml
+└── configs
+    └── model.yaml
+```
+
+`Add` 支持追加路径，斜杠会被展开为嵌套节点：
+
+```go
+ui.NewFileTree(".").
+    Add("eval.yaml").
+    Add("configs/model.yaml")
+```
+
+当前用于 `init` 生成文件列表。
+
+## Steps
+
+用于底部的下一步操作列表。
+
+```go
+steps := ui.NewSteps("next:",
+    "agore-eval validate eval.yaml",
+    "agore-eval eval eval.yaml",
+    "agore-eval report latest",
+)
+fmt.Fprintln(w, steps.Render())
+```
+
+输出：
+
+```text
+next:
+  → agore-eval validate eval.yaml
+  → agore-eval eval eval.yaml
+  → agore-eval report latest
+```
+
+当前用于 `init` 与 `eval`。
+
+## Status
+
+状态行的唯一来源：CLI 命令中的 `✓`、`ok`、颜色等状态符号统一经由 Status 组件输出。
+
+```go
+ui.StatusMark(ui.StatusSuccess)          // ✓
+ui.StatusLine(ui.StatusSuccess, "ok")   // ✓ ok
+```
+
+| Kind | 符号 | 用途 |
+|---|---|---|
+| `StatusSuccess` | `✓` | 成功、通过、完成 |
+| `StatusFailure` | `✗` | case 失败 |
+| `StatusError` | `!` | 执行错误 |
+| `StatusSkipped` | `-` | 跳过 |
+| `StatusInfo` | `·` | 普通信息 |
+
+<Callout title="使用约定">
+  结论行放在输出底部（例如 `✓ ok`、`✓ created`、`✓ 1 passed`）；逐条进度使用 `StatusMark`；颜色与符号不在 CLI 命令中硬编码。
+</Callout>
+
+当前用于：`validate` 底部结论、`eval` 逐条进度与底部结论、`init` 底部结论、`models refresh` 底部结论。
+
+## Progress
+
+用于运行期间的临时进度流，结束时清除。
+
+```go
+progress := ui.NewProgress(!quiet)
+defer progress.Clear()
+
+progress.Line("✓ case-1  agent=pi model=mini")
+progress.Clear()
+```
+
+行为：
+
+- 写到 stderr
+- 交互式终端在 `Clear` 时通过 ANSI 上移并清除
+- 非 TTY 保留普通日志行，方便 CI
+- `enabled=false` 时 `Line` 与 `Clear` 都是 no-op
+
+当前用于 `eval`。
+
+## Markdown / JSON / Spinner
+
+```go
+ui.Markdown(markdown) // TTY 下经 glamour 渲染，管道保持原文
+ui.JSON(value)        // 语法高亮 JSON
+ui.Spinner("Refreshing catalog", fn)
+```
+
+- `Markdown` 支持 `GLAMOUR_STYLE=dark|light`，并按终端宽度换行
+- `JSON` 在非交互模式回退到 `MarshalIndent` 原文
+- `Spinner` 仅交互模式显示，非 TTY 直接执行
+
+## 使用约定
+
+组件选择：行列数据用 `Table`，key/value 用 `Properties`，文件列表用 `FileTree`，下一步命令用 `Steps`，动作/结果结论用 `StatusLine`，运行中临时状态用 `Progress`。
+
+<Callout title="输出纪律">
+  结论统一放到底部；状态不在 CLI 中用 `ui.Green` / `ui.Red` / `ui.Yellow` 拼装；非 TTY 输出保持无 ANSI、可脚本消费。
+</Callout>
+
+## 使用位置
+
+| 命令 | 使用的组件 |
+|---|---|
+| `init` | `FileTree`、`Steps`、`StatusLine` |
+| `validate` | `Properties`、`Table`、`StatusLine` |
+| `eval` | `Table`、`Progress`、`Steps`、`StatusLine` |
+| `models show` | `Table`、`Properties` |
+| `models refresh` | `Properties`、`StatusLine`、`Spinner` |
+| `report` / `show` | `Markdown`、`JSON` |
+
+`eval` 与 `report` 的交互式 TUI（`internal/cli/tui_*.go`）另使用 `bubbles/table`（单行密集表格，Selected 样式实现整行选中）、手写过滤表单（`/` 打开）、`bubbles/viewport`、`bubbles/help`（键位栏）与 ntcharts `linechart`（通过率趋势）；每 cell 条形图因 ntcharts barchart 在单 cell 下标签与条宽不可用，改为手工渲染。应用框架（`tui_chrome.go` + `tui_modal.go`）提供 k9s 风格元素：lipgloss.Border 绘制的标题外框、右置 Logo 页眉、公共模态框组件（统一 header/content/footer，crush 风格边框与底色区分）。

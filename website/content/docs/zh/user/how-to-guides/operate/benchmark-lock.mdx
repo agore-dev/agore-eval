@@ -1,0 +1,132 @@
+---
+title: 同步 Benchmark lock
+description: 固定数据集 revision、上游评分器和本地 grader，并用 benchmark sync 检查 drift。
+icon: Lock
+---
+
+数据集与上游评分器都会随时间变化；缺少固定机制时，两次运行的分数差异可能来自数据而非模型。`benchmark.lock.json` 是一个 benchmark 的唯一 pin，它记录：
+
+- HuggingFace 数据集的 revision、config、split、行数与行 hash；
+- 上游评分器仓库的 commit 与文件 hash；
+- 本地文件 hash：`benchmark.yaml`（或 `benchmark.yml`）与 `grader/` 目录下的全部文件（仅排除 `.git`、`.venv`、`__pycache__`、`node_modules` 与 `.DS_Store`）。
+
+没有 lock 时，运行仍然可用，但数据集的变更不会被发现，config hash 也无法反映数据内容。
+
+## 文件
+
+Lock 与 `benchmark.yaml` 同目录，文件名固定：
+
+```files
+benchmarks/matharena-apex/
+├── benchmark.yaml
+├── benchmark.lock.json
+└── grader/
+```
+
+```json
+{
+  "schema": "agore-eval.benchmark-lock/v1",
+  "data": {
+    "repo": "MathArena/apex_2025",
+    "revision": "ac8a641db12cc87be39e61ea89f2e04c80c5f2e7",
+    "config": "default",
+    "split": "train",
+    "rows": 12,
+    "sha256": "..."
+  },
+  "upstream": [
+    {
+      "kind": "git",
+      "repo": "https://github.com/eth-sri/matharena",
+      "ref": "d98156fa6782",
+      "files": {"src/matharena/parser.py": "..."}
+    }
+  ],
+  "local": {
+    "benchmark.yaml": "...",
+    "grader/apex_grader.py": "...",
+    "…": "grader/ 目录与其余本地文件也会逐个记录"
+  }
+}
+```
+
+`config` / `split` 只出现在 lock 中，代表运行时实际解析到的值；`benchmark.yaml` 不需要重复写。
+
+存在 lock 时，拉取后的行数或 hash 不匹配会让运行直接失败，而不是静默换用新数据。
+
+`eval` 和 `validate` 也会校验 `local` hash：修改 `benchmark.yaml` 或 `grader/**` 后没有重新 `--apply`，运行会直接报错并提示执行 `benchmark sync`。
+
+## 检查
+
+```bash
+agore-eval benchmark sync ./benchmarks/matharena-apex
+```
+
+检查：
+
+- 本地 `benchmark.yaml`、`grader/**` 是否与 `local` hash 一致；
+- HuggingFace 最新 revision 是否仍等于 lock；
+- 上游仓库文件是否仍与 lock 的 hash 一致。
+
+只读，不写文件。发现 drift 时退出码为 `1`。
+
+离线：
+
+```bash
+agore-eval benchmark sync --offline ./benchmarks/matharena-apex
+```
+
+只校验本地文件与 lock，不访问 HuggingFace/GitHub。
+
+校验目标版本（只读）：
+
+```bash
+agore-eval benchmark sync ./benchmarks/matharena-apex@1.1.0
+```
+
+目标版本必须大于当前 `metadata.version`。不加 `--apply` 时不会写入。
+
+## 应用
+
+```bash
+agore-eval benchmark sync --apply ./benchmarks/matharena-apex@1.1.0
+```
+
+`--apply` 会：
+
+1. 按 lock 中已有的 revision/ref 重新取数、取上游文件；
+2. 重算所有 hash；
+3. 写入 `benchmark.lock.json`；
+4. 把 `benchmark.yaml#metadata.version` 改成目标版本；
+5. 重新加载并校验 benchmark。
+
+它**不会**自动把 revision/ref 推进到最新。当上游确实发生变化时，工作流是：
+
+```text
+sync 检查 → 人工 review diff
+  → 修改 lock 中的 revision/ref
+  → sync --apply 封存新版本
+```
+
+这样任何影响分数的上游变化都必须经过一次显式提交。
+
+## ref 语法
+
+```text
+./path[@version]      本地 benchmark bundle
+org/repo@version      远端 benchmark repo（远端必须显式写 @version）
+```
+
+- 本地路径必须以 `./`、`../`、`/`、`~/` 或盘符开头；
+- 不带 `./` 的 `benchmarks/foo` 会被当作 `org/repo`；
+- 版本必须是完整 semver，例如 `1.1.0` 或 `v1.1.0`；
+- `@latest` 不支持；
+- 远端 repo 当前只解析、不实现下载，`--apply` 只接受本地路径。
+
+## CI
+
+```bash
+agore-eval benchmark sync ./benchmarks/matharena-apex
+```
+
+在 CI 中作为只读检查运行；drift 时退出码非 0，阻止合并。更新 lock 必须由人提交，不由 CI 自动完成。

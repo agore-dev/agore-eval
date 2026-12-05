@@ -1,0 +1,59 @@
+---
+title: 新增 Scorer
+description: 在 internal/graders 增加内置评分逻辑。
+icon: CheckCheck
+---
+
+新增一种内置判分逻辑分为五步：注册名字、实现分支、划分 dimension、定义状态、补文档与测试。
+
+## 1. 加名字
+
+`internal/graders/validate.go` 的 `known` map：
+
+```go
+var known = map[string]struct{}{
+    // ...
+    "my_scorer": {},
+}
+```
+
+在 `ValidateSpec` 中校验必填参数。
+
+## 2. 实现分支
+
+`internal/graders/graders.go` 的 `Builtin.Grade` switch：
+
+```go
+case "my_scorer":
+    want := argString(b.Args, "value")
+    pass = gc.Final == want
+    rationale = "final == " + want
+```
+
+可用：
+
+- `gc.Final`、`gc.Case`、`gc.Usage`
+- `gc.Workspace`、`gc.BaseDir`
+- `gc.Records`
+- `gc.Pricing`（models.dev 成本表）
+
+## 3. 分类
+
+`Builtin.Kind` 与 `Builtin.Dimensions` 决定 score 的 `kind` 与 `dimension`：
+
+- 程序化：`core.GraderProgrammatic`
+- LLM：`core.GraderLLM`
+- 当前 dimension 有四种：`correctness`（默认）、`efficiency`（`max_*` 系列）、`trajectory`（`ref: trajectory`）与 `quality`（LLM scorer）
+
+## 4. 状态
+
+- 通过：`Value = 1`、`Label = "pass"`
+- 失败：`Value = 0`、`Label = "fail"`
+- 运行出错时返回 Go error，`RunSpecs` 会把结果转为 `Status: "error"`
+- 跳过：`Status: "skipped"`
+
+## 5. 文档与测试
+
+- 更新 `website/content/docs/zh/user/reference/runtime/scorers.mdx`。
+- 在 `internal/graders/graders_test.go` 增加用例。
+- 运行 `./dx test ./internal/graders` 与 `./dx check`。

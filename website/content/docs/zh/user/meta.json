@@ -1,0 +1,6 @@
+{
+  "title": "用户文档",
+  "description": "安装、配置与运行评测",
+  "root": true,
+  "pages": ["index", "tutorials", "how-to-guides", "reference", "explanation"]
+}

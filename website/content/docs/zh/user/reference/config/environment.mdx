@@ -1,0 +1,100 @@
+---
+title: 环境变量与模板
+description: harness 注入的变量，以及 driver/scorer 可用的模板上下文。
+icon: Braces
+---
+
+## 注入的环境变量
+
+Agent driver 启动时会继承父进程环境，再叠加以下变量；`driver.env` 最后应用，可以覆盖它们。
+
+| 变量 | 内容 |
+|---|---|
+| `AGORE_EVAL_RUN_ID` | 当前 run ID。 |
+| `AGORE_EVAL_CASE_ID` | 当前 case ID。 |
+| `AGORE_EVAL_CELL` | cell 标签，如 `agent=pi model=mini`。 |
+| `AGORE_EVAL_WORKSPACE` | case workspace 绝对路径。 |
+| `AGORE_EVAL_MODEL` | 模型 `provider/id`。 |
+| `AGORE_EVAL_MODEL_PROVIDER` | provider。 |
+| `AGORE_EVAL_MODEL_ID` | 模型 ID。 |
+| `AGORE_EVAL_MODEL_PROTOCOL` | `openai` / `anthropic` / `google`。 |
+| `AGORE_EVAL_MODEL_BASE_URL` | 模型 base URL。 |
+| `AGORE_EVAL_MODEL_API_KEY_ENV` | 密钥环境变量名。 |
+| `AGORE_EVAL_MODEL_API_KEY` | 密钥值（仅当能解析到）。 |
+| `AGORE_EVAL_SKILL` | 当前 skill 名。 |
+| `AGORE_EVAL_SKILL_DIR` | 安装后的 skill 目录。 |
+
+没有 model 轴时，`AGORE_EVAL_MODEL*` 不会被注入；skill 为 `none` 时，`AGORE_EVAL_SKILL*` 与 `skills.env` 同样不注入。
+
+## 模板上下文
+
+`driver.command`、`driver.env` 的值，以及 scorer `args` 的字符串，都使用 Go `text/template`。缺失的 key 会报错。
+
+```text
+.Case.ID              .Case.Input
+.Case.Workspace       .Case.Expected.<key>
+.Case.Tags            .Case.Metadata.<key>
+
+.Workspace
+.Run.ID
+.Agent.Name
+.Benchmark.Name
+.Env.NAME             # process environment variable
+
+.Cell.Agent           .Cell.Model
+.Cell.Skill           .Cell.Benchmark
+
+.Model.Provider       .Model.ID
+.Model.Ref            # definitions 中的名字（轴值）
+.Model.Protocol       .Model.BaseURL
+.Model.APIKey         # 真实密钥，谨慎使用
+.Model.APIKeyEnv
+.Model.Context        .Model.Output
+
+.Skill.Name           .Skill.Dir
+```
+
+## 模板函数
+
+| 函数 | 输入 | 输出 |
+|---|---|---|
+| `letter` | 0–25 的整数（或数字字符串） | A–Z；非数字或越界时原样返回 |
+
+```yaml
+expected:
+  answer: "{{ letter .Row.answer }}"   # 3 -> D
+```
+
+## 示例
+
+```yaml
+driver:
+  protocol: acp
+  command:
+    - my-agent
+    - --acp
+    - --model
+    - "{{ .Model.ID }}"
+  env:
+    WORKSPACE: "{{ .Workspace }}"
+    SKILL_DIR: "{{ .Skill.Dir }}"
+```
+
+```yaml
+scorers:
+  - ref: exact
+    args:
+      value: "{{ .Case.Expected.answer }}"
+  - ref: file_exists
+    args:
+      path: "{{ .Case.Expected.output_file }}"
+```
+
+## 注意
+
+- 模板渲染发生在运行/评分前；渲染失败会把该结果标为 `error`。
+- `driver.env` 的 key 不渲染，只有 value 渲染。
+
+<Callout title="密钥安全" type="warn">
+  `.Model.APIKey` 是明文密钥；避免把它放进会被日志记录的命令参数。
+</Callout>

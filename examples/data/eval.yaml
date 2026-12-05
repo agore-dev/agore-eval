@@ -1,0 +1,18 @@
+apiVersion: agore-eval/v2
+kind: Evaluation
+metadata:
+  name: data-driven
+  version: "1"
+  description: Expand a JSONL dataset into cases with .Row templates.
+definitions:
+  agents:
+    agore-eval: ./agent.yaml
+  models:
+    mock: ./model.yaml
+  benchmarks:
+    jsonl-echo: ./benchmark.yaml
+base:
+  benchmark: jsonl-echo
+  agent: agore-eval
+  model: mock
+trials: 1

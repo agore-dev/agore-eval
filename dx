@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# dx — agentic-evals 工程命令统一入口：原子化子命令，收口全部工程脚本逻辑。
+# dx — agore-eval 工程命令统一入口：原子化子命令，收口全部工程脚本逻辑。
 # mise.toml 中的 task 是对这些子命令的编排封装；go/node 工具链由 mise 按 mise.toml 供给。
 set -euo pipefail
 cd "$(dirname "$0")"
 
-BINARY=bin/agentic-evals
-MODULE=github.com/yufeiminds/agentic-evals
+BINARY=bin/agore-eval
+MODULE=github.com/agore-dev/agore-eval
 
 need() { command -v "$1" >/dev/null 2>&1; }
 die() { echo "dx: $*" >&2; exit 2; }
@@ -25,7 +25,7 @@ cmd_build() {
   commit=$(git rev-parse --short HEAD 2>/dev/null || echo none)
   date=$(date -u +%Y-%m-%dT%H:%M:%SZ)
   echo "dx: go build → $BINARY" >&2
-  go build -ldflags "-X $MODULE/internal/cli.Version=$version -X $MODULE/internal/cli.Commit=$commit -X $MODULE/internal/cli.Date=$date" -o "$BINARY" ./cmd/agentic-evals
+  go build -trimpath -ldflags "-X $MODULE/internal/cli.Version=$version -X $MODULE/internal/cli.Commit=$commit -X $MODULE/internal/cli.Date=$date" -o "$BINARY" ./cmd/agore-eval
 }
 
 ensure_build() {
@@ -160,10 +160,10 @@ cmd_clean() {
 
 usage() {
   cat <<'EOF'
-dx — agentic-evals 工程命令统一入口（原子化子命令；mise task 编排见 mise.toml）
+dx — agore-eval 工程命令统一入口（原子化子命令；mise task 编排见 mise.toml）
 
 构建与质量
-  dx build           构建 bin/agentic-evals（注入版本信息；源码未变时自动跳过）
+  dx build           构建 bin/agore-eval（注入版本信息；源码未变时自动跳过）
   dx test [args...]  go test（默认 ./...；如 dx test -race ./internal/planes/...）
   dx vet | dx lint   go vet ./...
   dx fmt             gofmt -w cmd internal
@@ -171,7 +171,7 @@ dx — agentic-evals 工程命令统一入口（原子化子命令；mise task �
   dx release-check   发布前检查：Go/文档/示例/lock/skills/工作区
 
 评测
-  dx eval <args...>  透传 agentic-evals 子命令（init/eval/validate/report/models/version）
+  dx eval <args...>  透传 agore-eval 子命令（init/eval/validate/report/models/version）
   dx validate <file> 校验 Evaluation 定义
   dx report <run>    渲染已保存 run 的报告
   dx models <args...> 查看或刷新 models.dev 目录

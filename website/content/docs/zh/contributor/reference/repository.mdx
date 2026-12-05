@@ -1,0 +1,50 @@
+---
+title: 仓库结构
+description: 顶层目录与 internal 包的职责。
+icon: FolderTree
+---
+
+## 顶层目录
+
+| 路径 | 职责 |
+|---|---|
+| `cmd/agore-eval` | CLI 入口，调用 `internal/cli` |
+| `internal/cli` | Cobra 命令、fang 渲染、输出格式 |
+| `internal/config` | v2 Evaluation 加载、校验、矩阵展开、模板 |
+| `internal/core` | Run / Cell / Result / Score / Usage / Trajectory |
+| `internal/runner` | 矩阵计划、并发执行、评分、结果状态 |
+| `internal/agentsession` | 统一 builtin 与协议 driver 的执行入口 |
+| `internal/drivers` | `acp / model` |
+| `internal/session` | manifest、session record、payload CAS、workspace tree 与时间旅行 |
+| `internal/trajectory` | session records 到工具轨迹的构建与匹配 |
+| `internal/agentruntime` | 内置 `builtin` Agent：ADK runtime、模型适配、workspace 工具、mock LLM |
+| `internal/planes/sandbox` | workspace 准备与 Skill 安装 |
+| `internal/models` | models.dev 拉取/缓存、Provider/Model 解析 |
+| `internal/store` | `run.json` + `results.jsonl` 摘要索引 |
+| `internal/graders` | 内置 scorer 与 LLM judge |
+| `internal/report` | summary、Markdown、HTML、JUnit |
+| `internal/dataset` | 本地 JSONL 与 HuggingFace 数据源 |
+| `internal/answer` | Benchmark 级最终答案抽取（boxed / answer_line / last_integer） |
+| `internal/benchlock` | `benchmark.lock.json` 读写与文件 hash |
+| `internal/benchref` | benchmark ref 解析（`./path` vs `org/repo`） |
+| `internal/syncbench` | lock 检查、drift 检测与封存 |
+| `internal/ui` | 公共 Table / Properties / FileTree / Steps / Status / Progress 与 Markdown/JSON 渲染（见 [UI 组件](/docs/contributor/reference/ui-components)） |
+| `examples/` | 可运行示例 |
+| `website/` | Fumadocs 文档站 |
+| `docs/` | 设计、发布流程 |
+| `dx` | 工程命令唯一入口 |
+
+## 依赖方向
+
+- `cmd/*` → `internal/cli`
+- `internal/cli` → `config`、`runner`、`report`、`store`、`models`、`ui`、`benchref`、`syncbench`、`core`、`session`
+- `internal/runner` → `config`、`core`、`agentsession`、`drivers`、`answer`、`graders`、`models`、`planes/sandbox`、`store`、`session`、`trajectory`
+- `internal/config` → `core`、`benchlock`、`dataset`、`graders`
+- `internal/syncbench` → `benchlock`、`benchref`、`config`、`dataset`
+- `internal/models` → `core`
+- `internal/agentsession` → `agentruntime`、`drivers`、`config`、`core`、`models`、`session`
+- `internal/session` → 标准库
+- `internal/trajectory` → `core`、`session`
+- `internal/drivers` → `core`、`session`、ACP SDK
+
+反向依赖（`drivers` → `runner`、`session` → `core`、`report` → `runner`）不属于当前架构，引入前需要重新审视分层。

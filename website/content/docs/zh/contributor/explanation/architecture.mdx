@@ -1,0 +1,74 @@
+---
+title: 架构与生命周期
+description: 从 Evaluation 文件到 run 产物的完整路径。
+icon: Workflow
+---
+
+## 1. 加载
+
+`config.Load(path)`：
+
+1. 严格解析 Evaluation YAML。
+2. 读取 `definitions` 中的 Provider/Agent/Model/Skill/Benchmark。
+3. 把 model 轴上的 `provider/model` 简写物化为 `models.dev:` 引用。
+4. 校验轴、Skill 契约、driver 字段、scorer 参数、metric。
+5. 计算 config hash（含定义文件、Skill 目录、本地数据文件）。
+
+## 2. 计划
+
+`Loaded.Plan()` 展开矩阵：
+
+```text
+agents  = matrix.agent  或 [base.agent] 或 [""]
+models  = matrix.model  或 [base.model] 或 [""]
+skills  = matrix.skill  或 [base.skill] 或 ["none"]
+cells   = agents × models × skills
+```
+
+`BenchmarkCases` 展开数据源与 case 模板。存在 `benchmark.lock.json` 时，会使用 lock 中的 config/split，并校验行数与行 hash。
+
+## 3. 执行
+
+`runner.Run`：
+
+1. 解析 cell 中的 Model。
+2. 创建 `run.json`、空的 `results.jsonl` 与 `sessions/` 目录。
+3. 生成 job 列表：cell × case × trial。
+4. worker pool 并发执行。
+5. 每个 job：准备 workspace → 创建 session → 安装 Skill → 渲染 command/env → 调 driver 或 builtin runtime → 拼 benchmark prompt → 抽取 answer → 评分 → 写 session records 与 `results.jsonl` 摘要。
+
+Benchmark 的 `prompt` 会拼在 case input 前面，作为用户消息前缀。Agent 响应保留在 `result.final`；`benchmark.answer` 的抽取结果写入 `result.answer`。
+
+内置 Agent 由 `internal/agentruntime` 驱动：当前基于 ADK Go，模型侧先使用 ADK 的 Gemini/OpenAI/Anthropic 包；后续可以在同一接口内替换为轻量 SDK。`driver.protocol: builtin` 是公开契约，ADK 不是。`internal/agentsession` 统一分派 builtin 与协议 driver。
+
+## 4. 评分
+
+`graders.RunSpecs` 按顺序执行 scorer：
+
+- 程序化 scorer 直接看 answer/final/workspace/usage 与 session records。
+- `ref: command` 执行外部程序，stdin/stdout 使用 `agore-eval.grader/v1` JSON 协议。
+- LLM judge 读取环境变量，结果可缓存。
+- 任一 scorer 运行错误 → 结果 `error`；任一 fail → `failed`。
+
+## 5. 报告
+
+`report.Build` 按 cell 聚合：
+
+- pass rate / mean score / cost / latency / error rate。
+- scorer 维度明细。
+- `report` 命令渲染 Markdown/HTML/JSON/JUnit。
+
+CLI 输出按终端分流：TTY 下 `eval` 与 `report` 共用一个交互式 TUI（运行屏完成后按 `enter` 进入报告屏；列表、全屏详情页、ntcharts 图表）；非 TTY 时 `eval` 向 stderr 输出结构化日志，`report` 保持 stdout 摘要与 `-o` 导出。runner 通过 `OnPlan` 回调向 TUI 提供总任务数。
+
+## 6. 并发与取消
+
+- `--concurrency` 控制 worker 数。
+- 每个 job 有独立 workspace；store 追加写入有互斥。
+- 收到取消信号后停止派发，已完成的结果会保留；run 不会写 `finished_at`。
+
+## 7. 设计边界
+
+- 不在 runner 中做 CI gate。
+- 不自动计算 baseline 差值。
+- 不代理模型流量；评测 Model 时直接调用协议。
+- `trajectory` scorer 从 session records 派生工具调用轨迹，并与 `case.trajectory` 比较。

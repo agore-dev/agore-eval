@@ -1,0 +1,9 @@
+apiVersion: agore-eval/v2
+kind: Agent
+metadata:
+  name: agore-eval
+driver:
+  type: builtin
+  tools: [read_file, list_dir]
+limits:
+  max_steps: 5

@@ -1,0 +1,126 @@
+---
+title: 评测 Agent
+description: 使用内置 Agent，或用 ACP 接入外部 Agent。
+icon: Bot
+---
+
+评测 Agent 有两条路径：使用内置的 `builtin` Agent，零外部依赖即可开始；或通过 ACP 接入你自己的 Agent。本页按这两条路径展开，随后说明模板、环境变量、矩阵与限制。
+
+## 内置 Agent
+
+不依赖外部 Agent 工具时，直接使用 `builtin`：
+
+```yaml
+apiVersion: agore-eval/v2
+kind: Agent
+metadata:
+  name: agore-eval
+driver:
+  type: builtin
+  instruction: |
+    You are an evaluation agent. Work only in the workspace.
+  tools: [read_file, write_file, list_dir]
+  temperature: 0
+limits:
+  wall_clock_s: 120
+  max_steps: 30
+```
+
+模型仍由 Evaluation 的 `base.model` / `matrix.model` 选择：
+
+```yaml
+base:
+  benchmark: tasks
+  agent: agore-eval
+matrix:
+  model: [gpt, claude, mock]
+  skill: [none, pdf]
+```
+
+两个实用细节：纯推理类任务（例如只要求最终答案的数学题）不需要 workspace 工具——写 `tools: [none]` 关闭全部工具，并配合 `max_steps: 1` 让每题只发起一次 LLM 调用。`protocol: mock` 是零 Key 的脚本化模型，适合脚手架与框架自测；真实评测时换成 OpenAI/Anthropic 兼容模型即可。
+
+## 最小外部 Agent
+
+接入外部 Agent 的最小配置如下：
+
+```yaml
+apiVersion: agore-eval/v2
+kind: Agent
+metadata:
+  name: my-agent
+driver:
+  protocol: acp
+  command: ["my-agent", "--acp"]
+limits:
+  wall_clock_s: 300
+```
+
+ACP 通过 stdio 运行：每个 case 一个 session，支持多轮对话、流式工具调用、权限与 workspace 文件回调。`acp` 需要 `command`；`builtin` 需要 model 轴。
+
+需要容器隔离时加：
+
+```yaml
+driver:
+  protocol: acp
+  command: ["my-agent", "--acp"]
+  sandbox: docker
+  image: ghcr.io/example/agent:latest
+  network: none
+```
+
+Docker 在这里只是隔离手段（sandbox），不是通信协议；workspace 挂载到容器内的 `/work`。
+
+## 模板
+
+`driver.command` 的每个元素与 `driver.env` 的值都是 Go template：
+
+```yaml
+driver:
+  protocol: acp
+  command: ["my-agent", "--acp", "--model", "{{ .Model.ID }}"]
+  env:
+    OPENAI_BASE_URL: "{{ .Model.BaseURL }}"
+    OPENAI_API_KEY: "{{ .Model.APIKey }}"
+```
+
+可用字段见[环境变量与模板](/docs/user/reference/config/environment)。
+
+:::warn
+`.Model.APIKey` 是真实密钥。不要把它渲染进会被日志记录的命令参数。
+:::
+
+## 注入的环境变量
+
+无论 driver 类型，harness 都会注入：
+
+- `AGORE_EVAL_RUN_ID`、`AGORE_EVAL_CASE_ID`、`AGORE_EVAL_CELL`、`AGORE_EVAL_WORKSPACE`
+- 有 model 时：`AGORE_EVAL_MODEL*`（ref、provider、id、protocol、base URL、API key 环境变量名与值）
+- 有 skill 时：`AGORE_EVAL_SKILL`、`AGORE_EVAL_SKILL_DIR`
+
+`driver.env` 可以覆盖这些值。
+
+## 矩阵
+
+固定 Agent 而变化条件，是比较不同模型或 Skill 的常用手法：
+
+```yaml
+base:
+  benchmark: echo
+  agent: shell
+matrix:
+  model: [mini, fast]
+  skill: [none, pdf]
+```
+
+4 个 cell 都会运行同一批 cases。Agent 固定，Model 与 Skill 是条件。
+
+## 限制
+
+```yaml
+limits:
+  wall_clock_s: 300   # 单次运行超时
+  max_steps: 50       # 读取 driver 上报的 usage.steps
+  max_usd: 1.0        # 读取 usage.cost_usd
+```
+
+`wall_clock_s` 会传给 driver；`max_steps` 与 `max_usd` 在结果返回后检查，超限会把结果标为 `error`。

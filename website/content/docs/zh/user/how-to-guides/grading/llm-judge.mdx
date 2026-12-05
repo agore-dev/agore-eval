@@ -1,0 +1,49 @@
+---
+title: LLM Judge
+description: 用 llm_judge 做主观评分。
+icon: Sparkles
+---
+
+程序化判分器无法覆盖主观质量维度时，可以使用 `llm_judge`：它把任务、最终输出、工具调用与评分标准（rubric）发给一个 judge 模型，返回 0 到 1 的分数。本页说明配置方式、参数、成本与稳定性建议。
+
+## 基本用法
+
+```yaml
+scorers:
+  - ref: llm_judge
+    args:
+      rubric: |
+        判断回答是否正确、完整，并遵守“只输出数字”的要求。
+      samples: 2
+```
+
+## 配置
+
+Judge 默认走 OpenAI 兼容接口，读取环境变量：
+
+| 变量 | 默认 |
+|---|---|
+| `AGORE_EVAL_JUDGE_BASE_URL` | `https://api.openai.com/v1` |
+| `AGORE_EVAL_JUDGE_MODEL` | `gpt-4o-mini` |
+| `AGORE_EVAL_JUDGE_API_KEY` | 缺省使用 `OPENAI_API_KEY` |
+
+未配置 API Key 时，scorer 返回 `skipped`，结果不会因为 judge 缺失而失败。
+
+## args
+
+| 字段 | 说明 |
+|---|---|
+| `rubric` | 评分标准；也可以是一个可读文件路径。 |
+| `samples` | 采样次数，默认 1；取平均分。 |
+| `models` | 覆盖 judge 模型列表。 |
+
+## 成本与缓存
+
+- Judge 的 token 成本按 models.dev 价格表估算，并累加到结果的 `cost_usd`。
+- 相同 prompt 的评分会缓存在 `runs/.cache/judge`，跨 run 复用。
+
+## 稳定性建议
+
+- rubric 写清"什么算通过"，避免只写"回答要好"。
+- 对确定性任务优先用程序化 scorer；LLM judge 只用于无法规则化的质量维度。
+- 设置 `samples: 2` 或更多，以降低单次采样的波动。

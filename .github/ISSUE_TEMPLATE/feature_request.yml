@@ -25,4 +25,4 @@ body:
     attributes:
       label: 确认
       options:
-        - label: 我已查看[参考文档](https://github.com/yufeiminds/agentic-evals/blob/main/website/content/docs/zh/reference/index.mdx)与 [Roadmap](https://github.com/yufeiminds/agentic-evals/blob/main/docs/implementation-todo.md)，确认这不是已规划/预留的项
+        - label: 我已查看[参考文档](https://github.com/agore-dev/agore-eval/blob/main/website/content/docs/zh/user/reference/index.mdx)，确认这不是已有功能。

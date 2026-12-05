@@ -1,0 +1,15 @@
+apiVersion: agore-eval/v2
+kind: Model
+metadata:
+  name: deepseek-flash
+  description: DeepSeek-V4.1-Flash with thinking mode (default, high effort)
+provider: deepseek
+id: deepseek-flash
+limits:
+  context: 1048576
+  output: 393216
+# Official off-peak list price, USD per 1M tokens (2026-11).
+# Peak hours are 01:00-04:00 and 06:00-10:00 UTC on weekdays and bill 2x.
+cost:
+  input: 0.15
+  output: 0.60

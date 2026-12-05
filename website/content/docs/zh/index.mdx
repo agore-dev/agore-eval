@@ -1,0 +1,34 @@
+---
+title: Agore Eval 文档
+description: Agore Eval 的用户文档与贡献者文档。
+icon: House
+---
+
+import { BookOpen, Code, GraduationCap } from 'lucide-react';
+
+Agore Eval 是一个黑盒评测框架。它把评测拆成两部分：用可复用的 Benchmark 描述“怎么测”，用 Evaluation 的 `base` / `matrix` 决定“测谁”。每次运行会逐个执行 Agent、Model 与 Skill 的组合，并把结果保存为可复现的 run。
+
+<Cards>
+  <Card title="用户文档" href="/docs/user" icon={<BookOpen />}>
+    安装二进制、编写 Evaluation、运行矩阵、查看报告。
+  </Card>
+  <Card title="贡献者文档" href="/docs/contributor" icon={<Code />}>
+    从源码搭建开发环境、扩展 driver/scorer、测试与发布。
+  </Card>
+</Cards>
+
+## 我该从哪里开始？
+
+| 你的目标 | 入口 |
+|---|---|
+| 第一次运行评测 | [用户教程](/docs/user/tutorials) |
+| 查询 CLI 或配置字段 | [用户参考](/docs/user/reference) |
+| 修改框架代码 | [贡献者教程](/docs/contributor/tutorials) |
+| 新增 driver 或 scorer | [贡献者操作指南](/docs/contributor/how-to-guides) |
+
+## 两套文档的边界
+
+- **用户文档**只描述安装后的 `agore-eval` 二进制：命令、Evaluation 字段、driver、scorer、报告与 CI 用法。
+- **贡献者文档**描述仓库开发：`./dx` 工程命令、包结构、runner 生命周期、测试矩阵与发布流程。
+
+如果你只评测自己的 Agent 或 Model，用户文档已覆盖完整流程。

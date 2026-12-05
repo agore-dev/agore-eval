@@ -1,0 +1,42 @@
+---
+title: 发布版本
+description: 发布前检查与 tag 流程。
+icon: Rocket
+---
+
+## 发布前
+
+1. 更新 `CHANGELOG.md`：把 `[Unreleased]` 改为版本号与日期。
+2. 提交后运行发布预检：
+
+   ```bash
+   ./dx release-check
+   ```
+
+   预检依次执行：`check`（vet + test + build）、`docs-types`、`docs-build`、`git diff --check`、`goreleaser check`、`go mod tidy` 洁净检查、全部示例的 `validate`、tiny-mmlu 与 matharena-apex 的 `benchmark sync --offline`、skills-lock 检查，最后要求工作区干净。
+3. 确认 `main` 分支 CI 全绿。
+
+## 打 tag
+
+```bash
+git tag -a vX.Y.Z -m "vX.Y.Z"
+git push origin vX.Y.Z
+```
+
+tag 必须由维护者推送；AI 代理只提交本地变更。
+
+## 自动发布
+
+`.github/workflows/release.yml` 监听 `v*` tag，调用 goreleaser：
+
+- 构建 darwin/linux/windows × amd64/arm64。
+- 生成归档、`checksums.txt` 与 cosign keyless 签名。
+- 创建 GitHub Release。
+
+产物与校验方式见 [发布产物](/docs/contributor/reference/release-artifacts)。
+
+## 发布后
+
+- 下载一个归档，运行 `agore-eval version` 核对版本/commit/date。
+- 用 `checksums.txt` 与 cosign 验证签名。
+- 在 Release notes 中补充迁移说明（v2 是一次不兼容的全面重写）。

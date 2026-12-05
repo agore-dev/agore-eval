@@ -1,0 +1,46 @@
+---
+title: 设计
+description: Benchmark 与 Evaluation 分离、矩阵与最小 schema。
+icon: Compass
+---
+
+v2 的设计可以归结为一个问题：如何让"考题"与"考生"互不牵制。本篇按三个决策展开——对象分离、矩阵执行、能力边界。
+
+## 两个对象
+
+```text
+Benchmark  = data + cases + scorers + metrics   # 怎么测
+Evaluation = definitions + base + matrix        # 测谁、测哪些组合
+```
+
+Benchmark 只描述评测协议：题目、判分器与指标。Evaluation 只描述受测对象：引用哪些定义、固定哪些轴、变化哪些轴。二者各司其职，因此同一份 Benchmark 既可用于 Agent 评测，也可用于 Model 评测，无需任何改动。
+
+## 为什么 Benchmark 不声明执行主体
+
+早期版本曾允许 Benchmark 声明自己运行于 Agent 还是 Model 之上，v2 移除了这个字段。原因在于职责重叠：执行路径已经由 Evaluation 的轴唯一确定——
+
+- 有 `agent` 轴，由 Agent 执行；
+- 只有 `model` 轴，直接调用 Model 协议；
+- 两者都没有，校验失败；
+- `skill` 非 `none`，必须先有 Agent。
+
+若 Benchmark 再声明一次，两处声明便可能相互矛盾；更实际的影响是复用：声明了"测模型"的 Benchmark 无法直接用于 Agent。把执行主体交给轴推导，矛盾在结构上就不可能出现。
+
+## 为什么是矩阵
+
+真实问题很少是"跑一次"，而是比较：同一个 Agent 在不同模型下表现如何？有无 Skill 时差异多大？多个 Agent 谁更稳定？矩阵正是为比较而生：`base` 固定不变量，`matrix` 展开变量，二者构成笛卡尔积，每个组合是一个 cell。报告按 cell 聚合，比较因而成为默认视图，而非事后手工整理。
+
+## 为什么没有 baseline 与 CI gate
+
+`skill: none` 只是一个普通条件，不是基准线。v2 不内置 baseline 差值、阈值或 CI gate，理由有三：差值口径（按 case、按 trial、按 scorer）因团队而异，框架难以替你选择；CI 是否阻塞属于流水线策略，不应由评测工具越俎代庖；报告保持原始矩阵，`summary.json` 足以支撑任何脚本化判断。
+
+## 能力边界
+
+v2 的功能面收敛为最小集合：
+
+- `Provider`、`Agent`、`Model`、`Skill`、`Benchmark` 五种定义；
+- `agent`、`model`、`skill` 三个轴；
+- `builtin`、`acp` 两种 Agent 执行路径；Docker 是可选 sandbox，不是协议。
+- OpenAI、Anthropic、Google 三种 Model 协议。
+
+MCP Gateway、LLM proxy、OTLP、人工复核、Prompt/Environment 定义文件均不在范围内。收敛的意图很明确：框架只做"运行矩阵并判分"这一件事，其余集成留给用户的工作区与脚本。

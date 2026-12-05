@@ -1,0 +1,45 @@
+---
+title: 测试
+description: 测试分层、网络隔离与常用命令。
+icon: FlaskConical
+---
+
+## 分层
+
+| 包 | 覆盖 |
+|---|---|
+| `internal/config` | 加载、校验、矩阵、模板、数据展开。 |
+| `internal/models` | catalog 构建、解析优先级、成本。 |
+| `internal/drivers` | OpenAI/Anthropic/Google 协议、ACP、协议 replay。 |
+| `internal/session` | manifest、JSONL、payload CAS、workspace tree、StateAt。 |
+| `internal/trajectory` | session records 的轨迹构建与匹配。 |
+| `internal/agentruntime` | builtin Agent、mock LLM、workspace 工具、session record 映射。 |
+| `internal/answer` | boxed / answer_line / last_integer / choice 答案抽取。 |
+| `internal/benchref` | benchmark ref 解析（`./path` vs `org/repo`）。 |
+| `internal/syncbench` | lock 检查、drift 检测与封存（含 benchlock 行为）。 |
+| `internal/ui` | Table / Properties / FileTree / Steps / Status / Progress 渲染。 |
+| `internal/cli` | 命令行为（root_test）。 |
+| `internal/runner` | 端到端矩阵、Skill 安装、错误状态、过滤/trials。 |
+| `internal/store` | run/results 生命周期、`latest` 解析。 |
+| `internal/report` | 聚合、Markdown/HTML/JUnit/JSON。 |
+| `internal/graders` | 内置 scorer 行为。 |
+| `internal/dataset` | JSONL、HuggingFace 分页与限制。 |
+| `internal/planes/sandbox` | workspace 与 Skill 复制。 |
+
+## 网络隔离
+
+- Model 协议用 `httptest`。
+- 数据源用临时 JSONL 或 `httptest`。
+- 不使用真实 API Key。
+- 本地文件数据源不写缓存，测试之间不会互相影响。
+
+## 常用命令
+
+```bash
+./dx test
+./dx test -race ./...
+./dx test -run TestRunSkillInstall ./internal/runner
+./dx check
+```
+
+涉及 `sh` 的测试在 Windows 上 `t.Skip`。

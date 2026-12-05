@@ -1,0 +1,96 @@
+---
+title: Evaluation
+description: v2 Evaluation 的完整字段与校验规则。
+icon: FileText
+---
+
+```yaml
+apiVersion: agore-eval/v2
+kind: Evaluation
+metadata:
+  name: pdf-skill-matrix
+  version: "1"
+  description: Compare model and skill conditions
+definitions:
+  providers:
+    openai: ./provider-openai.yaml
+  agents:
+    pi: ./agent-pi.yaml
+  models:
+    mini: ./model-gpt-4o-mini.yaml
+    fast: models.dev:openai/gpt-4o-mini
+  skills:
+    pdf: ./skill-pdf.yaml
+  benchmarks:
+    pdf-tasks: ./benchmark.yaml
+base:
+  benchmark: pdf-tasks
+  agent: pi
+matrix:
+  model: [mini, fast]
+  skill: [none, pdf]
+trials: 2
+```
+
+## 顶层字段
+
+| 字段 | 必填 | 说明 |
+|---|---|---|
+| `apiVersion` | 是 | 固定 `agore-eval/v2`。 |
+| `kind` | 是 | 固定 `Evaluation`。 |
+| `metadata.name` | 是 | Evaluation 名称。 |
+| `metadata.version` / `description` | 否 | 写入 `run.json`。 |
+| `definitions` | 是 | 定义文件引用；至少要有 `benchmarks`。 |
+| `base` | 是 | 固定轴。 |
+| `matrix` | 否 | 变量轴。 |
+| `trials` | 否 | 每个 cell 与 case 组合的重复次数，默认 1。 |
+
+未知字段会导致加载失败（严格 YAML）。
+
+## base
+
+| 字段 | 说明 |
+|---|---|
+| `benchmark` | 必填，必须是 `definitions.benchmarks` 中的名字。 |
+| `agent` | 固定 Agent。 |
+| `model` | 固定 Model。 |
+| `skill` | 固定 Skill；省略等价于 `none`。 |
+
+## matrix
+
+| 字段 | 说明 |
+|---|---|
+| `agent` | Agent 列表。 |
+| `model` | Model 列表。 |
+| `skill` | Skill 列表，可包含 `none`。 |
+
+每个轴按列表展开，cell 数是各轴长度的笛卡尔积。每个轴只能出现在 `base` 或 `matrix` 之一。
+
+## 轴与执行路径
+
+```text
+有 agent          → 由 Agent 执行
+无 agent 有 model → 直接调用 Model 协议
+都没有            → 错误
+skill != none     → 必须有 agent
+```
+
+`skill` 非 `none` 时，使用的 Agent 必须声明 `skills.install` 与 `skills.env`。
+
+## 校验规则
+
+加载时检查：
+
+1. `apiVersion`、`kind`、`metadata.name`、`base.benchmark`。
+2. 轴不重复、不冲突；名字都有定义（model 支持 `provider/model` 简写）。
+3. 至少存在 `agent` 或 `model`。
+4. `builtin` Agent 必须有 model 轴。
+5. Skill 需要 Agent，且 Agent 有 skills 契约。
+6. Agent driver 字段完整。
+7. Model provider/id 完整；Model/Provider 引用格式合法；`protocol: mock` 需要至少一个 mock step。
+8. Skill 路径存在且是目录；若存在 `SKILL.md`，frontmatter name 必须与实现名一致。
+9. Benchmark 有 cases/data、scorers、合法 metrics；scorer 参数通过校验。
+
+## config hash
+
+`run.json` 的 `config_hash` 覆盖 Evaluation、定义文件、Skill 目录与本地 Benchmark 数据文件，用于判断 run 是否可复现。

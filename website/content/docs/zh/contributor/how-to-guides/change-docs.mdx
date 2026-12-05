@@ -1,0 +1,49 @@
+---
+title: 修改文档
+description: 两套文档、Diátaxis 与校验。
+icon: FileText
+---
+
+## 目录
+
+```files
+website/content/docs/zh/
+├── user/
+│   ├── tutorials/
+│   ├── how-to-guides/
+│   ├── reference/
+│   └── explanation/
+└── contributor/
+    ├── tutorials/
+    ├── how-to-guides/
+    ├── reference/
+    └── explanation/
+```
+
+`user/` 面向安装后的二进制，`contributor/` 面向源码开发。
+
+每个目录的 `meta.json` 控制侧边栏顺序。
+
+## Diátaxis
+
+四象限的定义与判断方法见 [文档信息架构](/docs/contributor/explanation/docs-architecture)。一句话原则：不要把教程写成参考，也不要把参考写成教程。
+
+## 用户 vs 贡献者
+
+- 用户文档不出现 `./dx`、`./bin`、`internal/` 或仓库路径。
+- 贡献者文档可以写源码路径、包结构与测试命令。
+
+## 事实核对
+
+- 字段名、默认值、命令参数必须对照源码。
+- 示例输出必须来自真实运行；不要虚构。
+- 引用第三方行为前先查证；不确定的标注出来。
+
+## 校验
+
+```bash
+./dx docs-types
+./dx docs-build
+```
+
+`docs-build` 会检查 MDX 与侧边栏配置；外部链接需人工核对。

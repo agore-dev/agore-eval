@@ -1,0 +1,18 @@
+apiVersion: agore-eval/v2
+kind: Benchmark
+metadata:
+  name: jsonl-echo
+  description: Expand a local JSONL file into cases.
+data:
+  source: file
+  path: ./data.jsonl
+cases:
+  - id: "{{ .Row.id }}"
+    input: "{{ .Row.question }}"
+    expected:
+      answer: "{{ .Row.answer }}"
+scorers:
+  - ref: contains
+    args:
+      text: "{{ .Case.Expected.answer }}"
+metrics: [pass_rate, mean_score, latency_ms]

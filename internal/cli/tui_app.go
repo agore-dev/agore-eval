@@ -1,0 +1,363 @@
+// 统一 TUI 应用：eval 与 report 共用同一个报告屏（crush 式布局——
+// 进度显示在全局顶部，结果实时流入 Explorer）。q 取消/退出。
+package cli
+
+import (
+	"fmt"
+	"time"
+
+	"charm.land/bubbles/v2/help"
+	"charm.land/bubbles/v2/key"
+	"charm.land/bubbles/v2/progress"
+	tea "charm.land/bubbletea/v2"
+	"github.com/agore-dev/agore-eval/internal/core"
+	"github.com/agore-dev/agore-eval/internal/report"
+	"github.com/agore-dev/agore-eval/internal/session"
+	"github.com/agore-dev/agore-eval/internal/ui"
+)
+
+type appModel struct {
+	evalName   string
+	run        *runState // eval 运行进度（report 命令为 nil）
+	report     *reportState
+	detail     *detailState // 全屏下钻详情页（非 nil 时独占键位与视图）
+	live       []core.Result
+	width      int
+	height     int
+	cancel     func()
+	done       *evalDoneMsg
+	status     string
+	help       help.Model
+	filterForm *filterForm
+	filterCrit filterCriteria
+}
+
+type runState struct {
+	total, done                   int
+	passed, failed, errs, skipped int
+	bar                           progress.Model
+	started                       time.Time
+	finished                      time.Time
+}
+
+func newEvalApp(evalName string, cancel func()) appModel {
+	m := appModel{
+		evalName: evalName,
+		run: &runState{
+			bar:     progress.New(progress.WithDefaultBlend(), progress.WithWidth(24)),
+			started: time.Now(),
+		},
+		cancel: cancel,
+		help:   help.New(),
+	}
+	m.report = newReportState(nil, nil, nil, "", nil, 100, 30)
+	return m
+}
+
+func newReportApp(run *core.Run, summary *report.Summary, results []core.Result, fullMD string, cases map[string]core.CaseSpec) appModel {
+	m := appModel{evalName: run.Evaluation, help: help.New()}
+	m.report = newReportState(run, summary, results, fullMD, cases, 100, 30)
+	m.report.setActive(tabExplorer)
+	return m
+}
+
+func (m appModel) Init() tea.Cmd {
+	if m.run == nil {
+		return nil
+	}
+	return tea.Batch(
+		m.run.bar.SetPercent(0),
+		tea.Tick(500*time.Millisecond, func(t time.Time) tea.Msg { return evalTickMsg(t) }),
+	)
+}
+
+func (m appModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	// 过滤表单打开时，所有消息都交给表单（按键与光标 blink 完全隔离）。
+	if m.filterForm != nil {
+		fm, cmd := m.filterForm.Update(msg)
+		m.filterForm = fm
+		if m.filterForm.done {
+			m.filterCrit = m.filterForm.criteria()
+			if at := m.report.activeTable(); at != nil {
+				at.applyCriteria(m.filterCrit)
+			}
+			m.filterForm = nil
+		} else if m.filterForm.cancelled {
+			m.filterForm = nil
+		}
+		return m, cmd
+	}
+
+	// 详情页打开时独占所有消息（页栈隔离：esc/q 弹栈返回）。
+	if m.detail != nil {
+		dm, cmd := m.detail.Update(msg)
+		m.detail = dm
+		if m.detail.done {
+			m.detail = nil
+		}
+		return m, cmd
+	}
+
+	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		m.width, m.height = msg.Width, msg.Height
+		inner := msg.Width - 4
+		m.report.resize(max(40, inner-sidebarW-2), msg.Height-frameH-1-1-footerH)
+		return m, nil
+
+	case evalPlanMsg:
+		m.run.total = int(msg)
+		return m, nil
+
+	case evalResultMsg:
+		r := msg.r
+		m.live = append(m.live, r)
+		m.run.done++
+		switch r.Status {
+		case core.StatusPassed:
+			m.run.passed++
+		case core.StatusFailed:
+			m.run.failed++
+		case core.StatusError:
+			m.run.errs++
+		case core.StatusSkipped:
+			m.run.skipped++
+		}
+		idx := len(m.live) - 1
+		m.report.trend.add(resultMeanScore(r), r.Status == core.StatusPassed)
+		m.report.explorer.appendRow(explorerRow(r), idx)
+		if r.Status == core.StatusFailed || r.Status == core.StatusError || r.Status == core.StatusSkipped {
+			m.report.failures.appendRow(explorerRow(r), idx)
+		}
+		if m.run.total > 0 {
+			return m, m.run.bar.SetPercent(float64(m.run.done) / float64(m.run.total))
+		}
+		return m, nil
+
+	case evalDoneMsg:
+		m.done = &msg
+		m.run.finished = time.Now()
+		if msg.err == nil {
+			m.report.run = msg.run
+			m.report.summary = msg.summary
+			m.report.results = msg.results
+			m.report.cases = msg.cases
+			rows, refs := buildTableRows(msg.results, false)
+			m.report.explorer.setRows(rows, refs)
+			failRows, failRefs := buildTableRows(msg.results, true)
+			m.report.failures.setRows(failRows, failRefs)
+			m.report.rebuildCharts()
+		}
+		return m, nil
+
+	case evalTickMsg:
+		if m.done != nil {
+			return m, nil
+		}
+		return m, tea.Tick(500*time.Millisecond, func(t time.Time) tea.Msg { return evalTickMsg(t) })
+
+	case progress.FrameMsg:
+		var cmd tea.Cmd
+		m.run.bar, cmd = m.run.bar.Update(msg)
+		return m, cmd
+
+	case tea.KeyPressMsg:
+		return m.handleKey(msg)
+	}
+
+	if m.report != nil {
+		return m.updateReport(msg)
+	}
+	return m, nil
+}
+
+func (m appModel) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	switch {
+	case key.Matches(msg, keyQuit):
+		if m.run != nil && m.done == nil {
+			if m.cancel != nil {
+				m.cancel()
+			}
+			return m, nil
+		}
+		return m, tea.Quit
+	case key.Matches(msg, keyHelp):
+		m.help.ShowAll = !m.help.ShowAll
+		return m, nil
+	case key.Matches(msg, keyTab1):
+		m.report.setActive(0)
+		m.status = ""
+		return m, nil
+	case key.Matches(msg, keyTab2):
+		m.report.setActive(1)
+		m.status = ""
+		return m, nil
+	case key.Matches(msg, keyTab3):
+		m.report.setActive(2)
+		m.status = ""
+		return m, nil
+	case key.Matches(msg, keyNextTab):
+		m.report.setActive((m.report.active + 1) % len(reportTabs))
+		m.status = ""
+		return m, nil
+	case key.Matches(msg, keyPrevTab):
+		m.report.setActive((m.report.active - 1 + len(reportTabs)) % len(reportTabs))
+		m.status = ""
+		return m, nil
+	case key.Matches(msg, keyDetail):
+		// Overview：enter 下钻选中 cell；表格页：enter 下钻选中 case。
+		if m.report.active == tabOverview {
+			if cs, ok := m.report.selectedCellSummary(); ok {
+				m.detail = newCellDetail(m.evalName, cs, m.report.results, m.width, m.height)
+				m.status = ""
+				return m, nil
+			}
+			return m, nil
+		}
+		if r, ok := m.report.selectedResult(); ok {
+			var sess *session.Session
+			if m.report.summary != nil {
+				sess = m.report.summary.Sessions[r.SessionID]
+			}
+			var cse *core.CaseSpec
+			if c, ok := m.report.cases[r.CaseID]; ok {
+				cse = &c
+			}
+			m.detail = newCaseDetail(m.evalName, r, cse, sess, m.width, m.height)
+			m.status = ""
+		}
+		return m, nil
+	case key.Matches(msg, keyFilter):
+		if at := m.report.activeTable(); at != nil {
+			m.filterCrit = at.crit
+			agents, models, skills := m.report.distinct()
+			m.filterForm = newFilterForm(m.filterCrit, agents, models, skills)
+			return m, m.filterForm.Init()
+		}
+		return m, nil
+	case key.Matches(msg, keyFormUp), key.Matches(msg, keyFormDown):
+		if m.report.active == tabOverview {
+			if key.Matches(msg, keyFormUp) {
+				m.report.moveCellCursor(-1)
+			} else {
+				m.report.moveCellCursor(1)
+			}
+			return m, nil
+		}
+		return m.updateReport(msg)
+	case key.Matches(msg, keyExport):
+		if m.report.summary != nil {
+			m.status = exportReport("html", m.report.run, m.report.summary, m.report.results)
+		}
+		return m, nil
+	}
+	return m.updateReport(msg)
+}
+
+// updateReport 路由表格导航键（j/k/↑↓/g/G/翻页）。
+func (m appModel) updateReport(msg tea.Msg) (tea.Model, tea.Cmd) {
+	at := m.report.activeTable()
+	if at == nil {
+		return m, nil
+	}
+	var cmd tea.Cmd
+	at.t, cmd = at.t.Update(msg)
+	return m, cmd
+}
+
+const (
+	frameH  = 2
+	footerH = 1
+)
+
+// mainW 计算主内容区宽度：总宽减去外框、侧栏与间隔。
+func mainW(inner int) int { return max(40, inner-sidebarW-2) }
+
+func (m appModel) View() tea.View {
+	w, h := m.width, m.height
+	if w <= 0 {
+		w, h = 100, 30
+	}
+	// 详情页全屏接管（外框与底栏由详情页自绘）。
+	if m.detail != nil {
+		v := tea.NewView(m.detail.View())
+		v.AltScreen = true
+		return v
+	}
+	inner := w - 4
+	mw := mainW(inner)
+	bodyH := max(6, h-frameH-1-1-footerH) // 外框2 + tabs1 + 分割线1 + 底栏1
+	tabs := m.report.TabsRow(mw, m.status)
+	body := padLines(m.report.View(mw, bodyH), bodyH)
+	main := tabs + "\n" + divider(mw) + "\n" + body
+	var side string
+	if m.run != nil {
+		side = m.runPanel()
+	} else {
+		side = m.reportPanel()
+	}
+	content := sideBySide(main, side) + "\n" + m.help.View(reportKeys{})
+	framed := titledBorder("Agore Eval", content, w, h)
+	if m.filterForm != nil {
+		framed = overlay(framed, modal{
+			title:    "Filter",
+			subtitle: "按关键字与维度筛选结果",
+			body:     m.filterForm.View(),
+			footer:   "↑↓ field · ←→ option · enter apply · esc cancel",
+			width:    min(72, w-10),
+		}.View(), w, h)
+	}
+	v := tea.NewView(framed)
+	v.AltScreen = true
+	return v
+}
+
+// runPanel 是 eval 运行期的右栏：状态 + 计数 + 顶部进度条。
+func (m appModel) runPanel() string {
+	r := m.run
+	status := ui.Render(ui.Dim, "running · elapsed "+time.Since(r.started).Round(time.Second).String())
+	if m.done != nil {
+		status = ui.Render(ui.Green, "✓ completed in "+r.finished.Sub(r.started).Round(time.Second).String())
+	}
+	info := kvBlock([][2]string{
+		{"eval", short(m.evalName, sidebarW-12)},
+		{"status", status},
+		{"results", fmt.Sprintf("✓%d ✗%d !%d -%d", r.passed, r.failed, r.errs, r.skipped)},
+	})
+	prog := ui.Render(ui.Dim, "planning…")
+	if r.total > 0 {
+		prog = fmt.Sprintf("%s %d/%d", r.bar.View(), r.done, r.total)
+	}
+	return sidebar(info + "\n\n" + prog)
+}
+
+// reportPanel 是报告屏的右栏：run 元信息。
+func (m appModel) reportPanel() string {
+	return sidebar(kvBlock(m.reportHeader()))
+}
+
+func (m appModel) reportHeader() [][2]string {
+	r := m.report.run
+	s := m.report.summary
+	if r == nil || s == nil {
+		return [][2]string{{"eval", m.evalName}}
+	}
+	dur := "-"
+	if r.FinishedAt != nil {
+		dur = r.FinishedAt.Sub(r.StartedAt).Round(time.Second).String()
+	}
+	hash := r.ConfigHash
+	if len(hash) > 12 {
+		hash = hash[:12]
+	}
+	return [][2]string{
+		{"benchmark", short(r.Evaluation, sidebarW-12)},
+		{"run", short(r.ID, sidebarW-12)},
+		{"started", r.StartedAt.Format("2006-01-02 15:04:05")},
+		{"duration", dur + " · trials " + fmt.Sprint(r.Trials)},
+		{"results", fmt.Sprint(s.Total.Results)},
+		{"pass", fmt.Sprintf("%.1f%%", s.Total.PassRate*100)},
+		{"cost", fmt.Sprintf("$%.4f", s.Total.CostUSD)},
+		{"cfg", hash},
+	}
+}
