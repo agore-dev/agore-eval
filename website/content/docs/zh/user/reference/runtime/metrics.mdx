@@ -4,22 +4,22 @@ description: 报告指标的算法、展示口径与 `scorer.<id>` 的计算方�
 icon: ListChecks
 ---
 
-Benchmark 的 `metrics` 决定报告表格列，[指标（Metric）](/docs/user/reference/glossary)由结果的状态、分数、重复与用量聚合而来，未知或重复的指标名会在加载时报错。
+Benchmark 的 `metrics` 决定报告表格列，[指标（Metric）](/zh/docs/user/reference/glossary)由结果的状态、分数、重复与用量聚合而来，未知或重复的指标名会在加载时报错。
 
 ## 指标
 
 | 指标 | 含义 | 算法 |
 |---|---|---|
 | `pass_rate` | 通过率 | `passed / (results - skipped)` |
-| `pass@k` | 至少一次通过的比例 | 每个[评测用例（Case）](/docs/user/reference/glossary)至少一次通过计 1，其余计 0，对所有评测用例取平均 |
+| `pass@k` | 至少一次通过的比例 | 每个[评测用例（Case）](/zh/docs/user/reference/glossary)至少一次通过计 1，其余计 0，对所有评测用例取平均 |
 | `pass^k` | k 次独立采样全部通过的概率 | 每个评测用例按 `(通过次数 / 有效重复数)^k` 计算，再取平均 |
-| `mean_score` | 平均分 | 所有非 skipped [评分器（Scorer）](/docs/user/reference/glossary)取值的平均 |
+| `mean_score` | 平均分 | 所有非 skipped [评分器（Scorer）](/zh/docs/user/reference/glossary)取值的平均 |
 | `cost_usd` | 总成本 | 所有结果的 `usage.cost_usd` 之和 |
 | `latency_ms` | 平均延迟 | 所有结果 `usage.latency_ms` 的平均 |
 | `error_rate` | 错误率 | `errors / results` |
 | `scorer.<id>` | 自定义评分器均值 | 指定评分器所有非 skipped 取值的平均 |
 
-`pass@k` 与 `pass^k` 只在[重复次数（Trial）](/docs/user/reference/glossary)大于 1 时有区分意义。`k` 取全部结果中实际出现的最大重复序号。
+`pass@k` 与 `pass^k` 只在[重复次数（Trial）](/zh/docs/user/reference/glossary)大于 1 时有区分意义。`k` 取全部结果中实际出现的最大重复序号。
 
 这两个指标采用简化定义：
 
@@ -53,7 +53,7 @@ metrics:
 
 `scorer.<id>` 的总计按以下口径计算：
 
-- 聚合范围：全部非 skipped 结果，跨[测评组合（Cell）](/docs/user/reference/glossary)合并。
+- 聚合范围：全部非 skipped 结果，跨[测评组合（Cell）](/zh/docs/user/reference/glossary)合并。
 - 权重：每个结果等权，结果数不等的测评组合按结果数加权，不取各组合均值的简单平均。
 - JSON 位置：`total` 与 `cells[].totals` 不包含 `scorer.<id>` 字段，`cells[].scorers` 保存每个测评组合的评分器统计，总计列由 HTML、Markdown、CI 评论与 `ci gate` 从全部结果计算。
 

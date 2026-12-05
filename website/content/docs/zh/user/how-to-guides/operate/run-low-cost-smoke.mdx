@@ -26,7 +26,7 @@ agore-eval eval eval.yaml \
   --concurrency 1
 ```
 
-`--limit 3` 在过滤后只取前 3 个[评测用例（Case）](/docs/user/reference/glossary)。它只用于冒烟验证，不要用来生成正式结果。
+`--limit 3` 在过滤后只取前 3 个[评测用例（Case）](/zh/docs/user/reference/glossary)。它只用于冒烟验证，不要用来生成正式结果。
 
 ## 第 3 步：查看结果
 
@@ -47,11 +47,11 @@ agore-eval report latest
 | `402 Payment Required` | DeepSeek 余额不足，充值后重试。 |
 | `401 Unauthorized` | `DEEPSEEK_API_KEY` 未设置或无效。 |
 | `data hash ... does not match` | 数据集已变化，执行 `agore-eval benchmark sync ./` 查看差异，确认后封存。 |
-| `local files differ from the version lock` | 示例文件与[版本锁定（Benchmark lock）](/docs/user/reference/glossary)不一致，执行 `benchmark sync ./` 后决定是否 `--apply`。 |
+| `local files differ from the version lock` | 示例文件与[版本锁定（Benchmark lock）](/zh/docs/user/reference/glossary)不一致，执行 `benchmark sync ./` 后决定是否 `--apply`。 |
 | `response output did not contain text or tool content` | reasoning 占满输出上限，提高 Model 的 `limits.output` 后重试。 |
 
 ## 下一步
 
-- 运行完整的 100 题：[评测 tinyMMLU 数据集](/docs/user/tutorials/tiny-mmlu)
-- 修改判分规则：[编写评分器](/docs/user/how-to-guides/benchmarks/write-scorers)
-- 把冒烟评测接入合并门禁：[为 PR 加评测门禁](/docs/user/how-to-guides/operate/ci)
+- 运行完整的 100 题：[评测 tinyMMLU 数据集](/zh/docs/user/tutorials/tiny-mmlu)
+- 修改判分规则：[编写评分器](/zh/docs/user/how-to-guides/benchmarks/write-scorers)
+- 把冒烟评测接入合并门禁：[为 PR 加评测门禁](/zh/docs/user/how-to-guides/operate/ci)

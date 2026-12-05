@@ -4,7 +4,7 @@ description: 在 internal/drivers 接入一种新的 Agent 执行方式，完成
 icon: Plug
 ---
 
-新执行方式依次经过实现、注册、配置放行、链路验证与补测试五步。执行链路的分层与 driver 分派规则见[架构与生命周期](/docs/contributor/explanation/architecture)，内置 driver 的行为见 [Drivers 参考](/docs/user/reference/runtime/drivers)。
+新执行方式依次经过实现、注册、配置放行、链路验证与补测试五步。执行链路的分层与 driver 分派规则见[架构与生命周期](/zh/docs/contributor/explanation/architecture)，内置 driver 的行为见 [Drivers 参考](/zh/docs/user/reference/runtime/drivers)。
 
 ## 1. 实现 Driver 接口
 
@@ -39,7 +39,7 @@ runner 在调用 driver 前已经渲染好 `rc.Command` 与 `rc.Env`，driver �
 - 非零退出、超时与上游错误写入 `Outcome.Error`，只有 harness 自身的错误才作为 Go error 返回。
 - 用 `rc.Record` 或 `rc.recordPayload` 写入会话记录。
 
-`Context` 的完整字段以 `internal/drivers/driver.go` 为准。子进程环境用 `MergeEnv` 叠加父进程变量，模型流量录制复用 `internal/planes/llmproxy`。记录格式见[产物与内部格式](/docs/contributor/reference/run-formats)。
+`Context` 的完整字段以 `internal/drivers/driver.go` 为准。子进程环境用 `MergeEnv` 叠加父进程变量，模型流量录制复用 `internal/planes/llmproxy`。记录格式见[产物与内部格式](/zh/docs/contributor/reference/run-formats)。
 
 验证编译：
 
@@ -90,7 +90,7 @@ driver:
   kind: echo
 ```
 
-未放行时，`./dx inspect` 报 `unsupported driver kind "echo" (available: builtin, cli)`。多轮评测用例目前只接受 `builtin` 与 `cli`，新 driver 只用于单轮用例，分派逻辑见[架构与生命周期](/docs/contributor/explanation/architecture)。
+未放行时，`./dx inspect` 报 `unsupported driver kind "echo" (available: builtin, cli)`。多轮评测用例目前只接受 `builtin` 与 `cli`，新 driver 只用于单轮用例，分派逻辑见[架构与生命周期](/zh/docs/contributor/explanation/architecture)。
 
 ## 4. 用最小 Evaluation 验证
 
@@ -198,4 +198,4 @@ func TestEcho(t *testing.T) {
 
 两条命令退出码均为 0。`check` 依次执行 vet、test 与 build。
 
-driver 的 session、workspace 与错误映射约定见[产物与内部格式](/docs/contributor/reference/run-formats)与[架构与生命周期](/docs/contributor/explanation/architecture)。
+driver 的 session、workspace 与错误映射约定见[产物与内部格式](/zh/docs/contributor/reference/run-formats)与[架构与生命周期](/zh/docs/contributor/explanation/architecture)。

@@ -29,7 +29,7 @@ export function baseOptions(
           </span>
         </span>
       ),
-      url: locale === 'zh' ? '/' : '/en',
+      url: `/${locale}`,
     },
     githubUrl: `https://github.com/${gitConfig.user}/${gitConfig.repo}`,
     ...(links
@@ -37,15 +37,15 @@ export function baseOptions(
           links: [
             {
               text: locale === 'zh' ? '文档' : 'Docs',
-              url: locale === 'zh' ? '/docs' : '/en/docs',
+              url: `/${locale}/docs`,
             },
             {
               text: locale === 'zh' ? '教程' : 'Tutorial',
-              url: locale === 'zh' ? '/docs/user/tutorials' : '/en/docs/user/tutorials',
+              url: `/${locale}/docs/user/tutorials`,
             },
             {
               text: locale === 'zh' ? '贡献者' : 'Contributors',
-              url: locale === 'zh' ? '/docs/contributor' : '/en/docs/contributor',
+              url: `/${locale}/docs/contributor`,
             },
           ],
         }

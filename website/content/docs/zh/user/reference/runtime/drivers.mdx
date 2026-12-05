@@ -4,7 +4,7 @@ description: Driver 分为 builtin 与 cli 两类 Agent 执行方式，评测 Mo
 icon: Plug
 ---
 
-Driver 决定框架如何驱动[受测对象（subject under test）](/docs/user/reference/glossary)：Agent 维度交给 Agent driver 执行，Model 维度直接调用模型协议。
+Driver 决定框架如何驱动[受测对象（subject under test）](/zh/docs/user/reference/glossary)：Agent 维度交给 Agent driver 执行，Model 维度直接调用模型协议。
 
 ## Agent drivers
 
@@ -25,7 +25,7 @@ driver:
 - 使用框架内置的 Agent 循环，模型自行决定何时调用工具、何时给出最终回答。
 - 默认工具是 `read_file`、`write_file`、`list_dir`，`shell` 需显式加入。
 - `tools: [none]` 关闭全部工具，适合纯推理与最终答案类任务，不能与其他工具名同时出现。
-- 工具只能访问当前[工作目录（Workspace）](/docs/user/reference/glossary)。
+- 工具只能访问当前[工作目录（Workspace）](/zh/docs/user/reference/glossary)。
 - `max_steps` 限制最大 LLM 调用次数。
 - Skill 通过 Skill 工具集提供给模型，MCP 工具经 MCP Gateway 注册为内置工具。
 - 模型由 `base.model` 或 `matrix.model` 选择，`protocol: mock` 可用于零 Key 脚手架。
@@ -44,8 +44,8 @@ driver:
     MY_AGENT_MODE: eval
 ```
 
-- 以子进程运行外部命令行 Agent，工作目录是当前[评测用例（Case）](/docs/user/reference/glossary)的工作目录。
-- 每个[轮次（Turn）](/docs/user/reference/glossary)重新渲染 `driver.command` 与 `driver.env`，多轮评测用例依次执行。
+- 以子进程运行外部命令行 Agent，工作目录是当前[评测用例（Case）](/zh/docs/user/reference/glossary)的工作目录。
+- 每个[轮次（Turn）](/zh/docs/user/reference/glossary)重新渲染 `driver.command` 与 `driver.env`，多轮评测用例依次执行。
 - 评测用例的 `setup` 命令由 runner 在首轮前统一运行一次，对所有 driver 生效。
 - 子进程的模型流量经本地 LLM Proxy 转发，框架因此获得请求、响应、工具调用与 token 用量。
 - `max_steps` 与 `max_usd` 在 Proxy 中实时检查，超限返回 HTTP 429 并取消当前评测用例。
@@ -60,7 +60,7 @@ LLM Proxy 注入以下环境变量：
 | `GOOGLE_GEMINI_BASE_URL` / `GEMINI_NEXT_GEN_API_BASE_URL` | 本地 Proxy 的 Google 兼容地址。 |
 | `AGORE_EVAL_MODEL_BASE_URL` | 本地 Proxy 根地址。 |
 
-Provider 密钥为空时，Proxy 注入占位值，避免客户端因缺少密钥在启动时报错。真实密钥只在 Proxy 向上游转发时使用。Proxy 将请求与响应写入[会话记录（Session）](/docs/user/reference/glossary)，识别 `tool_calls`、`tool_use` 与 `functionCall`，并检测已安装 Skill 的激活。
+Provider 密钥为空时，Proxy 注入占位值，避免客户端因缺少密钥在启动时报错。真实密钥只在 Proxy 向上游转发时使用。Proxy 将请求与响应写入[会话记录（Session）](/zh/docs/user/reference/glossary)，识别 `tool_calls`、`tool_use` 与 `functionCall`，并检测已安装 Skill 的激活。
 
 ## Model driver
 
@@ -102,7 +102,7 @@ base_url: https://generativelanguage.googleapis.com
 
 ## 通用约定
 
-- 非 2xx 响应不会中断整个[评测运行（Run）](/docs/user/reference/glossary)，该结果标记为 `error`，错误正文写入 `result.error`。
+- 非 2xx 响应不会中断整个[评测运行（Run）](/zh/docs/user/reference/glossary)，该结果标记为 `error`，错误正文写入 `result.error`。
 - `case.expected.system` 或 `system_prompt` 作为 system prompt。
 - 采样参数来自 Model 的 `params.temperature` 与 `params.max_tokens`，输出上限来自 `limits.output`。
 - 所有请求都受 `--concurrency` 与 driver 超时约束。

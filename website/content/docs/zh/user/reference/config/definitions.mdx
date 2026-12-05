@@ -4,7 +4,7 @@ description: 查询 Agent、Model、MCP 与 Skill 定义文件的字段与 `defi
 icon: Blocks
 ---
 
-Evaluation 通过 `definitions` 引用可复用的配置。Agent、Model、MCP 与 Skill 描述[受测对象（subject under test）](/docs/user/reference/glossary)及其实验条件，Benchmark 描述评测方法，包含题目、[评分器（Scorer）](/docs/user/reference/glossary)与[指标（Metric）](/docs/user/reference/glossary)。
+Evaluation 通过 `definitions` 引用可复用的配置。Agent、Model、MCP 与 Skill 描述[受测对象（subject under test）](/zh/docs/user/reference/glossary)及其实验条件，Benchmark 描述评测方法，包含题目、[评分器（Scorer）](/zh/docs/user/reference/glossary)与[指标（Metric）](/zh/docs/user/reference/glossary)。
 
 ```yaml
 definitions:
@@ -57,11 +57,11 @@ limits:
 | `driver.instruction` | 仅 `builtin`：系统提示。 |
 | `driver.tools` | 仅 `builtin`：`read_file`、`write_file`、`list_dir`、`shell` 或 `none`。 |
 | `driver.temperature` | 仅 `builtin`：采样温度，取值 0 到 2。 |
-| `skills.install` | Skill 安装目录，相对[工作目录（Workspace）](/docs/user/reference/glossary)。使用 `skill` 维度时必填。 |
+| `skills.install` | Skill 安装目录，相对[工作目录（Workspace）](/zh/docs/user/reference/glossary)。使用 `skill` 维度时必填。 |
 | `skills.env` | 暴露安装目录的环境变量名。 |
 | `mcp.config` | 生成的 MCP 客户端配置路径，相对 workspace，默认 `.mcp.json`。 |
 | `mcp.env` | 暴露 MCP 配置路径的环境变量名。 |
-| `limits.timeout_s` | 单个[评测用例（Case）](/docs/user/reference/glossary)的超时秒数，默认 300。 |
+| `limits.timeout_s` | 单个[评测用例（Case）](/zh/docs/user/reference/glossary)的超时秒数，默认 300。 |
 | `limits.max_steps` | 最大 LLM 调用步数。 |
 | `limits.max_usd` | 最大美元预算。 |
 
@@ -109,7 +109,7 @@ cost:
 
 ### 脚本化模型（Mock）
 
-[脚本化模型（Mock）](/docs/user/reference/glossary)在 `protocol: mock` 时用于零 Key 脚手架与框架自测：
+[脚本化模型（Mock）](/zh/docs/user/reference/glossary)在 `protocol: mock` 时用于零 Key 脚手架与框架自测：
 
 ```yaml
 apiVersion: agore-eval/v2
@@ -147,7 +147,7 @@ lifecycle: session
 | `env` | 启动 stdio Server 时附加的环境变量。 |
 | `url` | 远端 HTTP Server 地址，以 `http://` 或 `https://` 开头。 |
 | `headers` | 访问远端 HTTP Server 时附加的请求头。 |
-| `lifecycle` | `session`（默认，每个[评测用例（Case）](/docs/user/reference/glossary)与[测评组合（Cell）](/docs/user/reference/glossary)的每次重复独立启动并跨[轮次（Turn）](/docs/user/reference/glossary)保活）或 `run`（同一 Server 在整个[评测运行（Run）](/docs/user/reference/glossary)内共享）。 |
+| `lifecycle` | `session`（默认，每个[评测用例（Case）](/zh/docs/user/reference/glossary)与[测评组合（Cell）](/zh/docs/user/reference/glossary)的每次重复独立启动并跨[轮次（Turn）](/zh/docs/user/reference/glossary)保活）或 `run`（同一 Server 在整个[评测运行（Run）](/zh/docs/user/reference/glossary)内共享）。 |
 
 框架接管 MCP Server 的生命周期，并在本地暴露标准 HTTP MCP 端点。stdio Server 在多个轮次之间保持存活。`builtin` Agent 直接获得 MCP 工具，`cli` Agent 获得生成的 MCP 客户端配置。
 

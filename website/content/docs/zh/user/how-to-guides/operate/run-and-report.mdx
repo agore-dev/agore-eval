@@ -18,7 +18,7 @@ agore-eval eval eval.yaml
 
 - TTY 下运行期间显示交互式进度界面，按 `q` 取消，结束后打印摘要与下一步提示。
 - 非 TTY（管道、CI）时 stdout 不打印内容，进度与汇总以结构化日志写入 stderr。
-- 中断的[评测运行（Run）](/docs/user/reference/glossary)会保留已完成的结果。
+- 中断的[评测运行（Run）](/zh/docs/user/reference/glossary)会保留已完成的结果。
 
 ## 第 2 步：调整并发、重复与过滤
 
@@ -27,10 +27,10 @@ agore-eval eval eval.yaml --concurrency 4 --trials 3 --filter smoke
 ```
 
 - `--concurrency` 设置并行结果数，默认取 CPU 数且上限为 8。
-- `--trials` 覆盖[重复次数（Trial）](/docs/user/reference/glossary)。
-- `--filter` 是正则，匹配[评测用例（Case）](/docs/user/reference/glossary) ID 或 tags，`--limit N` 在过滤后取前 N 个。
+- `--trials` 覆盖[重复次数（Trial）](/zh/docs/user/reference/glossary)。
+- `--filter` 是正则，匹配[评测用例（Case）](/zh/docs/user/reference/glossary) ID 或 tags，`--limit N` 在过滤后取前 N 个。
 
-`--filter` 与 `--limit` 用于挑选子集做试运行，不用于生成正式结果。全部参数见 [CLI 参考](/docs/user/reference/cli#eval)。
+`--filter` 与 `--limit` 用于挑选子集做试运行，不用于生成正式结果。全部参数见 [CLI 参考](/zh/docs/user/reference/cli#eval)。
 
 ## 第 3 步：定位产物
 
@@ -51,15 +51,15 @@ agore-eval report latest --format json
 - JSON：供脚本消费的完整聚合结果。
 - JUnit：用于 CI。
 
-格式与交互式报告屏的完整行为见 [CLI 参考](/docs/user/reference/cli#report)。
+格式与交互式报告屏的完整行为见 [CLI 参考](/zh/docs/user/reference/cli#report)。
 
 ## 第 5 步：复用录制结果
 
-评测会自动录制每条结果的[会话记录（Session）](/docs/user/reference/glossary)、工具调用与[工作目录（Workspace）](/docs/user/reference/glossary)快照。修改[评分器（Scorer）](/docs/user/reference/glossary)或[指标（Metric）](/docs/user/reference/glossary)后，用 `--replay latest` 复用已有录制重跑评分，不需要再次执行[受测对象（subject under test）](/docs/user/reference/glossary)。回放的适用条件见[录制与回放](/docs/user/how-to-guides/operate/record-replay)。
+评测会自动录制每条结果的[会话记录（Session）](/zh/docs/user/reference/glossary)、工具调用与[工作目录（Workspace）](/zh/docs/user/reference/glossary)快照。修改[评分器（Scorer）](/zh/docs/user/reference/glossary)或[指标（Metric）](/zh/docs/user/reference/glossary)后，用 `--replay latest` 复用已有录制重跑评分，不需要再次执行[受测对象（subject under test）](/zh/docs/user/reference/glossary)。回放的适用条件见[录制与回放](/zh/docs/user/how-to-guides/operate/record-replay)。
 
 ## 下一步
 
-- 保留工作目录检查文件改动：[录制与回放](/docs/user/how-to-guides/operate/record-replay)
-- 把评测接入合并门禁：[为 PR 加评测门禁](/docs/user/how-to-guides/operate/ci)
-- 调整报告列：[定义指标](/docs/user/how-to-guides/benchmarks/metrics)
-- 先低成本验证流程：[低成本冒烟评测](/docs/user/how-to-guides/operate/run-low-cost-smoke)
+- 保留工作目录检查文件改动：[录制与回放](/zh/docs/user/how-to-guides/operate/record-replay)
+- 把评测接入合并门禁：[为 PR 加评测门禁](/zh/docs/user/how-to-guides/operate/ci)
+- 调整报告列：[定义指标](/zh/docs/user/how-to-guides/benchmarks/metrics)
+- 先低成本验证流程：[低成本冒烟评测](/zh/docs/user/how-to-guides/operate/run-low-cost-smoke)

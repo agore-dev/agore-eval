@@ -41,7 +41,7 @@ matrix:
 trials: 2
 ```
 
-Evaluation 声明[受测对象（subject under test）](/docs/user/reference/glossary)：哪些定义参与评测，哪些[维度（axis）](/docs/user/reference/glossary)固定、哪些展开。`base` 固定不变量，`matrix` 展开变量，两者合起来决定执行哪些[测评组合（Cell）](/docs/user/reference/glossary)。
+Evaluation 声明[受测对象（subject under test）](/zh/docs/user/reference/glossary)：哪些定义参与评测，哪些[维度（axis）](/zh/docs/user/reference/glossary)固定、哪些展开。`base` 固定不变量，`matrix` 展开变量，两者合起来决定执行哪些[测评组合（Cell）](/zh/docs/user/reference/glossary)。
 
 ## 顶层字段
 
@@ -50,11 +50,11 @@ Evaluation 声明[受测对象（subject under test）](/docs/user/reference/glo
 | `apiVersion` | 是 | 固定 `agore-eval/v2`。 |
 | `kind` | 是 | 固定 `Evaluation`。 |
 | `metadata.name` | 是 | Evaluation 名称。 |
-| `metadata.version` / `description` | 否 | 写入[评测运行（Run）](/docs/user/reference/glossary)的元数据。 |
+| `metadata.version` / `description` | 否 | 写入[评测运行（Run）](/zh/docs/user/reference/glossary)的元数据。 |
 | `definitions` | 是 | 定义文件引用，至少包含 `benchmarks`。 |
 | `base` | 是 | 要固定的维度。 |
 | `matrix` | 否 | 要展开比较的维度。 |
-| `trials` | 否 | 每个[评测用例（Case）](/docs/user/reference/glossary)与[测评组合](/docs/user/reference/glossary)的[重复次数（Trial）](/docs/user/reference/glossary)，默认 1。 |
+| `trials` | 否 | 每个[评测用例（Case）](/zh/docs/user/reference/glossary)与[测评组合](/zh/docs/user/reference/glossary)的[重复次数（Trial）](/zh/docs/user/reference/glossary)，默认 1。 |
 
 未知字段会导致加载失败（严格 YAML）。
 
@@ -77,7 +77,7 @@ Evaluation 声明[受测对象（subject under test）](/docs/user/reference/glo
 | `skill` | Skill 列表，可包含 `none`。 |
 | `mcp` | MCP 列表，可包含 `none`。 |
 
-四个维度按列表展开，[评测任务（Job）](/docs/user/reference/glossary)的推导如下图。
+四个维度按列表展开，[评测任务（Job）](/zh/docs/user/reference/glossary)的推导如下图。
 
 ```mermaid
 flowchart LR
@@ -121,4 +121,4 @@ flowchart TD
 7. Model 的 protocol、id 与端点可解析，`protocol: mock` 至少有一个 mock 步骤。
 8. Skill 路径存在且是目录，`SKILL.md` 的 frontmatter name 与键名一致。
 9. MCP 的 `command` 与 `url` 二选一，`lifecycle` 取 `session` 或 `run`。
-10. Benchmark 有 cases 或 data、至少一个[评分器（Scorer）](/docs/user/reference/glossary)，[指标（Metric）](/docs/user/reference/glossary)名合法且 `scorer.<id>` 指向存在的评分器。
+10. Benchmark 有 cases 或 data、至少一个[评分器（Scorer）](/zh/docs/user/reference/glossary)，[指标（Metric）](/zh/docs/user/reference/glossary)名合法且 `scorer.<id>` 指向存在的评分器。

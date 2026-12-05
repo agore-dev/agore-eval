@@ -4,7 +4,7 @@ description: Benchmark 与 Evaluation 分离，组合矩阵与本地网关共同
 icon: Compass
 ---
 
-框架的设计围绕一个核心问题：评测内容与[受测对象（subject under test）](/docs/user/reference/glossary)如何互不牵制。
+框架的设计围绕一个核心问题：评测内容与[受测对象（subject under test）](/zh/docs/user/reference/glossary)如何互不牵制。
 
 ## 两个对象
 
@@ -16,11 +16,11 @@ icon: Compass
   caption="Evaluation 声明受测对象，Benchmark 声明评测方法"
 />
 
-Benchmark 只描述评测方法：题目、[评分器（Scorer）](/docs/user/reference/glossary)与[指标（Metric）](/docs/user/reference/glossary)。Evaluation 只描述受测对象：引用哪些定义、固定哪些[维度（axis）](/docs/user/reference/glossary)、展开哪些维度。二者各司其职，同一份 Benchmark 既能用于 Agent 评测，也能用于 Model 评测，不需要任何改动。
+Benchmark 只描述评测方法：题目、[评分器（Scorer）](/zh/docs/user/reference/glossary)与[指标（Metric）](/zh/docs/user/reference/glossary)。Evaluation 只描述受测对象：引用哪些定义、固定哪些[维度（axis）](/zh/docs/user/reference/glossary)、展开哪些维度。二者各司其职，同一份 Benchmark 既能用于 Agent 评测，也能用于 Model 评测，不需要任何改动。
 
 ## 为什么执行主体交给维度推导
 
-Benchmark 不声明执行主体，执行路径完全由 Evaluation 的维度推导：Agent 维度按 driver 走内置循环或命令行 Agent，只有 Model 维度时直接调用模型协议。具体规则见 [Evaluation 参考](/docs/user/reference/config/evaluation#维度与执行路径)。
+Benchmark 不声明执行主体，执行路径完全由 Evaluation 的维度推导：Agent 维度按 driver 走内置循环或命令行 Agent，只有 Model 维度时直接调用模型协议。具体规则见 [Evaluation 参考](/zh/docs/user/reference/config/evaluation#维度与执行路径)。
 
 Benchmark 若再声明一次执行主体，会带来两个问题：
 
@@ -51,7 +51,7 @@ flowchart LR
   C --> J
 ```
 
-展开出的每一组条件都是一个[测评组合（Cell）](/docs/user/reference/glossary)。报告按测评组合聚合，比较成为默认视图，不再依赖事后手工整理。
+展开出的每一组条件都是一个[测评组合（Cell）](/zh/docs/user/reference/glossary)。报告按测评组合聚合，比较成为默认视图，不再依赖事后手工整理。
 
 ## 为什么是五个定义
 
@@ -76,7 +76,7 @@ Skill 直接指向目录，Model 的网关参数内联在 Model 中。实体少�
 
 ## 为什么 CI 判定独立于执行
 
-评测执行只记录结果，不因[评测用例（Case）](/docs/user/reference/glossary)失败而改变退出码。是否阻塞合并由 CI 门禁的 policy 决定。这样评测记录保持客观，流水线阈值属于仓库策略，可以独立演进。
+评测执行只记录结果，不因[评测用例（Case）](/zh/docs/user/reference/glossary)失败而改变退出码。是否阻塞合并由 CI 门禁的 policy 决定。这样评测记录保持客观，流水线阈值属于仓库策略，可以独立演进。
 
 ## 能力边界
 

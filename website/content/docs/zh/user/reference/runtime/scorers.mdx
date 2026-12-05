@@ -4,15 +4,15 @@ description: 六个内置评分器各有 `ref` 名称与一组 `args` 参数，�
 icon: CheckCheck
 ---
 
-[评分器（Scorer）](/docs/user/reference/glossary)通过 `ref` 选择，`args` 的字符串支持模板。每个评分器可以声明 `id`，[指标（Metric）](/docs/user/reference/glossary)名 `scorer.<id>` 使用该值。
+[评分器（Scorer）](/zh/docs/user/reference/glossary)通过 `ref` 选择，`args` 的字符串支持模板。每个评分器可以声明 `id`，[指标（Metric）](/zh/docs/user/reference/glossary)名 `scorer.<id>` 使用该值。
 
 | ref | `dimension` 取值 | 用途 |
 |---|---|---|
 | `exact` | correctness | 最终答案完全相等。 |
 | `regex` | correctness | 最终答案匹配正则。 |
-| `file` | correctness | 检查[工作目录（Workspace）](/docs/user/reference/glossary)中的文件。 |
+| `file` | correctness | 检查[工作目录（Workspace）](/zh/docs/user/reference/glossary)中的文件。 |
 | `trajectory` | trajectory | 比对工具调用轨迹。 |
-| `llm_judge` | quality | 由[评审模型（Judge model）](/docs/user/reference/glossary)按 rubric 打分。 |
+| `llm_judge` | quality | 由[评审模型（Judge model）](/zh/docs/user/reference/glossary)按 rubric 打分。 |
 | `command` | correctness | 运行外部判分程序。 |
 
 ## exact
@@ -66,7 +66,7 @@ icon: CheckCheck
       - shell
 ```
 
-期望轨迹写在[评测用例（Case）](/docs/user/reference/glossary)的 `trajectory` 或每个[轮次（Turn）](/docs/user/reference/glossary)的 `trajectory` 中，评分器只决定匹配方式。
+期望轨迹写在[评测用例（Case）](/zh/docs/user/reference/glossary)的 `trajectory` 或每个[轮次（Turn）](/zh/docs/user/reference/glossary)的 `trajectory` 中，评分器只决定匹配方式。
 
 | 参数 | 说明 |
 |---|---|
@@ -87,7 +87,7 @@ icon: CheckCheck
 - 参数默认采用子集匹配，只检查期望中出现的键，实际调用多出的参数被忽略。
 - 参数值支持 `$contains:text` 与 `$regex:pattern` 算子。
 - 多轮评测用例按轮次分组匹配，再按 `threshold` 聚合。没有写 `trajectory` 的轮次不参与评分。
-- 实际轨迹来自[会话记录（Session）](/docs/user/reference/glossary)。`builtin`、`cli` 与 MCP Gateway 都会产生工具调用记录。
+- 实际轨迹来自[会话记录（Session）](/zh/docs/user/reference/glossary)。`builtin`、`cli` 与 MCP Gateway 都会产生工具调用记录。
 
 ## command
 

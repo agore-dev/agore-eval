@@ -5,7 +5,7 @@ import {
   DocsPage,
   DocsTitle,
 } from 'fumadocs-ui/layouts/docs/page';
-import { notFound, redirect } from 'next/navigation';
+import { notFound } from 'next/navigation';
 import { getMDXComponents } from '@/components/mdx';
 import type { Metadata } from 'next';
 import { createRelativeLink } from 'fumadocs-ui/mdx';
@@ -16,7 +16,17 @@ export default async function Page(
 ) {
   const params = await props.params;
   if (params.lang === 'zh' && !params.slug?.length) {
-    redirect('/docs/user');
+    // `redirect()` is not supported by static export, so emit a static
+    // client-side redirect instead. Cloudflare also redirects this path via
+    // public/_redirects.
+    return (
+      <div>
+        <meta httpEquiv="refresh" content="0; url=/zh/docs/user" />
+        <p>
+          正在转到 <a href="/zh/docs/user">用户文档</a>。
+        </p>
+      </div>
+    );
   }
   const page = source.getPage(params.slug, params.lang);
   if (!page) notFound();

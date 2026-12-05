@@ -10,36 +10,36 @@ icon: Languages
 
 | 中文名 | 英文名 | 含义 | 详见 |
 |---|---|---|---|
-| 受测对象 | subject under test | 被评测的 Agent 或 Model，由 Evaluation 的维度声明 | [设计](/docs/user/explanation/design) |
-| 维度 | axis | Evaluation 中可固定或展开的一类受测条件，即 `agent`、`model`、`skill`、`mcp` | [Evaluation 参考](/docs/user/reference/config/evaluation) |
-| 评测用例 | Case | 最小评测单元：逐轮输入与判分依据 | [编写评测用例](/docs/user/how-to-guides/benchmarks/cases) |
-| 轮次 | Turn | 一次发给受测对象的用户输入，单轮即只有一个轮次 | [编写评测用例](/docs/user/how-to-guides/benchmarks/cases) |
-| 评分器 | Scorer | 判分规则，如 `exact`、`file`、`trajectory`、`llm_judge` | [编写评分器](/docs/user/how-to-guides/benchmarks/write-scorers) |
-| 外部评分器 | Grader | 以外部程序判分的评分器，脚本目录通常命名为 `grader/` | [编写评分器](/docs/user/how-to-guides/benchmarks/write-scorers) |
-| 指标 | Metric | 报告的聚合口径，如 `pass_rate`、`mean_score` 或 `scorer.<id>` | [定义指标](/docs/user/how-to-guides/benchmarks/metrics) |
-| 测评组合 | Cell | 固定维度与变量维度展开出的一个条件组合 | [Evaluation 参考](/docs/user/reference/config/evaluation) |
-| 评测任务 | Job | 一个评测用例、测评组合与重复次数组成的一次执行，对应一条结果 | [Evaluation 参考](/docs/user/reference/config/evaluation) |
-| 重复次数 | Trial | 同一评测用例与测评组合的重复执行次数，用于观察采样波动 | [Evaluation 参考](/docs/user/reference/config/evaluation) |
-| 评测运行 | Run | 一次评测的执行及其全部结果与录制 | [运行与报告](/docs/user/how-to-guides/operate/run-and-report) |
-| 会话记录 | Session | 一条结果的完整执行录制 | [录制与回放](/docs/user/how-to-guides/operate/record-replay) |
-| 工作目录 | Workspace | 受测对象读写文件的临时目录 | [编写评测用例](/docs/user/how-to-guides/benchmarks/cases) |
-| 版本锁定 | Benchmark lock | 固定数据集与评分器版本的机制，由 `benchmark sync` 维护 | [编写数据集](/docs/user/how-to-guides/benchmarks/datasets) |
-| 回放 | Replay | 复用录制重新评分，不执行受测对象 | [录制与回放](/docs/user/how-to-guides/operate/record-replay) |
-| 评审模型 | Judge model | 主观质量评分所用的模型，由 `llm_judge` 评分器调用 | [配置 LLM 评审](/docs/user/how-to-guides/benchmarks/llm-judge) |
-| 脚本化模型 | Mock | 按步骤列表依次返回结果的脚本化模型，无需密钥（`protocol: mock`） | [定义文件参考](/docs/user/reference/config/definitions) |
+| 受测对象 | subject under test | 被评测的 Agent 或 Model，由 Evaluation 的维度声明 | [设计](/zh/docs/user/explanation/design) |
+| 维度 | axis | Evaluation 中可固定或展开的一类受测条件，即 `agent`、`model`、`skill`、`mcp` | [Evaluation 参考](/zh/docs/user/reference/config/evaluation) |
+| 评测用例 | Case | 最小评测单元：逐轮输入与判分依据 | [编写评测用例](/zh/docs/user/how-to-guides/benchmarks/cases) |
+| 轮次 | Turn | 一次发给受测对象的用户输入，单轮即只有一个轮次 | [编写评测用例](/zh/docs/user/how-to-guides/benchmarks/cases) |
+| 评分器 | Scorer | 判分规则，如 `exact`、`file`、`trajectory`、`llm_judge` | [编写评分器](/zh/docs/user/how-to-guides/benchmarks/write-scorers) |
+| 外部评分器 | Grader | 以外部程序判分的评分器，脚本目录通常命名为 `grader/` | [编写评分器](/zh/docs/user/how-to-guides/benchmarks/write-scorers) |
+| 指标 | Metric | 报告的聚合口径，如 `pass_rate`、`mean_score` 或 `scorer.<id>` | [定义指标](/zh/docs/user/how-to-guides/benchmarks/metrics) |
+| 测评组合 | Cell | 固定维度与变量维度展开出的一个条件组合 | [Evaluation 参考](/zh/docs/user/reference/config/evaluation) |
+| 评测任务 | Job | 一个评测用例、测评组合与重复次数组成的一次执行，对应一条结果 | [Evaluation 参考](/zh/docs/user/reference/config/evaluation) |
+| 重复次数 | Trial | 同一评测用例与测评组合的重复执行次数，用于观察采样波动 | [Evaluation 参考](/zh/docs/user/reference/config/evaluation) |
+| 评测运行 | Run | 一次评测的执行及其全部结果与录制 | [运行与报告](/zh/docs/user/how-to-guides/operate/run-and-report) |
+| 会话记录 | Session | 一条结果的完整执行录制 | [录制与回放](/zh/docs/user/how-to-guides/operate/record-replay) |
+| 工作目录 | Workspace | 受测对象读写文件的临时目录 | [编写评测用例](/zh/docs/user/how-to-guides/benchmarks/cases) |
+| 版本锁定 | Benchmark lock | 固定数据集与评分器版本的机制，由 `benchmark sync` 维护 | [编写数据集](/zh/docs/user/how-to-guides/benchmarks/datasets) |
+| 回放 | Replay | 复用录制重新评分，不执行受测对象 | [录制与回放](/zh/docs/user/how-to-guides/operate/record-replay) |
+| 评审模型 | Judge model | 主观质量评分所用的模型，由 `llm_judge` 评分器调用 | [配置 LLM 评审](/zh/docs/user/how-to-guides/benchmarks/llm-judge) |
+| 脚本化模型 | Mock | 按步骤列表依次返回结果的脚本化模型，无需密钥（`protocol: mock`） | [定义文件参考](/zh/docs/user/reference/config/definitions) |
 
 ## 专有概念与外部事物（英文原样）
 
 | 英文名 | 含义 | 详见 |
 |---|---|---|
-| Benchmark | 评测方法的定义：题目数据、评测用例、评分器与指标，与受测对象无关 | [编写 Benchmark](/docs/user/how-to-guides/benchmarks) |
-| Evaluation | 受测对象的定义：引用 Benchmark，声明 Agent、Model、Skill 与 MCP 四个维度及其组合 | [Evaluation 参考](/docs/user/reference/config/evaluation) |
-| Agent | 受测的智能体，由 `builtin` 或 `cli` driver 执行 | [评测 Agent](/docs/user/how-to-guides/evaluate/evaluate-agent) |
-| Model | 受测的模型，经 OpenAI、Anthropic、Google 协议或 Mock 调用 | [评测 Model](/docs/user/how-to-guides/evaluate/evaluate-model) |
-| MCP（Model Context Protocol） | 向 Agent 提供工具与上下文的协议，支持 stdio 与 HTTP Server | [使用 MCP](/docs/user/how-to-guides/evaluate/use-mcp) |
-| Skill | 安装进工作目录的可复用能力包 | [使用 Skill](/docs/user/how-to-guides/evaluate/use-skills) |
-| Driver | 与受测对象通信的组件，Agent 取值为 `builtin` 或 `cli` | [Drivers 参考](/docs/user/reference/runtime/drivers) |
-| LLM Proxy | 录制 `cli` Agent 模型流量的本地回环代理 | [Drivers 参考](/docs/user/reference/runtime/drivers) |
-| MCP Gateway | 统一托管 MCP Server 并录制工具调用的本地回环网关 | [使用 MCP](/docs/user/how-to-guides/evaluate/use-mcp) |
-| models.dev | 公开维护的模型信息目录，评测框架缓存其数据 | [Models 参考](/docs/user/reference/runtime/models) |
-| tinyMMLU | tinyBenchmarks 发布的 MMLU 100 题子集数据集 | [评测 tinyMMLU 数据集](/docs/user/tutorials/tiny-mmlu) |
+| Benchmark | 评测方法的定义：题目数据、评测用例、评分器与指标，与受测对象无关 | [编写 Benchmark](/zh/docs/user/how-to-guides/benchmarks) |
+| Evaluation | 受测对象的定义：引用 Benchmark，声明 Agent、Model、Skill 与 MCP 四个维度及其组合 | [Evaluation 参考](/zh/docs/user/reference/config/evaluation) |
+| Agent | 受测的智能体，由 `builtin` 或 `cli` driver 执行 | [评测 Agent](/zh/docs/user/how-to-guides/evaluate/evaluate-agent) |
+| Model | 受测的模型，经 OpenAI、Anthropic、Google 协议或 Mock 调用 | [评测 Model](/zh/docs/user/how-to-guides/evaluate/evaluate-model) |
+| MCP（Model Context Protocol） | 向 Agent 提供工具与上下文的协议，支持 stdio 与 HTTP Server | [使用 MCP](/zh/docs/user/how-to-guides/evaluate/use-mcp) |
+| Skill | 安装进工作目录的可复用能力包 | [使用 Skill](/zh/docs/user/how-to-guides/evaluate/use-skills) |
+| Driver | 与受测对象通信的组件，Agent 取值为 `builtin` 或 `cli` | [Drivers 参考](/zh/docs/user/reference/runtime/drivers) |
+| LLM Proxy | 录制 `cli` Agent 模型流量的本地回环代理 | [Drivers 参考](/zh/docs/user/reference/runtime/drivers) |
+| MCP Gateway | 统一托管 MCP Server 并录制工具调用的本地回环网关 | [使用 MCP](/zh/docs/user/how-to-guides/evaluate/use-mcp) |
+| models.dev | 公开维护的模型信息目录，评测框架缓存其数据 | [Models 参考](/zh/docs/user/reference/runtime/models) |
+| tinyMMLU | tinyBenchmarks 发布的 MMLU 100 题子集数据集 | [评测 tinyMMLU 数据集](/zh/docs/user/tutorials/tiny-mmlu) |

@@ -209,8 +209,8 @@ cmd_diagrams() {
 # ---------- Other ----------
 
 cmd_clean() {
-  rm -rf bin runs website/.next
-  echo "dx: cleaned bin/ runs/ website/.next"
+  rm -rf bin runs website/.next website/out
+  echo "dx: cleaned bin/ runs/ website/.next website/out"
 }
 
 usage() {
@@ -239,11 +239,11 @@ Docs site
   dx diagrams        render excalidraw diagrams and copy website/diagrams/animated/*.svg -> website/public/docs/diagrams/
   dx docs-install    install dependencies (npm ci)
   dx docs-dev        dev server at http://localhost:3000
-  dx docs-build      production build
+  dx docs-build      production static export (writes website/out)
   dx docs-types      type check (next typegen + tsc --noEmit)
 
 Other
-  dx clean           clean bin/ runs/ website/.next
+  dx clean           clean bin/ runs/ website/.next website/out
   dx help            show this help
 EOF
 }

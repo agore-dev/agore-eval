@@ -4,11 +4,11 @@ description: 选择报告列，并把自定义评分器的均值纳入报告。
 icon: Gauge
 ---
 
-`metrics` 决定报告表格展示哪些列，省略时使用默认四个指标：`pass_rate`、`mean_score`、`cost_usd` 与 `latency_ms`。开始前需要一个已定义[评分器（Scorer）](/docs/user/reference/glossary)的 Benchmark，评分器编写见[编写评分器](/docs/user/how-to-guides/benchmarks/write-scorers)。
+`metrics` 决定报告表格展示哪些列，省略时使用默认四个指标：`pass_rate`、`mean_score`、`cost_usd` 与 `latency_ms`。开始前需要一个已定义[评分器（Scorer）](/zh/docs/user/reference/glossary)的 Benchmark，评分器编写见[编写评分器](/zh/docs/user/how-to-guides/benchmarks/write-scorers)。
 
 ## 第 1 步：选择指标列
 
-把要展示的[指标（Metric）](/docs/user/reference/glossary)名写进列表：
+把要展示的[指标（Metric）](/zh/docs/user/reference/glossary)名写进列表：
 
 ```yaml
 metrics:
@@ -20,11 +20,11 @@ metrics:
   - latency_ms
 ```
 
-指标名、算法与展示口径见 [Metrics 参考](/docs/user/reference/runtime/metrics)。`cost_usd` 与 `latency_ms` 也适合作为 `ci gate` 的阈值指标，用法见[为 PR 加评测门禁](/docs/user/how-to-guides/operate/ci)。
+指标名、算法与展示口径见 [Metrics 参考](/zh/docs/user/reference/runtime/metrics)。`cost_usd` 与 `latency_ms` 也适合作为 `ci gate` 的阈值指标，用法见[为 PR 加评测门禁](/zh/docs/user/how-to-guides/operate/ci)。
 
 ## 第 2 步：重复运行看稳定性
 
-需要观察采样波动时，设置[重复次数（Trial）](/docs/user/reference/glossary)并同时取 `pass@k` 与 `pass^k`：
+需要观察采样波动时，设置[重复次数（Trial）](/zh/docs/user/reference/glossary)并同时取 `pass@k` 与 `pass^k`：
 
 ```yaml
 trials: 5
@@ -35,7 +35,7 @@ metrics:
   - mean_score
 ```
 
-`pass@k` 表示每个[评测用例（Case）](/docs/user/reference/glossary)至少一次通过的比例，`pass^k` 表示 k 次重复全部通过的比例，后者对采样波动更敏感。
+`pass@k` 表示每个[评测用例（Case）](/zh/docs/user/reference/glossary)至少一次通过的比例，`pass^k` 表示 k 次重复全部通过的比例，后者对采样波动更敏感。
 
 ## 第 3 步：把自定义评分器纳入报告列
 
@@ -64,6 +64,6 @@ metrics:
 
 ## 下一步
 
-- 修改评分规则：[编写评分器](/docs/user/how-to-guides/benchmarks/write-scorers)
-- 加入主观质量评分：[配置 LLM 评审](/docs/user/how-to-guides/benchmarks/llm-judge)
-- 导出报告：[运行与报告](/docs/user/how-to-guides/operate/run-and-report)
+- 修改评分规则：[编写评分器](/zh/docs/user/how-to-guides/benchmarks/write-scorers)
+- 加入主观质量评分：[配置 LLM 评审](/zh/docs/user/how-to-guides/benchmarks/llm-judge)
+- 导出报告：[运行与报告](/zh/docs/user/how-to-guides/operate/run-and-report)

@@ -55,7 +55,7 @@ base:
 trials: 1
 ```
 
-`base.model: mock` 指定[脚本化模型（Mock）](/docs/user/reference/glossary)，因此全程不需要 API Key。`trials: 1` 表示每个组合只运行一次，调大后同一[评测用例（Case）](/docs/user/reference/glossary)会重复执行，用于观察采样波动。字段含义见 [Evaluation 参考](/docs/user/reference/config/evaluation)。
+`base.model: mock` 指定[脚本化模型（Mock）](/zh/docs/user/reference/glossary)，因此全程不需要 API Key。`trials: 1` 表示每个组合只运行一次，调大后同一[评测用例（Case）](/zh/docs/user/reference/glossary)会重复执行，用于观察采样波动。字段含义见 [Evaluation 参考](/zh/docs/user/reference/config/evaluation)。
 
 </Step>
 
@@ -99,7 +99,7 @@ TTY 下会先显示居中的进度界面：旋转指示、进度条、百分比�
   caption="eval 的实际运行：居中的进度界面，完成后进入报告屏，按 q 后打印终态摘要"
 />
 
-摘要中的 `pass_rate 100.0%` 表示唯一的结果通过了判分。[评测运行（Run）](/docs/user/reference/glossary)以运行 ID 标识，`report latest` 引用最近一次运行。
+摘要中的 `pass_rate 100.0%` 表示唯一的结果通过了判分。[评测运行（Run）](/zh/docs/user/reference/glossary)以运行 ID 标识，`report latest` 引用最近一次运行。
 
 </Step>
 
@@ -129,6 +129,6 @@ agore-eval report latest
 
 至此，零 Key 条件下的完整流程已全部执行过一遍，报告也已生成。后续可以按以下顺序深入：
 
-- 用真实的 tinyMMLU 数据集评测模型：[评测 tinyMMLU 数据集](/docs/user/tutorials/tiny-mmlu)
-- 了解 Agent 与 Model 两类受测对象的接入差异：[评测对象](/docs/user/how-to-guides/evaluate)
-- 查看仓库中其它可运行示例：[示例](/docs/user/reference/examples)
+- 用真实的 tinyMMLU 数据集评测模型：[评测 tinyMMLU 数据集](/zh/docs/user/tutorials/tiny-mmlu)
+- 了解 Agent 与 Model 两类受测对象的接入差异：[评测对象](/zh/docs/user/how-to-guides/evaluate)
+- 查看仓库中其它可运行示例：[示例](/zh/docs/user/reference/examples)

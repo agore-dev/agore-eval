@@ -4,10 +4,10 @@ description: 复用已有评测运行的录制结果重新评分。
 icon: RotateCcw
 ---
 
-评测自动录制，无需开关。每条结果保存完整的[会话记录（Session）](/docs/user/reference/glossary)、工具调用与[工作目录（Workspace）](/docs/user/reference/glossary)快照。[回放（Replay）](/docs/user/reference/glossary)建立在这些录制之上：跳过[受测对象（subject under test）](/docs/user/reference/glossary)，恢复工作目录后重跑[评分器（Scorer）](/docs/user/reference/glossary)。开始前需要：
+评测自动录制，无需开关。每条结果保存完整的[会话记录（Session）](/zh/docs/user/reference/glossary)、工具调用与[工作目录（Workspace）](/zh/docs/user/reference/glossary)快照。[回放（Replay）](/zh/docs/user/reference/glossary)建立在这些录制之上：跳过[受测对象（subject under test）](/zh/docs/user/reference/glossary)，恢复工作目录后重跑[评分器（Scorer）](/zh/docs/user/reference/glossary)。开始前需要：
 
-- 一次已完成的[评测运行（Run）](/docs/user/reference/glossary)，可用运行 ID、目录或 `latest` 指定。
-- 与录制一致的[评测用例（Case）](/docs/user/reference/glossary)与矩阵。
+- 一次已完成的[评测运行（Run）](/zh/docs/user/reference/glossary)，可用运行 ID、目录或 `latest` 指定。
+- 与录制一致的[评测用例（Case）](/zh/docs/user/reference/glossary)与矩阵。
 
 正式运行与回放的差异如下图：
 
@@ -29,7 +29,7 @@ agore-eval eval eval.yaml
 
 ## 第 2 步：修改评分器或指标
 
-调整评分器、rubric 或 `metrics`，保存配置。回放只重跑当前 Benchmark 的评分器，报告按当前[指标（Metric）](/docs/user/reference/glossary)重新计算。
+调整评分器、rubric 或 `metrics`，保存配置。回放只重跑当前 Benchmark 的评分器，报告按当前[指标（Metric）](/zh/docs/user/reference/glossary)重新计算。
 
 ## 第 3 步：执行回放
 
@@ -39,7 +39,7 @@ agore-eval eval eval.yaml --replay latest
 
 `--replay` 加载指定运行（运行 ID、目录或 `latest`），恢复每条结果最近一次工作目录快照，然后重跑当前 Benchmark 的评分器。
 
-回放按评测用例、[测评组合（Cell）](/docs/user/reference/glossary)与[重复次数（Trial）](/docs/user/reference/glossary)逐条对齐。当前配置展开出的每一条结果都必须能在指定运行中找到，任意一条缺失都会导致回放失败。修改过评测用例或矩阵时，先切回对应的配置再回放。
+回放按评测用例、[测评组合（Cell）](/zh/docs/user/reference/glossary)与[重复次数（Trial）](/zh/docs/user/reference/glossary)逐条对齐。当前配置展开出的每一条结果都必须能在指定运行中找到，任意一条缺失都会导致回放失败。修改过评测用例或矩阵时，先切回对应的配置再回放。
 
 ## 第 4 步：查看报告
 
@@ -56,6 +56,6 @@ agore-eval report latest
 
 ## 下一步
 
-- 修改判分规则后重评：[编写评分器](/docs/user/how-to-guides/benchmarks/write-scorers)
-- 报告格式与产物：[CLI 参考](/docs/user/reference/cli#report)
-- 在 CI 中复用产物：[为 PR 加评测门禁](/docs/user/how-to-guides/operate/ci)
+- 修改判分规则后重评：[编写评分器](/zh/docs/user/how-to-guides/benchmarks/write-scorers)
+- 报告格式与产物：[CLI 参考](/zh/docs/user/reference/cli#report)
+- 在 CI 中复用产物：[为 PR 加评测门禁](/zh/docs/user/how-to-guides/operate/ci)

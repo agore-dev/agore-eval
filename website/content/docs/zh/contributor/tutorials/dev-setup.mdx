@@ -43,7 +43,7 @@ curl https://mise.run | sh
 
 <Terminal title="构建输出">...</Terminal>
 
-`build` 在 stderr 打印构建目标，`version` 打印注入的版本、commit 与构建日期。版本注入方式与源码未变时的跳过规则见 [dx 命令](/docs/contributor/reference/dx)。
+`build` 在 stderr 打印构建目标，`version` 打印注入的版本、commit 与构建日期。版本注入方式与源码未变时的跳过规则见 [dx 命令](/zh/docs/contributor/reference/dx)。
 
 </Step>
 
@@ -59,7 +59,7 @@ curl https://mise.run | sh
 
 <Terminal title="运行输出">...</Terminal>
 
-`inspect` 打印环境信息与校验项。示例使用 mock Model，不访问网络。`./dx eval` 先确保二进制最新，再把参数透传给 CLI，其中第一个 `eval` 是 CLI 子命令。`report latest` 渲染最近一次运行。产物与报告格式见[产物与内部格式](/docs/contributor/reference/run-formats)。
+`inspect` 打印环境信息与校验项。示例使用 mock Model，不访问网络。`./dx eval` 先确保二进制最新，再把参数透传给 CLI，其中第一个 `eval` 是 CLI 子命令。`report latest` 渲染最近一次运行。产物与报告格式见[产物与内部格式](/zh/docs/contributor/reference/run-formats)。
 
 </Step>
 
@@ -75,7 +75,7 @@ curl https://mise.run | sh
 
 <Terminal title="测试输出">...</Terminal>
 
-前两条命令运行 Go 测试，`check` 依次执行 vet、test 与 build。测试不访问网络，Model 协议与数据源由 `httptest` 或临时 JSONL 提供，细节见[测试](/docs/contributor/reference/testing)。
+前两条命令运行 Go 测试，`check` 依次执行 vet、test 与 build。测试不访问网络，Model 协议与数据源由 `httptest` 或临时 JSONL 提供，细节见[测试](/zh/docs/contributor/reference/testing)。
 
 </Step>
 
@@ -98,7 +98,7 @@ dev server 占用当前终端并监听 http://localhost:3000。预览期间另�
 
 <Terminal title="检查输出">...</Terminal>
 
-两条命令成功时退出码为 0。文档源在 `website/content/docs/zh`，英文入口与回退规则见[文档信息架构](/docs/contributor/explanation/docs-architecture)。
+两条命令成功时退出码为 0。文档源在 `website/content/docs/zh`，英文入口与回退规则见[文档信息架构](/zh/docs/contributor/explanation/docs-architecture)。
 
 </Step>
 
@@ -124,7 +124,7 @@ git log -1 --stat
 
 <Terminal title="提交输出">...</Terminal>
 
-`git diff` 显示新增的一行，`git log -1 --stat` 显示该文件的一处改动。不要推送，推送与发布由维护者执行。提交规范见[贡献者文档](/docs/contributor)。
+`git diff` 显示新增的一行，`git log -1 --stat` 显示该文件的一处改动。不要推送，推送与发布由维护者执行。提交规范见[贡献者文档](/zh/docs/contributor)。
 
 </Step>
 

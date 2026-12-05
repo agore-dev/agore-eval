@@ -29,7 +29,10 @@ export default async function Layout({
   return (
     <html lang={lang} className={inter.className} suppressHydrationWarning>
       <body className="flex min-h-screen flex-col">
-        <RootProvider i18n={i18nProvider(translations, lang)}>
+        <RootProvider
+          i18n={i18nProvider(translations, lang)}
+          search={{ options: { type: 'static', api: '/api/search.json' } }}
+        >
           {children}
         </RootProvider>
       </body>

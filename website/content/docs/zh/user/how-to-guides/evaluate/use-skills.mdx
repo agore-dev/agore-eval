@@ -4,11 +4,11 @@ description: 安装 Skill 到 Agent 工作目录，路径通过环境变量提�
 icon: Puzzle
 ---
 
-Skill 是 Agent 的可复用能力包，通常是一个包含 `SKILL.md` 的目录。框架完成复制与注入两步：把 Skill 目录复制进[工作目录（Workspace）](/docs/user/reference/glossary)，再通过环境变量把安装路径交给 Agent。如何读取与使用则由 Agent 自身决定。开始前需要：
+Skill 是 Agent 的可复用能力包，通常是一个包含 `SKILL.md` 的目录。框架完成复制与注入两步：把 Skill 目录复制进[工作目录（Workspace）](/zh/docs/user/reference/glossary)，再通过环境变量把安装路径交给 Agent。如何读取与使用则由 Agent 自身决定。开始前需要：
 
 - 一个 Skill 目录，通常包含 `SKILL.md`。
 - 一个 `builtin` 或 `cli` Agent 文件，用来声明安装契约。
-- 一个 Benchmark 与至少一个[评分器（Scorer）](/docs/user/reference/glossary)。
+- 一个 Benchmark 与至少一个[评分器（Scorer）](/zh/docs/user/reference/glossary)。
 
 ## 第 1 步：定义 Skill
 
@@ -69,6 +69,6 @@ agore-eval report latest
 
 ## 下一步
 
-- 让 Agent 调用工具：[使用 MCP](/docs/user/how-to-guides/evaluate/use-mcp)
-- 编写带工作目录的评测用例：[编写评测用例](/docs/user/how-to-guides/benchmarks/cases)
+- 让 Agent 调用工具：[使用 MCP](/zh/docs/user/how-to-guides/evaluate/use-mcp)
+- 编写带工作目录的评测用例：[编写评测用例](/zh/docs/user/how-to-guides/benchmarks/cases)
 - 可运行示例：[Skill 示例](https://github.com/agore-dev/agore-eval/tree/main/examples/skill)

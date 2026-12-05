@@ -22,7 +22,7 @@ icon: Workflow
 
 计划阶段不读取数据源。`Loaded.Plan` 是纯函数，数据源展开由 `BenchmarkCases` 单独承担。`BenchmarkCases` 可能访问网络，并在存在版本锁定时使用锁定记录中的 config、split 与行 hash。加载、计划、数据展开三层分开，让 `inspect` 能在离线模式下完成定义校验，也让 runner 在真正需要执行时才触发数据下载。
 
-定义文件与哈希字段见[配置参考](/docs/user/reference/config/definitions)，锁文件格式见[产物与内部格式](/docs/contributor/reference/run-formats)。
+定义文件与哈希字段见[配置参考](/zh/docs/user/reference/config/definitions)，锁文件格式见[产物与内部格式](/zh/docs/contributor/reference/run-formats)。
 
 ## 执行路径为什么在计划阶段推导
 
@@ -89,7 +89,7 @@ Model 直连路径不经过 Proxy。所有路径在 `runOne` 结束后仍按 `ag
 
 `session.StateAt(seq)` 按序号重建历史状态：取不晚于 `seq` 的最近一次 workspace 快照，再叠加其后的 `workspace.change`。回放因此能复用同一份记录事实，不需要另建一套轨迹存储。
 
-记录类型、payload 布局与 `StateAt` 的重建规则见[产物与内部格式](/docs/contributor/reference/run-formats)。
+记录类型、payload 布局与 `StateAt` 的重建规则见[产物与内部格式](/zh/docs/contributor/reference/run-formats)。
 
 ## runner 与 agentsession 为什么分层
 
@@ -123,7 +123,7 @@ Benchmark 的 `prompt` 在 `runOne` 开头拼到首轮用户输入前，作为�
 - LLM judge 通过 Model 目录解析协议与端点，结果可缓存。
 - 任一评分器运行错误时结果为 `error`，任一 fail 时结果为 `failed`。
 
-`report.Build` 按测评组合聚合 pass rate、pass@k、pass^k、mean score、cost、latency 与 error rate，并汇总每个 `scorer.<id>` 的均值与通过率。`report` 命令输出 Markdown、HTML、JSON 与 JUnit，JSON 契约见[仓库结构](/docs/contributor/reference/repository#报告输出)。
+`report.Build` 按测评组合聚合 pass rate、pass@k、pass^k、mean score、cost、latency 与 error rate，并汇总每个 `scorer.<id>` 的均值与通过率。`report` 命令输出 Markdown、HTML、JSON 与 JUnit，JSON 契约见[仓库结构](/zh/docs/contributor/reference/repository#报告输出)。
 
 终端输出按 TTY 分流。TTY 下 `eval` 与 `report` 共用一个交互式 TUI，运行屏完成后按 enter 进入报告屏。非 TTY 下 `eval` 向 stderr 输出结构化日志，`report` 保持 stdout 摘要与 `-o` 导出。
 

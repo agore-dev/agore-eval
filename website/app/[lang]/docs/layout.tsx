@@ -7,7 +7,7 @@ export default async function Layout({
   children,
 }: LayoutProps<'/[lang]/docs'>) {
   const { lang } = await params;
-  const base = lang === 'zh' ? '' : '/en';
+  const base = `/${lang}`;
   return (
     <DocsLayout
       tree={source.getPageTree(lang)}

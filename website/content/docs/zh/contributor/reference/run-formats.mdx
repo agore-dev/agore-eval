@@ -4,7 +4,7 @@ description: 评测运行目录、会话记录与版本锁定文件的存储格�
 icon: Box
 ---
 
-评测产物的文件格式面向工具与脚本作者。用户视角的运行与分发见[运行与报告](/docs/user/how-to-guides/operate/run-and-report)与[录制与回放](/docs/user/how-to-guides/operate/record-replay)。字段语义以 `internal/core`、`internal/store` 与 `internal/report` 的实现为准。
+评测产物的文件格式面向工具与脚本作者。用户视角的运行与分发见[运行与报告](/zh/docs/user/how-to-guides/operate/run-and-report)与[录制与回放](/zh/docs/user/how-to-guides/operate/record-replay)。字段语义以 `internal/core`、`internal/store` 与 `internal/report` 的实现为准。
 
 ## 评测运行目录布局
 
@@ -73,7 +73,7 @@ runs/<run-id>/
 
 ## `sessions/<id>/`
 
-每个评测用例、测评组合与重复次数的组合对应一个[会话记录（Session）](/docs/user/reference/glossary)目录：
+每个评测用例、测评组合与重复次数的组合对应一个[会话记录（Session）](/zh/docs/user/reference/glossary)目录：
 
 ```files
 runs/<run-id>/sessions/<session-id>/
@@ -193,7 +193,7 @@ LLM Proxy 写入 `model`、`tool.call`、`tool.result` 与 `usage`，MCP Gateway
 
 `Session.StateAt(seq)` 返回该 seq 对应的消息、工具调用与工作目录树。它不会重新执行 Agent，只重建录制时的状态。工作目录由最近一次快照加上其后的变更组成。
 
-回放的命令用法见用户文档[录制与回放](/docs/user/how-to-guides/operate/record-replay)。
+回放的命令用法见用户文档[录制与回放](/zh/docs/user/how-to-guides/operate/record-replay)。
 
 ## benchmark.lock.json
 
@@ -231,4 +231,4 @@ LLM Proxy 写入 `model`、`tool.call`、`tool.result` 与 `usage`，MCP Gateway
 
 `config` / `split` 只出现在 lock 中，代表运行时实际解析到的值。`benchmark.yaml` 不需要重复写。
 
-存在 lock 时，`eval` 与 `inspect` 会校验 `data` 与 `local` 两部分。行数或 hash 不匹配、或本地文件被修改而未重新封存时，运行直接失败。`benchmark sync --apply` 按 lock 中已有的 revision/ref 重新取数、重算全部 hash、写入 lock 并推进 `metadata.version`。ref 语法见 [CLI 参考](/docs/user/reference/cli#benchmark)。
+存在 lock 时，`eval` 与 `inspect` 会校验 `data` 与 `local` 两部分。行数或 hash 不匹配、或本地文件被修改而未重新封存时，运行直接失败。`benchmark sync --apply` 按 lock 中已有的 revision/ref 重新取数、重算全部 hash、写入 lock 并推进 `metadata.version`。ref 语法见 [CLI 参考](/zh/docs/user/reference/cli#benchmark)。

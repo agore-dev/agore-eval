@@ -48,7 +48,7 @@ icon: FolderTree
 | `internal/ci` | gate 策略、CI 环境识别、GitHub Check 与评论输出 |
 | `internal/inspect` | 只读检查报告、校验规则与文本、JSON、Markdown、SARIF 输出 |
 | `internal/mcptest` | 测试用 mock MCP Server 与 mock CLI Agent |
-| `internal/ui` | 公共 Table / Properties / FileTree / Steps / Status / Progress 与 Markdown/JSON 渲染（见 [终端 UI 组件](/docs/contributor/reference/ui-components)） |
+| `internal/ui` | 公共 Table / Properties / FileTree / Steps / Status / Progress 与 Markdown/JSON 渲染（见 [终端 UI 组件](/zh/docs/contributor/reference/ui-components)） |
 
 ## 依赖方向
 
@@ -101,4 +101,4 @@ Summary JSON 的顶层字段：
 
 `run` 保存运行元数据，关键字段包括 `id`、`evaluation`、`config_hash`、`started_at`、`finished_at`、`cells`、`trials` 与 `results_file`。`total` 是全部结果的聚合，`cells[].totals` 保持同一组字段。`results` 与 `sessions` 不进入 JSON 契约，逐条结果从 `results.jsonl` 读取。
 
-运行目录与记录格式见[产物与内部格式](/docs/contributor/reference/run-formats)，报告的用户侧用法见[运行与报告](/docs/user/how-to-guides/operate/run-and-report)。
+运行目录与记录格式见[产物与内部格式](/zh/docs/contributor/reference/run-formats)，报告的用户侧用法见[运行与报告](/zh/docs/user/how-to-guides/operate/run-and-report)。

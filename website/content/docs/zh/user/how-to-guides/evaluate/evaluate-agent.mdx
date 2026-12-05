@@ -15,7 +15,7 @@ flowchart LR
   P --> M
 ```
 
-开始前需要一个能通过校验的 Evaluation 与 Benchmark，生成方式见[运行内置示例评测](/docs/user/tutorials/first-eval)。
+开始前需要一个能通过校验的 Evaluation 与 Benchmark，生成方式见[运行内置示例评测](/zh/docs/user/tutorials/first-eval)。
 
 ## 接入内置 Agent
 
@@ -51,14 +51,14 @@ base:
   model: mock
 ```
 
-3. 执行 `agore-eval inspect eval.yaml`，输出中出现对应的[测评组合（Cell）](/docs/user/reference/glossary)即为接通。随后用 `agore-eval eval eval.yaml` 运行。
+3. 执行 `agore-eval inspect eval.yaml`，输出中出现对应的[测评组合（Cell）](/zh/docs/user/reference/glossary)即为接通。随后用 `agore-eval eval eval.yaml` 运行。
 
 两个常用设置：
 
 - 纯推理任务不需要文件工具。写 `tools: [none]` 关闭全部工具，并配合 `max_steps: 1` 让每题只发起一次模型调用。
-- `protocol: mock` 是零 Key 的[脚本化模型（Mock）](/docs/user/reference/glossary)，适合验证脚手架。真实评测时换成 OpenAI、Anthropic 或 Google 兼容模型。
+- `protocol: mock` 是零 Key 的[脚本化模型（Mock）](/zh/docs/user/reference/glossary)，适合验证脚手架。真实评测时换成 OpenAI、Anthropic 或 Google 兼容模型。
 
-Agent 字段与 `limits` 的完整含义见[定义文件参考](/docs/user/reference/config/definitions#agent)。
+Agent 字段与 `limits` 的完整含义见[定义文件参考](/zh/docs/user/reference/config/definitions#agent)。
 
 ## 接入外部 CLI Agent
 
@@ -87,9 +87,9 @@ limits:
 
 2. 在 Evaluation 中引用它，确保 Agent 维度有取值。`builtin` 与 `cli` 的硬性要求不同：前者必须有 Model 维度，后者必须提供 `driver.command`。
 
-3. 执行 `agore-eval inspect eval.yaml` 确认组合，再用 `agore-eval eval eval.yaml` 运行。命令在[评测用例（Case）](/docs/user/reference/glossary)的[工作目录（Workspace）](/docs/user/reference/glossary)中执行。
+3. 执行 `agore-eval inspect eval.yaml` 确认组合，再用 `agore-eval eval eval.yaml` 运行。命令在[评测用例（Case）](/zh/docs/user/reference/glossary)的[工作目录（Workspace）](/zh/docs/user/reference/glossary)中执行。
 
-`driver.command` 的每个元素与 `driver.env` 的值都是 Go template，每个[轮次（Turn）](/docs/user/reference/glossary)重新渲染。可用字段见[环境变量与模板](/docs/user/reference/config/environment#模板上下文)。
+`driver.command` 的每个元素与 `driver.env` 的值都是 Go template，每个[轮次（Turn）](/zh/docs/user/reference/glossary)重新渲染。可用字段见[环境变量与模板](/zh/docs/user/reference/config/environment#模板上下文)。
 
 :::warn
 `.Model.APIKey` 是真实密钥。不要把它渲染进会被日志记录的命令参数。
@@ -97,7 +97,7 @@ limits:
 
 ## 模型流量与预算
 
-`cli` Agent 的模型请求经本地 LLM Proxy 转发，因此请求与响应、工具调用、token 用量与成本都会被记录。`max_steps` 与 `max_usd` 在 Proxy 中实时检查，超限返回 HTTP 429 并取消当前评测用例。`timeout_s` 是整个评测用例的预算，评测用例 setup 与 Agent 共用。Proxy 的录制内容与限制语义见[Drivers 参考](/docs/user/reference/runtime/drivers#cli)。
+`cli` Agent 的模型请求经本地 LLM Proxy 转发，因此请求与响应、工具调用、token 用量与成本都会被记录。`max_steps` 与 `max_usd` 在 Proxy 中实时检查，超限返回 HTTP 429 并取消当前评测用例。`timeout_s` 是整个评测用例的预算，评测用例 setup 与 Agent 共用。Proxy 的录制内容与限制语义见[Drivers 参考](/zh/docs/user/reference/runtime/drivers#cli)。
 
 ## 比较多组条件
 
@@ -119,10 +119,10 @@ matrix:
     - memory
 ```
 
-`none` 表示该条件不启用的一组对照，不是自动计算的基准线。维度展开与组合规则见 [Evaluation 参考](/docs/user/reference/config/evaluation#matrix)。
+`none` 表示该条件不启用的一组对照，不是自动计算的基准线。维度展开与组合规则见 [Evaluation 参考](/zh/docs/user/reference/config/evaluation#matrix)。
 
 ## 下一步
 
-- 用文件与工作目录编写 Agent 任务：[编写评测用例](/docs/user/how-to-guides/benchmarks/cases)
-- 比较 Skill 或 MCP 的增益：[使用 Skill](/docs/user/how-to-guides/evaluate/use-skills) 与[使用 MCP](/docs/user/how-to-guides/evaluate/use-mcp)
-- 在 CI 中运行评测：[为 PR 加评测门禁](/docs/user/how-to-guides/operate/ci)
+- 用文件与工作目录编写 Agent 任务：[编写评测用例](/zh/docs/user/how-to-guides/benchmarks/cases)
+- 比较 Skill 或 MCP 的增益：[使用 Skill](/zh/docs/user/how-to-guides/evaluate/use-skills) 与[使用 MCP](/zh/docs/user/how-to-guides/evaluate/use-mcp)
+- 在 CI 中运行评测：[为 PR 加评测门禁](/zh/docs/user/how-to-guides/operate/ci)

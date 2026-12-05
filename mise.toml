@@ -83,5 +83,5 @@ run = "./dx docs-types"
 # ---------- Cleanup ----------
 
 [tasks.clean]
-description = "Clean bin/ runs/ website/.next"
+description = "Clean bin/ runs/ website/.next website/out"
 run = "./dx clean"

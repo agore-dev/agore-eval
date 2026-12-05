@@ -3,9 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "build": "next build",
+    "build": "next build && node scripts/check-static-assets.mjs",
     "dev": "next dev",
-    "start": "next start",
+    "preview": "npx --yes serve out",
     "types:check": "next typegen && tsc --noEmit"
   },
   "dependencies": {

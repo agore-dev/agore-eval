@@ -52,9 +52,9 @@ cost:
 
 ## 脚本化模型（Mock）
 
-[脚本化模型（Mock）](/docs/user/reference/glossary)在 `protocol: mock` 时不访问 models.dev，也不需要 API Key。它按 `mock:` 步骤列表返回工具调用或最终文本，用于 `init` 脚手架、框架自测与 `cli` Agent 的零 Key 演练。
+[脚本化模型（Mock）](/zh/docs/user/reference/glossary)在 `protocol: mock` 时不访问 models.dev，也不需要 API Key。它按 `mock:` 步骤列表返回工具调用或最终文本，用于 `init` 脚手架、框架自测与 `cli` Agent 的零 Key 演练。
 
-配置在 Model 维度的脚本化模型只评测模型协议本身，不运行 Agent 循环。框架按 `mock:` 顺序记录每个工具步骤，并取最后一个 `final` 作为回答。这类步骤可用于 `trajectory` 与 `contains` 等程序化[评分器（Scorer）](/docs/user/reference/glossary)，但模型不会真正执行工具。
+配置在 Model 维度的脚本化模型只评测模型协议本身，不运行 Agent 循环。框架按 `mock:` 顺序记录每个工具步骤，并取最后一个 `final` 作为回答。这类步骤可用于 `trajectory` 与 `contains` 等程序化[评分器（Scorer）](/zh/docs/user/reference/glossary)，但模型不会真正执行工具。
 
 ```yaml
 apiVersion: agore-eval/v2
@@ -102,7 +102,7 @@ matrix:
 - `cost.input` 与 `cost.output` 的单位是 USD / 1M tokens。
 - Model driver 计算 `usage.cost_usd`。
 - Agent 上报 token 数但未上报成本时，框架用解析后的 Model 价格补算。
-- [评审模型（Judge model）](/docs/user/reference/glossary)的成本单独计算后累加到结果。
+- [评审模型（Judge model）](/zh/docs/user/reference/glossary)的成本单独计算后累加到结果。
 
 ## Provider 兼容性
 

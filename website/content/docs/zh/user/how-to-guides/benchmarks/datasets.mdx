@@ -4,11 +4,11 @@ description: 从本地 JSONL 或 HuggingFace 数据集展开评测用例，并�
 icon: Database
 ---
 
-手写[评测用例（Case）](/docs/user/reference/glossary)适合少量题目。题目来自文件或数据集时，用 `data` 声明行数据源，再用 `cases` 模板把每一行渲染成一个评测用例。开始前需要：
+手写[评测用例（Case）](/zh/docs/user/reference/glossary)适合少量题目。题目来自文件或数据集时，用 `data` 声明行数据源，再用 `cases` 模板把每一行渲染成一个评测用例。开始前需要：
 
 - 一个 Benchmark 文件。
 - 本地 JSONL 文件，或可访问的 HuggingFace 数据集。
-- 至少一个[评分器（Scorer）](/docs/user/reference/glossary)，编写方式见[编写评分器](/docs/user/how-to-guides/benchmarks/write-scorers)。
+- 至少一个[评分器（Scorer）](/zh/docs/user/reference/glossary)，编写方式见[编写评分器](/zh/docs/user/how-to-guides/benchmarks/write-scorers)。
 
 ## 第 1 步：声明数据源
 
@@ -51,11 +51,11 @@ data:
 - `HF_ENDPOINT` 可以指向自托管镜像。
 - 拉取结果缓存在用户缓存目录，离线可复用。
 
-字段与取值见 [Benchmark 参考](/docs/user/reference/config/benchmark#data)。
+字段与取值见 [Benchmark 参考](/zh/docs/user/reference/config/benchmark#data)。
 
 ## 第 2 步：用模板渲染评测用例
 
-`cases` 的字符串字段支持两个模板变量：`.Row` 是当前行，所有字段已字符串化，`.RowIndex` 是从 0 开始的行号。可用的模板位置与字段见 [Benchmark 参考](/docs/user/reference/config/benchmark#cases)。
+`cases` 的字符串字段支持两个模板变量：`.Row` 是当前行，所有字段已字符串化，`.RowIndex` 是从 0 开始的行号。可用的模板位置与字段见 [Benchmark 参考](/zh/docs/user/reference/config/benchmark#cases)。
 
 评分器的 `args` 在评分时才渲染，那里使用 `.Case` 而不是 `.Row`：
 
@@ -66,7 +66,7 @@ scorers:
       value: "{{ .Case.Expected.answer }}"
 ```
 
-不写 `id` 时按 `case-N` 或 `row-N` 生成，展开后重复的 ID 会自动加 `#2`、`#3` 后缀。建议让模板产生稳定且唯一的 ID，便于在报告中定位。按 ID 或 tags 过滤数据见[运行与报告](/docs/user/how-to-guides/operate/run-and-report)。
+不写 `id` 时按 `case-N` 或 `row-N` 生成，展开后重复的 ID 会自动加 `#2`、`#3` 后缀。建议让模板产生稳定且唯一的 ID，便于在报告中定位。按 ID 或 tags 过滤数据见[运行与报告](/zh/docs/user/how-to-guides/operate/run-and-report)。
 
 ## 第 3 步：把整数答案转成选项字母
 
@@ -81,7 +81,7 @@ expected:
 
 ## 第 4 步：用 benchmark sync 固定版本
 
-数据集与上游评分器都会随时间变化。缺少[版本锁定（Benchmark lock）](/docs/user/reference/glossary)时，两次运行的分数差异可能来自数据，而不是[受测对象（subject under test）](/docs/user/reference/glossary)。版本锁定固定三件事：
+数据集与上游评分器都会随时间变化。缺少[版本锁定（Benchmark lock）](/zh/docs/user/reference/glossary)时，两次运行的分数差异可能来自数据，而不是[受测对象（subject under test）](/zh/docs/user/reference/glossary)。版本锁定固定三件事：
 
 - HuggingFace 数据集的 revision 与内容哈希。
 - 上游评分器仓库的版本与文件内容哈希。
@@ -114,10 +114,10 @@ agore-eval benchmark sync --apply ./my-benchmark@1.1.0  # 封存新版本
 
 `--apply` 按锁定记录中已有的 revision 重新取数、重算 hash 并写入，同时把 `metadata.version` 推进到目标版本。它不会自动把 revision 推进到最新。
 
-锁定文件的 JSON 结构属于工程细节，见贡献者文档[产物与内部格式](/docs/contributor/reference/run-formats)。`ref` 语法与全部参数见 [CLI 参考](/docs/user/reference/cli#benchmark)。
+锁定文件的 JSON 结构属于工程细节，见贡献者文档[产物与内部格式](/zh/docs/contributor/reference/run-formats)。`ref` 语法与全部参数见 [CLI 参考](/zh/docs/user/reference/cli#benchmark)。
 
 ## 下一步
 
 - 可运行示例：[数据示例](https://github.com/agore-dev/agore-eval/tree/main/examples/data)
 - 真实数据集：[tinyMMLU 示例](https://github.com/agore-dev/agore-eval/tree/main/examples/tiny-mmlu)（默认演示，100 题）与 [MathArena 示例](https://github.com/agore-dev/agore-eval/tree/main/examples/matharena-apex)（12 道极难题）
-- 在 CI 中作只读校验：[为 PR 加评测门禁](/docs/user/how-to-guides/operate/ci)
+- 在 CI 中作只读校验：[为 PR 加评测门禁](/zh/docs/user/how-to-guides/operate/ci)

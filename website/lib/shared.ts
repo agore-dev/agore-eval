@@ -1,4 +1,4 @@
-import { createGetUrl } from 'fumadocs-core/source';
+import { i18n } from './i18n';
 
 export const appName = 'Agore Eval';
 export const appDescription =
@@ -13,16 +13,36 @@ export const gitConfig = {
   branch: 'main',
 };
 
-const getContentUrl = createGetUrl(docsContentRoute);
+const getContentUrl = (segments: string[]) => `${docsContentRoute}/${segments.join('/')}`;
 
-export function getPageMarkdownUrl(page: { slugs: string[]; locale?: string }) {
-  const segments = [...page.slugs, 'content.md'];
-  return { segments, url: getContentUrl(segments, page.locale) };
+function localeSegments(page: { slugs: string[]; locale?: string }): string[] {
+  return page.locale ? [page.locale, ...page.slugs] : [...page.slugs];
 }
 
-const getImageUrl = createGetUrl(docsImageRoute);
+/**
+ * Split a locale prefix from a route's catch-all segments. Generated URLs for
+ * per-page assets/content always start with the locale (`/zh/...` or `/en/...`),
+ * while the route itself is mounted at the root.
+ */
+export function splitLocaleSegment(segments: string[]): {
+  locale: string;
+  segments: string[];
+} {
+  const [first, ...rest] = segments;
+  if (first && (i18n.languages as string[]).includes(first)) {
+    return { locale: first, segments: rest };
+  }
+  return { locale: i18n.defaultLanguage, segments };
+}
+
+export function getPageMarkdownUrl(page: { slugs: string[]; locale?: string }) {
+  const segments = [...localeSegments(page), 'content.md'];
+  return { segments, url: getContentUrl(segments) };
+}
+
+const getImageUrl = (segments: string[]) => `${docsImageRoute}/${segments.join('/')}`;
 
 export function getPageImageUrl(page: { slugs: string[]; locale?: string }) {
-  const segments = [...page.slugs, 'image.png'];
-  return { segments, url: getImageUrl(segments, page.locale) };
+  const segments = [...localeSegments(page), 'image.png'];
+  return { segments, url: getImageUrl(segments) };
 }

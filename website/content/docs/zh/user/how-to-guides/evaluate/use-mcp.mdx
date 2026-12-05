@@ -4,11 +4,11 @@ description: 把 stdio 或 HTTP MCP Server 接入评测，并校验工具调用�
 icon: Cable
 ---
 
-[MCP（Model Context Protocol）](/docs/user/reference/glossary)是向 Agent 提供工具与上下文的协议。评测 MCP 时，框架启动或连接 Server，通过本地 MCP Gateway 暴露标准 HTTP 端点，并记录每一次工具调用。开始前需要：
+[MCP（Model Context Protocol）](/zh/docs/user/reference/glossary)是向 Agent 提供工具与上下文的协议。评测 MCP 时，框架启动或连接 Server，通过本地 MCP Gateway 暴露标准 HTTP 端点，并记录每一次工具调用。开始前需要：
 
 - 一个 Agent 文件，driver 为 `builtin` 或 `cli`。
 - 一个可启动的 MCP Server：stdio 命令，或 HTTP 端点。
-- 一个 Benchmark 与至少一个[评分器（Scorer）](/docs/user/reference/glossary)。
+- 一个 Benchmark 与至少一个[评分器（Scorer）](/zh/docs/user/reference/glossary)。
 
 MCP 维度的两类 Server 经本地 Gateway 统一托管，再由 Agent 取得工具：
 
@@ -54,7 +54,7 @@ headers:
   Authorization: "Bearer <token>"
 ```
 
-`command` 与 `url` 二选一。`lifecycle: session`（默认）为每条结果单独启动 Server 并跨[轮次（Turn）](/docs/user/reference/glossary)保活，`run` 在整个[评测运行（Run）](/docs/user/reference/glossary)内共享同一个实例。字段与模板见 [定义文件参考](/docs/user/reference/config/definitions#mcp)。
+`command` 与 `url` 二选一。`lifecycle: session`（默认）为每条结果单独启动 Server 并跨[轮次（Turn）](/zh/docs/user/reference/glossary)保活，`run` 在整个[评测运行（Run）](/zh/docs/user/reference/glossary)内共享同一个实例。字段与模板见 [定义文件参考](/zh/docs/user/reference/config/definitions#mcp)。
 
 ## 第 2 步：让 Agent 获得 MCP 工具
 
@@ -105,7 +105,7 @@ MCP 需要 Agent 维度。Model 直连路径没有可挂载 MCP 工具的执行�
 
 ## 第 4 步：写工具调用期望
 
-工具名统一记为 `mcp:<server>/<tool>`。在[评测用例（Case）](/docs/user/reference/glossary)中写期望轨迹，再用 `trajectory` 评分器比对：
+工具名统一记为 `mcp:<server>/<tool>`。在[评测用例（Case）](/zh/docs/user/reference/glossary)中写期望轨迹，再用 `trajectory` 评分器比对：
 
 ```yaml
 cases:
@@ -125,7 +125,7 @@ scorers:
       match: in_order
 ```
 
-`tool: query` 同时匹配裸工具名与任意 `mcp:<server>/query`，`tool: mcp:memory/query` 只匹配该 Server 的工具。`args` 按子集匹配，`forbidden` 命中后直接判 0 分。完整匹配规则见[评分器参考](/docs/user/reference/runtime/scorers#trajectory)。
+`tool: query` 同时匹配裸工具名与任意 `mcp:<server>/query`，`tool: mcp:memory/query` 只匹配该 Server 的工具。`args` 按子集匹配，`forbidden` 命中后直接判 0 分。完整匹配规则见[评分器参考](/zh/docs/user/reference/runtime/scorers#trajectory)。
 
 ## 第 5 步：运行并查看报告
 
@@ -135,10 +135,10 @@ agore-eval eval eval.yaml
 agore-eval report latest
 ```
 
-`inspect` 列出的[测评组合（Cell）](/docs/user/reference/glossary)数由 Agent 维度、Model 维度与 MCP 维度共同决定。报告详情的 Trajectory 一节展示每次工具调用的顺序与参数。
+`inspect` 列出的[测评组合（Cell）](/zh/docs/user/reference/glossary)数由 Agent 维度、Model 维度与 MCP 维度共同决定。报告详情的 Trajectory 一节展示每次工具调用的顺序与参数。
 
 ## 下一步
 
-- 同时安装 Skill：[使用 Skill](/docs/user/how-to-guides/evaluate/use-skills)
-- 轨迹匹配的完整规则：[评分器参考](/docs/user/reference/runtime/scorers#trajectory)
+- 同时安装 Skill：[使用 Skill](/zh/docs/user/how-to-guides/evaluate/use-skills)
+- 轨迹匹配的完整规则：[评分器参考](/zh/docs/user/reference/runtime/scorers#trajectory)
 - 零 Key 的完整示例：[MCP 示例](https://github.com/agore-dev/agore-eval/tree/main/examples/mcp)

@@ -4,7 +4,7 @@ description: 在 GitHub Actions 中运行评测，并用 policy 决定 PR 是否
 icon: GitBranch
 ---
 
-`eval` 只记录评测结果，不因[评测用例（Case）](/docs/user/reference/glossary)失败而改变退出码。是否阻塞合并由 `ci gate` 的 policy 决定，PR 评论由 `ci comment` 生成。两条命令接入 GitHub Actions 后，形成一条完整的 PR 合并门禁。
+`eval` 只记录评测结果，不因[评测用例（Case）](/zh/docs/user/reference/glossary)失败而改变退出码。是否阻塞合并由 `ci gate` 的 policy 决定，PR 评论由 `ci comment` 生成。两条命令接入 GitHub Actions 后，形成一条完整的 PR 合并门禁。
 
 开始前需要：
 
@@ -40,7 +40,7 @@ rules:
     level: warning
 ```
 
-`metric` 取[评测运行（Run）](/docs/user/reference/glossary)的聚合摘要，包括 `pass_rate`、`mean_score`、`cost_usd`、`latency_ms` 与 `scorer.<id>`。`cell` 可选，按[测评组合（Cell）](/docs/user/reference/glossary)标签过滤。`mean_score` 与 `scorer.<id>` 的阈值同时接受 `[0,1]` 与 100 分制。可用[指标（Metric）](/docs/user/reference/glossary)见[Metrics 参考](/docs/user/reference/runtime/metrics)。
+`metric` 取[评测运行（Run）](/zh/docs/user/reference/glossary)的聚合摘要，包括 `pass_rate`、`mean_score`、`cost_usd`、`latency_ms` 与 `scorer.<id>`。`cell` 可选，按[测评组合（Cell）](/zh/docs/user/reference/glossary)标签过滤。`mean_score` 与 `scorer.<id>` 的阈值同时接受 `[0,1]` 与 100 分制。可用[指标（Metric）](/zh/docs/user/reference/glossary)见[Metrics 参考](/zh/docs/user/reference/runtime/metrics)。
 
 ## 第 2 步：放评测工作流
 

@@ -24,7 +24,7 @@ icon: Terminal
 
 | 参数 | 默认 | 说明 |
 |---|---|---|
-| `--out` | 默认产物目录 | [评测运行（Run）](/docs/user/reference/glossary)产物的根目录。 |
+| `--out` | 默认产物目录 | [评测运行（Run）](/zh/docs/user/reference/glossary)产物的根目录。 |
 | `--no-color` | `false` | 禁用颜色输出。 |
 
 ## init
@@ -62,15 +62,15 @@ agore-eval eval <evaluation.yaml> [flags]
 | 参数 | 默认 | 说明 |
 |---|---|---|
 | `--concurrency` | CPU 数，最多 8 | 并行结果数。 |
-| `--trials` | Evaluation 的 `trials` | 覆盖[重复次数（Trial）](/docs/user/reference/glossary)。 |
-| `--filter` | 空 | 正则，匹配[评测用例（Case）](/docs/user/reference/glossary) ID 或 tags。 |
+| `--trials` | Evaluation 的 `trials` | 覆盖[重复次数（Trial）](/zh/docs/user/reference/glossary)。 |
+| `--filter` | 空 | 正则，匹配[评测用例（Case）](/zh/docs/user/reference/glossary) ID 或 tags。 |
 | `--limit` | `0` | 过滤后只运行前 N 个评测用例，仅用于冒烟。 |
-| `--replay` | 空 | 用已有[评测运行（Run）](/docs/user/reference/glossary)的录制结果重新评分，不执行[受测对象（subject under test）](/docs/user/reference/glossary)。 |
+| `--replay` | 空 | 用已有[评测运行（Run）](/zh/docs/user/reference/glossary)的录制结果重新评分，不执行[受测对象（subject under test）](/zh/docs/user/reference/glossary)。 |
 | `--offline` | `false` | 只用缓存目录。没有缓存时自定义 Model 仍可运行。 |
-| `--keep-workspace` | `false` | 保留[评测用例（Case）](/docs/user/reference/glossary)的[工作目录（Workspace）](/docs/user/reference/glossary)。 |
+| `--keep-workspace` | `false` | 保留[评测用例（Case）](/zh/docs/user/reference/glossary)的[工作目录（Workspace）](/zh/docs/user/reference/glossary)。 |
 | `--quiet` | `false` | 不打印逐条进度。 |
 
-行为：TTY 下 `eval` 在交互式界面中运行，主区居中显示旋转指示、进度条与已用时间，结果实时写入[测评组合（Cell）](/docs/user/reference/glossary)矩阵。完成后自动切到报告屏，按 `q` 退出并打印终态摘要。非 TTY 环境（管道、CI）下 stdout 保持静默，逐条进度与汇总以结构化日志写入 stderr。脚本使用 `report --format json` 取数。
+行为：TTY 下 `eval` 在交互式界面中运行，主区居中显示旋转指示、进度条与已用时间，结果实时写入[测评组合（Cell）](/zh/docs/user/reference/glossary)矩阵。完成后自动切到报告屏，按 `q` 退出并打印终态摘要。非 TTY 环境（管道、CI）下 stdout 保持静默，逐条进度与汇总以结构化日志写入 stderr。脚本使用 `report --format json` 取数。
 
 退出码：`0` 运行完成，failed 或 error 结果也返回 0。`1` 执行层错误。`2` 参数或配置错误。
 
@@ -94,7 +94,7 @@ agore-eval inspect <evaluation.yaml>
 | `--offline` | `false` | 不访问 models.dev 或远端数据。 |
 | `--verbose` | `false` | 文本表格中显示稳定检查 ID。 |
 
-行为：默认做完整校验，覆盖 apiVersion、kind、维度取值、定义引用、driver、Skill、MCP、[评分器（Scorer）](/docs/user/reference/glossary)与[指标（Metric）](/docs/user/reference/glossary)，并展开数据源、校验[版本锁定（Benchmark lock）](/docs/user/reference/glossary)、解析每个 Model。`json` 输出遵循 `inspect/v1`，包含 environment、validation、summary 与逐项 checks。`sarif` 输出遵循 SARIF 2.1.0，可直接上传到 GitHub Code Scanning。
+行为：默认做完整校验，覆盖 apiVersion、kind、维度取值、定义引用、driver、Skill、MCP、[评分器（Scorer）](/zh/docs/user/reference/glossary)与[指标（Metric）](/zh/docs/user/reference/glossary)，并展开数据源、校验[版本锁定（Benchmark lock）](/zh/docs/user/reference/glossary)、解析每个 Model。`json` 输出遵循 `inspect/v1`，包含 environment、validation、summary 与逐项 checks。`sarif` 输出遵循 SARIF 2.1.0，可直接上传到 GitHub Code Scanning。
 
 退出码：`0` 无 error，`1` 存在 error 或 `--strict` 下存在 warning，`2` 参数、读取或渲染错误。
 
@@ -170,7 +170,7 @@ agore-eval ci comment [run] [flags]
 | `--dry-run` | `false` | 只渲染评论，不调用 GitHub。 |
 | `--output` | 空 | 把渲染结果写入文件。 |
 
-行为：`ci gate` 读取 gate policy 并创建或更新 GitHub Check Run。`ci comment` 按 marker 创建或更新 PR 评论。两者自动识别运行环境与 PR 编号，也支持显式参数。GitHub Actions 中上报 Check Run 与 PR 评论，其它 CI 输出文本或 JSON。完整用法见[在 CI 中运行](/docs/user/how-to-guides/operate/ci)。
+行为：`ci gate` 读取 gate policy 并创建或更新 GitHub Check Run。`ci comment` 按 marker 创建或更新 PR 评论。两者自动识别运行环境与 PR 编号，也支持显式参数。GitHub Actions 中上报 Check Run 与 PR 评论，其它 CI 输出文本或 JSON。完整用法见[在 CI 中运行](/zh/docs/user/how-to-guides/operate/ci)。
 
 退出码：`ci gate` 为 `0` 通过、`1` 规则违规、`2` 配置或读取错误。`ci comment` 为 `0` 完成、`1` GitHub 调用失败、`2` 参数或读取错误。
 

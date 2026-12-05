@@ -1,0 +1,7 @@
+# Cloudflare Pages redirects for the static documentation export.
+# The default locale (zh) is served under /zh; the bare root and legacy
+# unprefixed documentation URLs keep working.
+/ /zh 302
+/zh/docs /zh/docs/user 302
+/docs /zh/docs 302
+/docs/* /zh/docs/:splat 302

@@ -4,20 +4,20 @@ description: 框架向 Agent 注入一组环境变量，driver 与评分器的�
 icon: Braces
 ---
 
-运行信息沿两条路径到达配置：框架向 Agent 进程注入环境变量，配置字段中的模板在渲染时读取评测用例、Model 与测评组合的细节。前者影响[受测对象（subject under test）](/docs/user/reference/glossary)的运行时，后者影响 `driver.command`、`driver.env` 与评分器 `args` 的生成结果。
+运行信息沿两条路径到达配置：框架向 Agent 进程注入环境变量，配置字段中的模板在渲染时读取评测用例、Model 与测评组合的细节。前者影响[受测对象（subject under test）](/zh/docs/user/reference/glossary)的运行时，后者影响 `driver.command`、`driver.env` 与评分器 `args` 的生成结果。
 
 ## 注入的环境变量
 
-Agent 启动时继承父进程环境，再叠加以下变量。变量按运行、[评测用例（Case）](/docs/user/reference/glossary)、[测评组合（Cell）](/docs/user/reference/glossary)、Model、Skill 与 MCP 分组。`driver.env` 最后应用，可以覆盖同名变量。
+Agent 启动时继承父进程环境，再叠加以下变量。变量按运行、[评测用例（Case）](/zh/docs/user/reference/glossary)、[测评组合（Cell）](/zh/docs/user/reference/glossary)、Model、Skill 与 MCP 分组。`driver.env` 最后应用，可以覆盖同名变量。
 
 ### 运行、评测用例与测评组合
 
 | 变量 | 内容 |
 |---|---|
-| `AGORE_EVAL_RUN_ID` | 当前[评测运行（Run）](/docs/user/reference/glossary) ID。 |
-| `AGORE_EVAL_CASE_ID` | 当前[评测用例（Case）](/docs/user/reference/glossary) ID。 |
-| `AGORE_EVAL_CELL` | [测评组合（Cell）](/docs/user/reference/glossary)标签，如 `agent=solver model=mini mcp=memory`。 |
-| `AGORE_EVAL_WORKSPACE` | 当前[工作目录（Workspace）](/docs/user/reference/glossary)的绝对路径。 |
+| `AGORE_EVAL_RUN_ID` | 当前[评测运行（Run）](/zh/docs/user/reference/glossary) ID。 |
+| `AGORE_EVAL_CASE_ID` | 当前[评测用例（Case）](/zh/docs/user/reference/glossary) ID。 |
+| `AGORE_EVAL_CELL` | [测评组合（Cell）](/zh/docs/user/reference/glossary)标签，如 `agent=solver model=mini mcp=memory`。 |
+| `AGORE_EVAL_WORKSPACE` | 当前[工作目录（Workspace）](/zh/docs/user/reference/glossary)的绝对路径。 |
 
 ### Model
 
@@ -50,24 +50,24 @@ Agent 启动时继承父进程环境，再叠加以下变量。变量按运行�
 
 ## 模板上下文
 
-`driver.command`、`driver.env` 的值，以及[评分器（Scorer）](/docs/user/reference/glossary) `args` 的字符串，都使用 Go `text/template`，取值缺失会使渲染失败。模板键按命名空间分组：
+`driver.command`、`driver.env` 的值，以及[评分器（Scorer）](/zh/docs/user/reference/glossary) `args` 的字符串，都使用 Go `text/template`，取值缺失会使渲染失败。模板键按命名空间分组：
 
 <Tabs items={['评测用例与工作目录', '测评组合', 'Model', 'Skill', 'MCP']}>
 <Tab>
 
 | 键 | 含义 |
 |---|---|
-| `.Case.ID` | 当前[评测用例（Case）](/docs/user/reference/glossary) ID。 |
+| `.Case.ID` | 当前[评测用例（Case）](/zh/docs/user/reference/glossary) ID。 |
 | `.Case.Input` | 评测用例输入。 |
 | `.Case.Workspace` | 评测用例指定的 fixture 目录。 |
 | `.Case.Expected.<key>` | `expected` 中指定键的值。 |
 | `.Case.Tags` | 评测用例标签列表。 |
 | `.Case.Metadata.<key>` | `metadata` 中指定键的值。 |
-| `.Workspace` | 当前[工作目录（Workspace）](/docs/user/reference/glossary)的绝对路径。 |
-| `.Turn` | 当前[轮次（Turn）](/docs/user/reference/glossary)，从 1 开始。 |
-| `.SessionID` | 当前评测用例、测评组合与重复次数的[会话记录（Session）](/docs/user/reference/glossary) ID。 |
+| `.Workspace` | 当前[工作目录（Workspace）](/zh/docs/user/reference/glossary)的绝对路径。 |
+| `.Turn` | 当前[轮次（Turn）](/zh/docs/user/reference/glossary)，从 1 开始。 |
+| `.SessionID` | 当前评测用例、测评组合与重复次数的[会话记录（Session）](/zh/docs/user/reference/glossary) ID。 |
 | `.Input` | 当前轮次的输入。 |
-| `.Run.ID` | 当前[评测运行（Run）](/docs/user/reference/glossary) ID。 |
+| `.Run.ID` | 当前[评测运行（Run）](/zh/docs/user/reference/glossary) ID。 |
 | `.Agent.Name` | 当前 Agent 名称。 |
 | `.Benchmark.Name` | 当前 Benchmark 名称。 |
 | `.Env.NAME` | 进程环境变量 `NAME` 的值。 |
@@ -118,7 +118,7 @@ Agent 启动时继承父进程环境，再叠加以下变量。变量按运行�
 </Tab>
 </Tabs>
 
-[轮次（Turn）](/docs/user/reference/glossary)从 1 开始，`SessionID` 是当前评测用例、测评组合与[重复次数（Trial）](/docs/user/reference/glossary)的[会话记录（Session）](/docs/user/reference/glossary) ID。`cli` Agent 的 `driver.command` 与 `driver.env` 在每个轮次重新渲染，因此可以直接把当前输入放进命令行参数。
+[轮次（Turn）](/zh/docs/user/reference/glossary)从 1 开始，`SessionID` 是当前评测用例、测评组合与[重复次数（Trial）](/zh/docs/user/reference/glossary)的[会话记录（Session）](/zh/docs/user/reference/glossary) ID。`cli` Agent 的 `driver.command` 与 `driver.env` 在每个轮次重新渲染，因此可以直接把当前输入放进命令行参数。
 
 ## 模板函数
 

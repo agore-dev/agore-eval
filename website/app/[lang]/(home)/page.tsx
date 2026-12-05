@@ -22,7 +22,7 @@ import { BoundaryAnimation } from '@/components/landing/boundary-animation';
 export default async function HomePage({ params }: PageProps<'/[lang]'>) {
   const { lang } = await params;
   const isZh = lang === 'zh';
-  const href = (path: string) => (isZh ? path : `/en${path}`);
+  const href = (path: string) => `/${lang}${path}`;
 
   return (
     <main className="flex flex-1 flex-col">

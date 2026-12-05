@@ -4,11 +4,11 @@ description: 按单轮问答、多轮轨迹与工作目录判分三类场景，�
 icon: ListOrdered
 ---
 
-[评测用例（Case）](/docs/user/reference/glossary)声明[受测对象（subject under test）](/docs/user/reference/glossary)的输入序列与判分依据。开始前需要一个 Benchmark 文件和一个已确定的[评分器（Scorer）](/docs/user/reference/glossary)，评分器怎么选见[编写评分器](/docs/user/how-to-guides/benchmarks/write-scorers)。全部字段与取值见 [Benchmark 参考](/docs/user/reference/config/benchmark#cases)。
+[评测用例（Case）](/zh/docs/user/reference/glossary)声明[受测对象（subject under test）](/zh/docs/user/reference/glossary)的输入序列与判分依据。开始前需要一个 Benchmark 文件和一个已确定的[评分器（Scorer）](/zh/docs/user/reference/glossary)，评分器怎么选见[编写评分器](/zh/docs/user/how-to-guides/benchmarks/write-scorers)。全部字段与取值见 [Benchmark 参考](/zh/docs/user/reference/config/benchmark#cases)。
 
 ## 单轮问答
 
-最小形态是一个[轮次（Turn）](/docs/user/reference/glossary)加一个精确匹配评分器：
+最小形态是一个[轮次（Turn）](/zh/docs/user/reference/glossary)加一个精确匹配评分器：
 
 ```yaml
 apiVersion: agore-eval/v2
@@ -29,7 +29,7 @@ scorers:
 
 - `turns` 按顺序逐轮发给受测对象，单轮就是只有一个元素的列表。
 - `expected` 的结构由评分器约定，`exact` 从 `{{ .Case.Expected.answer }}` 读取期望值。
-- `id` 用于报告定位与 `--filter` 匹配，`tags` 同样参与过滤，见[运行与报告](/docs/user/how-to-guides/operate/run-and-report)。
+- `id` 用于报告定位与 `--filter` 匹配，`tags` 同样参与过滤，见[运行与报告](/zh/docs/user/how-to-guides/operate/run-and-report)。
 
 对引用该 Benchmark 的 Evaluation 执行 `agore-eval inspect eval.yaml`，输出出现 `cases 1`，说明用例已展开。
 
@@ -53,7 +53,7 @@ scorers:
       match: in_order
 ```
 
-期望轨迹写在每个轮次的 `trajectory` 下时逐轮比对，写在评测用例级时与全部轮次合并后的调用序列比对。匹配方式与参数见[评分器参考](/docs/user/reference/runtime/scorers#trajectory)。多轮评测要求 `builtin` 或 `cli` Agent，未声明 Agent 维度会在加载时报错。
+期望轨迹写在每个轮次的 `trajectory` 下时逐轮比对，写在评测用例级时与全部轮次合并后的调用序列比对。匹配方式与参数见[评分器参考](/zh/docs/user/reference/runtime/scorers#trajectory)。多轮评测要求 `builtin` 或 `cli` Agent，未声明 Agent 维度会在加载时报错。
 
 ## 工作目录与文件判分
 
@@ -74,14 +74,14 @@ scorers:
       contains: "syntax"
 ```
 
-`workspace` 指向一个目录，运行时复制到临时[工作目录（Workspace）](/docs/user/reference/glossary)，受测对象在其中读写。`setup` 在复制完成后、Agent 执行前由 runner 统一运行一次，对所有 driver 生效。评分器的文件路径相对工作目录解析。
+`workspace` 指向一个目录，运行时复制到临时[工作目录（Workspace）](/zh/docs/user/reference/glossary)，受测对象在其中读写。`setup` 在复制完成后、Agent 执行前由 runner 统一运行一次，对所有 driver 生效。评分器的文件路径相对工作目录解析。
 
-默认情况下临时[工作目录（Workspace）](/docs/user/reference/glossary)在结束后清理。需要事后检查时加 `--keep-workspace` 保留产物。
+默认情况下临时[工作目录（Workspace）](/zh/docs/user/reference/glossary)在结束后清理。需要事后检查时加 `--keep-workspace` 保留产物。
 
-题目格式与答案抽取是两个独立配置：`prompt` 决定题目如何呈现，`answer` 决定如何从响应中取出最终答案。两者的字段见 [Benchmark 参考](/docs/user/reference/config/benchmark#prompt)。
+题目格式与答案抽取是两个独立配置：`prompt` 决定题目如何呈现，`answer` 决定如何从响应中取出最终答案。两者的字段见 [Benchmark 参考](/zh/docs/user/reference/config/benchmark#prompt)。
 
 ## 下一步
 
-- 组合多个评分器：[编写评分器](/docs/user/how-to-guides/benchmarks/write-scorers)
-- 题目来自文件或数据集：[编写数据集](/docs/user/how-to-guides/benchmarks/datasets)
-- 主观质量评分：[配置 LLM 评审](/docs/user/how-to-guides/benchmarks/llm-judge)
+- 组合多个评分器：[编写评分器](/zh/docs/user/how-to-guides/benchmarks/write-scorers)
+- 题目来自文件或数据集：[编写数据集](/zh/docs/user/how-to-guides/benchmarks/datasets)
+- 主观质量评分：[配置 LLM 评审](/zh/docs/user/how-to-guides/benchmarks/llm-judge)
