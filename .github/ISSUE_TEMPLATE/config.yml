@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 安全漏洞（私密报告）
+    url: https://github.com/agore-dev/agore-eval/security/advisories/new
+    about: 请勿用公开 Issue 报告安全漏洞，参见 SECURITY.md
+  - name: 使用问题 / 讨论
+    url: https://github.com/agore-dev/agore-eval/discussions
+    about: 使用疑问与想法交流

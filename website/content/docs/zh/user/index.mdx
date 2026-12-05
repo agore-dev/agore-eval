@@ -1,0 +1,36 @@
+---
+title: 用户文档
+description: 按目标进入教程、操作指南、参考与解释。
+icon: BookOpen
+---
+
+import { BookOpen, GraduationCap, Lightbulb, ListChecks } from 'lucide-react';
+
+Agore Eval 是一个黑盒评测框架，回答一个具体的问题：Agent 或 Model 在真实任务中的表现如何。
+
+<ImageZoom
+  src="/docs/diagrams/workflow.svg"
+  width={848}
+  height={278}
+  alt="一次评测的两个步骤"
+  caption="两份配置，一次执行，一份报告"
+/>
+
+Benchmark 与 Evaluation 职责分明。[受测对象（subject under test）](/docs/user/reference/glossary)由 Agent、Model、Skill 与 MCP 四个维度声明，更换受测对象时 Benchmark 无需修改。
+
+四类文档各对应一种阅读目标，按目标进入即可。首次使用从教程开始，安装步骤与第一份报告都在其中。
+
+<Cards>
+  <Card title="教程" href="/docs/user/tutorials" icon={<GraduationCap />}>
+    从安装到生成第一份报告，一条可重复的路径。
+  </Card>
+  <Card title="操作指南" href="/docs/user/how-to-guides" icon={<ListChecks />}>
+    已明确目标时，直接查阅评测对象、编写 Benchmark 与运行分发的做法。
+  </Card>
+  <Card title="参考" href="/docs/user/reference" icon={<BookOpen />}>
+    每个命令与配置字段的完整清单。
+  </Card>
+  <Card title="解释" href="/docs/user/explanation" icon={<Lightbulb />}>
+    为什么这样设计，边界在哪里。
+  </Card>
+</Cards>

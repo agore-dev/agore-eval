@@ -1,0 +1,14 @@
+apiVersion: agore-eval/v2
+kind: Model
+metadata:
+  name: mock
+  description: Scripted zero-key model that exercises the MCP tools.
+protocol: mock
+mock:
+  - tool: set_value
+    args:
+      value: kept
+  - final: stored
+  - tool: get_value
+    args: {}
+  - final: "value=kept"

@@ -1,0 +1,124 @@
+---
+title: Evaluation
+description: Evaluation 的完整字段、维度展开与校验规则均以本页为准。
+icon: FileText
+---
+
+Evaluation 文件声明一次评测要执行的对象与条件组合，先看一份完整配置：
+
+```yaml
+apiVersion: agore-eval/v2
+kind: Evaluation
+metadata:
+  name: mcp-memory
+  version: "1"
+  description: Compare models and MCP servers on one benchmark
+definitions:
+  agents:
+    solver: ./agent.yaml
+  models:
+    mini: ./model-gpt-4o-mini.yaml
+    fast: models.dev:openai/gpt-4o-mini
+  skills:
+    pdf: ./skills/pdf
+  mcps:
+    memory: ./mcp.yaml
+  benchmarks:
+    tasks: ./benchmark.yaml
+base:
+  benchmark: tasks
+  agent: solver
+matrix:
+  model:
+    - mini
+    - fast
+  skill:
+    - none
+    - pdf
+  mcp:
+    - none
+    - memory
+trials: 2
+```
+
+Evaluation 声明[受测对象（subject under test）](/docs/user/reference/glossary)：哪些定义参与评测，哪些[维度（axis）](/docs/user/reference/glossary)固定、哪些展开。`base` 固定不变量，`matrix` 展开变量，两者合起来决定执行哪些[测评组合（Cell）](/docs/user/reference/glossary)。
+
+## 顶层字段
+
+| 字段 | 必填 | 说明 |
+|---|---|---|
+| `apiVersion` | 是 | 固定 `agore-eval/v2`。 |
+| `kind` | 是 | 固定 `Evaluation`。 |
+| `metadata.name` | 是 | Evaluation 名称。 |
+| `metadata.version` / `description` | 否 | 写入[评测运行（Run）](/docs/user/reference/glossary)的元数据。 |
+| `definitions` | 是 | 定义文件引用，至少包含 `benchmarks`。 |
+| `base` | 是 | 要固定的维度。 |
+| `matrix` | 否 | 要展开比较的维度。 |
+| `trials` | 否 | 每个[评测用例（Case）](/docs/user/reference/glossary)与[测评组合](/docs/user/reference/glossary)的[重复次数（Trial）](/docs/user/reference/glossary)，默认 1。 |
+
+未知字段会导致加载失败（严格 YAML）。
+
+## base
+
+| 字段 | 说明 |
+|---|---|
+| `benchmark` | 必填，必须是 `definitions.benchmarks` 中的名字。 |
+| `agent` | 固定 Agent。 |
+| `model` | 固定 Model，支持直接写 `provider/model`。 |
+| `skill` | 固定 Skill，省略等价于 `none`。 |
+| `mcp` | 固定 MCP，省略等价于 `none`。 |
+
+## matrix
+
+| 字段 | 说明 |
+|---|---|
+| `agent` | Agent 列表。 |
+| `model` | Model 列表，支持直接写 `provider/model`。 |
+| `skill` | Skill 列表，可包含 `none`。 |
+| `mcp` | MCP 列表，可包含 `none`。 |
+
+四个维度按列表展开，[评测任务（Job）](/docs/user/reference/glossary)的推导如下图。
+
+```mermaid
+flowchart LR
+  B["base 固定维度<br/>固定不变量"]
+  M["matrix 变量维度<br/>展开变量"]
+  C["测评组合（Cell）<br/>{Agent, Model, Skill, MCP, Benchmark}"]
+  J["评测任务<br/>测评组合 ×<br/>评测用例 × 重复次数"]
+  B --> C
+  M --> C
+  C --> J
+```
+
+测评组合数是各维度取值数的笛卡尔积，同一维度只能出现在 `base` 与 `matrix` 之一。
+
+## 维度与执行路径
+
+执行路径完全由维度组合推导：
+
+```mermaid
+flowchart TD
+  S["展开后的测评组合"] --> A{"有 Agent 维度？"}
+  A -- 是 --> E["由 Agent 执行<br/>builtin / cli"]
+  A -- 否 --> M{"有 Model 维度？"}
+  M -- 是 --> D["直连 Model 协议<br/>openai / anthropic / google"]
+  M -- 否 --> F["校验失败"]
+  N["Skill ≠ none 时<br/>必须有 Agent 维度"] -.-> A
+```
+
+`skill` 或 `mcp` 不是 `none` 时，Agent 维度必须有取值，因为 Skill 与 MCP 都要安装或挂载到 Agent 的执行环境。`builtin` Agent 同样必须有 Model 维度。
+
+## 校验规则
+
+加载时检查：
+
+1. `apiVersion`、`kind`、`metadata.name` 与 `base.benchmark`。
+2. 维度不重复、不冲突，名字都有定义（`model` 支持 `provider/model` 简写）。
+3. `agent` 与 `model` 至少有一个维度有取值。
+4. `builtin` Agent 必须有 Model 维度。
+5. Skill 与 MCP 需要 Agent 维度，且 Agent 声明对应的安装契约。
+6. Agent driver 合法，`cli` 必须有 `driver.command`。
+7. Model 的 protocol、id 与端点可解析，`protocol: mock` 至少有一个 mock 步骤。
+8. Skill 路径存在且是目录，`SKILL.md` 的 frontmatter name 与键名一致。
+9. MCP 的 `command` 与 `url` 二选一，`lifecycle` 取 `session` 或 `run`。
+10. Benchmark 有 cases 或 data、至少一个[评分器（Scorer）](/docs/user/reference/glossary)，[指标（Metric）](/docs/user/reference/glossary)名合法且 `scorer.<id>` 指向存在的评分器。

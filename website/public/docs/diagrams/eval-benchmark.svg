@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 868 398" width="868" height="398" font-family='-apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif'>
+<rect x="0" y="0" width="868" height="398" fill="#ffffff"/>
+<rect x="24" y="24" width="300" height="190" rx="12" fill="#a5d8ff" stroke="#1e1e1e" stroke-width="2"/>
+<text font-size="15" fill="#1e1e1e"><tspan x="174" y="124.9"></tspan></text>
+<text font-size="16" fill="#1e1e1e"><tspan x="74" y="60.16">Evaluation · 声明受测对象</tspan></text>
+<text font-size="14" fill="#1e1e1e"><tspan x="54" y="108.64">definitions：引用定义文件</tspan><tspan x="54" y="133.84">base：固定不变的维度</tspan><tspan x="54" y="159.04">matrix：要比较的变量维度</tspan></text>
+<rect x="544" y="24" width="300" height="190" rx="12" fill="#b2f2bb" stroke="#1e1e1e" stroke-width="2"/>
+<text font-size="15" fill="#1e1e1e"><tspan x="694" y="124.9"></tspan></text>
+<text font-size="16" fill="#1e1e1e"><tspan x="598" y="60.16">Benchmark · 声明评测方法</tspan></text>
+<text font-size="14" fill="#1e1e1e"><tspan x="574" y="105.24">data：题目数据来源</tspan><tspan x="574" y="127.64">cases：评测用例</tspan><tspan x="574" y="150.04">scorers：判分规则</tspan><tspan x="574" y="172.44">metrics：报告聚合口径</tspan></text>
+<path d="M 324 119 L 544 119" fill="none" stroke="#495057" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><polygon points="544,119 533,124.5 533,113.5" fill="#495057"/>
+<text font-size="13" fill="#495057"><tspan x="358" y="106.13">definitions.benchmarks</tspan></text>
+<rect x="284" y="284" width="300" height="90" rx="12" fill="#ffec99" stroke="#1e1e1e" stroke-width="2"/>
+<text font-size="15" fill="#1e1e1e"><tspan x="374" y="323.9">评测运行（Run）</tspan><tspan x="374" y="344.9">结果 · 录制 · 报告</tspan></text>
+<path d="M 174 214 L 324 299" fill="none" stroke="#495057" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><polygon points="324,299 311.72,298.36 317.14,288.79" fill="#495057"/>
+<path d="M 694 214 L 544 299" fill="none" stroke="#495057" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><polygon points="544,299 550.86,288.79 556.28,298.36" fill="#495057"/>
+</svg>

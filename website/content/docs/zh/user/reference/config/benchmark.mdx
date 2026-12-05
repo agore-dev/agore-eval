@@ -1,0 +1,176 @@
+---
+title: Benchmark
+description: 查询 Benchmark 各部分字段的取值、默认值与加载约束。
+icon: FlaskConical
+---
+
+Benchmark 只描述评测方法，不声明执行主体。字段默认值与约束以本页为准，编写流程见[编写 Benchmark](/docs/user/how-to-guides/benchmarks)。
+
+```yaml
+apiVersion: agore-eval/v2
+kind: Benchmark
+metadata:
+  name: echo
+  version: "1"
+data:
+  source: file
+  path: ./data.jsonl
+cases:
+  - id: "{{ .Row.id }}"
+    input: "{{ .Row.question }}"
+    workspace: ./fixtures/default
+    setup:
+      - "mkdir -p out"
+    expected:
+      answer: "{{ .Row.answer }}"
+    trajectory:
+      - tool: read_file
+        args:
+          path: "{{ .Row.input_path }}"
+    tags:
+      - smoke
+scorers:
+  - id: answer-exact
+    ref: exact
+    args:
+      value: "{{ .Case.Expected.answer }}"
+  - ref: trajectory
+    args:
+      match: in_order
+metrics:
+  - pass_rate
+  - mean_score
+  - cost_usd
+  - latency_ms
+  - scorer.answer-exact
+```
+
+## 字段
+
+| 字段 | 必填 | 说明 |
+|---|---|---|
+| `metadata.name` | 是 | Benchmark 名称。 |
+| `data` | 否 | 行数据源，与 `cases` 模板配合。 |
+| `prompt` | 否 | 拼在每个[评测用例（Case）](/docs/user/reference/glossary)首轮输入前的前置指令。 |
+| `answer` | 否 | 从[受测对象（subject under test）](/docs/user/reference/glossary)响应中抽取最终答案的规则。 |
+| `cases` | 否 | 静态评测用例，或数据展开模板。 |
+| `scorers` | 是 | 至少一个[评分器（Scorer）](/docs/user/reference/glossary)。 |
+| `metrics` | 否 | 默认 `pass_rate, mean_score, cost_usd, latency_ms`。 |
+
+`data` 与 `cases` 至少有一个。使用 `data` 时必须至少有一个评测用例模板。
+
+## prompt
+
+`prompt` 定义题目的呈现格式，不改变 Agent 自身的行为。运行时把 `prompt` 拼在每个[评测用例（Case）](/docs/user/reference/glossary)首轮输入之前，拼接式为 `prompt + "\n\n" + case.turns[0].input`。
+
+例如 MathArena 要求：
+
+```yaml
+prompt: |
+  Put your final answer within \boxed{}.
+```
+
+Agent 的 `driver.instruction` 只描述 Agent 自身行为，题目格式由 `prompt` 承担。
+
+## answer
+
+```yaml
+answer:
+  extract: boxed
+  fallback: last_integer
+```
+
+| 字段 | 说明 |
+|---|---|
+| `extract` | `boxed`、`answer_line`、`last_integer`、`choice` 或 `regex`。 |
+| `pattern` | `extract: regex` 时必填，取第一个捕获组，没有捕获组时取完整匹配。 |
+| `fallback` | 抽取为空时的退化策略，取值同 `extract`。 |
+
+抽取结果写入结果的 `answer` 字段，原始响应保留在 `final`。内置 `exact` 与 `regex` 优先比对 `answer`，缺少 `answer` 时退回比对 `final`。`file` 只读取[工作目录（Workspace）](/docs/user/reference/glossary)中的文件，不使用 `answer` 字段。
+
+`choice` 取响应中第一个独立的大写 A–D，适合 MMLU 这类以单个选项字母作答的题目：
+
+```yaml
+answer:
+  extract: choice
+```
+
+## data
+
+| 字段 | 说明 |
+|---|---|
+| `source` | `file` 或 `huggingface`。省略时按 `path` 或 `repo` 推断。 |
+| `path` | 本地 JSONL，相对 Benchmark 文件。 |
+| `repo` | HuggingFace 数据集 ID。 |
+| `config` / `split` | 可选，省略时从数据集元数据推断。 |
+| `limit` | 最大行数。 |
+
+HuggingFace 数据可以用[版本锁定（Benchmark lock）](/docs/user/reference/glossary)固定 revision 与行 hash。存在锁定时：
+
+- `config` / `split` 可以省略，运行时使用锁定记录的值。
+- 行数或 hash 不匹配会让运行失败，而不是静默使用新数据。
+- 不要同时设置 `data.limit`，否则无法用完整行 hash 校验。
+
+锁定文件的格式与 `benchmark sync` 的关系见贡献者文档[产物与内部格式](/docs/contributor/reference/run-formats)。
+
+## cases
+
+| 字段 | 说明 |
+|---|---|
+| `id` | 唯一 ID，省略时生成。 |
+| `input` | 单轮输入，与 `turns` 二选一。 |
+| `turns` | 多轮输入列表，与 `input` 二选一。 |
+| `workspace` | 可选 fixture 目录，复制到临时工作目录。 |
+| `setup` | 在 workspace 准备好后、Agent 执行前运行的 shell 命令列表，由 runner 对所有 driver 统一执行一次，字符串支持 `.Row` 模板。 |
+| `expected` | 任意键值，供执行器与评分器读取。 |
+| `trajectory` | 单轮期望工具轨迹，多轮可写在每个[轮次（Turn）](/docs/user/reference/glossary)里。 |
+| `tags` | 供 `--filter` 匹配。 |
+| `metadata` | 任意附加信息。 |
+
+数据驱动时，`id`、`input`、`turns[].input`、`workspace`、`setup`、`expected`、`trajectory` 与 `metadata` 的字符串值支持 `.Row` / `.RowIndex` 模板。
+
+### 多轮评测用例
+
+```yaml
+cases:
+  - id: two-turns
+    turns:
+      - input: "先查看目录"
+        trajectory:
+          - tool: list_dir
+            args:
+              path: "."
+      - input: "再总结"
+```
+
+单轮可以继续使用 `input`，等价于只有一个轮次的 `turns`。多轮评测用例只支持 `builtin` 与 `cli` 两类 Agent。
+
+## scorers
+
+```yaml
+scorers:
+  - id: answer-regex
+    ref: regex
+    args:
+      pattern: "{{ .Case.Expected.answer }}"
+```
+
+| 字段 | 说明 |
+|---|---|
+| `id` | 可选，评分器唯一标识。省略时等于 `ref`。[指标（Metric）](/docs/user/reference/glossary)名 `scorer.<id>` 使用该值。 |
+| `ref` | `exact`、`regex`、`file`、`trajectory`、`llm_judge` 或 `command`。 |
+| `args` | 评分器参数，字符串值支持模板。 |
+
+同一 Benchmark 内的 `id` 必须唯一。参数与行为见[评分器参考](/docs/user/reference/runtime/scorers)。
+
+## metrics
+
+支持的值见[指标参考](/docs/user/reference/runtime/metrics)。未知或重复的指标会在加载时失败，`scorer.<id>` 必须指向已定义的评分器 `id`。
+
+## 约束
+
+- Benchmark 不声明执行主体，执行路径由 Evaluation 的维度决定。
+- `answer.extract` 与 `answer.fallback` 只接受上面列出的策略。
+- 评分器的 `ref` 必须是内置评分器之一，`command` 用于外部判分程序。
+- 本地数据文件的内容计入配置哈希。
+- 存在版本锁定时，锁定内容也计入配置哈希。

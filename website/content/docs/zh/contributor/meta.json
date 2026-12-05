@@ -1,0 +1,6 @@
+{
+  "title": "贡献者文档",
+  "description": "从源码开发、扩展与发布",
+  "root": true,
+  "pages": ["index", "tutorials", "how-to-guides", "reference", "explanation"]
+}

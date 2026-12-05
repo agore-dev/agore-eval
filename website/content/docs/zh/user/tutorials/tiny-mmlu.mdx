@@ -1,0 +1,144 @@
+---
+title: 评测 tinyMMLU 数据集
+description: 用 tinyMMLU 的 100 道题完成 inspect、eval 与 report。
+icon: Play
+---
+
+本教程用真实的 tinyMMLU 数据集完成一次 Model 评测：校验、运行 100 题、生成报告。全程约 1–2 分钟，单次成本约 **$0.03（off-peak，peak 时段约 $0.06）**。
+
+开始前需要：已安装并位于 `PATH` 中的 `agore-eval`，一个 DeepSeek API Key，以及可以访问 HuggingFace 的网络。完成后应当得到一份含 100 条结果、0 个执行错误的报告，通过率与成本可直接阅读。分数会因模型采样略有波动，这属于正常现象。
+
+<Steps>
+
+<Step>
+
+## 准备示例目录
+
+下载 [tinyMMLU 示例](https://github.com/agore-dev/agore-eval/tree/main/examples/tiny-mmlu) 到本地工作目录，然后进入该目录。后续命令均在此执行。
+
+<Files>
+  <File name="eval.yaml" />
+  <File name="benchmark.yaml" />
+  <File name="agent-solver.yaml" />
+  <File name="model-deepseek-flash.yaml" />
+</Files>
+
+这四个文件分别是 Evaluation、Benchmark、Agent 与 Model 定义。示例随附[版本锁定（Benchmark lock）](/docs/user/reference/glossary)信息，运行时会校验数据集与本地文件，保证每次运行的题目完全一致。
+
+</Step>
+
+<Step>
+
+## 设置 API Key
+
+```zsh
+read -rs "DEEPSEEK_API_KEY?DeepSeek API key: "; export DEEPSEEK_API_KEY
+```
+
+确认变量已设置但不要打印值：
+
+```bash
+[ -n "$DEEPSEEK_API_KEY" ] && echo "key is set"
+```
+
+tinyMMLU 使用 HuggingFace 公开数据集，首次运行需要网络，不需要 `HF_TOKEN`。
+
+</Step>
+
+<Step>
+
+## 校验
+
+```bash
+agore-eval inspect eval.yaml
+```
+
+实际运行如下（真实拉取数据并校验版本锁定）：
+
+<ImageZoom
+  src="/docs/terminal/tiny-inspect.gif"
+  width={760}
+  height={380}
+  alt="tinyMMLU 校验的实际输出"
+  caption="inspect 的实际输出：100 个评测用例展开且与锁定内容匹配"
+/>
+
+看到 `100 cases` 且结果行为 `✓ valid`，表示 100 个[评测用例（Case）](/docs/user/reference/glossary)已展开且与锁定内容匹配。
+
+</Step>
+
+<Step>
+
+## 运行 100 题
+
+```bash
+agore-eval eval eval.yaml
+```
+
+TTY 下运行期间会显示交互式进度界面。完成后打印摘要，分数随采样波动：
+
+<Terminal title="运行摘要">...</Terminal>
+
+摘要包含结果数、通过率、平均分、成本与延迟。判断运行是否正常，看两处：
+
+- 结果数为 100，所有题目都已执行，没有中途遗漏。
+- 底部没有 `error`，模型、数据、答案抽取与判分的整个流程均正常。
+
+成本按 Model 配置的 off-peak 单价计算。运行在 peak 时段时，实际账单约为两倍。
+
+</Step>
+
+<Step>
+
+## 查看报告
+
+```bash
+agore-eval report latest
+```
+
+<ImageZoom
+  src="/docs/tui-explorer.png"
+  width={1150}
+  height={680}
+  alt="Agore Eval Explorer"
+  caption="Explorer：逐条结果、维度与过滤。截图为 3 题冒烟，正式运行 100 题"
+/>
+
+报告屏有三个视图：Overview 汇总运行[指标（Metric）](/docs/user/reference/glossary)，Explorer 逐条浏览结果，Failures 集中失败项。需要把完整报告交给他人时，写到文件再打开：
+
+```bash
+agore-eval report latest -o report.md
+```
+
+完整报告的 Details 中可以看到：
+
+- `Input`：数据集提供的格式化题目文本。
+- `Final`：模型的原始输出。
+- `Answer`：按 Benchmark 的 `answer` 规则从响应中抽取的最终答案。这里用 `choice` 取选项字母，抽取规则详见 [Benchmark 参考](/docs/user/reference/config/benchmark#answer)。
+- `Scores`：`exact` 的判定结果。
+
+</Step>
+
+</Steps>
+
+## 如果失败
+
+- `inspect` 报 `data hash ... does not match`，说明本地数据与锁定版本不一致。先执行 `agore-eval benchmark sync ./` 查看差异，确认后再决定是否封存。
+- 摘要中出现 `error`，依次检查 Key 是否有效、网络是否可达、数据集是否拉取成功，以及 `answer` 抽取规则是否匹配模型输出。
+
+## 可选：导出报告
+
+需要分享或供脚本消费时，导出 HTML 或 JSON：
+
+```bash
+agore-eval report latest --format html -o report.html
+agore-eval report latest --format json -o report.json
+```
+
+HTML 适合分享，JSON 适合脚本消费。两种格式与终端报告使用同一份聚合结果。
+
+## 下一步
+
+- 想先花不到一美分验证 Key 与流程：[低成本冒烟评测](/docs/user/how-to-guides/operate/run-low-cost-smoke)
+- 想理解为什么默认演示选 tinyMMLU：[关于默认演示](/docs/user/explanation/default-demo)
+- 想评测更难的数据集：[MathArena Apex 示例](https://github.com/agore-dev/agore-eval/tree/main/examples/matharena-apex)

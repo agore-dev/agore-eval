@@ -1,0 +1,74 @@
+---
+title: 使用 Skill
+description: 安装 Skill 到 Agent 工作目录，路径通过环境变量提供给 Agent。
+icon: Puzzle
+---
+
+Skill 是 Agent 的可复用能力包，通常是一个包含 `SKILL.md` 的目录。框架完成复制与注入两步：把 Skill 目录复制进[工作目录（Workspace）](/docs/user/reference/glossary)，再通过环境变量把安装路径交给 Agent。如何读取与使用则由 Agent 自身决定。开始前需要：
+
+- 一个 Skill 目录，通常包含 `SKILL.md`。
+- 一个 `builtin` 或 `cli` Agent 文件，用来声明安装契约。
+- 一个 Benchmark 与至少一个[评分器（Scorer）](/docs/user/reference/glossary)。
+
+## 第 1 步：定义 Skill
+
+Skill 直接指向目录，不需要包装 YAML：
+
+```yaml
+definitions:
+  skills:
+    pdf: ./skills/pdf
+```
+
+存在 `SKILL.md` 时，frontmatter 的 `name` 必须与 `definitions` 中的键名一致。
+
+## 第 2 步：在 Agent 中声明安装位置
+
+```yaml
+skills:
+  install: .agore-eval/skills   # 相对工作目录的安装目录
+  env: SKILL_DIR                # 指向 <workspace>/<install>/<skill-name>
+```
+
+`install` 必须是相对路径，不能逃出工作目录。运行时框架把 Skill 目录复制到 `<workspace>/<install>/<skill 名>`，把该绝对路径写入 `skills.env` 指定的变量，并同时注入 `AGORE_EVAL_SKILL` 与 `AGORE_EVAL_SKILL_DIR`。
+
+## 第 3 步：声明 Skill 维度
+
+把 `none` 与目标 Skill 放进变量维度，比较安装前后的差异：
+
+```yaml
+base:
+  benchmark: pdf-tasks
+  agent: solver
+matrix:
+  skill:
+    - none
+    - pdf
+```
+
+`none` 表示不安装 Skill 的一组条件。报告只展示各组的指标，不会自动计算差值。Skill 与 MCP 一样，需要 Agent 维度。
+
+## 第 4 步：验证安装结果
+
+用 `file` 评分器检查安装后的文件：
+
+```yaml
+scorers:
+  - ref: file
+    args:
+      path: .agore-eval/skills/pdf/SKILL.md
+```
+
+```bash
+agore-eval inspect eval.yaml
+agore-eval eval eval.yaml
+agore-eval report latest
+```
+
+`SKILL.md` 的格式与内容质量由 Skill 开发者负责，框架只验证安装结果。
+
+## 下一步
+
+- 让 Agent 调用工具：[使用 MCP](/docs/user/how-to-guides/evaluate/use-mcp)
+- 编写带工作目录的评测用例：[编写评测用例](/docs/user/how-to-guides/benchmarks/cases)
+- 可运行示例：[Skill 示例](https://github.com/agore-dev/agore-eval/tree/main/examples/skill)

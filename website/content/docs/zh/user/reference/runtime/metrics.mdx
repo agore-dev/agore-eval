@@ -1,0 +1,93 @@
+---
+title: Metrics
+description: 报告指标的算法、展示口径与 `scorer.<id>` 的计算方式以本页为准。
+icon: ListChecks
+---
+
+Benchmark 的 `metrics` 决定报告表格列，[指标（Metric）](/docs/user/reference/glossary)由结果的状态、分数、重复与用量聚合而来，未知或重复的指标名会在加载时报错。
+
+## 指标
+
+| 指标 | 含义 | 算法 |
+|---|---|---|
+| `pass_rate` | 通过率 | `passed / (results - skipped)` |
+| `pass@k` | 至少一次通过的比例 | 每个[评测用例（Case）](/docs/user/reference/glossary)至少一次通过计 1，其余计 0，对所有评测用例取平均 |
+| `pass^k` | k 次独立采样全部通过的概率 | 每个评测用例按 `(通过次数 / 有效重复数)^k` 计算，再取平均 |
+| `mean_score` | 平均分 | 所有非 skipped [评分器（Scorer）](/docs/user/reference/glossary)取值的平均 |
+| `cost_usd` | 总成本 | 所有结果的 `usage.cost_usd` 之和 |
+| `latency_ms` | 平均延迟 | 所有结果 `usage.latency_ms` 的平均 |
+| `error_rate` | 错误率 | `errors / results` |
+| `scorer.<id>` | 自定义评分器均值 | 指定评分器所有非 skipped 取值的平均 |
+
+`pass@k` 与 `pass^k` 只在[重复次数（Trial）](/docs/user/reference/glossary)大于 1 时有区分意义。`k` 取全部结果中实际出现的最大重复序号。
+
+这两个指标采用简化定义：
+
+- `pass@k` 是每个评测用例至少通过 1 次的比率。
+- `pass^k` 用 `(通过次数 / 有效重复数)^k` 估计 k 次独立采样全部通过的概率。
+
+简化定义不等同于业界无偏 pass@k 估计。后者按组合数校正有限样本偏差，本项目不复现该估计。
+
+## 自定义评分器指标
+
+```yaml
+scorers:
+  - id: unit-test
+    ref: command
+    args:
+      command:
+        - ./run-tests.sh
+  - id: format
+    ref: regex
+    args:
+      pattern: "^\\d+$"
+
+metrics:
+  - pass_rate
+  - mean_score
+  - scorer.unit-test
+  - scorer.format
+```
+
+`scorer.<id>` 中的 `<id>` 必须是同一 Benchmark 中已定义的评分器 `id`。省略 `id` 时使用 `ref`。
+
+`scorer.<id>` 的总计按以下口径计算：
+
+- 聚合范围：全部非 skipped 结果，跨[测评组合（Cell）](/docs/user/reference/glossary)合并。
+- 权重：每个结果等权，结果数不等的测评组合按结果数加权，不取各组合均值的简单平均。
+- JSON 位置：`total` 与 `cells[].totals` 不包含 `scorer.<id>` 字段，`cells[].scorers` 保存每个测评组合的评分器统计，总计列由 HTML、Markdown、CI 评论与 `ci gate` 从全部结果计算。
+
+## 展示口径
+
+展示层统一使用 100 分制：
+
+- `mean_score` 与 `scorer.<id>` 显示为 `0.0` 到 `100.0`，保留一位小数，不带百分号。
+- `pass_rate`、`pass@k`、`pass^k` 与 `error_rate` 显示为百分数，保留一位小数。
+- `cost_usd` 显示为美元金额，`latency_ms` 显示为毫秒。
+
+`report --format json` 保留 `[0,1]` 原始值。终端、Markdown 与 HTML 报告会换算为 100 分制展示。
+
+## 默认
+
+```yaml
+metrics:
+  - pass_rate
+  - mean_score
+  - cost_usd
+  - latency_ms
+```
+
+## 结果状态如何决定
+
+- driver 返回错误时结果为 `error`。
+- 任一评分器运行出错时结果为 `error`。
+- 所有评分器都 skipped 或 pending 时结果为 `skipped`。
+- 任一评分器判定为 fail 时结果为 `failed`。
+- 其余结果为 `passed`。
+
+## 报告与 CI
+
+- Markdown 与 HTML 的矩阵表按指标列展开。
+- JSON 报告的 `total` 与每个 `cells[].totals` 包含内置指标字段。`scorer.<id>` 不在其中，改从 `cells[].scorers` 读取每个测评组合的评分器统计。
+- JUnit 按测评组合生成 testsuite，failed 记为 `<failure>`，error 记为 `<error>`，skipped 记为 `<skipped>`。
+- `ci gate` 的规则可以使用同一组指标名，`scorer.<id>` 与 `mean_score` 的阈值同时接受 `[0,1]` 与 100 分制写法。

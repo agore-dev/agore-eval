@@ -1,0 +1,134 @@
+---
+title: 运行内置示例评测
+description: 用 init 生成的 Evaluation 依次执行 inspect、eval 与 report。
+icon: Play
+---
+
+本教程用内置示例走一遍完整评测：生成配置、校验、运行、查看报告。全程不需要 API Key，也不需要克隆仓库，约一分钟即可完成。开始前确认 `agore-eval` 已安装并位于 `PATH` 中，并在一个空目录中执行。
+
+<Steps>
+
+<Step>
+
+## 生成评测文件
+
+执行 `init`，在当前目录生成可运行的配置：
+
+```bash
+agore-eval init
+```
+
+```files
+.
+├── eval.yaml
+├── agent-builtin.yaml
+├── model-mock.yaml
+└── benchmark.yaml
+```
+
+<ImageZoom
+  src="/docs/terminal/first-init.gif"
+  width={760}
+  height={280}
+  alt="agore-eval init 的实际输出"
+  caption="init 的实际输出：生成四个文件并打印后续步骤"
+/>
+
+四个文件分别是 Evaluation、Agent、Model 与 Benchmark 定义。生成的 `eval.yaml` 摘录如下：
+
+```yaml
+apiVersion: agore-eval/v2
+kind: Evaluation
+metadata:
+  name: first-eval
+definitions:
+  agents:
+    agore-eval: ./agent-builtin.yaml
+  models:
+    mock: ./model-mock.yaml
+  benchmarks:
+    first: ./benchmark.yaml
+base:
+  benchmark: first
+  agent: agore-eval
+  model: mock
+trials: 1
+```
+
+`base.model: mock` 指定[脚本化模型（Mock）](/docs/user/reference/glossary)，因此全程不需要 API Key。`trials: 1` 表示每个组合只运行一次，调大后同一[评测用例（Case）](/docs/user/reference/glossary)会重复执行，用于观察采样波动。字段含义见 [Evaluation 参考](/docs/user/reference/config/evaluation)。
+
+</Step>
+
+<Step>
+
+## 校验
+
+```bash
+agore-eval inspect eval.yaml
+```
+
+校验只读取配置，不运行 Agent。输出列出 Benchmark、矩阵、组合数与评测用例数，并完成模型解析：
+
+<ImageZoom
+  src="/docs/terminal/first-inspect.gif"
+  width={760}
+  height={380}
+  alt="agore-eval inspect 的实际输出"
+  caption="inspect 的实际输出：属性表与展开后的组合"
+/>
+
+结果行出现 `✓ valid` 即表示校验通过。
+
+</Step>
+
+<Step>
+
+## 运行
+
+```bash
+agore-eval eval eval.yaml
+```
+
+TTY 下会先显示居中的进度界面：旋转指示、进度条、百分比与已用时间。完成后自动切到报告屏，按 `q` 退出，stdout 打印矩阵摘要、运行 ID、下一步提示与结论：
+
+<ImageZoom
+  src="/docs/terminal/first-eval.gif"
+  width={860}
+  height={620}
+  alt="agore-eval eval 的实际运行录屏"
+  caption="eval 的实际运行：居中的进度界面，完成后进入报告屏，按 q 后打印终态摘要"
+/>
+
+摘要中的 `pass_rate 100.0%` 表示唯一的结果通过了判分。[评测运行（Run）](/docs/user/reference/glossary)以运行 ID 标识，`report latest` 引用最近一次运行。
+
+</Step>
+
+<Step>
+
+## 查看报告
+
+```bash
+agore-eval report latest
+```
+
+<ImageZoom
+  src="/docs/tui-overview.png"
+  width={1150}
+  height={680}
+  alt="Agore Eval 报告屏"
+  caption="Overview：运行状态、通过率与成本"
+/>
+
+报告屏出现 Overview、Explorer 与 Failures 三个视图，说明从配置到报告的整条链路工作正常。`report` 支持 `--format md|html|json|junit`，也可以用 `-o report.html` 写入文件。
+
+</Step>
+
+</Steps>
+
+## 接下来
+
+至此，零 Key 条件下的完整流程已全部执行过一遍，报告也已生成。后续可以按以下顺序深入：
+
+- 用真实的 tinyMMLU 数据集评测模型：[评测 tinyMMLU 数据集](/docs/user/tutorials/tiny-mmlu)
+- 了解 Agent 与 Model 两类受测对象的接入差异：[评测对象](/docs/user/how-to-guides/evaluate)
+- 查看仓库中其它可运行示例：[示例](/docs/user/reference/examples)

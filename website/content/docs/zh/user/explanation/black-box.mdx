@@ -1,0 +1,53 @@
+---
+title: 黑盒边界
+description: Driver 只能观察受测对象在边界上留下的证据，内部实现始终不可见。
+icon: Eye
+---
+
+黑盒评测的价值与限制来自同一条原则：框架只观察[受测对象（subject under test）](/docs/user/reference/glossary)的交付物与边界流量，不进入其内部。理解这条边界，才能正确解读报告中的分数与成本。
+
+<ImageZoom
+  src="/docs/diagrams/blackbox-boundary.svg"
+  width={848}
+  height={448}
+  alt="黑盒边界：四条可观察通道与不可观察的内部"
+  caption="框架通过四条通道观察 Agent，内部推理始终在边界之外"
+/>
+
+## 能观察什么
+
+框架可以观察四类外部证据：
+
+- **进程行为**：退出码、stdout、stderr 与耗时。
+- **LLM Proxy**：`cli` Agent 的模型请求、响应、token 用量与成本。
+- **MCP Gateway**：MCP 工具的调用参数、返回结果与耗时。
+- **文件系统**：[工作目录（Workspace）](/docs/user/reference/glossary)中的文件，供 `file` 与 `command` [评分器（Scorer）](/docs/user/reference/glossary)检查。
+
+## 不能观察什么
+
+边界同样清晰：
+
+- Agent 的内部推理链与私有工具调用，除非它通过模型请求、MCP 调用或文件主动暴露。
+- 不经过本地代理的网络请求细节。
+- Agent 内部自行维护、未上报的状态。
+
+## 为什么不做侵入式埋点
+
+评测以真实交付的产品为受测对象，因此确立三条界线：
+
+- 不要求 Agent 接入 SDK。
+- 不修改 Agent 运行时。
+- 评测 Model 时不接管其直连路径。
+
+LLM Proxy 与 MCP Gateway 只接管 `cli` Agent 与 MCP 条件的边界流量，不进入 Agent 内部。埋点式观测能拿到更细的轨迹，但受测对象可能因此失真。
+
+黑盒边界不排斥结构化记录。[会话记录（Session）](/docs/user/reference/glossary)照常保存：`builtin` Agent 把 function call 与 result 映射为语义记录，`cli` Agent 的代理流量被解析为模型、工具与用量记录。`trajectory` 评分器基于这些记录匹配期望轨迹。
+
+## 隔离
+
+观测之外，框架保证每个组合互不干扰：
+
+- 每个[评测用例（Case）](/docs/user/reference/glossary)、[测评组合（Cell）](/docs/user/reference/glossary)与[重复次数（Trial）](/docs/user/reference/glossary)使用独立的临时工作目录。
+- Skill 只复制进工作目录，不污染源目录。
+- MCP Server 的 `session` 生命周期为每个组合独立启动，`run` 生命周期在[评测运行（Run）](/docs/user/reference/glossary)内共享。
+- 临时工作目录默认在运行结束后清理，需要保留时在 `eval` 上加 `--keep-workspace`。

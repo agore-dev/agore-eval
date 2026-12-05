@@ -1,0 +1,87 @@
+# mise orchestration layer: tasks are thin wrappers over ./dx subcommands; [tools] supplies the toolchain (go/node).
+# Commands live in the root dx script (single source of truth); run ./dx help for all atomic commands.
+
+[tools]
+go = "1.26.10" # ADK Go v2.8 requires Go 1.26.10+
+node = "20"  # docs site requires Node.js 20+
+vhs = "0.12" # terminal demo recording (demo/demo.tape -> README GIF)
+
+# ---------- Build and quality ----------
+
+[tasks.build]
+description = "Build the agore-eval single binary"
+run = "./dx build"
+
+[tasks.test]
+description = "Run tests (arguments pass through: mise run test -race ./...)"
+raw = true
+run = "./dx test"
+
+[tasks.vet]
+description = "go vet ./..."
+alias = ["lint"]
+run = "./dx vet"
+
+[tasks.fmt]
+description = "Format cmd and internal with gofmt"
+run = "./dx fmt"
+
+[tasks.check]
+description = "Local CI rehearsal: vet + test + build"
+run = "./dx check"
+
+[tasks.release-check]
+description = "Pre-release checks: Go/docs/examples/lock/skills/working tree"
+run = "./dx release-check"
+
+# ---------- Evaluation ----------
+
+[tasks.eval]
+description = "Pass through to agore-eval subcommands: mise run eval <args...>"
+raw = true
+run = "./dx eval"
+
+[tasks.inspect]
+description = "Check the Evaluation environment and validation result: mise run inspect <eval.yaml>"
+raw = true
+run = "./dx inspect"
+
+[tasks.report]
+description = "Render the report of a saved run: mise run report latest --format md"
+raw = true
+run = "./dx report"
+
+[tasks.models]
+description = "View or refresh the models.dev catalog: mise run models show"
+raw = true
+run = "./dx models"
+
+# ---------- Demo ----------
+
+[tasks.demo]
+description = "Record the README demo GIF (vhs; script in demo/demo.tape)"
+run = "./dx demo"
+
+# ---------- Docs site ----------
+
+[tasks.docs-install]
+description = "Install docs site dependencies"
+run = "./dx docs-install"
+
+[tasks.docs-dev]
+description = "Start the docs site dev server (http://localhost:3000)"
+run = "./dx docs-dev"
+
+[tasks.docs-build]
+description = "Build the docs site"
+run = "./dx docs-build"
+
+[tasks.docs-types]
+description = "Type-check the docs site"
+run = "./dx docs-types"
+
+# ---------- Cleanup ----------
+
+[tasks.clean]
+description = "Clean bin/ runs/ website/.next"
+run = "./dx clean"

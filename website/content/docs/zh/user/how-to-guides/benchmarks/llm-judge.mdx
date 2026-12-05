@@ -1,0 +1,56 @@
+---
+title: 配置 LLM 评审
+description: 用 llm_judge 做主观质量评分。
+icon: Sparkles
+---
+
+程序化[评分器（Scorer）](/docs/user/reference/glossary)无法覆盖主观质量判断时，可以使用 `llm_judge`。它把任务、最终输出、工具调用证据与评分标准（rubric）发给[评审模型（Judge model）](/docs/user/reference/glossary)，返回 0 到 1 的分数。
+
+## 基本用法
+
+```yaml
+scorers:
+  - ref: llm_judge
+    args:
+      rubric: |
+        判断回答是否正确、完整，并遵守“只输出数字”的要求。
+      samples: 2
+      model: openai/gpt-4o-mini
+```
+
+## 配置
+
+评审模型通过 `model` 或 `models` 指定，支持 `provider/model` 引用与 OpenAI、Anthropic、Google 协议。未指定时读取环境变量：
+
+| 变量 | 默认 |
+|---|---|
+| `AGORE_EVAL_JUDGE_BASE_URL` | `https://api.openai.com/v1` |
+| `AGORE_EVAL_JUDGE_MODEL` | `gpt-4o-mini` |
+| `AGORE_EVAL_JUDGE_API_KEY` | 缺省使用 `OPENAI_API_KEY` |
+
+未配置密钥时评分器返回 `skipped`，结果不会因为评审缺失而失败。
+
+## args
+
+| 字段 | 说明 |
+|---|---|
+| `rubric` | 评分标准，可以是内联文本或可读文件路径。 |
+| `samples` | 采样次数，默认 1，取平均分。 |
+| `model` | 单个评审模型，`provider/model` 形式。 |
+| `models` | 评审模型列表，多个模型的分数取平均。 |
+
+## 成本与缓存
+
+- 评审的 token 成本按模型价格估算，并累加到结果的 `cost_usd`。
+- 相同 prompt 的评分会缓存，跨[评测运行（Run）](/docs/user/reference/glossary)复用。
+
+## 稳定性建议
+
+- rubric 写清什么算通过，避免只写“回答要好”。
+- 对确定性任务优先使用程序化评分器。评审模型只承担无法用规则表达的主观判断。
+- 设置 `samples: 2` 或更多，以降低单次采样的波动。
+
+## 下一步
+
+- 组合多个评分器：[编写评分器](/docs/user/how-to-guides/benchmarks/write-scorers)
+- 把评审分数纳入报告列：[定义指标](/docs/user/how-to-guides/benchmarks/metrics)

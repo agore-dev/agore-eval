@@ -1,0 +1,131 @@
+---
+title: 开发环境
+description: 从干净克隆开始，依次完成构建、示例运行、测试、文档站启动，并留下第一次提交。
+icon: Wrench
+---
+
+开发 agore-eval 的第一段路径：装好工具链，构建出二进制，依次完成示例运行与测试，最后把一处真实改动提交到本地分支。每一步都有可见结果，中途失败可按输出定位。
+
+<Steps>
+
+<Step>
+
+## 克隆与工具链
+
+```bash
+git clone https://github.com/agore-dev/agore-eval.git
+cd agore-eval
+curl https://mise.run | sh
+```
+
+安装脚本会打印 PATH 配置提示。按提示配置 shell，或重开终端。`mise.toml` 声明 Go 1.26.10 与 Node 20。所需工具缺失时，`./dx` 通过 `mise x` 自动安装后重新执行。
+
+验证入口：
+
+```bash
+./dx help
+```
+
+<Terminal title="子命令列表">...</Terminal>
+
+输出列出全部原子子命令。
+
+</Step>
+
+<Step>
+
+## 构建
+
+```bash
+./dx build
+./bin/agore-eval version
+```
+
+<Terminal title="构建输出">...</Terminal>
+
+`build` 在 stderr 打印构建目标，`version` 打印注入的版本、commit 与构建日期。版本注入方式与源码未变时的跳过规则见 [dx 命令](/docs/contributor/reference/dx)。
+
+</Step>
+
+<Step>
+
+## 运行示例
+
+```bash
+./dx inspect examples/trajectory/eval.yaml
+./dx eval eval examples/trajectory/eval.yaml
+./dx report latest
+```
+
+<Terminal title="运行输出">...</Terminal>
+
+`inspect` 打印环境信息与校验项。示例使用 mock Model，不访问网络。`./dx eval` 先确保二进制最新，再把参数透传给 CLI，其中第一个 `eval` 是 CLI 子命令。`report latest` 渲染最近一次运行。产物与报告格式见[产物与内部格式](/docs/contributor/reference/run-formats)。
+
+</Step>
+
+<Step>
+
+## 测试
+
+```bash
+./dx test
+./dx test -run TestRunSkillInstall ./internal/runner
+./dx check
+```
+
+<Terminal title="测试输出">...</Terminal>
+
+前两条命令运行 Go 测试，`check` 依次执行 vet、test 与 build。测试不访问网络，Model 协议与数据源由 `httptest` 或临时 JSONL 提供，细节见[测试](/docs/contributor/reference/testing)。
+
+</Step>
+
+<Step>
+
+## 文档站
+
+```bash
+./dx docs-dev
+```
+
+<Terminal title="文档站输出">...</Terminal>
+
+dev server 占用当前终端并监听 http://localhost:3000。预览期间另开终端执行其他命令，或按 Ctrl-C 停止。停止后执行生产构建与类型检查：
+
+```bash
+./dx docs-build
+./dx docs-types
+```
+
+<Terminal title="检查输出">...</Terminal>
+
+两条命令成功时退出码为 0。文档源在 `website/content/docs/zh`，英文入口与回退规则见[文档信息架构](/docs/contributor/explanation/docs-architecture)。
+
+</Step>
+
+<Step>
+
+## 提交第一个改动
+
+在 `cmd/agore-eval/main.go` 的 `func main()` 上方加入一行注释：
+
+```diff
++// main starts the agore-eval CLI.
+ func main() {
+```
+
+查看改动并提交：
+
+```bash
+git diff
+git add cmd/agore-eval/main.go
+git commit -m "chore: annotate CLI entry point"
+git log -1 --stat
+```
+
+<Terminal title="提交输出">...</Terminal>
+
+`git diff` 显示新增的一行，`git log -1 --stat` 显示该文件的一处改动。不要推送，推送与发布由维护者执行。提交规范见[贡献者文档](/docs/contributor)。
+
+</Step>
+
+</Steps>

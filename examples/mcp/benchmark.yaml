@@ -1,0 +1,25 @@
+apiVersion: agore-eval/v2
+kind: Benchmark
+metadata:
+  name: memory
+  description: Store a value in the first turn and read it back in the second.
+cases:
+  - id: remember-value
+    workspace: ./workspace
+    turns:
+      - input: "Store the value kept in memory."
+        trajectory:
+          - tool: mcp:memory/set_value
+            args:
+              value: kept
+      - input: "Read the value back."
+        trajectory:
+          - tool: mcp:memory/get_value
+scorers:
+  - ref: trajectory
+    args:
+      match: in_order
+  - ref: contains
+    args:
+      text: kept
+metrics: [pass_rate, mean_score, latency_ms, scorer.trajectory]

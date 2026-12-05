@@ -1,0 +1,194 @@
+---
+title: Scorers
+description: 六个内置评分器各有 `ref` 名称与一组 `args` 参数，按固定规则判定结果。
+icon: CheckCheck
+---
+
+[评分器（Scorer）](/docs/user/reference/glossary)通过 `ref` 选择，`args` 的字符串支持模板。每个评分器可以声明 `id`，[指标（Metric）](/docs/user/reference/glossary)名 `scorer.<id>` 使用该值。
+
+| ref | `dimension` 取值 | 用途 |
+|---|---|---|
+| `exact` | correctness | 最终答案完全相等。 |
+| `regex` | correctness | 最终答案匹配正则。 |
+| `file` | correctness | 检查[工作目录（Workspace）](/docs/user/reference/glossary)中的文件。 |
+| `trajectory` | trajectory | 比对工具调用轨迹。 |
+| `llm_judge` | quality | 由[评审模型（Judge model）](/docs/user/reference/glossary)按 rubric 打分。 |
+| `command` | correctness | 运行外部判分程序。 |
+
+## exact
+
+```yaml
+- ref: exact
+  args:
+    value: "42"
+```
+
+`answer`（配置了答案抽取时）或 `final` 去首尾空白后与 `value` 完全相等。`value` 省略时使用 `case.expected.output`。
+
+## regex
+
+```yaml
+- ref: regex
+  args:
+    pattern: "^\\d+$"
+```
+
+`answer` 或 `final` 匹配 `pattern`。`pattern` 必填。
+
+## file
+
+```yaml
+- ref: file
+  args:
+    path: out/result.json
+    contains: '"ok": true'
+    regex: '"score":\\s*\\d+'
+```
+
+| 参数 | 说明 |
+|---|---|
+| `path` | 必填，相对工作目录的文件路径。 |
+| `contains` | 可选，文件内容必须包含该子串。 |
+| `equals` | 可选，文件内容去首尾空白后必须完全相等。 |
+| `regex` | 可选，文件内容必须匹配该正则。 |
+
+只写 `path` 时检查文件存在。多个条件同时出现时必须全部成立。路径为目录时判定失败。
+
+## trajectory
+
+```yaml
+- ref: trajectory
+  args:
+    match: in_order
+    ignore_args: false
+    threshold: 1.0
+    forbidden:
+      - shell
+```
+
+期望轨迹写在[评测用例（Case）](/docs/user/reference/glossary)的 `trajectory` 或每个[轮次（Turn）](/docs/user/reference/glossary)的 `trajectory` 中，评分器只决定匹配方式。
+
+| 参数 | 说明 |
+|---|---|
+| `match` | 必填，`exact`、`in_order` 或 `any_order`。 |
+| `ignore_args` | 只比较工具名，忽略参数。 |
+| `threshold` | 通过比例，0 到 1，默认 1。 |
+| `forbidden` | 禁用工具列表。命中任意一项直接判 0 分。 |
+
+| 模式 | 语义 |
+|---|---|
+| `exact` | 数量、顺序、工具名与参数完全一致。 |
+| `in_order` | 期望调用是实际调用的子序列，允许额外调用。 |
+| `any_order` | 期望调用都出现，顺序不限，允许额外调用。 |
+
+轨迹匹配的补充规则：
+
+- 工具名 `query` 同时匹配裸工具 `query` 与任意 `mcp:<server>/query`，写成 `mcp:sqlite/query` 时只匹配该 MCP 工具。
+- 参数默认采用子集匹配，只检查期望中出现的键，实际调用多出的参数被忽略。
+- 参数值支持 `$contains:text` 与 `$regex:pattern` 算子。
+- 多轮评测用例按轮次分组匹配，再按 `threshold` 聚合。没有写 `trajectory` 的轮次不参与评分。
+- 实际轨迹来自[会话记录（Session）](/docs/user/reference/glossary)。`builtin`、`cli` 与 MCP Gateway 都会产生工具调用记录。
+
+## command
+
+`command` 执行外部程序，通过 stdin/stdout 交换 JSON。它适合复用官方 benchmark 的判分代码，例如 MathArena 的 sympy 等价判定。
+
+```yaml
+- ref: command
+  args:
+    command:
+      - uv
+      - run
+      - --project
+      - grader
+      - python
+      - grader/grade.py
+```
+
+| 项 | 语义 |
+|---|---|
+| `args.command` | 必填，argv 数组，不经过 shell。 |
+| 工作目录 | Benchmark 文件所在目录。 |
+| 相对路径 | 只有 `command[0]` 含 `/` 时才相对 Benchmark 目录解析，裸命令名走 `PATH`。 |
+| 超时 | 固定 60 秒。 |
+| 环境变量 | 只继承 `PATH`、`HOME`、`TMPDIR`、`LANG`、`LC_ALL`，不继承模型密钥。 |
+
+stdin：
+
+```json
+{
+  "schema": "agore-eval.grader/v1",
+  "case": {
+    "id": "apex-3",
+    "expected": {"answer": "\\frac{1980}{169}"}
+  },
+  "final": "So the answer is \\boxed{\\frac{1980}{169}}.",
+  "answer": "\\frac{1980}{169}",
+  "workspace": "/tmp/agore-eval/case-3",
+  "trajectory": [],
+  "usage": {"input_tokens": 100, "output_tokens": 20, "cost_usd": 0.0001}
+}
+```
+
+`trajectory` 与 `usage` 分别提供工具调用轨迹与本次结果的用量。
+
+stdout：
+
+```json
+{
+  "value": 1,
+  "label": "pass",
+  "status": "scored",
+  "dimension": "correctness",
+  "rationale": "sympy equality"
+}
+```
+
+判定规则：
+
+- 退出码为 0 且 stdout 为空或不以 `{` 开头时，直接判 `pass`。
+- 退出码非 0 时判 `fail`，`stderr` 或 `stdout` 的前 500 字符写入 `rationale`。
+- 命令无法启动或超时时记为评分器 error。
+- JSON 模式要求 `value` 在 `[0,1]`，缺少 `value` 或 JSON 非法时记为 error。
+
+没有 `image`、`runtime` 与 `env` 参数。需要隔离时把容器命令写进 `command` 本身。
+
+## llm_judge
+
+```yaml
+- ref: llm_judge
+  args:
+    rubric: |
+      回答必须正确、完整，并遵守格式要求。
+    samples: 2
+    model: openai/gpt-4o-mini
+```
+
+| 参数 | 说明 |
+|---|---|
+| `rubric` | 评分标准，可以是内联文本或可读文件路径。 |
+| `samples` | 采样次数，默认 1，取平均分。 |
+| `model` / `models` | 覆盖评审模型，支持 `provider/model` 引用与多个模型。 |
+
+评审模型缺省读取 `AGORE_EVAL_JUDGE_API_KEY` 与 `OPENAI_API_KEY`。没有可用密钥时评分器返回 `skipped`，结果不会因为评审缺失而失败。评审成本按模型价格估算并累加到结果。
+
+## 自定义 id
+
+```yaml
+scorers:
+  - id: answer
+    ref: exact
+    args:
+      value: "42"
+  - id: format
+    ref: regex
+    args:
+      pattern: "^\\d+$"
+
+metrics:
+  - pass_rate
+  - scorer.answer
+  - scorer.format
+```
+
+`id` 默认等于 `ref`。同一 Benchmark 中多个评分器使用相同 `ref` 时必须显式指定 `id`，否则加载失败。

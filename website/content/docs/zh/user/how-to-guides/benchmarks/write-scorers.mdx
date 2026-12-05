@@ -1,0 +1,107 @@
+---
+title: 编写评分器
+description: 按判分依据选择主评分器，四组常见场景覆盖典型判分需求。
+icon: PenLine
+---
+
+[评分器（Scorer）](/docs/user/reference/glossary)是 Benchmark 中决定对错与分数的规则。开始前需要一个 Benchmark 文件，并确认判分依据落在最终答案、产物文件还是工具调用上。全部 `ref`、参数与判定行为见[评分器参考](/docs/user/reference/runtime/scorers)。
+
+## 怎么选
+
+```mermaid
+flowchart LR
+  Q{"判分依据是什么？"}
+  Q --> C1["最终答案<br/>可精确比对"] --> S1["exact"]
+  Q --> C2["最终答案<br/>只需匹配格式"] --> S2["regex"]
+  Q --> C3["工作目录中的<br/>产物文件"] --> S3["file"]
+  Q --> C4["工具调用的<br/>顺序与参数"] --> S4["trajectory"]
+  Q --> C5["主观质量<br/>需要 rubric"] --> S5["llm_judge"]
+  Q --> C6["已有外部<br/>判分程序"] --> S6["command"]
+```
+
+先按上图确定一个主评分器，再决定是否需要第二个评分器补足格式或安全要求。需要主观质量评分时改用[配置 LLM 评审](/docs/user/how-to-guides/benchmarks/llm-judge)。
+
+## 场景一：答案精确匹配
+
+```yaml
+scorers:
+  - ref: exact
+    args:
+      value: "{{ .Case.Expected.answer }}"
+```
+
+`exact` 把 `answer`（配置了答案抽取时）或 `final` 去掉首尾空白后与 `value` 比较。`value` 省略时读取 `case.expected.output`。期望答案来自数据集时，用模板引用 `.Case.Expected`，写法见[编写数据集](/docs/user/how-to-guides/benchmarks/datasets)。
+
+## 场景二：格式与多评分器
+
+同一 Benchmark 需要多个同 `ref` 评分器时，为每个评分器声明 `id`，再把 `scorer.<id>` 加入[指标（Metric）](/docs/user/reference/glossary)：
+
+```yaml
+scorers:
+  - id: answer
+    ref: exact
+    args:
+      value: "42"
+  - id: format
+    ref: regex
+    args:
+      pattern: "^\\d+$"
+
+metrics:
+  - pass_rate
+  - scorer.answer
+  - scorer.format
+```
+
+`id` 默认等于 `ref`，同一 Benchmark 内必须唯一。非 skipped 的评分器全部通过时，结果才记为 `passed`。指标算法见[Metrics 参考](/docs/user/reference/runtime/metrics)。
+
+## 场景三：文件产物
+
+```yaml
+scorers:
+  - ref: file
+    args:
+      path: out/result.json
+      contains: '"ok": true'
+      regex: '"score":\\s*\\d+'
+```
+
+`path` 相对当前[评测用例（Case）](/docs/user/reference/glossary)的[工作目录（Workspace）](/docs/user/reference/glossary)。只写 `path` 时检查文件存在，`contains`、`equals` 与 `regex` 同时出现时必须全部成立。路径为目录时判定失败。工作目录的准备方式见[编写评测用例](/docs/user/how-to-guides/benchmarks/cases#工作目录与文件判分)。
+
+## 场景四：工具轨迹
+
+```yaml
+scorers:
+  - ref: trajectory
+    args:
+      match: in_order
+      forbidden:
+        - shell
+```
+
+期望轨迹写在评测用例或每个 turn 的 `trajectory` 字段，评分器只决定匹配方式。`in_order` 要求期望调用按顺序出现，允许额外调用，`exact` 要求完全一致，`any_order` 只要求都出现。参数值与多轮聚合规则见[评分器参考](/docs/user/reference/runtime/scorers#trajectory)。
+
+## 用外部程序判分
+
+以上场景覆盖不了现有判分逻辑时，用 `command` 复用外部程序。程序通过 stdin/stdout 交换 JSON，适合官方 benchmark 的判分脚本：
+
+```yaml
+scorers:
+  - ref: command
+    args:
+      command:
+        - uv
+        - run
+        - --project
+        - grader
+        - python
+        - grader/grade.py
+```
+
+外部程序只继承基础环境变量，不继承模型密钥。协议与退出码规则见[评分器参考](/docs/user/reference/runtime/scorers#command)。需要通用的新评分器时，步骤见贡献者文档[新增 Scorer](/docs/contributor/how-to-guides/add-scorer)。
+
+## 下一步
+
+- 用指标汇总评分结果：[定义指标](/docs/user/how-to-guides/benchmarks/metrics)
+- 接入主观质量评分：[配置 LLM 评审](/docs/user/how-to-guides/benchmarks/llm-judge)
+- 在 CI 中按指标设置门禁：[为 PR 加评测门禁](/docs/user/how-to-guides/operate/ci)

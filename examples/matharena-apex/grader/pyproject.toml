@@ -1,0 +1,11 @@
+[project]
+name = "apex-grader"
+version = "0.1.0"
+description = "MathArena Apex answer equivalence grader"
+requires-python = ">=3.12"
+dependencies = [
+  "antlr4-python3-runtime==4.11",
+  "loguru>=0.7.3",
+  "regex>=2024.11.6",
+  "sympy>=1.13.1",
+]

@@ -1,0 +1,21 @@
+version: 1
+
+check:
+  name: agore-eval / gate
+
+rules:
+  - metric: errors
+    op: "=="
+    value: 0
+    level: error
+
+  - metric: pass_rate
+    op: ">="
+    value: 0.9
+    level: error
+    message: 通过率低于 90%
+
+  - metric: latency_ms
+    op: "<="
+    value: 3000
+    level: warning

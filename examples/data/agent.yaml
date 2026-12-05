@@ -1,0 +1,10 @@
+apiVersion: agore-eval/v2
+kind: Agent
+metadata:
+  name: agore-eval
+  description: Built-in agent backed by a deterministic mock model.
+driver:
+  protocol: builtin
+  tools: [none]
+limits:
+  max_steps: 2

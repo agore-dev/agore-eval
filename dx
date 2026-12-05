@@ -1,0 +1,292 @@
+#!/usr/bin/env bash
+# dx - unified entry point for agore-eval engineering commands: atomic subcommands that own all project script logic.
+# Tasks in mise.toml wrap these subcommands; mise supplies the go/node toolchain from mise.toml.
+set -euo pipefail
+cd "$(dirname "$0")"
+
+BINARY=bin/agore-eval
+MODULE=github.com/agore-dev/agore-eval
+
+need() { command -v "$1" >/dev/null 2>&1; }
+die() { echo "dx: $*" >&2; exit 2; }
+
+# ---------- Build ----------
+
+build_is_stale() {
+  [ -x "$BINARY" ] || return 0
+  local newer
+  newer=$(find cmd internal go.mod go.sum -type f -newer "$BINARY" -print -quit 2>/dev/null || true)
+  [ -n "$newer" ]
+}
+
+cmd_build() {
+  local version commit date
+  version=$(git describe --tags --always --dirty 2>/dev/null || echo dev)
+  commit=$(git rev-parse --short HEAD 2>/dev/null || echo none)
+  date=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+  echo "dx: go build → $BINARY" >&2
+  go build -trimpath -ldflags "-X $MODULE/internal/cli.Version=$version -X $MODULE/internal/cli.Commit=$commit -X $MODULE/internal/cli.Date=$date" -o "$BINARY" ./cmd/agore-eval
+}
+
+ensure_build() {
+  if build_is_stale; then
+    cmd_build
+  else
+    echo "dx: $BINARY is up to date, skipping build" >&2
+  fi
+}
+
+# ---------- Go quality ----------
+
+cmd_test() {
+  if [ $# -eq 0 ]; then set -- ./...; fi
+  go test "$@"
+}
+
+cmd_vet() { go vet ./...; }
+
+cmd_fmt() {
+  gofmt -w cmd internal
+  echo "dx: gofmt formatted cmd and internal"
+}
+
+cmd_check() {
+  cmd_vet
+  cmd_test
+  go build ./...
+  echo "dx: check passed (vet + test + build)"
+}
+
+cmd_release_check() {
+  cmd_check
+  cmd_diagrams
+  if ! git diff --exit-code -- website/public/docs/diagrams; then
+    die "generated diagrams differ from the committed ones; commit the output of ./dx diagrams"
+  fi
+  cmd_docs_types
+  cmd_docs_build
+  git diff --check
+  if need goreleaser; then
+    goreleaser check
+  else
+    echo "dx: goreleaser not installed, skipping .goreleaser.yaml validation" >&2
+  fi
+  go mod tidy
+  if ! git diff --quiet -- go.mod go.sum; then
+    die "go mod tidy changed go.mod/go.sum; commit the change and rerun release-check"
+  fi
+  ensure_build
+  local f
+  for f in examples/*/eval.yaml; do
+    echo "dx: inspect $f" >&2
+    "$BINARY" inspect "$f"
+  done
+  "$BINARY" benchmark sync --offline ./examples/tiny-mmlu
+  "$BINARY" benchmark sync --offline ./examples/matharena-apex
+  [ -f skills-lock.json ] || die "skills-lock.json is missing"
+  npx -y skills list >/dev/null
+  if [ -n "$(git status --porcelain)" ]; then
+    die "working tree is not clean; run release-check after committing"
+  fi
+  echo "dx: release-check passed"
+}
+
+# ---------- Evaluation ----------
+
+cmd_eval() {
+  ensure_build
+  "$BINARY" "$@"
+}
+
+cmd_inspect() {
+  ensure_build
+  "$BINARY" inspect "$@"
+}
+
+cmd_report() {
+  ensure_build
+  "$BINARY" report "$@"
+}
+
+cmd_models() {
+  ensure_build
+  "$BINARY" models "$@"
+}
+
+# ---------- Demo ----------
+
+cmd_demo() {
+  for dep in ffmpeg ttyd; do
+    if ! need "$dep"; then
+      die "vhs requires $dep. Install it with: brew install ffmpeg ttyd, or add ${dep} to mise.toml [tools] (both are registered in the mise registry)."
+    fi
+  done
+  ensure_build
+  if [ -z "${DEEPSEEK_API_KEY:-}" ]; then
+    die "demo requires DEEPSEEK_API_KEY (tinyMMLU 3-case smoke, about \$0.001)"
+  fi
+  local root tmp
+  root=$(pwd)
+  tmp=$(mktemp -d)
+  trap "rm -rf '$tmp'" EXIT
+  mkdir -p "$tmp/demo" "$tmp/website/public/docs"
+  cp -R "$root/examples/tiny-mmlu/." "$tmp/"
+  echo "dx: recording demo/demo.tape -> demo/demo.gif"
+  (
+    cd "$tmp"
+    PATH="$root/bin:$PATH" GLAMOUR_STYLE=dark vhs "$root/demo/demo.tape"
+  )
+  cp "$tmp/demo/demo.gif" "$root/demo/demo.gif"
+  cp "$root/demo/demo.gif" "$root/website/public/demo.gif"
+  if [ -f "$tmp/website/public/docs/tui-explorer.png" ]; then
+    cp "$tmp/website/public/docs/tui-explorer.png" "$root/website/public/docs/tui-explorer.png"
+    echo "dx: updated website/public/docs/tui-explorer.png" >&2
+  fi
+  echo "dx: synced website/public/demo.gif (referenced by the docs site)"
+}
+
+# ---------- Documentation snapshots ----------
+
+# docs-snapshots: record the tutorials' terminal output as real vhs snapshots (website/public/docs/terminal/*.gif).
+# Each tape runs in a prepared directory: first-* in a freshly initialized dir, tiny-*/smoke-* in a copy of the tinyMMLU example.
+# tiny-eval and smoke-eval need a real model (DEEPSEEK_API_KEY); without a key they are skipped with a reminder.
+cmd_snapshots() {
+  for dep in ffmpeg ttyd; do
+    if ! need "$dep"; then
+      die "vhs requires $dep. Install it with: brew install ffmpeg ttyd, or add ${dep} to mise.toml [tools] (both are registered in the mise registry)."
+    fi
+  done
+  ensure_build
+  local root tmp out t base d
+  root=$(pwd)
+  out=website/public/docs/terminal
+  tmp=$(mktemp -d)
+  trap "rm -rf '$tmp'" EXIT
+  mkdir -p "$out" "$tmp/first-fresh" "$tmp/first" "$tmp/tiny"
+  (cd "$tmp/first" && "$root/bin/agore-eval" init >/dev/null)
+  cp -R "$root/examples/tiny-mmlu/." "$tmp/tiny/"
+  for t in "$root"/demo/docs/*.tape; do
+    base=$(basename "$t" .tape)
+    case "$base" in
+      first-init) d="$tmp/first-fresh" ;;
+      first-*) d="$tmp/first" ;;
+      tiny-*|smoke-*) d="$tmp/tiny" ;;
+      *) d="$tmp" ;;
+    esac
+    case "$base" in
+      tiny-eval|smoke-eval)
+        if [ -z "${DEEPSEEK_API_KEY:-}" ]; then
+          echo "dx: skipping ${base} (DEEPSEEK_API_KEY required; set it and rerun ./dx docs-snapshots to record)" >&2
+          continue
+        fi
+        ;;
+    esac
+    echo "dx: recording $base" >&2
+    (cd "$d" && PATH="$root/bin:$PATH" vhs "$t")
+    mv "$d/$base.gif" "$root/$out/$base.gif"
+    echo "dx: wrote $out/$base.gif" >&2
+  done
+}
+
+# ---------- Docs site ----------
+
+ensure_docs_deps() {
+  if [ ! -e node_modules/.package-lock.json ] || [ package-lock.json -nt node_modules/.package-lock.json ]; then
+    echo "dx: npm ci (dependencies missing or package-lock.json changed)" >&2
+    npm ci
+  fi
+}
+
+cmd_docs_install() { (cd website && npm ci); }
+cmd_docs_dev()     { (cd website && ensure_docs_deps && npm run dev); }
+cmd_docs_build()   { (cd website && ensure_docs_deps && npm run build); }
+cmd_docs_types()   { (cd website && ensure_docs_deps && npm run types:check); }
+
+cmd_diagrams() {
+  node website/scripts/render-diagrams.mjs
+}
+
+# ---------- Other ----------
+
+cmd_clean() {
+  rm -rf bin runs website/.next
+  echo "dx: cleaned bin/ runs/ website/.next"
+}
+
+usage() {
+  cat <<'EOF'
+dx - unified entry point for agore-eval engineering commands (atomic subcommands; mise tasks in mise.toml)
+
+Build and quality
+  dx build           build bin/agore-eval (injects version info; skips when sources are unchanged)
+  dx test [args...]  go test (default ./...; e.g. dx test -race ./internal/planes/...)
+  dx vet | dx lint   go vet ./...
+  dx fmt             gofmt -w cmd internal
+  dx check           vet + test + build (local CI rehearsal)
+  dx release-check   pre-release checks: Go/diagrams/docs/examples/lock/skills/working tree
+
+Evaluation
+  dx eval <args...>  pass through to agore-eval subcommands (init/eval/inspect/report/ci/models/version)
+  dx inspect <file>  check the Evaluation environment and validation result
+  dx report <run>    render the report of a saved run
+  dx models <args...> view or refresh the models.dev catalog
+
+Demo
+  dx demo            record the README demo GIF (vhs; script demo/demo.tape, needs ffmpeg and ttyd)
+  dx docs-snapshots  record docs terminal snapshots (demo/docs/*.tape -> website/public/docs/terminal/; tiny-eval and smoke-eval need DEEPSEEK_API_KEY)
+
+Docs site
+  dx diagrams        render excalidraw diagrams and copy website/diagrams/animated/*.svg -> website/public/docs/diagrams/
+  dx docs-install    install dependencies (npm ci)
+  dx docs-dev        dev server at http://localhost:3000
+  dx docs-build      production build
+  dx docs-types      type check (next typegen + tsc --noEmit)
+
+Other
+  dx clean           clean bin/ runs/ website/.next
+  dx help            show this help
+EOF
+}
+
+# ---------- Entry point ----------
+
+CMD=${1:-help}
+[ $# -gt 0 ] && shift
+
+case "$CMD" in
+  build|test|vet|lint|fmt|check|release-check|eval|inspect|report|models) NEED=go ;;
+  docs-install|docs-dev|docs-build|docs-types|diagrams) NEED=node ;;
+  demo) NEED=vhs ;;
+  docs-snapshots) NEED=vhs ;;
+  clean) cmd_clean; exit 0 ;;
+  help|-h|--help) usage; exit 0 ;;
+  *) usage >&2; die "unknown command: $CMD" ;;
+esac
+
+# Toolchain bootstrap: when a required tool is missing and mise is available, re-exec inside the mise environment (mise installs from mise.toml)
+if ! need "$NEED"; then
+  if need mise; then
+    exec mise x -- bash "$0" "$CMD" "$@"
+  fi
+  die "missing ${NEED}. Install mise with: curl https://mise.run | sh (the toolchain comes from mise.toml), or install ${NEED} separately."
+fi
+
+case "$CMD" in
+  build)        ensure_build ;;
+  test)         cmd_test "$@" ;;
+  vet|lint)     cmd_vet ;;
+  fmt)          cmd_fmt ;;
+  check)        cmd_check ;;
+  release-check) cmd_release_check ;;
+  eval)         cmd_eval "$@" ;;
+  inspect)      cmd_inspect "$@" ;;
+  report)       cmd_report "$@" ;;
+  models)       cmd_models "$@" ;;
+  demo)         cmd_demo ;;
+  docs-snapshots) cmd_snapshots ;;
+  docs-install) cmd_docs_install ;;
+  docs-dev)     cmd_docs_dev ;;
+  docs-build)   cmd_docs_build ;;
+  docs-types)   cmd_docs_types ;;
+  diagrams)     cmd_diagrams ;;
+esac

@@ -1,0 +1,4 @@
+Release checklist for the demo service.
+
+1. Ship it on Friday.
+2. Roll back if the error rate climbs.

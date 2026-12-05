@@ -1,0 +1,74 @@
+---
+title: dx 命令
+description: ./dx 的全部原子子命令、参数与执行行为以本页为准。
+icon: Terminal
+---
+
+`./dx` 是仓库唯一的工程入口。`mise.toml` 中的 task 是对 `./dx` 子命令的轻量封装，工具链由 mise 按 `mise.toml` 供给。所需工具缺失且 mise 可用时，`dx` 经 `mise x` 重入自身。
+
+所有子命令都在仓库根目录执行，脚本会先切换到自身所在目录。带 `<args...>` 的子命令把参数原样透传给对应程序。
+
+## 构建与质量
+
+| 命令 | 行为 |
+|---|---|
+| `./dx build` | 构建 `bin/agore-eval`。注入 `git describe --tags --always --dirty`、短 commit 与 UTC 时间。源码未变时跳过。 |
+| `./dx test [args...]` | 执行 `go test`，默认 `./...`。参数透传给 `go test`。 |
+| `./dx vet` / `./dx lint` | 执行 `go vet ./...`。 |
+| `./dx fmt` | 执行 `gofmt -w cmd internal`。 |
+| `./dx check` | 依次执行 `vet`、`test` 与 `go build ./...`。 |
+| `./dx release-check` | 发布预检，步骤见下。 |
+
+`release-check` 按固定顺序执行：
+
+1. `check`
+2. `docs-types`
+3. `docs-build`
+4. `git diff --check`
+5. `goreleaser check`
+6. `go mod tidy`
+7. 确保构建 `bin/agore-eval`
+8. 对 `examples/*/eval.yaml` 逐个执行 `inspect`
+9. `benchmark sync --offline ./examples/tiny-mmlu`
+10. `benchmark sync --offline ./examples/matharena-apex`
+11. 检查 `skills-lock.json` 并执行 `npx -y skills list`
+12. 检查工作区洁净
+
+`goreleaser check` 仅在 goreleaser 已安装时执行，未安装时打印跳过提示。`go mod tidy` 修改 `go.mod` 或 `go.sum` 时预检失败。工作区存在未提交改动时预检失败。发布流程见[发布版本](/docs/contributor/how-to-guides/release)。
+
+## 评测
+
+| 命令 | 行为 |
+|---|---|
+| `./dx eval <args...>` | 确保构建后透传 `agore-eval` 子命令，包括 `init`、`eval`、`inspect`、`report`、`ci`、`models` 与 `version`。 |
+| `./dx inspect <file>` | 确保构建后执行 `inspect`，检查 Evaluation 环境与校验结果。 |
+| `./dx report <run>` | 确保构建后执行 `report`，渲染已保存评测运行的报告。 |
+| `./dx models <args...>` | 确保构建后执行 `models`，查看或刷新 models.dev 目录。 |
+
+## Demo 与快照
+
+| 命令 | 行为 |
+|---|---|
+| `./dx demo` | 用 vhs 录制 `demo/demo.gif` 并同步到 `website/public/demo.gif`。需要 vhs、ffmpeg、ttyd 与 `DEEPSEEK_API_KEY`，运行 tinyMMLU 3 题 smoke。 |
+| `./dx docs-snapshots` | 录制文档终端快照，把 `demo/docs/*.tape` 的输出写到 `website/public/docs/terminal/`。需要 vhs、ffmpeg 与 ttyd。`tiny-eval` 与 `smoke-eval` 另需 `DEEPSEEK_API_KEY`，密钥缺失时跳过并提示补录。 |
+
+快照脚本按 tape 名准备目录：`first-init` 在空目录执行，其余 `first-*` 在已 `init` 的目录执行，`tiny-*` 与 `smoke-*` 在 tinyMMLU 示例副本中执行。
+
+## 文档站
+
+| 命令 | 行为 |
+|---|---|
+| `./dx diagrams` | 调用 `website/scripts/render-diagrams.mjs`，把 `website/diagrams/*.excalidraw` 渲染为 `website/public/docs/diagrams/*.svg`，并校验、复制 `website/diagrams/animated/*.svg`。脚本零依赖，输出确定。 |
+| `./dx docs-install` | 在 `website` 目录执行 `npm ci`。 |
+| `./dx docs-dev` | 启动开发服务器，地址为 http://localhost:3000。 |
+| `./dx docs-build` | 执行生产构建。 |
+| `./dx docs-types` | 执行 `next typegen` 与 `tsc --noEmit`。 |
+
+`docs-dev`、`docs-build` 与 `docs-types` 在依赖缺失或 `package-lock.json` 更新时先执行 `npm ci`。
+
+## 清理与帮助
+
+| 命令 | 行为 |
+|---|---|
+| `./dx clean` | 删除 `bin/`、`runs/` 与 `website/.next`。 |
+| `./dx help` | 打印全部子命令的分组帮助。 |
