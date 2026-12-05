@@ -41,10 +41,10 @@ description = "透传 agore-eval 子命令：mise run eval <args...>"
 raw = true
 run = "./dx eval"
 
-[tasks.validate]
-description = "校验 Evaluation：mise run validate <eval.yaml>"
+[tasks.inspect]
+description = "检查 Evaluation 环境与校验结果：mise run inspect <eval.yaml>"
 raw = true
-run = "./dx validate"
+run = "./dx inspect"
 
 [tasks.report]
 description = "渲染已保存 run 的报告：mise run report latest --format md"

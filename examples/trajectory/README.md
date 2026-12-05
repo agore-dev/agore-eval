@@ -7,7 +7,7 @@
 - `ref: trajectory` 使用 `in_order` 匹配实际工具调用。
 
 ```bash
-agore-eval validate eval.yaml
+agore-eval inspect eval.yaml
 agore-eval eval eval.yaml
 agore-eval report latest
 ```

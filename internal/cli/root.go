@@ -47,11 +47,11 @@ func NewRootCmd() *cobra.Command {
 	root.AddCommand(
 		newEvalCmd(),
 		newInitCmd(),
-		newShowCmd(),
-		newValidateCmd(),
+		newInspectCmd(),
 		newReportCmd(),
 		newModelsCmd(),
 		newBenchmarkCmd(),
+		newCICmd(),
 		newVersionCmd(),
 	)
 	return root
@@ -224,7 +224,7 @@ func newInitCmd() *cobra.Command {
 			fileTree := ui.NewFileTree(".", order...)
 			fmt.Fprintln(w, fileTree.Render())
 			steps := ui.NewSteps("next:",
-				"agore-eval validate eval.yaml",
+				"agore-eval inspect eval.yaml",
 				"agore-eval eval eval.yaml",
 				"agore-eval report latest",
 			)
@@ -294,135 +294,13 @@ metadata:
   version: "1"
 cases:
   - id: list-workspace
-    turns:
-      - input: "List the workspace, then report that it was listed."
+    input: "List the workspace, then report that it was listed."
 scorers:
   - ref: contains
     args:
       text: "workspace listed"
+metrics: [pass_rate, mean_score, latency_ms]
 `
-
-func newShowCmd() *cobra.Command {
-	return &cobra.Command{
-		Use:   "show <file>",
-		Short: "Render a file with syntax highlighting",
-		Args:  cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			path := args[0]
-			info, err := os.Stat(path)
-			if err != nil {
-				return err
-			}
-			if info.IsDir() {
-				return fmt.Errorf("%s is a directory", path)
-			}
-			if info.Size() > 1<<20 {
-				return fmt.Errorf("%s exceeds 1 MiB", path)
-			}
-			b, err := os.ReadFile(path)
-			if err != nil {
-				return err
-			}
-			w := cmd.OutOrStdout()
-			if !ui.Interactive() {
-				_, err = w.Write(b)
-				return err
-			}
-			content := string(b)
-			lang := fenceLanguage(path)
-			if lang == "markdown" {
-				_, err = io.WriteString(w, ui.Markdown(content))
-				return err
-			}
-			_, err = io.WriteString(w, ui.Markdown("```"+lang+"\n"+content+"\n```"))
-			return err
-		},
-	}
-}
-
-func fenceLanguage(path string) string {
-	switch strings.ToLower(filepath.Ext(path)) {
-	case ".md", ".markdown":
-		return "markdown"
-	case ".yml", ".yaml":
-		return "yaml"
-	case ".json":
-		return "json"
-	case ".go":
-		return "go"
-	case ".sh", ".bash":
-		return "bash"
-	case ".toml":
-		return "toml"
-	case ".js", ".mjs":
-		return "javascript"
-	case ".ts":
-		return "typescript"
-	case ".py":
-		return "python"
-	default:
-		return "text"
-	}
-}
-
-func newValidateCmd() *cobra.Command {
-	cmd := &cobra.Command{
-		Use:   "validate <evaluation.yaml>",
-		Short: "Validate an Evaluation definition",
-		Long: "Validate an Evaluation definition, including data expansion, benchmark lock, and model resolution.\n" +
-			"Data and model catalogs are read from cache when available.",
-		Args: cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			ctx := cmd.Context()
-			ld, err := config.Load(args[0])
-			if err != nil {
-				return err
-			}
-			cells, err := ld.Plan()
-			if err != nil {
-				return err
-			}
-			cases, err := ld.BenchmarkCases(ctx)
-			if err != nil {
-				return err
-			}
-			catalog, err := loadCatalogFor(ctx, ld, false)
-			if err != nil {
-				return err
-			}
-			for _, c := range cells {
-				if c.Model == "" {
-					continue
-				}
-				if _, err := resolveModel(ld, catalog, c.Model); err != nil {
-					return err
-				}
-			}
-			w := cmd.OutOrStdout()
-			label := ld.Evaluation.Metadata.Name
-			if v := ld.Evaluation.Metadata.Version; v != "" {
-				label += " (" + v + ")"
-			}
-			meta := ui.NewProperties()
-			meta.Row("benchmark", ld.Evaluation.Base.Benchmark)
-			meta.Row("evaluations", fmt.Sprint(len(cells)))
-			meta.Row("trials", fmt.Sprint(ld.Evaluation.Trials))
-			meta.Row("cases", fmt.Sprint(len(cases)))
-			meta.Row("models", "resolved")
-			fmt.Fprintln(w, meta.Render())
-			if len(cells) > 0 {
-				cellTable := ui.NewTable("EVALUATIONS")
-				for _, c := range cells {
-					cellTable.Row(c.Label())
-				}
-				fmt.Fprintf(w, "\n%s\n", cellTable.Render())
-			}
-			fmt.Fprintf(w, "\n%s\n", ui.StatusLine(ui.StatusSuccess, "ok  "+ui.Render(ui.Header, label)))
-			return nil
-		},
-	}
-	return cmd
-}
 
 func newReportCmd() *cobra.Command {
 	var (
@@ -780,10 +658,7 @@ func firstLogLine(s string) string {
 }
 
 func printSummary(w io.Writer, s *report.Summary) {
-	headers := []string{"EVALUATION", "RESULTS"}
-	for _, spec := range s.Metrics {
-		headers = append(headers, spec.Name)
-	}
+	headers := append([]string{"EVALUATION", "RESULTS"}, s.Metrics...)
 	table := ui.NewTable(headers...)
 	table.Right(1)
 	for i := range s.Metrics {
@@ -791,14 +666,14 @@ func printSummary(w io.Writer, s *report.Summary) {
 	}
 	for _, c := range s.Cells {
 		row := []string{c.CellLabel, fmt.Sprintf("%d", c.Totals.Results)}
-		for _, spec := range s.Metrics {
-			row = append(row, report.MetricValue(spec, c.Totals))
+		for _, m := range s.Metrics {
+			row = append(row, report.MetricValue(m, c.Totals))
 		}
 		table.Row(row...)
 	}
 	footer := []string{"TOTAL", fmt.Sprintf("%d", s.Total.Results)}
-	for _, spec := range s.Metrics {
-		footer = append(footer, report.MetricValue(spec, s.Total))
+	for _, m := range s.Metrics {
+		footer = append(footer, report.MetricValue(m, s.Total))
 	}
 	table.Footer(footer...)
 	fmt.Fprintln(w, table.Render())

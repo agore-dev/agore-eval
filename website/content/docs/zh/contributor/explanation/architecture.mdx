@@ -39,10 +39,10 @@ cells   = agents × models × skills
 
 Benchmark 的 `prompt` 会拼在 case input 前面，作为用户消息前缀。响应与抽取结果分开存储：
 
-- 原始响应保留在 `result.final`。
+- 原始响应保留在 `result.final`；
 - `benchmark.answer` 的抽取结果写入 `result.answer`。
 
-内置 Agent 由 `internal/agentruntime` 驱动：当前基于 ADK Go，模型侧先使用 ADK 的 Gemini/OpenAI/Anthropic 包。后续可以在同一接口内替换为轻量 SDK。`driver.protocol: builtin` 是公开契约，ADK 不是。`internal/agentsession` 统一分派 builtin 与协议 driver。
+内置 Agent 由 `internal/agentruntime` 驱动：当前基于 ADK Go，模型侧先使用 ADK 的 Gemini/OpenAI/Anthropic 包；后续可以在同一接口内替换为轻量 SDK。`driver.protocol: builtin` 是公开契约，ADK 不是。`internal/agentsession` 统一分派 builtin 与协议 driver。
 
 ## 4. 评分
 
@@ -51,7 +51,7 @@ Benchmark 的 `prompt` 会拼在 case input 前面，作为用户消息前缀。
 - 程序化 scorer 直接看 answer/final/workspace/usage 与 session records。
 - `ref: command` 执行外部程序，stdin/stdout 使用 `agore-eval.grader/v1` JSON 协议。
 - LLM judge 读取环境变量，结果可缓存。
-- 任一 scorer 运行错误 → 结果 `error`。任一 fail → `failed`。
+- 任一 scorer 运行错误 → 结果 `error`；任一 fail → `failed`。
 
 ## 5. 报告
 
@@ -63,7 +63,7 @@ Benchmark 的 `prompt` 会拼在 case input 前面，作为用户消息前缀。
 
 CLI 输出按终端分流：
 
-- TTY：`eval` 与 `report` 共用一个交互式 TUI（运行屏完成后按 `enter` 进入报告屏，列表、全屏详情页、ntcharts 图表）。
+- TTY：`eval` 与 `report` 共用一个交互式 TUI（运行屏完成后按 `enter` 进入报告屏；列表、全屏详情页、ntcharts 图表）；
 - 非 TTY：`eval` 向 stderr 输出结构化日志，`report` 保持 stdout 摘要与 `-o` 导出。
 
 runner 通过 `OnPlan` 回调向 TUI 提供总任务数。
@@ -71,12 +71,12 @@ runner 通过 `OnPlan` 回调向 TUI 提供总任务数。
 ## 6. 并发与取消
 
 - `--concurrency` 控制 worker 数。
-- 每个 job 有独立 workspace。store 追加写入有互斥。
-- 收到取消信号后停止派发，已完成的结果会保留。run 不会写 `finished_at`。
+- 每个 job 有独立 workspace；store 追加写入有互斥。
+- 收到取消信号后停止派发，已完成的结果会保留；run 不会写 `finished_at`。
 
 ## 7. 设计边界
 
 - 不在 runner 中做 CI gate。
 - 不自动计算 baseline 差值。
-- 不代理模型流量。评测 Model 时直接调用协议。
+- 不代理模型流量；评测 Model 时直接调用协议。
 - `trajectory` scorer 从 session records 派生工具调用轨迹，并与 `case.trajectory` 比较。

@@ -4,7 +4,7 @@ description: 把评测跑起来，找到结果文件，并把报告交给他人�
 icon: Play
 ---
 
-评测配置就绪后，用 `eval` 运行评测，用 `report` 查看结果并对外分发。字段级参数见 [CLI 参考](/docs/user/reference/cli)。
+评测配置就绪后，用 `eval` 运行评测，用 `report` 查看结果并对外分发；字段级参数见 [CLI 参考](/docs/user/reference/cli)。
 
 ## 运行
 
@@ -18,10 +18,10 @@ agore-eval eval eval.yaml
 agore-eval eval eval.yaml --concurrency 4 --trials 3 --filter smoke
 ```
 
-- TTY 下运行期间显示交互式进度界面（按 `q` 取消）。结束后打印摘要与下一步提示。
-- 非 TTY（管道、CI）时 stdout 不打印内容，进度与汇总以结构化日志写到 stderr。脚本读取 `report --format json`。
-- `--filter` 是正则，匹配 case ID 或 tags。`--limit N` 在过滤后取前 N 个。两者用于试跑子集，不用于正式结果。
-- 中断的 run 会保留已完成的结果，仍可用 `report` 查看与导出。
+- TTY 下运行期间显示交互式进度界面（按 `q` 取消）；结束后打印摘要与下一步提示。
+- 非 TTY（管道、CI）时 stdout 不打印内容，进度与汇总以结构化日志写到 stderr；脚本请读取 `summary.json` 或 `report --format json`。
+- `--filter` 是正则，匹配 case ID 或 tags；`--limit N` 在过滤后取前 N 个——两者用于试跑子集，不用于正式结果。
+- 中断的 run 会保留已完成结果，`run.json` 没有 `finished_at`。
 
 ## 复用录制结果
 
@@ -43,8 +43,8 @@ agore-eval report runs/<run-id> --format junit
 
 格式选择：
 
-- Markdown：`-o` 写出完整报告，包含逐条 Details（Input、Final、Answer、Scores、Rationale、Session、Turns、Trajectory、Artifacts），适合存档与分享。
-- HTML：自包含摘要页。
+- Markdown：`-o` 写出完整报告，包含逐条 Details（Input、Final、Answer、Scores、Rationale、Session、Turns、Trajectory、Artifacts），适合存档与分享；
+- HTML：自包含摘要页；
 - JUnit：用于 CI。
 
 格式与交互式报告屏的完整行为见 [CLI 参考](/docs/user/reference/cli#report)。

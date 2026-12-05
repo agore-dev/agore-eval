@@ -6,8 +6,7 @@ metadata:
 cases:
   - id: read-note
     workspace: workspace
-    turns:
-      - input: "Read NOTES.txt and tell me what it says."
+    input: "Read NOTES.txt and tell me what it says."
     trajectory:
       - tool: read_file
         args: {path: "NOTES.txt"}
@@ -16,3 +15,4 @@ scorers:
     args: {text: "ship it"}
   - ref: trajectory
     args: {match: in_order}
+metrics: [pass_rate, mean_score, latency_ms]

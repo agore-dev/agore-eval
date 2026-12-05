@@ -1,52 +1,171 @@
 ---
 title: 在 CI 中运行
-description: 用退出码、JUnit 与脚本判定把评测接入流水线。
+description: 用 ci gate 与 ci comment 把评测接入流水线。
 icon: GitBranch
 ---
 
-把评测接入 CI 需要回答三个问题：
+`eval` 只记录评测结果，不因 case 失败而改变退出码。CI 的判定与 PR 反馈由两个显式命令承担：
 
-- 用什么退出码判断成败。
-- 产物如何保存。
-- 阈值如何判定。
+```text
+ci gate     读取 run 与 policy，输出问题，并在 GitHub Actions 中更新 Check Run
+ci comment  读取 run，在 GitHub Actions 中创建或更新 PR 评论
+```
 
-v2 不内置 CI gate：是否因失败而阻塞流水线由使用者决定，框架提供判断所需的全部数据。
+这样评测记录保持客观，流水线策略由仓库自行定义。
+
+## CI 环境识别
+
+`ci` 命令读取各平台的环境变量，自行判断当前运行环境。识别顺序为 GitHub Actions、GitLab CI、Jenkins、CircleCI、Buildkite、Azure Pipelines、Travis CI、通用 CI，均不匹配时为本地模式。
+
+| 环境 | 识别变量 | 仓库 | 修订 | PR |
+|---|---|---|---|---|
+| GitHub Actions | `GITHUB_ACTIONS=true` | `GITHUB_REPOSITORY` | `GITHUB_SHA` | 事件或 API |
+| GitLab CI | `GITLAB_CI=true` | `CI_PROJECT_PATH` | `CI_COMMIT_SHA` | `CI_MERGE_REQUEST_IID` |
+| Jenkins | `JENKINS_URL` 或 `BUILD_TAG` | `GIT_URL` | `GIT_COMMIT` | `CHANGE_ID` |
+| CircleCI | `CIRCLECI=true` | `CIRCLE_PROJECT_*` | `CIRCLE_SHA1` | `CIRCLE_PULL_REQUEST` |
+| Buildkite | `BUILDKITE=true` | `BUILDKITE_REPO` | `BUILDKITE_COMMIT` | `BUILDKITE_PULL_REQUEST` |
+| Azure Pipelines | `TF_BUILD=True` | `BUILD_REPOSITORY_NAME` | `BUILD_SOURCEVERSION` | `SYSTEM_PULLREQUEST_*` |
+| Travis CI | `TRAVIS=true` | `TRAVIS_REPO_SLUG` | `TRAVIS_COMMIT` | `TRAVIS_PULL_REQUEST` |
+| 其它 CI | `CI` 非空 | `AGORE_EVAL_CI_REPO` | `AGORE_EVAL_CI_SHA` | `AGORE_EVAL_CI_PR` |
+| 本地 | 无 | 无 | 无 | 无 |
+
+GitHub Actions 中，存在 token 时上报 Check Run 与 PR 评论。其它环境只输出文本或 JSON，不调用 GitHub API。在其它 CI 中需要上报 GitHub 时，显式传入 `--repo owner/name`，并提供 `GITHUB_TOKEN` 或 `GH_TOKEN`。
 
 ## 退出码
 
-| 码 | 含义 |
-|---|---|
-| `0` | run 完成（即使有 case failed/error）。 |
-| `1` | 执行层错误（workspace、store、取消等）。`benchmark sync` 检测到数据 drift（数据变更）。 |
-| `2` | 参数或配置错误。 |
+| 命令 | 码 | 含义 |
+|---|---|---|
+| `eval` | `0` | run 完成，即使存在 failed 或 error |
+| `eval` | `1` | 执行层错误，或 benchmark drift |
+| `eval` | `2` | 参数或配置错误 |
+| `ci gate` | `0` | 全部规则通过 |
+| `ci gate` | `1` | 存在 error 级规则违规 |
+| `ci gate` | `2` | run、policy 或 API 配置错误 |
 
-## 推荐步骤
-
-```bash
-agore-eval validate eval.yaml
-agore-eval benchmark sync ./benchmarks/example
-agore-eval eval eval.yaml --out runs --quiet
-agore-eval report latest --format junit -o runs/junit.xml
-agore-eval report latest --format html -o runs/report.html
-```
-
-`benchmark sync` 是只读检查。数据 revision、上游 grader 或本地文件变化时退出码为 `1`，用于阻止带 drift 的评测进入流水线。
-
-把 `runs/` 目录整体作为 artifact 上传，便于复现与回放。
-
-## 用脚本判断
-
-`report --format json` 输出的 `total` 包含 `passed`、`failed`、`errors`、`pass_rate`。例如：
+## ci gate
 
 ```bash
-agore-eval report latest --format json \
-  | jq -e '.total.errors == 0 and .total.pass_rate >= 0.9'
+agore-eval ci gate --runs-dir runs --policy .agore/gate.yaml
 ```
 
-如果希望失败即退出，可在脚本里根据 JSON 输出自行返回非零。
+默认行为：
+
+- `--runs-dir` 来自全局 `--out`，默认 `runs`。
+- `--policy` 默认 `.agore/gate.yaml`。
+- 自动识别运行环境，读取对应的仓库、修订与 PR。
+- GitHub Actions 中创建 Check Run 并更新为 completed。
+- 其它环境只输出结果，退出码与 JSON 供流水线消费。
+
+策略文件：
+
+```yaml
+version: 1
+
+check:
+  name: agore-eval / gate
+
+rules:
+  - metric: errors
+    op: "=="
+    value: 0
+    level: error
+
+  - metric: pass_rate
+    op: ">="
+    value: 0.9
+    level: error
+    message: 通过率低于 90%
+
+  - metric: latency_ms
+    op: "<="
+    value: 3000
+    level: warning
+```
+
+指标来自 run summary：
+
+- `results`、`passed`、`failed`、`errors`、`skipped`
+- `pass_rate`、`error_rate`、`mean_score`
+- `cost_usd`、`latency_ms`
+
+`level: error` 违规时 conclusion 为 `failure`。`level: warning` 违规时 conclusion 为 `neutral`，不阻塞流水线。
+
+非 GitHub 环境或本地运行时，输出文本与退出码：
+
+```bash
+agore-eval ci gate --runs-dir runs --policy .agore/gate.yaml
+```
+
+需要机器可读结果时使用 JSON：
+
+```bash
+agore-eval ci gate --runs-dir runs --policy .agore/gate.yaml --format json
+```
+
+JSON 输出包含 `provider`、`violations` 与 Check Run 信息，适合其它 CI 系统消费。
+
+## ci comment
+
+```bash
+agore-eval ci comment --runs-dir runs
+```
+
+行为：
+
+- 从 run 的 summary 与 results 生成简短 Markdown。
+- 通过固定 marker 查找已有评论。
+- 找到时更新，未找到时创建。
+- 自动识别运行环境，GitHub Actions 中解析 PR。
+- 其它环境将评论正文输出到标准输出。
+- `--dry-run` 只渲染评论。
+- `--output` 将评论写入文件。
+
+本地预览：
+
+```bash
+agore-eval ci comment --runs-dir runs --output comment.md
+```
+
+评论包含状态、指标、cell 摘要与主要失败 case，不包含完整会话与逐条详情。
+
+## GitHub Actions
+
+<Callout title="外部概念">
+GitHub Actions 的工作流与权限属于 GitHub 平台行为。模板位于仓库的 `examples/github-actions/`。
+</Callout>
+
+双工作流模板：
+
+```text
+agore-eval.yml          pull_request：运行评测并上传 runs/
+agore-eval-report.yml   workflow_run：下载 artifacts，执行 gate 与 comment
+```
+
+`pull_request` 工作流只读，适合 fork PR。`workflow_run` 工作流拥有 `checks: write` 与 `pull-requests: write`，只读取 artifact 与默认分支 policy，不执行 PR 代码。
+
+工作流不需要 `jq`。PR 编号与 head SHA 由 `ci` 命令从事件与 GitHub API 内部解析。
+
+## 其它 CI 系统
+
+GitLab CI、Jenkins、CircleCI、Buildkite、Azure Pipelines 与 Travis CI 由各自的变量自动识别，无需额外参数。退出码与 JSON 输出是稳定的集成接口。
+
+`ci comment` 在这些环境中输出评论正文，由流水线发布到合并请求或构建摘要。`--output` 可直接写入文件。
+
+通用 CI 可用以下变量补充元数据：
+
+```text
+AGORE_EVAL_CI_REPO
+AGORE_EVAL_CI_SHA
+AGORE_EVAL_CI_PR
+AGORE_EVAL_CI_RUN_URL
+AGORE_EVAL_CI_TOKEN
+```
+
+需要把结果上报到 GitHub 时，显式传入 `--repo owner/name` 与 token。后续 provider 实现状态上报后，可以复用同一套 gate policy 与报告渲染。
 
 ## 缓存
 
-- models.dev 目录缓存在用户缓存目录，24 小时内复用。CI 可缓存该文件。
-- HuggingFace 数据源会缓存到用户缓存目录。本地 JSONL 不缓存。
+- models.dev 目录缓存在用户缓存目录，24 小时内复用。
+- HuggingFace 数据源缓存到用户缓存目录。
+- 本地 JSONL 不缓存。
 - LLM judge 的评分缓存在 `runs/.cache/judge`。

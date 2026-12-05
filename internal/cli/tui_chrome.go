@@ -45,6 +45,14 @@ const logoHeight = 5
 // sidebarW 是右侧栏宽度（Logo + 信息面板）；主内容区占剩余宽度。
 const sidebarW = 30
 
+// layoutWidths 在窄终端隐藏侧栏，避免 Logo 与主内容互相挤压。
+func layoutWidths(inner int) (main, side int, showSide bool) {
+	if inner >= sidebarW+2+72 {
+		return inner - sidebarW - 2, sidebarW, true
+	}
+	return max(20, inner), 0, false
+}
+
 // kvBlock 渲染对齐的 key/value 行（信息面板的通用内容单元）。
 func kvBlock(info [][2]string) string {
 	lines := make([]string, 0, len(info))

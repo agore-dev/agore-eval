@@ -17,7 +17,7 @@ cases:                     # 每一行数据如何渲染成一个评测用例
   - id: "{{ .Row.id }}"
     turns:
       - input: "{{ .Row.question }}"
-scorers:                   # 判分规则，每个用例执行完按顺序运行
+scorers:                   # 判分规则；每个用例执行完按顺序运行
   - ref: exact
     args: {value: "{{ .Case.Expected.answer }}"}
 metrics:                   # 报告表格展示哪些列、如何聚合

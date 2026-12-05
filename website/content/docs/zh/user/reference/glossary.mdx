@@ -1,0 +1,43 @@
+---
+title: 术语表
+description: 内部概念的中英文名对照，与保留原文的专有概念、外部事物。
+icon: Languages
+---
+
+概念在正文中沿用本表的写法。第一类概念以中文名行文，每页首次出现用「中文名（English）」并链接本表或其详解页，此后用中文名。第二类概念与外部事物保持英文原样，不中文化。标识符（字段名、文件名、枚举值）一律保持英文原样。
+
+## 内部概念（中文名行文）
+
+| 中文名 | 英文名 | 含义 | 详见 |
+|---|---|---|---|
+| 评测用例 | Case | 最小评测单元：逐轮输入与判分依据 | [编写评测用例](/docs/user/how-to-guides/benchmarks/cases) |
+| 轮次 | Turn | 一次发给受测对象的用户输入，单轮即只有一个轮次 | [编写评测用例](/docs/user/how-to-guides/benchmarks/cases) |
+| 评分器 | Scorer | 判分规则，如 `exact`、`trajectory`、`llm_judge` | [编写评分器](/docs/user/how-to-guides/benchmarks/write-scorers) |
+| 外部评分器 | Grader | 以外部程序判分的评分器，脚本目录即 `grader/` | [编写评分器](/docs/user/how-to-guides/benchmarks/write-scorers) |
+| 指标 | Metric | 报告的聚合口径，定义即 MetricSpec | [定义指标](/docs/user/how-to-guides/benchmarks/metrics) |
+| 测评组合 | Cell | 固定轴与变量轴展开出的一个受测组合 | [Evaluation 参考](/docs/user/reference/config/evaluation) |
+| 重复次数 | Trial | 同一评测用例与测评组合的重复执行次数，用于观察采样波动 | [Evaluation 参考](/docs/user/reference/config/evaluation) |
+| 评测运行 | Run | 一次评测的执行及其全部结果与录制 | [运行与报告](/docs/user/how-to-guides/operate/run-and-report) |
+| 会话记录 | Session | 一条结果的完整执行录制 | [录制与回放](/docs/user/how-to-guides/operate/record-replay) |
+| 工作目录 | Workspace | 受测对象读写文件的临时目录 | [编写评测用例](/docs/user/how-to-guides/benchmarks/cases) |
+| 版本锁定 | Benchmark lock | 固定数据集与评分器版本的机制（`benchmark.lock.json`） | [编写数据集](/docs/user/how-to-guides/benchmarks/datasets) |
+| 回放 | Replay | 复用录制重新评分，或重放 ACP 原始协议消息 | [录制与回放](/docs/user/how-to-guides/operate/record-replay) |
+| 评审模型 | Judge model | 主观质量评分所用的模型，由 `llm_judge` 评分器调用 | [配置 LLM 评审](/docs/user/how-to-guides/benchmarks/llm-judge) |
+| 脚本化模型 | Mock | 零 Key 的按步返回模型（`protocol: mock`） | [定义文件参考](/docs/user/reference/config/definitions) |
+
+## 专有概念与外部事物（英文原样）
+
+| 英文名 | 含义 | 详见 |
+|---|---|---|
+| Benchmark | 「怎么测」的定义：题目数据、评测用例、评分器与指标，与受测对象无关 | [编写 Benchmark](/docs/user/how-to-guides/benchmarks) |
+| Evaluation | 「测谁」的定义：引用 Benchmark，声明受测对象及其组合 | [Evaluation 参考](/docs/user/reference/config/evaluation) |
+| Agent | 受测的智能体，内置 `builtin` 或经 ACP 接入 | [评测 Agent](/docs/user/how-to-guides/evaluate/evaluate-agent) |
+| Model | 受测的模型，经 OpenAI、Anthropic、Google 协议或 Mock 调用 | [评测 Model](/docs/user/how-to-guides/evaluate/evaluate-model) |
+| Provider | 模型的接口地址与凭据定义 | [评测 Model](/docs/user/how-to-guides/evaluate/evaluate-model) |
+| Skill | 安装进工作目录的可复用能力包 | [使用 Skill](/docs/user/how-to-guides/evaluate/use-skills) |
+| Driver | 与受测对象通信的组件，取值 `acp` 或 `builtin` | [Drivers 参考](/docs/user/reference/runtime/drivers) |
+| Sandbox | Docker 隔离执行环境 | [评测 Agent](/docs/user/how-to-guides/evaluate/evaluate-agent) |
+| ACP（Agent Client Protocol） | 经 stdio 与外部 Agent 通信的开放协议 | [评测 Agent](/docs/user/how-to-guides/evaluate/evaluate-agent) |
+| models.dev | 公开维护的模型信息目录，评测框架缓存其数据 | [Models 参考](/docs/user/reference/runtime/models) |
+| Harness | agore-eval 本体：执行、录制与判分 | [设计](/docs/user/explanation/design) |
+| tinyMMLU | tinyBenchmarks 发布的 MMLU 100 题子集数据集 | [评测 tinyMMLU 数据集](/docs/user/tutorials/tiny-mmlu) |

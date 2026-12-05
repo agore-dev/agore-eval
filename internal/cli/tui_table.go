@@ -27,12 +27,13 @@ func (c filterCriteria) active() bool {
 }
 
 type tableView struct {
-	t       table.Model
-	cols    []table.Column
-	all     []table.Row
-	allRefs []int
-	refs    []int
-	crit    filterCriteria
+	t          table.Model
+	cols       []table.Column
+	all        []table.Row
+	allRefs    []int
+	refs       []int
+	crit       filterCriteria
+	filterDims []int // status/agent/model/skill column indices; -1 disables
 }
 
 func newTableView(cols []table.Column, rows []table.Row, refs []int, w, h int) *tableView {
@@ -45,7 +46,7 @@ func newTableView(cols []table.Column, rows []table.Row, refs []int, w, h int) *
 	s.Selected = s.Selected.
 		Background(lipgloss.Color("62")).
 		Foreground(lipgloss.Color("231"))
-	tv := &tableView{cols: cols, all: rows, allRefs: refs}
+	tv := &tableView{cols: cols, all: rows, allRefs: refs, filterDims: []int{0, 2, 3, 4}}
 	tv.t = table.New(
 		table.WithColumns(cols),
 		table.WithRows(rows),
@@ -128,7 +129,7 @@ func (tv *tableView) applyCriteria(c filterCriteria) {
 	rows := make([]table.Row, 0, len(tv.all))
 	refs := make([]int, 0, len(tv.allRefs))
 	for i, r := range tv.all {
-		if !c.match(r) {
+		if !c.match(r, tv.filterDims) {
 			continue
 		}
 		rows = append(rows, r)
@@ -144,21 +145,27 @@ func (tv *tableView) applyCriteria(c filterCriteria) {
 }
 
 // match 判定一行是否满足全部过滤条件。
-func (c filterCriteria) match(r table.Row) bool {
+func (c filterCriteria) match(r table.Row, dims []int) bool {
 	joined := strings.ToLower(strings.Join(r, " "))
 	if c.keyword != "" && !strings.Contains(joined, strings.ToLower(c.keyword)) {
 		return false
 	}
-	if c.status != "" && !strings.Contains(strings.ToLower(cellAt(r, 0)), c.status) {
+	col := func(i int) string {
+		if i < 0 || i >= len(dims) || dims[i] < 0 {
+			return ""
+		}
+		return cellAt(r, dims[i])
+	}
+	if c.status != "" && !strings.Contains(strings.ToLower(col(0)), c.status) {
 		return false
 	}
-	if c.agent != "" && !strings.EqualFold(cellAt(r, 2), c.agent) {
+	if c.agent != "" && !strings.EqualFold(col(1), c.agent) {
 		return false
 	}
-	if c.model != "" && !strings.EqualFold(cellAt(r, 3), c.model) {
+	if c.model != "" && !strings.EqualFold(col(2), c.model) {
 		return false
 	}
-	if c.skill != "" && !strings.EqualFold(cellAt(r, 4), c.skill) {
+	if c.skill != "" && !strings.EqualFold(col(3), c.skill) {
 		return false
 	}
 	return true

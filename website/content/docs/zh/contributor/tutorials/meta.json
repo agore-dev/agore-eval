@@ -1,4 +1,6 @@
 {
   "title": "教程",
-  "pages": ["index", "dev-setup"]
+  "pages": [
+    "dev-setup"
+  ]
 }

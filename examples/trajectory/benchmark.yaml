@@ -16,3 +16,4 @@ scorers:
     args: {text: "done"}
   - ref: trajectory
     args: {match: in_order}
+metrics: [pass_rate, mean_score, latency_ms]

@@ -6,7 +6,7 @@ icon: Database
 
 手写评测用例适合少量题目。当题目来自文件或数据集时，改用数据驱动：
 
-- `data` 声明行数据源。
+- `data` 声明行数据源；
 - `cases` 用模板把每一行渲染成一个评测用例。
 
 ## 本地 JSONL
@@ -42,7 +42,7 @@ data:
 ```
 
 - 通过 datasets-server `/rows` API 分页拉取。
-- 公开数据集匿名可读。gated 数据集设置 `HF_TOKEN`。
+- 公开数据集匿名可读；gated 数据集设置 `HF_TOKEN`。
 - `HF_ENDPOINT` 可指向自托管镜像。
 - 拉取结果缓存在用户缓存目录，离线可复用。
 
@@ -85,29 +85,29 @@ expected:
 
 ## 固定数据版本
 
-数据集与上游评分器都会随时间变化。缺少固定机制时，两次运行的分数差异可能来自数据而非受测对象。在 Benchmark 同目录放置 `benchmark.lock.json`，它固定三件事：
+数据集与上游评分器都会随时间变化；缺少固定机制时，两次运行的分数差异可能来自数据而非受测对象。在 Benchmark 同目录放置 `benchmark.lock.json`，它固定三件事：
 
-- HuggingFace 数据集的确切 revision 与内容哈希。
-- 上游评分器仓库的版本与文件内容哈希。
+- HuggingFace 数据集的确切 revision 与内容哈希；
+- 上游评分器仓库的版本与文件内容哈希；
 - 本地 benchmark 文件与 `grader/` 脚本的内容哈希。
 
 其中 `grader/` 存放 `ref: command` 外部判分器的脚本（见[编写评分器](/docs/user/how-to-guides/benchmarks/write-scorers)），lock 会把它与 benchmark 文件一并固定。
 
 存在 lock 时：
 
-- 数据集的 `config` / `split` 可以省略，运行时以 lock 固定的值为准。
-- 拉取后的数据与 lock 不一致会让运行直接失败，而不是静默换用新数据。此时不要设置 `data.limit`，否则无法用完整内容校验。
-- 修改 `benchmark.yaml` 或 `grader/**` 后未重新封存，`eval` 与 `validate` 会直接报错。
+- 数据集的 `config` / `split` 可以省略，运行时以 lock 固定的值为准；
+- 拉取后的数据与 lock 不一致会让运行直接失败，而不是静默换用新数据；此时不要设置 `data.limit`，否则无法用完整内容校验；
+- 修改 `benchmark.yaml` 或 `grader/**` 后未重新封存，`eval` 与 `inspect` 会直接报错。
 
 用 `benchmark sync` 维护 lock：
 
 ```bash
-agore-eval benchmark sync ./benchmarks/matharena-apex                # 只读检查，drift 时退出码 1
+agore-eval benchmark sync ./benchmarks/matharena-apex                # 只读检查；drift 时退出码 1
 agore-eval benchmark sync --offline ./benchmarks/matharena-apex      # 只校验本地文件，不访问网络
 agore-eval benchmark sync --apply ./benchmarks/matharena-apex@1.1.0  # 封存新版本
 ```
 
-`--apply` 按 lock 中已有的 revision 重新取数、重算 hash 并写入 lock，同时把 `metadata.version` 推进到目标版本。它不会自动把 revision 推进到最新：上游变化时，先运行 `sync` 查看差异，人工确认后再封存。任何影响分数的上游变化都必须经过一次显式提交。
+`--apply` 按 lock 中已有的 revision 重新取数、重算 hash 并写入 lock，同时把 `metadata.version` 推进到目标版本。它不会自动把 revision 推进到最新：上游变化时，先运行 `sync` 查看差异，人工确认后再封存——任何影响分数的上游变化都必须经过一次显式提交。
 
 <ImageZoom
   src="/docs/diagrams/lock-cycle.svg"
@@ -117,7 +117,7 @@ agore-eval benchmark sync --apply ./benchmarks/matharena-apex@1.1.0  # 封存新
   caption="lock 的生命周期：sync 检查 → 人工确认 → 显式封存"
 />
 
-ref 语法与全部 flags 见 [CLI 参考](/docs/user/reference/cli#benchmark)。在 CI 中作为只读检查的用法见[在 CI 中运行](/docs/user/how-to-guides/operate/ci)。lock 文件本身的 JSON 结构属于工程细节，见贡献者文档[产物与内部格式](/docs/contributor/reference/run-formats)。
+ref 语法与全部 flags 见 [CLI 参考](/docs/user/reference/cli#benchmark)；在 CI 中作为只读检查的用法见[在 CI 中运行](/docs/user/how-to-guides/operate/ci)。lock 文件本身的 JSON 结构属于工程细节，见贡献者文档[产物与内部格式](/docs/contributor/reference/run-formats)。
 
 ## 下一步
 

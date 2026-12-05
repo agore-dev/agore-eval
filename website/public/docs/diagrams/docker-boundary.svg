@@ -3,7 +3,7 @@
 <rect x="24" y="24" width="340" height="300" rx="12" fill="none" stroke="#1e1e1e" stroke-width="2"/>
 <text font-size="15" fill="#1e1e1e"><tspan x="172" y="51.15">宿主机</tspan></text>
 <rect x="54" y="74" width="280" height="55" rx="12" fill="#e9ecef" stroke="#1e1e1e" stroke-width="2"/>
-<text font-size="15" fill="#1e1e1e"><tspan x="139" y="106.9">case workspace</tspan></text>
+<text font-size="15" fill="#1e1e1e"><tspan x="149" y="106.9">用例工作目录</tspan></text>
 <rect x="54" y="169" width="280" height="55" rx="12" fill="#e9ecef" stroke="#1e1e1e" stroke-width="2"/>
 <text font-size="15" fill="#1e1e1e"><tspan x="106" y="201.9">harness（评测框架进程）</tspan></text>
 <text font-size="12" fill="#1e1e1e"><tspan x="89" y="259.32">注入环境变量（-e）</tspan><tspan x="89" y="277.32">AGORE_EVAL_RUN_ID / CASE_ID / …</tspan></text>

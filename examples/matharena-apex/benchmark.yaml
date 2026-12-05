@@ -2,7 +2,7 @@ apiVersion: agore-eval/v2
 kind: Benchmark
 metadata:
   name: matharena-apex-2025
-  version: "1.0.2"
+  version: "1.0.1"
   description: MathArena Apex 2025, 12 extremely hard final-answer problems
 data:
   source: huggingface
@@ -14,9 +14,8 @@ answer:
   fallback: last_integer
 cases:
   - id: "apex-{{ .Row.problem_idx }}"
-    turns:
-      - input: |
-          {{ .Row.problem }}
+    input: |
+      {{ .Row.problem }}
     expected:
       answer: "{{ .Row.answer }}"
     metadata:
@@ -26,3 +25,4 @@ scorers:
   - ref: command
     args:
       command: ["uv", "run", "--project", "grader", "python", "grader/apex_grader.py"]
+metrics: [pass_rate, mean_score, cost_usd, latency_ms]

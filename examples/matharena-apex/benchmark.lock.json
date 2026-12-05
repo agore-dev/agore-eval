@@ -21,7 +21,7 @@
     }
   ],
   "local": {
-    "benchmark.yaml": "12f217ca2c9784dc9a844019cbf28c93ef791d1419f56fb371b90d446021fff2",
+    "benchmark.yaml": "883d1fc3c30e3e6b32bfb42442a5dde143758fe92d79455480bbc69eb5709dae",
     "grader/apex_grader.py": "a3cd73ff6234bac09bccfa45fb1a8f0d490806b613d1b600b4a1a39f8422951e",
     "grader/pyproject.toml": "ec64ed0f19770caf3af58b69b87522626283484d3b2b099cce30ed663e971f08",
     "grader/uv.lock": "26c29b382f4748cd73d14fc437eb48e2b91f2aaa349cb6462a0880595cb1d6fa",

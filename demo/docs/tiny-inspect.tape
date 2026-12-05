@@ -1,5 +1,5 @@
 # 文档快照 · 教程 2 · 校验 tinyMMLU（真实 HF 数据 + lock 校验，无需 API Key）
-Output "tiny-validate.gif"
+Output "tiny-inspect.gif"
 
 Set FontSize 14
 Set Width 760
@@ -11,5 +11,5 @@ Set Padding 20
 Set Shell bash
 Set TypingSpeed 18ms
 
-Type "agore-eval validate eval.yaml" Enter
+Type "agore-eval inspect eval.yaml" Enter
 Sleep 8s

@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -28,6 +29,35 @@ const (
 
 	SkillNone = "none"
 )
+
+// Load stages let callers distinguish read, parse, definition loading, schema
+// validation, and hashing without parsing error strings.
+const (
+	StageRead     = "config.read"
+	StageParse    = "config.parse"
+	StageLoad     = "config.load"
+	StageValidate = "eval.schema"
+	StageHash     = "config.hash"
+)
+
+// StageError adds the failing load stage while preserving the original error
+// text used by eval and the CLI.
+type StageError struct {
+	Stage string
+	Err   error
+}
+
+func (e *StageError) Error() string { return e.Err.Error() }
+func (e *StageError) Unwrap() error { return e.Err }
+
+// StageOf returns the load stage carried by err, or an empty string.
+func StageOf(err error) string {
+	var se *StageError
+	if errors.As(err, &se) {
+		return se.Stage
+	}
+	return ""
+}
 
 type Evaluation struct {
 	APIVersion  string        `yaml:"apiVersion"`
@@ -177,7 +207,7 @@ type Benchmark struct {
 	Answer     *AnswerSpec       `yaml:"answer,omitempty"`
 	Cases      []core.CaseSpec   `yaml:"cases,omitempty"`
 	Scorers    []core.GraderSpec `yaml:"scorers"`
-	Metrics    []core.MetricSpec `yaml:"metrics,omitempty"`
+	Metrics    []string          `yaml:"metrics,omitempty"`
 	SourcePath string            `yaml:"-"`
 	SourceDir  string            `yaml:"-"`
 	LockPath   string            `yaml:"-"`
@@ -215,11 +245,11 @@ type Loaded struct {
 func Load(path string) (*Loaded, error) {
 	b, err := os.ReadFile(path)
 	if err != nil {
-		return nil, fmt.Errorf("read evaluation: %w", err)
+		return nil, &StageError{Stage: StageRead, Err: fmt.Errorf("read evaluation: %w", err)}
 	}
 	var ev Evaluation
 	if err := strictUnmarshal(b, &ev); err != nil {
-		return nil, fmt.Errorf("parse evaluation: %w", err)
+		return nil, &StageError{Stage: StageParse, Err: fmt.Errorf("parse evaluation: %w", err)}
 	}
 	ev.SourcePath = path
 	ev.SourceDir = filepath.Dir(path)
@@ -237,45 +267,45 @@ func Load(path string) (*Loaded, error) {
 	for name, ref := range ev.Definitions.Providers {
 		p, err := loadProvider(ev.SourceDir, name, ref)
 		if err != nil {
-			return nil, err
+			return nil, &StageError{Stage: StageLoad, Err: err}
 		}
 		ld.Providers[name] = p
 	}
 	for name, ref := range ev.Definitions.Agents {
 		a, err := loadAgent(ev.SourceDir, name, ref)
 		if err != nil {
-			return nil, err
+			return nil, &StageError{Stage: StageLoad, Err: err}
 		}
 		ld.Agents[name] = a
 	}
 	for name, ref := range ev.Definitions.Models {
 		m, err := loadModel(ev.SourceDir, name, ref)
 		if err != nil {
-			return nil, err
+			return nil, &StageError{Stage: StageLoad, Err: err}
 		}
 		ld.Models[name] = m
 	}
 	for name, ref := range ev.Definitions.Skills {
 		s, err := loadSkill(ev.SourceDir, name, ref)
 		if err != nil {
-			return nil, err
+			return nil, &StageError{Stage: StageLoad, Err: err}
 		}
 		ld.Skills[name] = s
 	}
 	for name, ref := range ev.Definitions.Benchmarks {
 		bm, err := loadBenchmark(ev.SourceDir, name, ref)
 		if err != nil {
-			return nil, err
+			return nil, &StageError{Stage: StageLoad, Err: err}
 		}
 		ld.Benchmarks[name] = bm
 	}
 	ld.materializeImplicitModels()
 	if err := ld.Validate(); err != nil {
-		return nil, err
+		return nil, &StageError{Stage: StageValidate, Err: err}
 	}
 	hash, err := ld.computeHash()
 	if err != nil {
-		return nil, err
+		return nil, &StageError{Stage: StageHash, Err: err}
 	}
 	ld.Hash = hash
 	return ld, nil
@@ -413,7 +443,7 @@ func prepareBenchmark(b *Benchmark) error {
 	}
 	b.Lock = lk
 	if len(b.Metrics) == 0 {
-		b.Metrics = core.DefaultMetrics()
+		b.Metrics = []string{"pass_rate", "mean_score", "cost_usd", "latency_ms"}
 	}
 	if b.Data != nil {
 		if b.Data.Source == "" {
@@ -889,8 +919,11 @@ func validateBenchmark(b *Benchmark) error {
 		}
 	}
 	for i, c := range b.Cases {
-		if len(c.Turns) == 0 {
-			return fmt.Errorf("case %d: turns is required", i)
+		if c.Input == "" && len(c.Turns) == 0 {
+			return fmt.Errorf("case %d: input or turns is required", i)
+		}
+		if c.Input != "" && len(c.Turns) > 0 {
+			return fmt.Errorf("case %d: input and turns cannot both be set", i)
 		}
 		for j, turn := range c.Turns {
 			if turn.Input == "" {
@@ -938,13 +971,13 @@ func validateBenchmark(b *Benchmark) error {
 	}
 	seen := map[string]bool{}
 	for _, metric := range b.Metrics {
-		if err := core.ValidateMetricSpec(metric); err != nil {
-			return err
+		if !ValidateMetric(metric) {
+			return fmt.Errorf("unknown metric %q", metric)
 		}
-		if seen[metric.Name] {
-			return fmt.Errorf("duplicate metric %q", metric.Name)
+		if seen[metric] {
+			return fmt.Errorf("duplicate metric %q", metric)
 		}
-		seen[metric.Name] = true
+		seen[metric] = true
 	}
 	return nil
 }
@@ -1060,14 +1093,24 @@ func (l *Loaded) Benchmark() *Benchmark {
 }
 
 func (l *Loaded) BenchmarkCases(ctx context.Context) ([]core.CaseSpec, error) {
+	return l.BenchmarkCasesWithOptions(ctx, false)
+}
+
+// BenchmarkCasesWithOptions lets read-only callers such as inspect avoid
+// network access while still validating cached data and local files.
+func (l *Loaded) BenchmarkCasesWithOptions(ctx context.Context, offline bool) ([]core.CaseSpec, error) {
 	b := l.Benchmark()
 	if b == nil {
 		return nil, fmt.Errorf("benchmark %q is not defined", l.Evaluation.Base.Benchmark)
 	}
-	return b.ExpandCases(ctx)
+	return b.ExpandCasesWithOptions(ctx, offline)
 }
 
 func (b *Benchmark) ExpandCases(ctx context.Context) ([]core.CaseSpec, error) {
+	return b.ExpandCasesWithOptions(ctx, false)
+}
+
+func (b *Benchmark) ExpandCasesWithOptions(ctx context.Context, offline bool) ([]core.CaseSpec, error) {
 	if b.Data == nil {
 		out := make([]core.CaseSpec, 0, len(b.Cases))
 		seen := map[string]bool{}
@@ -1087,12 +1130,13 @@ func (b *Benchmark) ExpandCases(ctx context.Context) ([]core.CaseSpec, error) {
 		return nil, fmt.Errorf("benchmark %q: data requires at least one case template", b.Metadata.Name)
 	}
 	src := dataset.Source{
-		Source: b.Data.Source,
-		Repo:   b.Data.Repo,
-		Config: b.Data.Config,
-		Split:  b.Data.Split,
-		Limit:  b.Data.Limit,
-		Path:   b.Data.Path,
+		Source:  b.Data.Source,
+		Repo:    b.Data.Repo,
+		Config:  b.Data.Config,
+		Split:   b.Data.Split,
+		Limit:   b.Data.Limit,
+		Path:    b.Data.Path,
+		Offline: offline,
 	}
 	if b.Lock != nil && b.Lock.Data != nil {
 		if src.Config == "" {
@@ -1153,6 +1197,9 @@ func expandCase(c core.CaseSpec, data any) (core.CaseSpec, error) {
 	if out.ID, err = renderDataTemplate(c.ID, data); err != nil {
 		return out, err
 	}
+	if out.Input, err = renderDataTemplate(c.Input, data); err != nil {
+		return out, err
+	}
 	if c.Workspace != "" {
 		if out.Workspace, err = renderDataTemplate(c.Workspace, data); err != nil {
 			return out, err
@@ -1166,21 +1213,23 @@ func expandCase(c core.CaseSpec, data any) (core.CaseSpec, error) {
 	if out.Trajectory, err = renderExpectedCalls(c.Trajectory, data); err != nil {
 		return out, err
 	}
-	out.Turns = make([]core.TurnSpec, 0, len(c.Turns))
-	for _, turn := range c.Turns {
-		rendered := core.TurnSpec{}
-		if rendered.Input, err = renderDataTemplate(turn.Input, data); err != nil {
-			return out, err
-		}
-		if turn.Expected != nil {
-			if rendered.Expected, err = renderDataMap(turn.Expected, data); err != nil {
+	if len(c.Turns) > 0 {
+		out.Turns = make([]core.TurnSpec, 0, len(c.Turns))
+		for _, turn := range c.Turns {
+			rendered := core.TurnSpec{}
+			if rendered.Input, err = renderDataTemplate(turn.Input, data); err != nil {
 				return out, err
 			}
+			if turn.Expected != nil {
+				if rendered.Expected, err = renderDataMap(turn.Expected, data); err != nil {
+					return out, err
+				}
+			}
+			if rendered.Trajectory, err = renderExpectedCalls(turn.Trajectory, data); err != nil {
+				return out, err
+			}
+			out.Turns = append(out.Turns, rendered)
 		}
-		if rendered.Trajectory, err = renderExpectedCalls(turn.Trajectory, data); err != nil {
-			return out, err
-		}
-		out.Turns = append(out.Turns, rendered)
 	}
 	if c.Metadata != nil {
 		if out.Metadata, err = renderDataMap(c.Metadata, data); err != nil {
@@ -1368,7 +1417,27 @@ func RenderValue(v any, data TemplateData) (any, error) {
 	}
 }
 
-var envName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+var (
+	metricName = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
+	envName    = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+)
+
+var supportedMetrics = map[string]bool{
+	"pass_rate":  true,
+	"mean_score": true,
+	"cost_usd":   true,
+	"latency_ms": true,
+	"error_rate": true,
+	"total":      true,
+	"passed":     true,
+	"failed":     true,
+	"errors":     true,
+	"skipped":    true,
+}
+
+func ValidateMetric(metric string) bool {
+	return metricName.MatchString(metric) && supportedMetrics[metric]
+}
 
 func (l *Loaded) computeHash() (string, error) {
 	type source struct {

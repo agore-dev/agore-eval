@@ -6,8 +6,8 @@ icon: PenLine
 
 大多数判分需求可以用内置 scorer 的组合完成：
 
-- `ref` 选择判分器。
-- `args` 传递参数。
+- `ref` 选择判分器；
+- `args` 传递参数；
 - 字符串值支持模板。
 
 组合无法实现时，再考虑 `command` 外部判分器或新增内置 scorer。
@@ -80,12 +80,12 @@ scorers:
 
 | arg | 说明 |
 |---|---|
-| `match` | 必填。`exact`（完全一致）、`in_order`（保持相对顺序）或 `any_order`（仅要求都出现）。 |
+| `match` | 必填；`exact`（完全一致）、`in_order`（保持相对顺序）或 `any_order`（仅要求都出现）。 |
 | `ignore_args` | 只比对工具名，忽略参数。 |
 | `threshold` | 通过比例，0 到 1，默认 1。 |
 
-多轮评测用例的期望轨迹按轮次分组比对：每个 turn 的期望与该轮的实际调用比较，再按 `threshold` 聚合。没有写 `trajectory` 的轮次不参与评分。轨迹证据（实际调用的 seq 列表）可在报告的 Trajectory 视图中查看。
+多轮评测用例的期望轨迹按轮次分组比对：每个 turn 的期望与该轮的实际调用比较，再按 `threshold` 聚合；没有写 `trajectory` 的轮次不参与评分。轨迹证据（实际调用的 seq 列表）可在报告的 Trajectory 视图中查看。
 
 ## 自定义逻辑
 
-需要组合之外的逻辑时，优先使用 `command` 外部判分器复用现有判分代码。只有确认是通用能力时，才考虑新增内置 scorer，步骤见贡献者文档 [新增 Scorer](/docs/contributor/how-to-guides/add-scorer)。
+需要组合之外的逻辑时，优先使用 `command` 外部判分器复用现有判分代码；只有确认是通用能力时，才考虑新增内置 scorer，步骤见贡献者文档 [新增 Scorer](/docs/contributor/how-to-guides/add-scorer)。

@@ -6,11 +6,11 @@ icon: Bot
 
 评测 Agent 有两条路径：
 
-- `builtin` 内置 Agent：零外部依赖即可开始。
+- `builtin` 内置 Agent：零外部依赖即可开始；
 - ACP 外部 Agent：以子进程方式接入自己的 Agent。
 
 <Callout title="ACP 是什么" type="info">
-  Agent Client Protocol，评测框架与外部 Agent 之间的开放通信协议：以子进程方式启动 Agent，经 stdio 交换 JSON-RPC 消息。协议细节见 [Drivers 参考](/docs/user/reference/runtime/drivers)。
+  Agent Client Protocol——评测框架与外部 Agent 之间的开放通信协议：以子进程方式启动 Agent，经 stdio 交换 JSON-RPC 消息。协议细节见 [Drivers 参考](/docs/user/reference/runtime/drivers)。
 </Callout>
 
 ## 内置 Agent
@@ -48,8 +48,8 @@ matrix:
 
 两个实用细节：
 
-- 纯推理类任务（例如只要求最终答案的数学题）不需要 workspace 工具：写 `tools: [none]` 关闭全部工具，并配合 `max_steps: 1` 让每题只发起一次 LLM 调用。
-- `protocol: mock` 是零 Key 的脚本化模型，适合脚手架与框架自测。真实评测时换成 OpenAI/Anthropic 兼容模型即可。
+- 纯推理类任务（例如只要求最终答案的数学题）不需要 workspace 工具——写 `tools: [none]` 关闭全部工具，并配合 `max_steps: 1` 让每题只发起一次 LLM 调用；
+- `protocol: mock` 是零 Key 的脚本化模型，适合脚手架与框架自测；真实评测时换成 OpenAI/Anthropic 兼容模型即可。
 
 ## 最小外部 Agent
 
@@ -69,7 +69,7 @@ limits:
 
 ACP 通过 stdio 运行：每个 case 一个 session，支持多轮对话、流式工具调用、权限与 workspace 文件回调。两条路径的硬性要求：
 
-- `acp` 必须提供 `driver.command`。
+- `acp` 必须提供 `driver.command`；
 - `builtin` 必须有 model 轴。
 
 ## ACP 会话选项
@@ -85,9 +85,9 @@ driver:
   permissions: deny
 ```
 
-- `auth_method`：Agent 声明多种认证方式时，指定 initialize 之后用哪一种完成 `authenticate`。
-- `session_id`：传入后走 `session/load` 恢复既有会话的上下文，Agent 未声明 LoadSession 能力时启动报错。省略时每次 `session/new`。
-- `permissions`：评测无法交互应答权限请求，`allow` 与 `deny` 使其自动选择放行或拒绝选项。未配置时默认放行。
+- `auth_method`：Agent 声明多种认证方式时，指定 initialize 之后用哪一种完成 `authenticate`；
+- `session_id`：传入后走 `session/load` 恢复既有会话的上下文，Agent 未声明 LoadSession 能力时启动报错；省略时每次 `session/new`；
+- `permissions`：评测无法交互应答权限请求，`allow` 与 `deny` 使其自动选择放行或拒绝选项；未配置时默认放行。
 
 需要容器隔离时加：
 
@@ -110,7 +110,7 @@ Docker 在这里只是隔离手段（sandbox），不是通信协议：
   caption="挂载、环境变量注入与默认禁网：密钥被挡在容器之外"
 />
 
-`network` 字段可以放开默认的禁网限制。注入的环境变量会传入容器，但 `AGORE_EVAL_MODEL_API_KEY` 与 `AGORE_EVAL_MODEL_API_KEY_ENV` 被剔除，模型密钥不会进入容器，需要凭据的 Agent 应在镜像或挂载中自行提供。
+`network` 字段可以放开默认的禁网限制。注入的环境变量会传入容器，但 `AGORE_EVAL_MODEL_API_KEY` 与 `AGORE_EVAL_MODEL_API_KEY_ENV` 被剔除——模型密钥不会进入容器，需要凭据的 Agent 应在镜像或挂载中自行提供。
 
 ## 模板
 
@@ -154,7 +154,7 @@ matrix:
   skill: [none, pdf]
 ```
 
-4 个 cell 都会运行同一批 cases。Agent 固定，Model 与 Skill 是条件。`skill: none` 表示不安装 Skill 的对照条件，详见[使用 Skill](/docs/user/how-to-guides/evaluate/use-skills)。
+4 个 cell 都会运行同一批 cases。Agent 固定，Model 与 Skill 是条件；`skill: none` 表示不安装 Skill 的对照条件，详见[使用 Skill](/docs/user/how-to-guides/evaluate/use-skills)。
 
 ## 限制
 
@@ -167,5 +167,5 @@ limits:
 
 两个检查时机：
 
-- `wall_clock_s` 传给 driver，作为单次运行超时。
+- `wall_clock_s` 传给 driver，作为单次运行超时；
 - `max_steps` 与 `max_usd` 在结果返回后检查，超限把结果标为 `error`。

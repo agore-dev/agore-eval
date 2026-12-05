@@ -30,8 +30,7 @@ kind: Benchmark
 metadata: {name: b, version: "1.0.0"}
 cases:
   - id: c
-    turns:
-      - input: hi
+    input: hi
 scorers:
   - ref: exact
     args: {value: hi}
@@ -57,8 +56,7 @@ kind: Benchmark
 metadata: {name: b, version: "1.0.0"}
 cases:
   - id: c
-    turns:
-      - input: changed
+    input: changed
 scorers:
   - ref: exact
     args: {value: hi}

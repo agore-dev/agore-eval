@@ -66,16 +66,15 @@ kind: Benchmark
 metadata: {name: echo}
 cases:
   - id: hello
-    turns:
-      - input: hello
+    input: hello
     expected: {text: hello}
   - id: world
-    turns:
-      - input: world
+    input: world
     expected: {text: world}
 scorers:
   - ref: exact
     args: {value: "{{ .Case.Expected.text }}"}
+metrics: [pass_rate, mean_score]
 `)
 	evalPath = writeFile(t, dir, "eval.yaml", `
 apiVersion: agore-eval/v2
@@ -140,8 +139,7 @@ kind: Benchmark
 metadata: {name: one}
 cases:
   - id: c
-    turns:
-      - input: hi
+    input: hi
 scorers:
   - ref: contains
     args: {text: hi}
@@ -189,8 +187,7 @@ metadata: {name: data}
 data: {source: file, path: ./data.jsonl}
 cases:
   - id: "{{ .RowIndex }}"
-    turns:
-      - input: "{{ .Row.q }}"
+    input: "{{ .Row.q }}"
     expected: {answer: "{{ .Row.a }}"}
 scorers:
   - ref: contains
@@ -216,7 +213,7 @@ base: {benchmark: data, agent: shell}
 	if len(cases) != 2 {
 		t.Fatalf("cases = %d", len(cases))
 	}
-	if cases[0].FirstInput() != "a" || cases[0].Expected["answer"] != "a" || cases[0].ID != "0" {
+	if cases[0].Input != "a" || cases[0].Expected["answer"] != "a" || cases[0].ID != "0" {
 		t.Fatalf("case = %+v", cases[0])
 	}
 }
@@ -231,8 +228,7 @@ metadata: {name: dup}
 data: {source: file, path: ./data.jsonl}
 cases:
   - id: same
-    turns:
-      - input: "{{ .Row.q }}"
+    input: "{{ .Row.q }}"
 scorers:
   - ref: contains
     args: {text: "{{ .Row.q }}"}
@@ -357,7 +353,7 @@ base: {benchmark: b, model: openai/gpt-4o}
 	}
 }
 
-func TestInvalidMetric(t *testing.T) {
+func TestUnknownMetric(t *testing.T) {
 	dir, evalPath := minimalFiles(t)
 	writeFile(t, dir, "benchmark.yaml", `
 apiVersion: agore-eval/v2
@@ -365,18 +361,14 @@ kind: Benchmark
 metadata: {name: echo}
 cases:
   - id: hello
-    turns:
-      - input: hello
+    input: hello
 scorers:
   - ref: exact
     args: {value: hello}
-metrics:
-  - name: Bad-Name
-    type: mean
-    source: score
+metrics: [not_a_metric]
 `)
 	_, err := Load(evalPath)
-	if err == nil || !strings.Contains(err.Error(), "metric name") {
+	if err == nil || !strings.Contains(err.Error(), "unknown metric") {
 		t.Fatalf("err = %v", err)
 	}
 }
@@ -397,7 +389,7 @@ skills: {install: .skills}
 }
 
 func TestRenderValue(t *testing.T) {
-	data := TemplateData{Case: core.CaseSpec{ID: "c", Turns: []core.TurnSpec{{Input: "hello"}}}}
+	data := TemplateData{Case: core.CaseSpec{ID: "c", Input: "hello"}}
 	v, err := RenderValue(map[string]any{
 		"text": "{{ .Case.Input }}",
 		"nested": map[string]any{
@@ -430,8 +422,7 @@ kind: Benchmark
 metadata: {name: b}
 cases:
   - id: c
-    turns:
-      - input: hi
+    input: hi
 scorers:
   - ref: contains
     args: {text: hi}
@@ -475,8 +466,7 @@ kind: Benchmark
 metadata: {name: b}
 cases:
   - id: c
-    turns:
-      - input: hi
+    input: hi
 scorers:
   - ref: contains
     args: {text: hi}
@@ -529,8 +519,7 @@ kind: Benchmark
 metadata: {name: b}
 cases:
   - id: c
-    turns:
-      - input: hi
+    input: hi
 scorers:
   - ref: contains
     args: {text: "42"}
@@ -571,8 +560,7 @@ prompt: "Put your final answer within \\boxed{}."
 answer: {extract: boxed, fallback: last_integer}
 cases:
   - id: c
-    turns:
-      - input: hi
+    input: hi
 scorers:
   - ref: command
     args: {command: ["./grader"]}
@@ -587,8 +575,7 @@ metadata: {name: b}
 answer: {extract: nope}
 cases:
   - id: c
-    turns:
-      - input: hi
+    input: hi
 scorers:
   - ref: exact
 `)
@@ -601,8 +588,7 @@ kind: Benchmark
 metadata: {name: b}
 cases:
   - id: c
-    turns:
-      - input: hi
+    input: hi
 scorers:
   - ref: command
 `)
@@ -619,8 +605,7 @@ kind: Benchmark
 metadata: {name: b}
 cases:
   - id: c
-    turns:
-      - input: hi
+    input: hi
 scorers:
   - ref: exact
     args: {value: hi}
@@ -665,8 +650,7 @@ kind: Benchmark
 metadata: {name: b}
 cases:
   - id: c
-    turns:
-      - input: hi
+    input: hi
 scorers:
   - ref: exact
     args: {value: hi}
@@ -721,83 +705,5 @@ func TestLetterTemplate(t *testing.T) {
 	}
 	if got != "D" {
 		t.Fatalf("letter = %q, want D", got)
-	}
-}
-
-func TestCustomMetricSchema(t *testing.T) {
-	dir, evalPath := minimalFiles(t)
-	writeFile(t, dir, "benchmark.yaml", `
-apiVersion: agore-eval/v2
-kind: Benchmark
-metadata: {name: echo}
-cases:
-  - id: hello
-    turns:
-      - input: hello
-scorers:
-  - ref: exact
-    args: {value: hello}
-metrics:
-  - name: total
-    type: count
-    format: integer
-  - name: exact_pass_rate
-    type: rate
-    numerator: {scorer: exact, scorer_status: pass}
-    denominator: {scorer: exact}
-    format: percent
-  - name: p95_latency
-    type: percentile
-    source: usage.latency_ms
-    percentile: 95
-    format: ms
-`)
-	ld, err := Load(evalPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	b := ld.Benchmark()
-	if b == nil || len(b.Metrics) != 3 {
-		t.Fatalf("metrics = %+v", b)
-	}
-	if b.Metrics[0].Name != "total" || b.Metrics[1].Type != "rate" || b.Metrics[2].Percentile != 95 {
-		t.Fatalf("metrics = %+v", b.Metrics)
-	}
-}
-
-func TestInvalidMetricSchema(t *testing.T) {
-	cases := []struct {
-		name string
-		body string
-		want string
-	}{
-		{"bad type", "type: unknown\n    source: score", "unsupported type"},
-		{"bad source", "type: mean\n    source: usage.missing", "unsupported source"},
-		{"missing source", "type: mean", "source is required"},
-		{"bad percentile", "type: percentile\n    source: usage.latency_ms\n    percentile: 0", "percentile"},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			dir, evalPath := minimalFiles(t)
-			writeFile(t, dir, "benchmark.yaml", `
-apiVersion: agore-eval/v2
-kind: Benchmark
-metadata: {name: echo}
-cases:
-  - id: hello
-    turns:
-      - input: hello
-scorers:
-  - ref: exact
-    args: {value: hello}
-metrics:
-  - name: custom
-    `+tc.body+`
-`)
-			_, err := Load(evalPath)
-			if err == nil || !strings.Contains(err.Error(), tc.want) {
-				t.Fatalf("err = %v, want contains %q", err, tc.want)
-			}
-		})
 	}
 }

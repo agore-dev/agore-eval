@@ -18,10 +18,7 @@ func sample() (*core.Run, []core.Result) {
 		FinishedAt: &now,
 		Trials:     1,
 		Cells:      []core.Cell{{Agent: "a", Benchmark: "b"}},
-		Metrics: append(core.DefaultMetrics(), core.MetricSpec{
-			Name: "error_rate", Type: "rate",
-			Numerator: &core.MetricFilter{Status: "error"}, Denominator: &core.MetricFilter{Status: "all"}, Format: "percent",
-		}),
+		Metrics:    []string{"pass_rate", "mean_score", "cost_usd", "latency_ms", "error_rate"},
 	}
 	results := []core.Result{
 		{ID: "1", RunID: run.ID, CaseID: "c1", Cell: run.Cells[0], Trial: 1, Status: core.StatusPassed,
@@ -120,42 +117,5 @@ func TestMarkdownCaseMatrixMultipleCells(t *testing.T) {
 		if !strings.Contains(md, want) {
 			t.Fatalf("case matrix missing %q:\n%s", want, md)
 		}
-	}
-}
-
-func TestCustomMetrics(t *testing.T) {
-	run, results := sample()
-	run.Metrics = []core.MetricSpec{
-		{Name: "total", Type: "count", Format: "integer"},
-		{Name: "exact_pass_rate", Type: "rate",
-			Numerator:   &core.MetricFilter{Scorer: "exact", ScorerStatus: "pass"},
-			Denominator: &core.MetricFilter{Scorer: "exact"},
-			Format:      "percent"},
-		{Name: "p95_latency", Type: "percentile", Source: "usage.latency_ms", Percentile: 95, Format: "ms"},
-		{Name: "mean_cost", Type: "mean", Source: "usage.cost_usd", Format: "usd"},
-		{Name: "error_rate", Type: "rate",
-			Numerator:   &core.MetricFilter{Status: "error"},
-			Denominator: &core.MetricFilter{Status: "all"},
-			Format:      "percent"},
-	}
-	s := Build(run, results)
-	cases := []struct {
-		name string
-		got  float64
-		want float64
-	}{
-		{"total", s.Total.Values["total"], 4},
-		{"exact_pass_rate", s.Total.Values["exact_pass_rate"], 0.5},
-		{"p95_latency", s.Total.Values["p95_latency"], 285},
-		{"mean_cost", s.Total.Values["mean_cost"], 0.075},
-		{"error_rate", s.Total.Values["error_rate"], 0.25},
-	}
-	for _, tc := range cases {
-		if diff := tc.got - tc.want; diff > 1e-9 || diff < -1e-9 {
-			t.Errorf("%s = %v, want %v", tc.name, tc.got, tc.want)
-		}
-	}
-	if got := MetricValue(run.Metrics[1], s.Total); got != "50.0%" {
-		t.Errorf("formatted exact pass rate = %q", got)
 	}
 }

@@ -20,7 +20,7 @@ import (
 type Summary struct {
 	Run         core.Run                    `json:"run"`
 	GeneratedAt time.Time                   `json:"generated_at"`
-	Metrics     []core.MetricSpec           `json:"metrics"`
+	Metrics     []string                    `json:"metrics"`
 	Total       Totals                      `json:"total"`
 	Cells       []CellSummary               `json:"cells"`
 	Results     []core.Result               `json:"-"`
@@ -28,17 +28,16 @@ type Summary struct {
 }
 
 type Totals struct {
-	Results   int                `json:"results"`
-	Passed    int                `json:"passed"`
-	Failed    int                `json:"failed"`
-	Errors    int                `json:"errors"`
-	Skipped   int                `json:"skipped"`
-	PassRate  float64            `json:"pass_rate"`
-	ErrorRate float64            `json:"error_rate"`
-	MeanScore float64            `json:"mean_score"`
-	CostUSD   float64            `json:"cost_usd"`
-	LatencyMS int64              `json:"latency_ms"`
-	Values    map[string]float64 `json:"metrics,omitempty"`
+	Results   int     `json:"results"`
+	Passed    int     `json:"passed"`
+	Failed    int     `json:"failed"`
+	Errors    int     `json:"errors"`
+	Skipped   int     `json:"skipped"`
+	PassRate  float64 `json:"pass_rate"`
+	ErrorRate float64 `json:"error_rate"`
+	MeanScore float64 `json:"mean_score"`
+	CostUSD   float64 `json:"cost_usd"`
+	LatencyMS int64   `json:"latency_ms"`
 }
 
 type CellSummary struct {
@@ -60,12 +59,12 @@ type ScorerSummary struct {
 func Build(run *core.Run, results []core.Result) *Summary {
 	metrics := run.Metrics
 	if len(metrics) == 0 {
-		metrics = core.DefaultMetrics()
+		metrics = []string{"pass_rate", "mean_score", "cost_usd", "latency_ms"}
 	}
 	s := &Summary{
 		Run:         *run,
 		GeneratedAt: time.Now().UTC(),
-		Metrics:     append([]core.MetricSpec(nil), metrics...),
+		Metrics:     append([]string(nil), metrics...),
 		Results:     append([]core.Result(nil), results...),
 		Sessions:    map[string]*session.Session{},
 	}
@@ -84,11 +83,10 @@ func Build(run *core.Run, results []core.Result) *Summary {
 		group := groups[label]
 		cs := CellSummary{Cell: group[0].Cell, CellLabel: label, Scorers: map[string]ScorerSummary{}}
 		cs.Totals = aggregate(group, cs.Scorers)
-		cs.Totals.Values = metricValues(metrics, group)
 		s.Cells = append(s.Cells, cs)
 	}
-	s.Total = aggregate(results, nil)
-	s.Total.Values = metricValues(metrics, results)
+	var allScorers map[string]ScorerSummary
+	s.Total = aggregate(results, allScorers)
 	return s
 }
 
@@ -152,6 +150,34 @@ func aggregate(results []core.Result, scorers map[string]ScorerSummary) Totals {
 		}
 	}
 	return t
+}
+
+// MetricValue formats one metric for tables.
+func MetricValue(metric string, t Totals) string {
+	switch metric {
+	case "pass_rate":
+		return fmt.Sprintf("%.1f%%", t.PassRate*100)
+	case "mean_score":
+		return fmt.Sprintf("%.3f", t.MeanScore)
+	case "cost_usd":
+		return fmt.Sprintf("$%.4f", t.CostUSD)
+	case "latency_ms":
+		return fmt.Sprintf("%d ms", t.LatencyMS)
+	case "error_rate":
+		return fmt.Sprintf("%.1f%%", t.ErrorRate*100)
+	case "total":
+		return fmt.Sprintf("%d", t.Results)
+	case "passed":
+		return fmt.Sprintf("%d", t.Passed)
+	case "failed":
+		return fmt.Sprintf("%d", t.Failed)
+	case "errors":
+		return fmt.Sprintf("%d", t.Errors)
+	case "skipped":
+		return fmt.Sprintf("%d", t.Skipped)
+	default:
+		return ""
+	}
 }
 
 func Markdown(s *Summary) []byte { return markdown(s, true) }
@@ -244,9 +270,9 @@ func writeSummary(b *strings.Builder, s *Summary) {
 	writeRow("Failed", func(t Totals) string { return fmt.Sprint(t.Failed) })
 	writeRow("Errors", func(t Totals) string { return fmt.Sprint(t.Errors) })
 	writeRow("Skipped", func(t Totals) string { return fmt.Sprint(t.Skipped) })
-	for _, spec := range s.Metrics {
-		spec := spec
-		writeRow(spec.Name, func(t Totals) string { return MetricValue(spec, t) })
+	for _, m := range s.Metrics {
+		metric := m
+		writeRow(metric, func(t Totals) string { return MetricValue(metric, t) })
 	}
 	b.WriteString("\n")
 }
@@ -697,7 +723,7 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.86em}
 
 <h2>Matrix</h2>
 <div class="wrap"><table>
-<thead><tr><th>Evaluation</th><th>Results</th>{{ range .Metrics }}<th>{{ .Name }}</th>{{ end }}</tr></thead>
+<thead><tr><th>Evaluation</th><th>Results</th>{{ range .Metrics }}<th>{{ . }}</th>{{ end }}</tr></thead>
 <tbody>
 {{ range .Cells }}{{ $c := . }}<tr><td>{{ .CellLabel }}</td><td>{{ .Totals.Results }}</td>{{ range $.Metrics }}<td>{{ metric . $c.Totals }}</td>{{ end }}</tr>{{ end }}
 </tbody>

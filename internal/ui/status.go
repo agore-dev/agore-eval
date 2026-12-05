@@ -11,6 +11,7 @@ type StatusKind int
 
 const (
 	StatusSuccess StatusKind = iota
+	StatusWarning
 	StatusFailure
 	StatusError
 	StatusSkipped
@@ -21,6 +22,8 @@ func (k StatusKind) mark() string {
 	switch k {
 	case StatusSuccess:
 		return "✓"
+	case StatusWarning:
+		return "!"
 	case StatusFailure:
 		return "✗"
 	case StatusError:
@@ -36,6 +39,8 @@ func (k StatusKind) style() lipgloss.Style {
 	switch k {
 	case StatusSuccess:
 		return Green
+	case StatusWarning:
+		return Yellow
 	case StatusFailure, StatusError:
 		return Red
 	case StatusSkipped:

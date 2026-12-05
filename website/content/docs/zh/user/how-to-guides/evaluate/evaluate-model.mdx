@@ -32,7 +32,7 @@ matrix:
 ### 2. models.dev 引用
 
 <Callout title="models.dev 是什么" type="info">
-  [models.dev](https://models.dev) 是公开维护的模型信息目录，收录各 provider 的接口地址、上下文与输出上限、价格。评测框架把它的数据缓存到本地。`models show` / `models refresh` 查询与刷新这份目录。
+  [models.dev](https://models.dev) 是公开维护的模型信息目录，收录各 provider 的接口地址、上下文与输出上限、价格。评测框架把它的数据缓存到本地；`models show` / `models refresh` 查询与刷新这份目录。
 </Callout>
 
 ```yaml
@@ -110,5 +110,5 @@ matrix:
 ```bash
 agore-eval models show openai/gpt-4o-mini
 agore-eval models refresh
-agore-eval validate eval.yaml
+agore-eval inspect eval.yaml
 ```

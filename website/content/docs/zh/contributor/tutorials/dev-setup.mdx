@@ -18,7 +18,7 @@ cd agore-eval
 curl https://mise.run | sh
 ```
 
-`mise.toml` 声明 Go 与 Node。工具缺失时，`./dx` 会通过 `mise x` 自动补装后再执行。
+`mise.toml` 声明 Go 与 Node；工具缺失时，`./dx` 会通过 `mise x` 自动补装后再执行。
 
 </Step>
 
@@ -40,7 +40,7 @@ curl https://mise.run | sh
 ## 跑示例
 
 ```bash
-./dx validate examples/trajectory/eval.yaml
+./dx inspect examples/trajectory/eval.yaml
 ./dx eval eval examples/trajectory/eval.yaml
 ./dx report latest
 ```
@@ -73,7 +73,7 @@ curl https://mise.run | sh
 ./dx docs-types     # 类型检查
 ```
 
-文档源在 `website/content/docs/zh`。英文侧目前只保留入口页，其余页面回退到中文。
+文档源在 `website/content/docs/zh`；英文侧目前只保留入口页，其余页面回退到中文。
 
 </Step>
 
@@ -87,7 +87,7 @@ git add -A
 git commit -m "feat: ..."
 ```
 
-不要推送。推送与发布由维护者执行。
+不要推送；推送与发布由维护者执行。
 
 </Step>
 

@@ -9,7 +9,7 @@
 <text font-size="15" fill="#1e1e1e"><tspan x="357" y="58.9">执行</tspan><tspan x="357" y="79.9">Agent / Model</tspan></text>
 <path d="M 320 64 L 336 64" fill="none" stroke="#495057" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><polygon points="336,64 325,69.5 325,58.5" fill="#495057"/>
 <rect x="492" y="24" width="140" height="80" rx="12" fill="#ffec99" stroke="#1e1e1e" stroke-width="2"/>
-<text font-size="15" fill="#1e1e1e"><tspan x="527" y="58.9">sessions/</tspan><tspan x="527" y="79.9">自动录制</tspan></text>
+<text font-size="15" fill="#1e1e1e"><tspan x="495" y="58.9">自动录制</tspan><tspan x="495" y="79.9">会话与工作目录快照</tspan></text>
 <path d="M 476 64 L 492 64" fill="none" stroke="#495057" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><polygon points="492,64 481,69.5 481,58.5" fill="#495057"/>
 <rect x="648" y="24" width="140" height="80" rx="12" fill="#b2f2bb" stroke="#1e1e1e" stroke-width="2"/>
 <text font-size="15" fill="#1e1e1e"><tspan x="688" y="58.9">scorers</tspan><tspan x="688" y="79.9">四态判分</tspan></text>

@@ -2,7 +2,7 @@
 
 `demo/demo.gif` 是 README 顶部的终端演示，由 [vhs](https://github.com/charmbracelet/vhs) 按本目录的 `demo.tape` 录制。
 
-演示使用 tinyMMLU 默认示例：`validate` 展开 100 个 case → `eval --limit 3` 在交互式 TUI 中跑前 3 题（进度条随结果动画推进）→ `report` 打开交互式查看器（方向键切换 section、滚动）→ `models refresh` 展示 spinner。完整 100 题约 1 分钟、$0.03 off-peak；GIF 为了时长只录 3 题，成本约 $0.001。
+演示使用 tinyMMLU 默认示例：`inspect` 展开 100 个 case → `eval --limit 3` 在交互式 TUI 中跑前 3 题（进度条随结果动画推进）→ `report` 打开交互式查看器（方向键切换 section、滚动）→ `models refresh` 展示 spinner。完整 100 题约 1 分钟、$0.03 off-peak；GIF 为了时长只录 3 题，成本约 $0.001。
 
 录制在临时目录中进行，`dx demo` 注入 `PATH`、把 tinyMMLU 示例复制到临时目录，并把结果复制回仓库；画面只包含用户命令。
 

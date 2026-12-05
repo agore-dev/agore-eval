@@ -4,7 +4,7 @@ description: 用 MetricSpec 自定义报告的聚合口径。
 icon: Gauge
 ---
 
-`metrics` 决定报告表格展示哪些列、如何计算。省略时使用默认四项：`pass_rate`、`mean_score`、`cost_usd`、`latency_ms`。需要其他口径（例如 p95 延迟、某个 scorer 的通过率、总成本）时，在 Benchmark 中定义 MetricSpec。字段与算法的完整清单见 [Metrics 参考](/docs/user/reference/runtime/metrics)。
+`metrics` 决定报告表格展示哪些列、如何计算。省略时使用默认四项：`pass_rate`、`mean_score`、`cost_usd`、`latency_ms`。需要其他口径——例如 p95 延迟、某个 scorer 的通过率、总成本——时，在 Benchmark 中定义 MetricSpec。字段与算法的完整清单见 [Metrics 参考](/docs/user/reference/runtime/metrics)。
 
 ## 常用配方
 
@@ -66,12 +66,12 @@ metrics:
 
 | 字段 | 说明 |
 |---|---|
-| `status` | 结果状态（`passed` / `failed` / `error` / `skipped`）。`!` 前缀取反，如 `!skipped`。 |
+| `status` | 结果状态（`passed` / `failed` / `error` / `skipped`）；`!` 前缀取反，如 `!skipped`。 |
 | `trial` | trial 序号。 |
 | `scorer` / `scorer_status` | 按 scorer 名称与 pass / fail / skip 过滤。 |
 | `turn` | 轮次。 |
 
-`rate` 类型用 `numerator` / `denominator` 各写一个过滤器。`denominator` 省略时使用全部结果。
+`rate` 类型用 `numerator` / `denominator` 各写一个过滤器；`denominator` 省略时使用全部结果。
 
 ## format
 
@@ -79,7 +79,7 @@ metrics:
 
 ## 约束
 
-- `name` 匹配 `[a-z][a-z0-9_]*`，同一 Benchmark 内唯一。
-- `percentile` 类型的 `percentile` 取值范围是 `0 < percentile <= 100`。
-- `rate` 必须提供 `numerator` 或 `filter`。
+- `name` 匹配 `[a-z][a-z0-9_]*`，同一 Benchmark 内唯一；
+- `percentile` 类型的 `percentile` 取值范围是 `0 < percentile <= 100`；
+- `rate` 必须提供 `numerator` 或 `filter`；
 - 未知 name、type、source 或重复 name 会在加载时失败。

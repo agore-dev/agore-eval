@@ -7,7 +7,7 @@
 <text font-size="14" fill="#1e1e1e"><tspan x="388" y="58.84">Agent 执行</tspan></text>
 <path d="M 335 54 L 355 54" fill="none" stroke="#495057" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><polygon points="355,54 344,59.5 344,48.5" fill="#495057"/>
 <rect x="513" y="24" width="138" height="60" rx="12" fill="#ffec99" stroke="#1e1e1e" stroke-width="2"/>
-<text font-size="14" fill="#1e1e1e"><tspan x="533" y="58.84">录制 sessions/</tspan></text>
+<text font-size="14" fill="#1e1e1e"><tspan x="554" y="58.84">自动录制</tspan></text>
 <path d="M 493 54 L 513 54" fill="none" stroke="#495057" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><polygon points="513,54 502,59.5 502,48.5" fill="#495057"/>
 <rect x="671" y="24" width="138" height="60" rx="12" fill="#e9ecef" stroke="#1e1e1e" stroke-width="2"/>
 <text font-size="14" fill="#1e1e1e"><tspan x="701" y="58.84">scorer 判分</tspan></text>
@@ -17,7 +17,7 @@
 <path d="M 809 54 L 829 54" fill="none" stroke="#495057" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><polygon points="829,54 818,59.5 818,48.5" fill="#495057"/>
 <text font-size="13" fill="#1e1e1e"><tspan x="81" y="169.43">语义回放</tspan><tspan x="81" y="188.93">--replay</tspan></text>
 <rect x="197" y="144" width="138" height="60" rx="12" fill="#e9ecef" stroke="#1e1e1e" stroke-width="2"/>
-<text font-size="14" fill="#1e1e1e"><tspan x="217" y="178.84">录制 runs/&lt;id&gt;</tspan></text>
+<text font-size="14" fill="#1e1e1e"><tspan x="224" y="178.84">读取已有录制</tspan></text>
 <rect x="355" y="144" width="138" height="60" rx="12" fill="#e9ecef" stroke="#1e1e1e" stroke-width="2"/>
 <text font-size="14" fill="#1e1e1e"><tspan x="374" y="178.84">恢复 workspace</tspan></text>
 <path d="M 335 174 L 355 174" fill="none" stroke="#495057" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><polygon points="355,174 344,179.5 344,168.5" fill="#495057"/>
@@ -29,7 +29,7 @@
 <path d="M 651 174 L 671 174" fill="none" stroke="#495057" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><polygon points="671,174 660,179.5 660,168.5" fill="#495057"/>
 <text font-size="13" fill="#1e1e1e"><tspan x="24" y="289.43">协议回放</tspan><tspan x="24" y="308.93">--replay --replay-protocol</tspan></text>
 <rect x="197" y="264" width="138" height="60" rx="12" fill="#e9ecef" stroke="#1e1e1e" stroke-width="2"/>
-<text font-size="14" fill="#1e1e1e"><tspan x="217" y="298.84">录制 runs/&lt;id&gt;</tspan></text>
+<text font-size="14" fill="#1e1e1e"><tspan x="224" y="298.84">读取已有录制</tspan></text>
 <rect x="355" y="264" width="138" height="60" rx="12" fill="#d0bfff" stroke="#1e1e1e" stroke-width="2"/>
 <text font-size="14" fill="#1e1e1e"><tspan x="380" y="298.84">伪 ACP Agent</tspan></text>
 <path d="M 335 294 L 355 294" fill="none" stroke="#495057" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><polygon points="355,294 344,299.5 344,288.5" fill="#495057"/>

@@ -247,12 +247,16 @@ func (d *detailState) activePane() string {
 func (d *detailState) View() string {
 	w, h := d.width, d.height
 	inner := max(10, w-4)
-	mw := mainW(inner)
+	mw, _, showSide := layoutWidths(inner)
 	bodyH := d.bodyH()
 	main := d.tabsRow(mw) + "\n"
 	main += divider(mw) + "\n"
 	main += padLines(d.bodyView(mw, bodyH), bodyH)
-	content := sideBySide(main, d.sidePanel()) + "\n" + ui.Render(ui.Dim, helpFooter(d.footerKeys()))
+	content := main
+	if showSide {
+		content = sideBySide(main, d.sidePanel())
+	}
+	content += "\n" + ui.Render(ui.Dim, helpFooter(d.footerKeys()))
 	return titledBorder("Agore Eval", content, w, h)
 }
 

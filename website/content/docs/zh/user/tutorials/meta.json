@@ -1,7 +1,6 @@
 {
   "title": "教程",
   "pages": [
-    "index",
     "first-eval",
     "tiny-mmlu"
   ]

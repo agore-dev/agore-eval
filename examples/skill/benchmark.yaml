@@ -5,9 +5,9 @@ metadata:
   description: The harness installs a skill and exposes its path to the agent.
 cases:
   - id: install-pdf
-    turns:
-      - input: install the pdf skill
+    input: install the pdf skill
 scorers:
   - ref: file_exists
     args:
       path: .agore-eval/skills/pdf/SKILL.md
+metrics: [pass_rate, mean_score, latency_ms]

@@ -74,8 +74,8 @@ cmd_release_check() {
   ensure_build
   local f
   for f in examples/*/eval.yaml; do
-    echo "dx: validate $f" >&2
-    "$BINARY" validate "$f"
+    echo "dx: inspect $f" >&2
+    "$BINARY" inspect "$f"
   done
   "$BINARY" benchmark sync --offline ./examples/tiny-mmlu
   "$BINARY" benchmark sync --offline ./examples/matharena-apex
@@ -94,9 +94,9 @@ cmd_eval() {
   "$BINARY" "$@"
 }
 
-cmd_validate() {
+cmd_inspect() {
   ensure_build
-  "$BINARY" validate "$@"
+  "$BINARY" inspect "$@"
 }
 
 cmd_report() {
@@ -218,8 +218,8 @@ dx — agore-eval 工程命令统一入口（原子化子命令；mise task 编�
   dx release-check   发布前检查：Go/文档/示例/lock/skills/工作区
 
 评测
-  dx eval <args...>  透传 agore-eval 子命令（init/eval/validate/report/models/version）
-  dx validate <file> 校验 Evaluation 定义
+  dx eval <args...>  透传 agore-eval 子命令（init/eval/inspect/report/ci/models/version）
+  dx inspect <file>  检查 Evaluation 环境与校验结果
   dx report <run>    渲染已保存 run 的报告
   dx models <args...> 查看或刷新 models.dev 目录
 
@@ -246,7 +246,7 @@ CMD=${1:-help}
 [ $# -gt 0 ] && shift
 
 case "$CMD" in
-  build|test|vet|lint|fmt|check|release-check|eval|validate|report|models) NEED=go ;;
+  build|test|vet|lint|fmt|check|release-check|eval|inspect|report|models) NEED=go ;;
   docs-install|docs-dev|docs-build|docs-types|diagrams) NEED=node ;;
   demo) NEED=vhs ;;
   docs-snapshots) NEED=vhs ;;
@@ -271,7 +271,7 @@ case "$CMD" in
   check)        cmd_check ;;
   release-check) cmd_release_check ;;
   eval)         cmd_eval "$@" ;;
-  validate)     cmd_validate "$@" ;;
+  inspect)      cmd_inspect "$@" ;;
   report)       cmd_report "$@" ;;
   models)       cmd_models "$@" ;;
   demo)         cmd_demo ;;

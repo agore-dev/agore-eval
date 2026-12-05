@@ -4,7 +4,7 @@ description: data + cases + scorers + metrics。
 icon: FlaskConical
 ---
 
-Benchmark 只描述评测方法，不声明执行主体。
+Benchmark 只描述“怎么测”，不声明执行主体。
 
 ```yaml
 apiVersion: agore-eval/v2
@@ -17,8 +17,7 @@ data:
   path: ./data.jsonl
 cases:
   - id: "{{ .Row.id }}"
-    turns:
-      - input: "{{ .Row.question }}"
+    input: "{{ .Row.question }}"
     workspace: ./fixtures/default
     expected:
       answer: "{{ .Row.answer }}"
@@ -32,6 +31,7 @@ scorers:
   - ref: exact
     args:
       value: "{{ .Case.Expected.answer }}"
+metrics: [pass_rate, mean_score, cost_usd, latency_ms]
 ```
 
 ## 字段
@@ -39,21 +39,21 @@ scorers:
 | 字段 | 必填 | 说明 |
 |---|---|---|
 | `metadata.name` | 是 | Benchmark 名称。 |
-| `data` | 否 | 行数据源。与 `cases` 模板配合。 |
-| `prompt` | 否 | 拼在第一个 turn 的 input 前面的用户消息前缀。 |
+| `data` | 否 | 行数据源；与 `cases` 模板配合。 |
+| `prompt` | 否 | 拼在 case input 前面的用户消息前缀。 |
 | `answer` | 否 | 从 Agent 响应中抽取最终答案的规则。 |
 | `cases` | 否 | 静态 case，或数据展开模板。 |
 | `scorers` | 是 | 至少一个 scorer。 |
-| `metrics` | 否 | 自定义指标 schema。省略时使用默认四项。见 [Metrics](/docs/user/reference/runtime/metrics)。 |
+| `metrics` | 否 | 默认 `pass_rate, mean_score, cost_usd, latency_ms`。 |
 
-`data` 与 `cases` 至少有一个。使用 `data` 时必须至少有一个 case 模板。
+`data` 与 `cases` 至少有一个；使用 `data` 时必须至少有一个 case 模板。
 
 ## prompt
 
 `prompt` 定义题目的呈现格式，不代表 Agent 的人设。运行时拼接为：
 
 ```text
-user message = prompt + "\n\n" + case.turns[0].input
+user message = prompt + "\n\n" + case.input
 ```
 
 例如 MathArena 要求：
@@ -78,7 +78,7 @@ answer:
 | `extract` | `boxed`、`answer_line`、`last_integer` 或 `choice`。 |
 | `fallback` | 抽取为空时的退化策略，可选 `boxed`、`answer_line`、`last_integer`、`choice`。 |
 
-抽取结果写入 `result.answer`，原始响应仍保留在 `result.final`。内置 `exact`、`contains`、`regex` 优先使用 `answer`，没有 `answer` 时缺省使用 `final`。抽取策略的选用见[编写评测用例](/docs/user/how-to-guides/benchmarks/cases)。
+抽取结果写入 `result.answer`，原始响应仍保留在 `result.final`。内置 `exact`、`contains`、`regex` 优先使用 `answer`，没有 `answer` 时缺省使用 `final`。
 
 `choice` 取响应中第一个独立的大写 A–D，适合 MMLU 这类以单个选项字母作答的题目：
 
@@ -91,35 +91,36 @@ answer:
 
 | 字段 | 说明 |
 |---|---|
-| `source` | `file` 或 `huggingface`。省略时按 `path`/`repo` 推断。 |
+| `source` | `file` 或 `huggingface`；省略时按 `path`/`repo` 推断。 |
 | `path` | 本地 JSONL，相对 Benchmark 文件。 |
 | `repo` | HuggingFace 数据集 ID。 |
-| `config` / `split` | 可选。省略时从 `/splits` 推断。 |
+| `config` / `split` | 可选；省略时从 `/splits` 推断。 |
 | `limit` | 最大行数。 |
 
 HuggingFace 数据可以用 `benchmark.lock.json` 固定 revision 和行 hash。存在 lock 时：
 
-- `config` / `split` 可以省略，运行时使用 lock 中记录的值。
-- 行数或 hash 不匹配会让运行失败，而不是静默使用新数据。
+- `config` / `split` 可以省略，运行时使用 lock 中记录的值；
+- 行数或 hash 不匹配会让运行失败，而不是静默使用新数据；
 - 不要同时设置 `data.limit`，否则无法用完整行 hash 校验。
 
-详见[编写数据集](/docs/user/how-to-guides/benchmarks/datasets#固定数据版本)。
+详见 [同步 Benchmark lock](/docs/user/how-to-guides/operate/benchmark-lock)。
 
 ## cases
 
 | 字段 | 说明 |
 |---|---|
-| `id` | 唯一 ID。省略时生成。 |
-| `turns` | 用户轮次列表。单轮也是只有一个元素的 `turns`。 |
+| `id` | 唯一 ID；省略时生成。 |
+| `input` | 单轮输入；与 `turns` 二选一。 |
+| `turns` | 多轮输入列表；与 `input` 二选一。 |
 | `workspace` | 可选 fixture 目录，复制到临时 workspace。 |
-| `expected` | case 级期望值，供 scorer 使用。每个 turn 也可以有自己的 `expected`。 |
-| `trajectory` | case 级期望工具轨迹。也可以写在每个 turn 里。 |
+| `expected` | 任意键值，供 driver 与 scorer 使用。 |
+| `trajectory` | 单轮期望工具轨迹；多轮可写在每个 turn 里。 |
 | `tags` | 供 `--filter` 匹配。 |
 | `metadata` | 任意附加信息。 |
 
-使用 `data` 数据源时，`id`、`turns[].input`、`turns[].expected`、`turns[].trajectory`、`workspace`、`expected`、`trajectory`、`metadata` 的字符串值支持 `.Row` / `.RowIndex` 模板。
+数据驱动时，`id`、`input`、`turns[].input`、`workspace`、`expected`、`trajectory`、`metadata` 的字符串值支持 `.Row` / `.RowIndex` 模板。
 
-### 多轮评测用例
+### 多轮 case
 
 ```yaml
 cases:
@@ -132,7 +133,7 @@ cases:
       - input: "再总结"
 ```
 
-单轮就是只有一个 turn 的 `turns`。多轮支持内置 Agent 与 `acp`。编写模式与示例见[编写评测用例](/docs/user/how-to-guides/benchmarks/cases)。
+单轮可以继续使用 `input`；它等价于只有一个 turn 的 `turns`。多轮支持内置 Agent 与 `acp`。
 
 ## scorers
 
@@ -143,35 +144,16 @@ scorers:
       text: "{{ .Case.Expected.answer }}"
 ```
 
-`args` 的字符串在评分时渲染，完整上下文清单见 [环境与上下文参考](/docs/user/reference/config/environment)。Scorer 的行为与参数见 [Scorers](/docs/user/reference/runtime/scorers)。
+`args` 的字符串在评分时渲染，完整上下文清单见 [环境与上下文参考](/docs/user/reference/config/environment)；Scorer 的行为与参数见 [Scorers](/docs/user/reference/runtime/scorers)。
 
 ## metrics
 
-`metrics` 是可定义的聚合 schema。每个条目是一个 `MetricSpec`。省略时使用默认四项。完整字段见 [Metrics](/docs/user/reference/runtime/metrics)。
-
-```yaml
-metrics:
-  - name: pass_rate
-    type: rate
-    numerator: {status: passed}
-    denominator: {status: scored}
-    format: percent
-  - name: exact_pass_rate
-    type: rate
-    numerator: {scorer: exact, scorer_status: pass}
-    denominator: {scorer: exact}
-    format: percent
-  - name: p95_latency
-    type: percentile
-    source: usage.latency_ms
-    percentile: 95
-    format: ms
-```
-
-未知 name、type、source 或重复 name 会在加载时失败。
+支持的值见 [Metrics](/docs/user/reference/runtime/metrics)。未知或重复的 metric 会在加载时失败。
 
 ## 约束
 
-- Benchmark 不声明执行主体。由 Evaluation 的 `agent` / `model` 轴决定执行路径。
+- Benchmark 不声明执行主体；由 Evaluation 的 `agent` / `model` 轴决定执行路径。
 - `answer.extract` 和 `answer.fallback` 只接受上面列出的策略。
-- 内置 scorer 的 `ref` 必须存在。`ref: command` 是外部 grader，见 [Scorers](/docs/user/reference/runtime/scorers)。
+- 内置 scorer 的 `ref` 必须存在；`ref: command` 是外部 grader，见 [Scorers](/docs/user/reference/runtime/scorers)。
+- 本地数据文件的内容会计入 config hash。
+- 存在 `benchmark.lock.json` 时，它也会计入 config hash。

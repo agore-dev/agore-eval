@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 878 123" width="878" height="123" font-family='-apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif'>
 <rect x="0" y="0" width="878" height="123" fill="#ffffff"/>
 <rect x="24" y="24" width="150" height="75" rx="12" fill="#e9ecef" stroke="#1e1e1e" stroke-width="2"/>
-<text font-size="15" fill="#1e1e1e"><tspan x="48" y="56.9">结果</tspan><tspan x="48" y="77.9">results.jsonl</tspan></text>
+<text font-size="15" fill="#1e1e1e"><tspan x="47" y="56.9">每条结果</tspan><tspan x="47" y="77.9">评测运行的输出</tspan></text>
 <rect x="194" y="24" width="150" height="75" rx="12" fill="#a5d8ff" stroke="#1e1e1e" stroke-width="2"/>
 <text font-size="15" fill="#1e1e1e"><tspan x="239" y="56.9">filter</tspan><tspan x="239" y="77.9">筛选范围</tspan></text>
 <path d="M 174 61.5 L 194 61.5" fill="none" stroke="#495057" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><polygon points="194,61.5 183,67 183,56" fill="#495057"/>

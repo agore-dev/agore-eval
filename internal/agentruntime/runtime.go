@@ -122,7 +122,7 @@ func Run(ctx context.Context, in Input) (*core.Outcome, error) {
 	}
 	inputs := in.TurnInputs
 	if len(inputs) == 0 {
-		inputs = []string{in.Case.FirstInput()}
+		inputs = []string{in.Case.Input}
 	}
 	var (
 		steps     int

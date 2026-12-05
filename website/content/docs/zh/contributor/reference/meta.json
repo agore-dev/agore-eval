@@ -1,4 +1,12 @@
 {
   "title": "参考",
-  "pages": ["index", "repository", "dx", "testing", "ui-components", "run-formats", "docs-style", "release-artifacts"]
+  "pages": [
+    "repository",
+    "dx",
+    "testing",
+    "ui-components",
+    "run-formats",
+    "docs-style",
+    "release-artifacts"
+  ]
 }

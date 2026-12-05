@@ -1,7 +1,6 @@
 {
   "title": "评测对象",
   "pages": [
-    "index",
     "evaluate-agent",
     "evaluate-model",
     "use-skills"

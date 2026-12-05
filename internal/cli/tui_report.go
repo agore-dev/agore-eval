@@ -10,7 +10,6 @@ import (
 	"strings"
 
 	"charm.land/bubbles/v2/table"
-	"charm.land/lipgloss/v2"
 	"charm.land/x/nerdfont"
 	"github.com/agore-dev/agore-eval/internal/core"
 	"github.com/agore-dev/agore-eval/internal/report"
@@ -47,6 +46,12 @@ var explorerCols = []table.Column{
 	{Title: "TRIAL", Width: 5},
 }
 
+var failureCols = []table.Column{
+	{Title: "STATUS", Width: 9},
+	{Title: "CASE", Width: 26},
+	{Title: "REASON", Width: 60},
+}
+
 type reportState struct {
 	run     *core.Run
 	summary *report.Summary
@@ -62,17 +67,16 @@ type reportState struct {
 	// selectedCell 是 Overview 的 cell 条形图光标（j/k 移动、enter 下钻）。
 	selectedCell int
 
-	passChart string
-	costChart string
-	trend     scoreTrend
+	trend scoreTrend
 }
 
 func newReportState(run *core.Run, summary *report.Summary, results []core.Result, fullMD string, cases map[string]core.CaseSpec, w, h int) *reportState {
 	s := &reportState{run: run, summary: summary, results: results, fullMD: fullMD, cases: cases}
-	rows, refs := buildTableRows(results, false)
-	failRows, failRefs := buildTableRows(results, true)
+	rows, refs := buildTableRows(results)
+	failRows, failRefs := buildFailureRows(results)
 	s.explorer = newTableView(explorerCols, rows, refs, w, h)
-	s.failures = newTableView(explorerCols, failRows, failRefs, w, h)
+	s.failures = newTableView(failureCols, failRows, failRefs, w, h)
+	s.failures.filterDims = []int{0, -1, -1, -1}
 	s.trend = newScoreTrend(w, 7)
 	for _, r := range results {
 		s.trend.add(resultMeanScore(r), r.Status == core.StatusPassed)
@@ -82,17 +86,50 @@ func newReportState(run *core.Run, summary *report.Summary, results []core.Resul
 }
 
 // buildTableRows 生成扁平数据行与对应的结果索引。
-func buildTableRows(results []core.Result, failuresOnly bool) ([]table.Row, []int) {
+func buildTableRows(results []core.Result) ([]table.Row, []int) {
 	rows := make([]table.Row, 0, len(results))
 	refs := make([]int, 0, len(results))
 	for i, r := range results {
-		if failuresOnly && r.Status != core.StatusFailed && r.Status != core.StatusError && r.Status != core.StatusSkipped {
-			continue
-		}
 		rows = append(rows, explorerRow(r))
 		refs = append(refs, i)
 	}
 	return rows, refs
+}
+
+func buildFailureRows(results []core.Result) ([]table.Row, []int) {
+	rows := make([]table.Row, 0, len(results))
+	refs := make([]int, 0, len(results))
+	for i, r := range results {
+		if r.Status != core.StatusFailed && r.Status != core.StatusError && r.Status != core.StatusSkipped {
+			continue
+		}
+		rows = append(rows, failureRow(r))
+		refs = append(refs, i)
+	}
+	return rows, refs
+}
+
+func failureRow(r core.Result) table.Row {
+	return table.Row{
+		statusGlyph(r.Status) + " " + string(r.Status),
+		r.CaseID,
+		resultFailureReason(r),
+	}
+}
+
+func resultFailureReason(r core.Result) string {
+	if r.Error != "" {
+		return firstLogLine(r.Error)
+	}
+	for _, sc := range r.Scores {
+		if sc.Status == "error" || sc.Label == "fail" {
+			if sc.Rationale != "" {
+				return firstLogLine(sc.Rationale)
+			}
+			return sc.GraderID
+		}
+	}
+	return string(r.Status)
 }
 
 func explorerRow(r core.Result) table.Row {
@@ -117,25 +154,11 @@ func (s *reportState) setActive(i int) {
 	s.active = min(max(0, i), len(reportTabs)-1)
 }
 
-func (s *reportState) rebuildCharts() {
-	if s.summary == nil {
-		return
-	}
-	w := s.explorer.t.Width()
-	chartW := w - 6
-	if w >= 100 {
-		chartW = (w-6)/2 - 4
-	}
-	s.passChart = cellBars(s.summary.Cells, "pass_rate", chartW, s.selectedCell)
-	s.costChart = cellBars(s.summary.Cells, "cost_usd", chartW, s.selectedCell)
-	s.trend.resize(w, 7)
-}
-
 func (s *reportState) resize(w, h int) {
 	tw, th := max(40, w), max(6, h-1)
 	s.explorer.setSize(tw, th)
 	s.failures.setSize(tw, th)
-	s.rebuildCharts()
+	s.trend.resize(w, 7)
 }
 
 // activeTable 返回活动表格（Overview 无表格）。
@@ -182,25 +205,6 @@ func (s *reportState) TabsRow(w int, status string) string {
 	return tabsRow(strings.Join(tabs, "  "), right, w)
 }
 
-func (s *reportState) overviewView(w, h int) string {
-	trendPanel := panel("score trend (live)", s.trend.View(), w, 10)
-	if s.summary == nil {
-		return trendPanel + "\n" + ui.Render(ui.Dim, "waiting for results…")
-	}
-	if w >= 100 {
-		panelW := (w - 6) / 2
-		chartH := min(8, max(4, (h-12)/2))
-		passPanel := panel("pass_rate by cell (%)", s.passChart, panelW, chartH)
-		costPanel := panel("cost_usd by cell", s.costChart, panelW, chartH)
-		return trendPanel + "\n" + lipgloss.JoinHorizontal(lipgloss.Top, passPanel, "  ", costPanel)
-	}
-	panelW := w
-	chartH := min(6, max(4, (h-14)/2))
-	passPanel := panel("pass_rate by cell (%)", s.passChart, panelW, chartH)
-	costPanel := panel("cost_usd by cell", s.costChart, panelW, chartH)
-	return trendPanel + "\n" + passPanel + "\n" + costPanel
-}
-
 // selectedCellSummary 返回当前光标处的 cell 聚合（Overview 下钻入口）。
 func (s *reportState) selectedCellSummary() (*report.CellSummary, bool) {
 	if s.summary == nil || s.selectedCell < 0 || s.selectedCell >= len(s.summary.Cells) {
@@ -217,7 +221,6 @@ func (s *reportState) moveCellCursor(delta int) {
 	}
 	n := len(s.summary.Cells)
 	s.selectedCell = (s.selectedCell + delta%n + n) % n
-	s.rebuildCharts()
 }
 
 // selectedResult 返回当前选中行对应的结果。

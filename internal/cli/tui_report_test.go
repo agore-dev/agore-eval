@@ -1,0 +1,84 @@
+package cli
+
+import (
+	"strings"
+	"testing"
+
+	"charm.land/bubbles/v2/table"
+	"charm.land/lipgloss/v2"
+	"github.com/agore-dev/agore-eval/internal/core"
+	"github.com/agore-dev/agore-eval/internal/report"
+)
+
+func TestFailureRowIncludesReason(t *testing.T) {
+	r := core.Result{
+		CaseID: "case-1",
+		Status: core.StatusError,
+		Error:  "openai: call failed: OpenAI API error: 402 Payment Required",
+	}
+	row := failureRow(r)
+	if len(row) != len(failureCols) {
+		t.Fatalf("row has %d cells, want %d", len(row), len(failureCols))
+	}
+	if row[len(row)-1] != r.Error {
+		t.Fatalf("reason = %q, want %q", row[len(row)-1], r.Error)
+	}
+}
+
+func TestFailureTableFillsWidth(t *testing.T) {
+	rows := []table.Row{{"! error", "case-1", "openai: call failed: 402 Payment Required"}}
+	tv := newTableView(failureCols, rows, []int{0}, 80, 20)
+	tv.setSize(80, 20)
+	got := 0
+	for _, line := range strings.Split(tv.View(), "\n") {
+		got = max(got, lipgloss.Width(line))
+	}
+	if got != 80 {
+		t.Fatalf("table width = %d, want 80", got)
+	}
+}
+
+func TestConversationShowsFailureReason(t *testing.T) {
+	const reason = "openai: call failed: OpenAI API error: 402 Payment Required"
+	d := &detailState{
+		turns:  []report.Turn{{Index: 1, Input: "the question"}},
+		result: core.Result{Status: core.StatusError, Error: reason},
+	}
+	view := d.renderConv(80)
+	if !strings.Contains(view, reason) {
+		t.Fatalf("conversation missing error reason:\n%s", view)
+	}
+	if !strings.Contains(view, "  "+reason) {
+		t.Fatalf("error reason not indented like an answer:\n%s", view)
+	}
+	if strings.Index(view, reason) < strings.Index(view, "the question") {
+		t.Fatalf("error reason should sit at the bottom:\n%s", view)
+	}
+}
+
+func TestReportAppDoesNotAutoOpenFailures(t *testing.T) {
+	cell := core.Cell{Agent: "a", Model: "m", Benchmark: "b"}
+	results := []core.Result{{
+		CaseID: "case-1",
+		Cell:   cell,
+		Trial:  1,
+		Status: core.StatusError,
+		Error:  "openai: call failed: 402 Payment Required",
+	}}
+	run := &core.Run{ID: "run_x", Evaluation: "b", Cells: []core.Cell{cell}, Trials: 1}
+	m := newReportApp(run, report.Build(run, results), results, "", nil)
+	if m.report.active != tabExplorer {
+		t.Fatalf("active tab = %v, want explorer", m.report.active)
+	}
+}
+
+func TestLayoutWidthsHidesSidebarWhenNarrow(t *testing.T) {
+	main, side, show := layoutWidths(56)
+	if show || side != 0 || main != 56 {
+		t.Fatalf("narrow layout = %d/%d/%v", main, side, show)
+	}
+	main, side, show = layoutWidths(120)
+	if !show || side != sidebarW || main != 120-sidebarW-2 {
+		t.Fatalf("wide layout = %d/%d/%v", main, side, show)
+	}
+}

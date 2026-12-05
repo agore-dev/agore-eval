@@ -13,7 +13,7 @@ icon: Rocket
    ./dx release-check
    ```
 
-   预检依次执行：`check`（vet + test + build）、`docs-types`、`docs-build`、`git diff --check`、`goreleaser check`、`go mod tidy` 洁净检查、全部示例的 `validate`、tiny-mmlu 与 matharena-apex 的 `benchmark sync --offline`、skills-lock 检查，最后要求工作区干净。
+   预检依次执行：`check`（vet + test + build）、`docs-types`、`docs-build`、`git diff --check`、`goreleaser check`、`go mod tidy` 洁净检查、全部示例的 `inspect`、tiny-mmlu 与 matharena-apex 的 `benchmark sync --offline`、skills-lock 检查，最后要求工作区干净。
 3. 确认 `main` 分支 CI 全绿。
 
 ## 打 tag
@@ -23,7 +23,7 @@ git tag -a vX.Y.Z -m "vX.Y.Z"
 git push origin vX.Y.Z
 ```
 
-- tag 必须由维护者推送。
+- tag 必须由维护者推送；
 - AI 代理只提交本地变更。
 
 ## 自动发布

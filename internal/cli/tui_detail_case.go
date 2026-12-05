@@ -65,7 +65,48 @@ func (d *detailState) renderConv(width int) string {
 			b.WriteString(ui.Markdown(t.Final) + "\n")
 		}
 	}
+	// 错误排在对话末尾、沿用回答的头部与缩进，但整块用红色。
+	if details := resultFailureDetails(d.result); len(details) > 0 {
+		turn := max(1, len(turns))
+		if b.Len() > 0 {
+			b.WriteString("\n")
+		}
+		b.WriteString(ui.Render(ui.Red, fmt.Sprintf("%s %s · turn %d/%d", icon, model, turn, turn)) + "\n")
+		for _, detail := range details {
+			for _, line := range strings.Split(strings.TrimRight(detail, "\n"), "\n") {
+				for _, wrapped := range strings.Split(lipgloss.Wrap(line, max(20, width-2), ""), "\n") {
+					b.WriteString("  " + ui.Render(ui.Red, wrapped) + "\n")
+				}
+			}
+		}
+	}
 	return b.String()
+}
+
+// resultFailureDetails 汇总对话详情中要展示的具体失败信息：
+// 运行错误原文，以及失败/出错 scorer 的判分理由。
+func resultFailureDetails(r core.Result) []string {
+	var out []string
+	if r.Error != "" {
+		out = append(out, strings.TrimRight(r.Error, "\n"))
+	}
+	for _, sc := range r.Scores {
+		if sc.Status != "error" && sc.Label != "fail" {
+			continue
+		}
+		body := strings.TrimSpace(sc.Rationale)
+		if sc.GraderID != "" {
+			if body == "" {
+				body = sc.GraderID
+			} else {
+				body = sc.GraderID + ": " + body
+			}
+		}
+		if body != "" {
+			out = append(out, body)
+		}
+	}
+	return out
 }
 
 // convBody 对话流占满主内容区（facts 已移入右侧信息面板）。

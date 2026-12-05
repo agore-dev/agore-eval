@@ -7,7 +7,7 @@ icon: Cloud
 本页说明 models.dev 的引用格式、缓存行为与解析优先级。
 
 <Callout title="models.dev 是什么" type="info">
-  [models.dev](https://models.dev) 是公开维护的模型信息目录。评测框架从中解析价格、上下文限制与接口信息，并缓存到本地。
+  [models.dev](https://models.dev) 是公开维护的模型信息目录；评测框架从中解析价格、上下文限制与接口信息，并缓存到本地。
 </Callout>
 
 ## 引用格式
@@ -28,14 +28,14 @@ definitions:
 
 ## mock 模型
 
-`protocol: mock` 不访问 models.dev，也不需要 API Key。它按顶层 `mock:` 步骤列表返回 tool call 或 final，用于 `init` 脚手架和框架自测。
+`protocol: mock` 不访问 models.dev，也不需要 API Key；它按顶层 `mock:` 步骤列表返回 tool call 或 final，用于 `init` 脚手架和框架自测。
 
 ## 目录缓存
 
 - `agore-eval models refresh` 拉取 `https://models.dev/api.json`。
 - 缓存 24 小时，位于用户缓存目录的 `agore-eval/models.dev.json`。
-- `eval` 默认使用最新缓存。需要强制刷新时先执行 `models refresh`。`--offline` 只用缓存。
-- 网络失败时使用磁盘缓存兜底。没有缓存时，完整的自定义 Model/Provider 仍可运行。
+- `eval` 默认使用最新缓存；需要强制刷新时先执行 `models refresh`；`--offline` 只用缓存。
+- 网络失败时使用磁盘缓存兜底；没有缓存时，完整的自定义 Model/Provider 仍可运行。
 
 ## 解析优先级
 
@@ -55,7 +55,7 @@ Provider 定义可以写 `models.dev:openai`，此时模型目录（catalog）�
 
 ## Provider 兼容性
 
-- DeepSeek 的 OpenAI 兼容接口忽略 `max_completion_tokens`，默认输出上限为 64K。runtime 对 `deepseek-*` 模型改用 `max_tokens`，值来自 `limits.output`，避免模型的推理输出占满上限后，最终回答（content）没有空间。
+- DeepSeek 的 OpenAI 兼容接口忽略 `max_completion_tokens`，默认输出上限为 64K；runtime 对 `deepseek-*` 模型改用 `max_tokens`，值来自 `limits.output`，避免模型的推理输出占满上限后，最终回答（content）没有空间。
 - 其他 OpenAI 兼容 provider 仍使用 ADK 默认的 `max_completion_tokens`。
 
 ## 命令

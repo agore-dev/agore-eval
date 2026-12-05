@@ -102,7 +102,8 @@ func (m appModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
 		inner := msg.Width - 4
-		m.report.resize(max(40, inner-sidebarW-2), msg.Height-frameH-1-1-footerH)
+		mw, _, _ := layoutWidths(inner)
+		m.report.resize(mw, msg.Height-frameH-1-1-footerH)
 		return m, nil
 
 	case evalPlanMsg:
@@ -127,7 +128,7 @@ func (m appModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.report.trend.add(resultMeanScore(r), r.Status == core.StatusPassed)
 		m.report.explorer.appendRow(explorerRow(r), idx)
 		if r.Status == core.StatusFailed || r.Status == core.StatusError || r.Status == core.StatusSkipped {
-			m.report.failures.appendRow(explorerRow(r), idx)
+			m.report.failures.appendRow(failureRow(r), idx)
 		}
 		if m.run.total > 0 {
 			return m, m.run.bar.SetPercent(float64(m.run.done) / float64(m.run.total))
@@ -142,11 +143,10 @@ func (m appModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.report.summary = msg.summary
 			m.report.results = msg.results
 			m.report.cases = msg.cases
-			rows, refs := buildTableRows(msg.results, false)
+			rows, refs := buildTableRows(msg.results)
 			m.report.explorer.setRows(rows, refs)
-			failRows, failRefs := buildTableRows(msg.results, true)
+			failRows, failRefs := buildFailureRows(msg.results)
 			m.report.failures.setRows(failRows, failRefs)
-			m.report.rebuildCharts()
 		}
 		return m, nil
 
@@ -231,6 +231,9 @@ func (m appModel) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		if at := m.report.activeTable(); at != nil {
 			m.filterCrit = at.crit
 			agents, models, skills := m.report.distinct()
+			if m.report.active == tabFailures {
+				agents, models, skills = nil, nil, nil
+			}
 			m.filterForm = newFilterForm(m.filterCrit, agents, models, skills)
 			return m, m.filterForm.Init()
 		}
@@ -271,7 +274,10 @@ const (
 )
 
 // mainW 计算主内容区宽度：总宽减去外框、侧栏与间隔。
-func mainW(inner int) int { return max(40, inner-sidebarW-2) }
+func mainW(inner int) int {
+	main, _, _ := layoutWidths(inner)
+	return main
+}
 
 func (m appModel) View() tea.View {
 	w, h := m.width, m.height
@@ -285,18 +291,22 @@ func (m appModel) View() tea.View {
 		return v
 	}
 	inner := w - 4
-	mw := mainW(inner)
+	mw, _, showSide := layoutWidths(inner)
 	bodyH := max(6, h-frameH-1-1-footerH) // 外框2 + tabs1 + 分割线1 + 底栏1
 	tabs := m.report.TabsRow(mw, m.status)
 	body := padLines(m.report.View(mw, bodyH), bodyH)
 	main := tabs + "\n" + divider(mw) + "\n" + body
-	var side string
-	if m.run != nil {
-		side = m.runPanel()
-	} else {
-		side = m.reportPanel()
+	content := main
+	if showSide {
+		var side string
+		if m.run != nil {
+			side = m.runPanel()
+		} else {
+			side = m.reportPanel()
+		}
+		content = sideBySide(main, side)
 	}
-	content := sideBySide(main, side) + "\n" + m.help.View(reportKeys{})
+	content += "\n" + m.help.View(reportKeys{})
 	framed := titledBorder("Agore Eval", content, w, h)
 	if m.filterForm != nil {
 		framed = overlay(framed, modal{

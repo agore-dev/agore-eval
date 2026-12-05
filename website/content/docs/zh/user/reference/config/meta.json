@@ -1,4 +1,9 @@
 {
   "title": "配置",
-  "pages": ["index", "evaluation", "benchmark", "definitions", "environment"]
+  "pages": [
+    "evaluation",
+    "benchmark",
+    "definitions",
+    "environment"
+  ]
 }

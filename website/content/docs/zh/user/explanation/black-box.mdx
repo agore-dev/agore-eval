@@ -18,22 +18,22 @@ icon: Eye
 
 框架可以观察四类外部证据：
 
-- **进程行为**：退出码、stdout、stderr 与耗时。
-- **ACP 交互**：session/prompt、session/update、工具调用、权限与 usage。
-- **文件系统**：workspace 中的文件，供 `file_*` 与 `command` 判分器检查。
+- **进程行为**：退出码、stdout、stderr 与耗时；
+- **ACP 交互**：session/prompt、session/update、工具调用、权限与 usage；
+- **文件系统**：workspace 中的文件，供 `file_*` 与 `command` 判分器检查；
 - **模型调用**：请求与响应、token 用量，以及按价格表计算的成本。
 
 ## 不能观察什么
 
 边界同样清晰：
 
-- Agent 的内部推理链与私有工具调用，除非它通过 ACP session/update 或文件主动暴露。
-- 未上报的 token 与成本：成本按 0 计，`max_usd` 无法发挥约束作用。
+- Agent 的内部推理链与私有工具调用，除非它通过 ACP session/update 或文件主动暴露；
+- 未上报的 token 与成本——此时成本按 0 计，`max_usd` 无法发挥约束作用；
 - 网络内部的请求细节，除非借助 `command` 外部判分器或 workspace 文件间接验证。
 
 ## 为什么不做侵入式埋点
 
-v2 的评测对象是"真实交付物"，因此确立三条界线：不要求 Agent 接入 SDK，不代理模型流量（评测 Model 时直接调用协议），不修改 Agent 运行时。埋点式观测固然能拿到更细的轨迹，代价却是被测对象不再真实：评测环境里的 Agent 与生产环境里的 Agent 就不再是同一个运行体。
+v2 的评测对象是"真实交付物"，因此确立三条界线：不要求 Agent 接入 SDK，不代理模型流量（评测 Model 时直接调用协议），不修改 Agent 运行时。埋点式观测固然能拿到更细的轨迹，代价却是被测对象不再真实——评测环境里的 Agent 与生产环境里的 Agent 就不再是同一个运行体。
 
 session 通道并未完全关闭：内置 `builtin` Agent 会把 function call/result 映射为 semantic records，外部 ACP Agent 的 `session/update` 也会映射为 records。`ref: trajectory` 会基于这些 records 匹配 `case.trajectory`。
 
@@ -41,6 +41,6 @@ session 通道并未完全关闭：内置 `builtin` Agent 会把 function call/r
 
 观测之外，框架保证每个组合互不干扰：
 
-- 每个 Case × Cell × Trial 使用独立的临时 workspace。
-- Skill 只复制进 workspace，不污染源目录。
+- 每个 Case × Cell × Trial 使用独立的临时 workspace；
+- Skill 只复制进 workspace，不污染源目录；
 - Docker sandbox 默认禁用网络（`network=none`），workspace 以挂载方式提供。

@@ -1,5 +1,5 @@
 # 文档快照 · 教程 1 · 校验（目录已由 cmd_snapshots 预先 init，对应教程上一步）
-Output "first-validate.gif"
+Output "first-inspect.gif"
 
 Set FontSize 14
 Set Width 760
@@ -11,5 +11,5 @@ Set Padding 20
 Set Shell bash
 Set TypingSpeed 18ms
 
-Type "agore-eval validate eval.yaml" Enter
+Type "agore-eval inspect eval.yaml" Enter
 Sleep 3s

@@ -6,7 +6,7 @@ icon: Braces
 
 ## 注入的环境变量
 
-Agent driver 启动时会继承父进程环境，再叠加以下变量。`driver.env` 最后应用，可以覆盖它们。
+Agent driver 启动时会继承父进程环境，再叠加以下变量；`driver.env` 最后应用，可以覆盖它们。
 
 | 变量 | 内容 |
 |---|---|
@@ -24,14 +24,14 @@ Agent driver 启动时会继承父进程环境，再叠加以下变量。`driver
 | `AGORE_EVAL_SKILL` | 当前 skill 名。 |
 | `AGORE_EVAL_SKILL_DIR` | 安装后的 skill 目录。 |
 
-没有 model 轴时，`AGORE_EVAL_MODEL*` 不会被注入。skill 为 `none` 时，`AGORE_EVAL_SKILL*` 与 `skills.env` 同样不注入。
+没有 model 轴时，`AGORE_EVAL_MODEL*` 不会被注入；skill 为 `none` 时，`AGORE_EVAL_SKILL*` 与 `skills.env` 同样不注入。
 
 ## 模板上下文
 
 `driver.command`、`driver.env` 的值，以及 scorer `args` 的字符串，都使用 Go `text/template`。缺失的 key 会报错。
 
 ```text
-.Case.ID              .Case.Input          # 首个 turn 的 input
+.Case.ID              .Case.Input
 .Case.Workspace       .Case.Expected.<key>
 .Case.Tags            .Case.Metadata.<key>
 
@@ -58,7 +58,7 @@ Agent driver 启动时会继承父进程环境，再叠加以下变量。`driver
 
 | 函数 | 输入 | 输出 |
 |---|---|---|
-| `letter` | 0–25 的整数（或数字字符串） | A–Z。非数字或越界时原样返回 |
+| `letter` | 0–25 的整数（或数字字符串） | A–Z；非数字或越界时原样返回 |
 
 ```yaml
 expected:
@@ -92,9 +92,9 @@ scorers:
 
 ## 注意
 
-- 模板渲染发生在运行/评分前。渲染失败会把该结果标为 `error`。
+- 模板渲染发生在运行/评分前；渲染失败会把该结果标为 `error`。
 - `driver.env` 的 key 不渲染，只有 value 渲染。
 
 <Callout title="密钥安全" type="warn">
-  `.Model.APIKey` 是明文密钥。避免把它放进会被日志记录的命令参数。
+  `.Model.APIKey` 是明文密钥；避免把它放进会被日志记录的命令参数。
 </Callout>

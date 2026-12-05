@@ -1,5 +1,5 @@
 # agore-eval 演示录制脚本：展示 TTY 交互与动效——
-# validate → eval TUI（进度条动画）→ report TUI（section 切换 + 滚动）→ models refresh（spinner）。
+# inspect → eval TUI（进度条动画）→ report TUI（section 切换 + 滚动）→ models refresh（spinner）。
 # 录制：./dx demo（依赖 DEEPSEEK_API_KEY、vhs + ffmpeg + ttyd，见 demo/README.md）
 Output "demo/demo.gif"
 
@@ -15,7 +15,7 @@ Set Shell bash
 Set TypingSpeed 18ms
 
 # ── 第 1 幕 · 校验 tinyMMLU：100 个 case，数据与 lock 匹配 ──
-Type "agore-eval validate eval.yaml" Enter
+Type "agore-eval inspect eval.yaml" Enter
 Sleep 5s
 
 # ── 第 2 幕 · 统一 TUI：顶部进度条，结果实时流入 Explorer ──

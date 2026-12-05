@@ -15,7 +15,7 @@
 零 Key 的内置 Agent 示例由 `agore-eval init` 生成；它使用 `builtin` driver + `mock` 模型，并包含一次 `list_dir` 工具调用。
 
 ```bash
-agore-eval validate examples/trajectory/eval.yaml
+agore-eval inspect examples/trajectory/eval.yaml
 agore-eval eval examples/trajectory/eval.yaml
 agore-eval report latest
 ```

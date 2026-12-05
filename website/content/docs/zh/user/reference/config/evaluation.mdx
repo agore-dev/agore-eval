@@ -39,8 +39,8 @@ trials: 2
 | `apiVersion` | 是 | 固定 `agore-eval/v2`。 |
 | `kind` | 是 | 固定 `Evaluation`。 |
 | `metadata.name` | 是 | Evaluation 名称。 |
-| `metadata.version` / `description` | 否 | 写入 run 元数据。 |
-| `definitions` | 是 | 定义文件引用。至少要有 `benchmarks`。 |
+| `metadata.version` / `description` | 否 | 写入 `run.json`。 |
+| `definitions` | 是 | 定义文件引用；至少要有 `benchmarks`。 |
 | `base` | 是 | 固定轴。 |
 | `matrix` | 否 | 变量轴。 |
 | `trials` | 否 | 每个 cell 与 case 组合的重复次数，默认 1。 |
@@ -54,7 +54,7 @@ trials: 2
 | `benchmark` | 必填，必须是 `definitions.benchmarks` 中的名字。 |
 | `agent` | 固定 Agent。 |
 | `model` | 固定 Model。 |
-| `skill` | 固定 Skill。省略等价于 `none`。 |
+| `skill` | 固定 Skill；省略等价于 `none`。 |
 
 ## matrix
 
@@ -83,11 +83,11 @@ trials: 2
 加载时检查：
 
 1. `apiVersion`、`kind`、`metadata.name`、`base.benchmark`。
-2. 轴不重复、不冲突。名字都有定义（model 支持 `provider/model` 简写）。
+2. 轴不重复、不冲突；名字都有定义（model 支持 `provider/model` 简写）。
 3. 至少存在 `agent` 或 `model`。
 4. `builtin` Agent 必须有 model 轴。
 5. Skill 需要 Agent，且 Agent 有 skills 契约。
 6. Agent driver 字段完整。
-7. Model provider/id 完整。Model/Provider 引用格式合法。`protocol: mock` 需要至少一个 mock step。
-8. Skill 路径存在且是目录。若存在 `SKILL.md`，frontmatter name 必须与实现名一致。
-9. Benchmark 有 cases/data、scorers、合法 metrics。scorer 参数通过校验。
+7. Model provider/id 完整；Model/Provider 引用格式合法；`protocol: mock` 需要至少一个 mock step。
+8. Skill 路径存在且是目录；若存在 `SKILL.md`，frontmatter name 必须与实现名一致。
+9. Benchmark 有 cases/data、scorers、合法 metrics；scorer 参数通过校验。

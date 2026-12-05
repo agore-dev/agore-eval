@@ -5,7 +5,7 @@
 ## 发布步骤
 
 1. **更新 CHANGELOG.md**：把 `[Unreleased]` 改为新版本号与日期，另起新的 `[Unreleased]`。
-2. **运行发布前检查**：`./dx release-check`。它覆盖 vet/test/build、文档类型检查与构建、所有示例 validate（默认展开数据并解析模型）、benchmark lock、skills lock，并要求工作区干净。`main` 分支 CI 仍需全绿。
+2. **运行发布前检查**：`./dx release-check`。它覆盖 vet/test/build、文档类型检查与构建、所有示例 inspect（默认展开数据并解析模型）、benchmark lock、skills lock，并要求工作区干净。`main` 分支 CI 仍需全绿。
 3. **打 tag**：`git tag -a vX.Y.Z -m "vX.Y.Z" && git push origin vX.Y.Z`（tag 由维护者推送，普通代理只提交不推送）。
 4. **goreleaser 自动发布**：`release.yml` 触发，先运行发布前检查，再构建 darwin/linux/windows × amd64/arm64 产物并创建 GitHub Release。
 5. **发布后校验**（在 Release 页或本地下载后）：

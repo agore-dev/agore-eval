@@ -4,7 +4,7 @@ description: run 目录、session 记录与 benchmark lock 的文件格式。
 icon: Box
 ---
 
-本页面向工具与脚本作者，描述评测运行产物的文件格式。用户视角的产物说明见[运行与报告](/docs/user/how-to-guides/operate/run-and-report)与[录制与回放](/docs/user/how-to-guides/operate/record-replay)。字段语义以 `internal/core`、`internal/store` 与 `internal/report` 的实现为准。
+本页面向工具与脚本作者，描述评测运行产物的文件格式。用户视角的产物说明见[运行与报告](/docs/user/how-to-guides/operate/run-and-report)与[录制与回放](/docs/user/how-to-guides/operate/record-replay)；字段语义以 `internal/core`、`internal/store` 与 `internal/report` 的实现为准。
 
 ## run 目录布局
 
@@ -30,7 +30,7 @@ run 元数据，来自 `core.Run`：
 | `config_hash` | 配置内容哈希，覆盖 Evaluation、定义文件、Skill 目录与本地 Benchmark 数据文件，用于判断 run 是否可复现。 |
 | `source` | 配置来源，省略时不写入。 |
 | `metrics` | 生效的 MetricSpec 列表。 |
-| `started_at` / `finished_at` | 起止时间。中断的 run 没有 `finished_at`。 |
+| `started_at` / `finished_at` | 起止时间；中断的 run 没有 `finished_at`。 |
 | `cells` | 展开后的全部 cell（agent / model / skill / benchmark）。 |
 | `trials` | trial 数。 |
 | `results_file` | 结果文件名，固定 `results.jsonl`。 |
@@ -129,7 +129,7 @@ runs/<run-id>/sessions/<session-id>/
 |---|---|
 | `seq` | 单调递增的顺序号，用于回放定位。 |
 | `ts` | 开始时间。 |
-| `dur_ms` | span 时长。点事件可省略。 |
+| `dur_ms` | span 时长；点事件可省略。 |
 | `turn` | 1-based 用户轮次。 |
 | `type` | 记录类型。 |
 | `span` / `parent` | OTel span 树。 |
@@ -161,7 +161,7 @@ error
   caption="两种记录、一份正文：payload 与 workspace 都按内容寻址存储"
 />
 
-ACP 的原始 JSON-RPC 写入 `protocol`，语义投影写入其余类型。两者共享 payload，不重复保存正文。
+ACP 的原始 JSON-RPC 写入 `protocol`，语义投影写入其余类型；两者共享 payload，不重复保存正文。
 
 ### workspace
 
@@ -185,7 +185,7 @@ ACP 的原始 JSON-RPC 写入 `protocol`，语义投影写入其余类型。两�
 
 ### 历史状态
 
-`Session.StateAt(seq)` 返回该 seq 对应的消息、工具调用与 workspace 树。它不会重新执行 Agent，只重建录制时的状态。workspace 由最近一次 snapshot 加上其后的 change 组成。
+`Session.StateAt(seq)` 返回该 seq 对应的消息、工具调用与 workspace 树。它不会重新执行 Agent，只重建录制时的状态；workspace 由最近一次 snapshot 加上其后的 change 组成。
 
 回放的命令用法与两种语义见用户文档[录制与回放](/docs/user/how-to-guides/operate/record-replay)。
 
@@ -224,6 +224,6 @@ ACP 的原始 JSON-RPC 写入 `protocol`，语义投影写入其余类型。两�
 - `upstream`：上游评分器仓库的 commit 与文件 hash。
 - `local`：`benchmark.yaml`（或 `benchmark.yml`）与 `grader/` 目录下全部文件的 hash，仅排除 `.git`、`.venv`、`__pycache__`、`node_modules` 与 `.DS_Store`。
 
-`config` / `split` 只出现在 lock 中，代表运行时实际解析到的值。`benchmark.yaml` 不需要重复写。
+`config` / `split` 只出现在 lock 中，代表运行时实际解析到的值；`benchmark.yaml` 不需要重复写。
 
-存在 lock 时，`eval` 与 `validate` 会校验 `data` 与 `local` 两部分：行数或 hash 不匹配、或本地文件被修改而未重新封存，运行直接失败。`benchmark sync --apply` 按 lock 中已有的 revision/ref 重新取数、重算全部 hash、写入 lock 并推进 `metadata.version`。ref 语法见 [CLI 参考](/docs/user/reference/cli#benchmark)。
+存在 lock 时，`eval` 与 `inspect` 会校验 `data` 与 `local` 两部分：行数或 hash 不匹配、或本地文件被修改而未重新封存，运行直接失败。`benchmark sync --apply` 按 lock 中已有的 revision/ref 重新取数、重算全部 hash、写入 lock 并推进 `metadata.version`；ref 语法见 [CLI 参考](/docs/user/reference/cli#benchmark)。

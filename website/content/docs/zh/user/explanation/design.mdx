@@ -20,7 +20,7 @@ Benchmark 只描述评测协议：题目、判分器与指标。Evaluation 只�
 
 ## 为什么执行主体交给轴推导
 
-Benchmark 不声明执行主体，执行路径完全由 Evaluation 的轴推导：
+Benchmark 不声明执行主体——执行路径完全由 Evaluation 的轴推导：
 
 <ImageZoom
   src="/docs/diagrams/exec-path.svg"
@@ -32,7 +32,7 @@ Benchmark 不声明执行主体，执行路径完全由 Evaluation 的轴推导�
 
 Benchmark 若再声明一次执行主体，会带来两个问题：
 
-- 与轴推导的结论冲突，两处声明可能相互矛盾。
+- 与轴推导的结论冲突，两处声明可能相互矛盾；
 - 声明了"测模型"的 Benchmark 无法直接用于 Agent。
 
 把执行主体交给轴推导，这类矛盾在结构上就不可能出现。
@@ -45,18 +45,18 @@ Benchmark 若再声明一次执行主体，会带来两个问题：
 
 `skill: none` 只是一个普通条件，不是基准线。v2 不内置 baseline 差值、阈值或 CI gate，理由有三：
 
-- 差值口径（按 case、按 trial、按 scorer）因团队而异，框架难以代为选择。
-- CI 是否阻塞属于流水线策略，不应由评测工具越俎代庖。
-- 报告保持原始矩阵，脚本化判断所需的聚合数据都可通过 `report --format json` 获取。
+- 差值口径（按 case、按 trial、按 scorer）因团队而异，框架难以代为选择；
+- CI 是否阻塞属于流水线策略，不应由评测工具越俎代庖；
+- 报告保持原始矩阵，`summary.json` 足以支撑任何脚本化判断。
 
 ## 能力边界
 
 v2 的功能面刻意保持最小：
 
-- `Provider`、`Agent`、`Model`、`Skill`、`Benchmark` 五种定义。
-- `agent`、`model`、`skill` 三个轴。
-- `builtin`、`acp` 两种 Agent 执行路径。
-- Docker 是可选 sandbox，不是第三种协议。
+- `Provider`、`Agent`、`Model`、`Skill`、`Benchmark` 五种定义；
+- `agent`、`model`、`skill` 三个轴；
+- `builtin`、`acp` 两种 Agent 执行路径；
+- Docker 是可选 sandbox，不是第三种协议；
 - OpenAI、Anthropic、Google 三种 Model 协议。
 
 MCP Gateway、LLM proxy、OTLP、人工复核、Prompt/Environment 定义文件均不在范围内。收敛的意图很明确：框架只做"运行矩阵并判分"这一件事，其余集成留给用户的工作区与脚本。

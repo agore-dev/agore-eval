@@ -1,0 +1,45 @@
+---
+title: 评分
+description: Scorer、结果状态与 metric。
+icon: Scale
+---
+
+Benchmark 的 `scorers` 是共享的评分规则；每个 Case × Cell × Trial 执行完后按顺序运行。
+
+```yaml
+scorers:
+  - ref: exact
+    args: {value: "{{ .Case.Expected.answer }}"}
+  - ref: max_latency
+    args: {value: 5000}
+```
+
+## 结果状态
+
+| 状态 | 含义 |
+|---|---|
+| `passed` | 所有非 skipped scorer 都通过。 |
+| `failed` | 至少一个 scorer 返回 fail。 |
+| `error` | driver 执行失败，或 scorer 运行出错。 |
+| `skipped` | 所有 scorer 都 skipped/pending。 |
+
+driver 返回非空 `Error` 时不会继续评分，结果直接为 `error`。
+
+## Scorer 类型
+
+| 类型 | 代表 |
+|---|---|
+| 程序化 | exact、contains、regex、file_*、command |
+| 效率 | max_usd、max_steps、max_latency |
+| LLM | llm_judge |
+
+完整参数见 [Scorers 参考](/docs/user/reference/runtime/scorers)。
+
+## Metric
+
+`metrics` 决定报告表格展示哪些列，默认为 `pass_rate`、`mean_score`、`cost_usd`、`latency_ms`。各指标的算法与结果状态的判定规则，见 [Metrics 参考](/docs/user/reference/runtime/metrics)。
+
+## 下一步
+
+- [编写 Scorer](/docs/user/how-to-guides/grading/write-scorers)
+- [LLM judge](/docs/user/how-to-guides/grading/llm-judge)

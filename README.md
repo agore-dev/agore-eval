@@ -45,7 +45,7 @@ go install github.com/agore-dev/agore-eval/cmd/agore-eval@latest
 
 # 生成可运行的初始 Evaluation，并跑通校验 → 运行 → 报告
 agore-eval init
-agore-eval validate eval.yaml
+agore-eval inspect eval.yaml
 agore-eval eval eval.yaml
 agore-eval report latest
 ```
@@ -59,17 +59,19 @@ agore-eval report latest
 ```text
 agore-eval
 ├── init                                  # 生成可运行的初始 Evaluation
-├── show <file>                           # 带语法高亮地查看文件
+├── inspect <evaluation.yaml>             # 检查环境与校验结果
 ├── eval <evaluation.yaml> [--concurrency N] [--trials N] [--filter REGEXP] [--limit N]
-├── validate <evaluation.yaml>
 ├── report <run-id|run-dir|latest> [--format md|html|json|junit] [-o FILE]
+├── ci
+│   ├── gate [run]                        # 按 gate policy 判定并上报 Check Run
+│   └── comment [run]                     # 创建或更新 PR 评论
 ├── models
 │   ├── show [query] [--provider ID] [--limit N]
 │   └── refresh
 └── version
 ```
 
-全局参数：`--out runs`、`--no-color`。`eval` 即使有 case 失败也以 0 退出（不做 CI gate）；执行层错误退出 1，参数/配置错误退出 2。
+全局参数：`--out runs`、`--no-color`。`eval` 即使有 case 失败也以 0 退出；CI 判定交给 `ci gate`。执行层错误退出 1，参数/配置错误退出 2。
 
 ## 内置能力
 
@@ -102,7 +104,7 @@ agore-eval
 curl https://mise.run | sh
 
 ./dx build
-./dx validate examples/trajectory/eval.yaml
+./dx inspect examples/trajectory/eval.yaml
 ./dx eval examples/trajectory/eval.yaml
 ./dx report latest
 ./dx models show openai

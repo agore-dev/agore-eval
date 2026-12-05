@@ -13,7 +13,7 @@
 ## 运行
 
 ```bash
-./bin/agore-eval validate examples/tiny-mmlu/eval.yaml
+./bin/agore-eval inspect examples/tiny-mmlu/eval.yaml
 ./bin/agore-eval eval examples/tiny-mmlu/eval.yaml --out runs
 ./bin/agore-eval report latest --out runs
 ```
@@ -38,9 +38,8 @@ answer:
   extract: choice
 cases:
   - id: "tiny-mmlu-{{ .RowIndex }}"
-    turns:
-      - input: |
-          {{ .Row.input_formatted }}
+    input: |
+      {{ .Row.input_formatted }}
     expected:
       answer: "{{ letter .Row.answer }}"
 scorers:
