@@ -19,14 +19,22 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:3000`. `/` is Chinese; `/en` is English.
+Open `http://localhost:3000`. `/zh` is Chinese; `/en` is English.
 
 ## Build
 
+The site is a static export (`output: 'export'`), not a Node.js server. `npm run build` writes the complete site to `out/` and then checks that directory for Git LFS pointer files.
+
 ```bash
 npm run build
-npm run start
+npm run preview
 ```
+
+`npm run preview` serves `out/` with `npx serve`. `/` redirects to `/zh`; page URLs use `/zh/...` and `/en/...`. Search is static: the build writes `out/api/search.json`, and the browser downloads it and queries the index locally.
+
+Cloudflare Pages settings: root directory `website`, build command `npm ci && npm run build`, build output directory `out`. `public/_redirects` handles the `/` redirect, legacy unprefixed `/docs` URLs, and the `/zh/docs` entry; `public/index.html` is the equivalent redirect for static servers that do not read `_redirects`.
+
+The build checks `out/` for Git LFS pointer files and warns when image assets were checked out without LFS. Set `STATIC_EXPORT_STRICT=1` to turn that warning into a build failure.
 
 ## Content
 

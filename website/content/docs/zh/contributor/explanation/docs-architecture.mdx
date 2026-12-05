@@ -4,7 +4,7 @@ description: 文档站分用户与贡献者两套、按四象限组织的理由�
 icon: FolderTree
 ---
 
-贡献者文档与用户文档共用一套站点，但按读者与使用场景分成两棵树。这里说明拆分的边界与四象限的组织理由。写作规则见[文档风格指南](/docs/contributor/reference/docs-style)，建页与登记步骤见[修改文档](/docs/contributor/how-to-guides/change-docs)。
+贡献者文档与用户文档共用一套站点，但按读者与使用场景分成两棵树。这里说明拆分的边界与四象限的组织理由。写作规则见[文档风格指南](/zh/docs/contributor/reference/docs-style)，建页与登记步骤见[修改文档](/zh/docs/contributor/how-to-guides/change-docs)。
 
 <Callout title="Diátaxis 是什么" type="info">
   Diátaxis 是文档组织方法，按读者需求把文档分为教程、操作指南、参考与解释四类，每类只承担一种职责。
@@ -14,8 +14,8 @@ icon: FolderTree
 
 两套文档对应不同读者和不同使用场景，不按主题切分。
 
-- `/docs/user` 面向安装后的 `agore-eval`，覆盖安装、编写、运行与分发。
-- `/docs/contributor` 面向仓库源码开发，覆盖构建、扩展、测试与发布。
+- `/zh/docs/user` 面向安装后的 `agore-eval`，覆盖安装、编写、运行与分发。
+- `/zh/docs/contributor` 面向仓库源码开发，覆盖构建、扩展、测试与发布。
 
 拆分后，用户文档不出现 `./dx`、`./bin` 与仓库路径，只保留安装后可见的工具接口。贡献者文档可以引用内部目录、构建命令与存储布局，因为这些内容属于源码开发场景。
 
@@ -47,6 +47,6 @@ icon: FolderTree
 
 ## 写作规则与校验
 
-写作规则以[文档风格指南](/docs/contributor/reference/docs-style)为准，新增页面、登记 `meta.json` 与录制终端快照的步骤见[修改文档](/docs/contributor/how-to-guides/change-docs)。
+写作规则以[文档风格指南](/zh/docs/contributor/reference/docs-style)为准，新增页面、登记 `meta.json` 与录制终端快照的步骤见[修改文档](/zh/docs/contributor/how-to-guides/change-docs)。
 
 改动交付前，先后通过 `docs-types` 类型检查与 `docs-build` 生产构建，两条命令均以 0 退出码为准。

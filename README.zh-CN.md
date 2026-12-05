@@ -17,7 +17,7 @@
 <!-- 重新录制：./dx demo（vhs 脚本 demo/demo.tape，依赖说明见 demo/README.md） -->
 
 文档站：[`website/`](website/)（Fumadocs，中文默认）
-用户文档：[`/docs/user`](website/content/docs/zh/user) · 贡献者文档：[`/docs/contributor`](website/content/docs/zh/contributor)
+用户文档：[`/zh/docs/user`](website/content/docs/zh/user) · 贡献者文档：[`/zh/docs/contributor`](website/content/docs/zh/contributor)
 
 ## 核心模型
 

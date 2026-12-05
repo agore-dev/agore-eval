@@ -34,7 +34,7 @@ icon: Terminal
 11. 检查 `skills-lock.json` 并执行 `npx -y skills list`
 12. 检查工作区洁净
 
-`goreleaser check` 仅在 goreleaser 已安装时执行，未安装时打印跳过提示。`go mod tidy` 修改 `go.mod` 或 `go.sum` 时预检失败。工作区存在未提交改动时预检失败。发布流程见[发布版本](/docs/contributor/how-to-guides/release)。
+`goreleaser check` 仅在 goreleaser 已安装时执行，未安装时打印跳过提示。`go mod tidy` 修改 `go.mod` 或 `go.sum` 时预检失败。工作区存在未提交改动时预检失败。发布流程见[发布版本](/zh/docs/contributor/how-to-guides/release)。
 
 ## 评测
 
@@ -61,7 +61,7 @@ icon: Terminal
 | `./dx diagrams` | 调用 `website/scripts/render-diagrams.mjs`，把 `website/diagrams/*.excalidraw` 渲染为 `website/public/docs/diagrams/*.svg`，并校验、复制 `website/diagrams/animated/*.svg`。脚本零依赖，输出确定。 |
 | `./dx docs-install` | 在 `website` 目录执行 `npm ci`。 |
 | `./dx docs-dev` | 启动开发服务器，地址为 http://localhost:3000。 |
-| `./dx docs-build` | 执行生产构建。 |
+| `./dx docs-build` | 执行静态导出的生产构建，产出 `website/out/`，并检查其中是否混入 Git LFS 指针文件。 |
 | `./dx docs-types` | 执行 `next typegen` 与 `tsc --noEmit`。 |
 
 `docs-dev`、`docs-build` 与 `docs-types` 在依赖缺失或 `package-lock.json` 更新时先执行 `npm ci`。
@@ -70,5 +70,5 @@ icon: Terminal
 
 | 命令 | 行为 |
 |---|---|
-| `./dx clean` | 删除 `bin/`、`runs/` 与 `website/.next`。 |
+| `./dx clean` | 删除 `bin/`、`runs/`、`website/.next` 与 `website/out`。 |
 | `./dx help` | 打印全部子命令的分组帮助。 |

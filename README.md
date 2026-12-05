@@ -17,7 +17,7 @@ Black-box evaluation for Agents, Models, Skills, and MCP: run a reusable Benchma
 <!-- Re-record: ./dx demo (vhs script demo/demo.tape; dependencies in demo/README.md) -->
 
 Documentation site: [`website/`](website/) (Fumadocs, Chinese by default).
-Documentation is currently in Chinese. User guide: [`/docs/user`](website/content/docs/zh/user) · Contributor guide: [`/docs/contributor`](website/content/docs/zh/contributor)
+Documentation is currently in Chinese. User guide: [`/zh/docs/user`](website/content/docs/zh/user) · Contributor guide: [`/zh/docs/contributor`](website/content/docs/zh/contributor)
 
 ## Core model
 

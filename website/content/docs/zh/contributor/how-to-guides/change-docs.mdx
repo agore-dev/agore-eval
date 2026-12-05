@@ -4,7 +4,7 @@ description: 新增或修改文档站页面：建页、按风格写作、录快�
 icon: FileText
 ---
 
-新增页面经过建页、写作、快照与校验四步。为什么分两套文档、为什么按四象限组织、页面归属如何判断，见[文档信息架构](/docs/contributor/explanation/docs-architecture)。
+新增页面经过建页、写作、快照与校验四步。为什么分两套文档、为什么按四象限组织、页面归属如何判断，见[文档信息架构](/zh/docs/contributor/explanation/docs-architecture)。
 
 ## 1 建页并登记 meta.json
 
@@ -32,7 +32,7 @@ icon: FileText
 
 ## 2 按风格指南写作
 
-写作规则以[文档风格指南](/docs/contributor/reference/docs-style)为准。落笔前逐条对照其中的语域、概念引入、结构与事实基线，交付前完成逐页自查清单。
+写作规则以[文档风格指南](/zh/docs/contributor/reference/docs-style)为准。落笔前逐条对照其中的语域、概念引入、结构与事实基线，交付前完成逐页自查清单。
 
 页面只承担一个象限的职责：
 
@@ -66,4 +66,4 @@ icon: FileText
 ./dx docs-build
 ```
 
-`docs-types` 执行 Next 类型生成与 `tsc --noEmit`。`docs-build` 构建整站并检查 MDX 与侧边栏配置。页内链接需要可达，外部链接人工核对。预览页面时运行 `./dx docs-dev`，访问 http://localhost:3000。
+`docs-types` 执行 Next 类型生成与 `tsc --noEmit`。`docs-build` 以静态导出方式构建整站到 `website/out/`，检查 MDX 与侧边栏配置，并扫描产物中的 Git LFS 指针文件。页内链接需要可达，外部链接人工核对。预览页面时运行 `./dx docs-dev`，访问 http://localhost:3000。
