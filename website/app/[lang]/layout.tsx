@@ -11,7 +11,9 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3000'),
+  // Static export bakes absolute OG URLs at build time. Set
+  // NEXT_PUBLIC_SITE_URL when the site moves to a custom domain.
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? 'https://agore-eval.pages.dev'),
   title: 'Agore Eval',
   description: '无侵入、黑盒的 Agent 评估框架。',
 };

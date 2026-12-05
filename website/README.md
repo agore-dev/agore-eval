@@ -32,7 +32,7 @@ npm run preview
 
 `npm run preview` serves `out/` with `npx serve`. `/` redirects to `/zh`; page URLs use `/zh/...` and `/en/...`. Search is static: the build writes `out/api/search.json`, and the browser downloads it and queries the index locally.
 
-Cloudflare Pages settings: root directory `website`, build command `npm ci && npm run build`, build output directory `out`. `public/_redirects` handles the `/` redirect, legacy unprefixed `/docs` URLs, and the `/zh/docs` entry; `public/index.html` is the equivalent redirect for static servers that do not read `_redirects`.
+Cloudflare Pages settings: root directory `website`, build command `npm ci && npm run build`, build output directory `out`. `public/_redirects` handles the `/` redirect, legacy unprefixed `/docs` URLs, and the `/zh/docs` entry; `public/index.html` is the equivalent redirect for static servers that do not read `_redirects`. Set `NEXT_PUBLIC_SITE_URL` to the production origin when using a custom domain; absolute OG metadata defaults to `https://agore-eval.pages.dev`.
 
 The build checks `out/` for Git LFS pointer files and warns when image assets were checked out without LFS. Set `STATIC_EXPORT_STRICT=1` to turn that warning into a build failure.
 
