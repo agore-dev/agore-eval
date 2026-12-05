@@ -19,6 +19,7 @@ import (
 	"github.com/agore-dev/agore-eval/internal/drivers"
 	"github.com/agore-dev/agore-eval/internal/graders"
 	"github.com/agore-dev/agore-eval/internal/models"
+	"github.com/agore-dev/agore-eval/internal/planes/mcpgateway"
 	"github.com/agore-dev/agore-eval/internal/planes/sandbox"
 	"github.com/agore-dev/agore-eval/internal/session"
 	"github.com/agore-dev/agore-eval/internal/store"
@@ -26,18 +27,17 @@ import (
 )
 
 type Options struct {
-	Loaded         *config.Loaded
-	Store          *store.Store
-	Catalog        *models.Catalog
-	Concurrency    int
-	Trials         int
-	Filter         *regexp.Regexp
-	Limit          int
-	Replay         *Replay
-	ReplayProtocol bool
-	KeepWorkspace  bool
-	WorkspaceRoot  string
-	Progress       func(core.Result)
+	Loaded        *config.Loaded
+	Store         *store.Store
+	Catalog       *models.Catalog
+	Concurrency   int
+	Trials        int
+	Filter        *regexp.Regexp
+	Limit         int
+	Replay        *Replay
+	KeepWorkspace bool
+	WorkspaceRoot string
+	Progress      func(core.Result)
 	// OnPlan, when set, is called once with the total number of jobs after
 	// the plan is expanded and before any result runs.
 	OnPlan func(total int)
@@ -88,6 +88,9 @@ type Runner struct {
 	bench    *config.Benchmark
 	run      *core.Run
 	modelMap map[string]*models.Resolved
+
+	mcpMu  sync.Mutex
+	mcpRun map[string]*mcpgateway.Endpoint
 }
 
 func Run(ctx context.Context, opts Options) (*core.Run, []core.Result, error) {
@@ -106,7 +109,9 @@ func Run(ctx context.Context, opts Options) (*core.Run, []core.Result, error) {
 		catalog:  opts.Catalog,
 		opts:     opts,
 		modelMap: map[string]*models.Resolved{},
+		mcpRun:   map[string]*mcpgateway.Endpoint{},
 	}
+	defer r.closeRunMCP()
 	if err := r.prepare(ctx); err != nil {
 		return nil, nil, err
 	}
@@ -175,7 +180,7 @@ func (r *Runner) resolveModel(name string) (*models.Resolved, error) {
 		return nil, fmt.Errorf("model %q is not defined", name)
 	}
 	if strings.EqualFold(def.Protocol, "mock") {
-		return &models.Resolved{Provider: "mock", ID: "mock", Protocol: "mock", Name: "mock"}, nil
+		return &models.Resolved{Provider: "mock", ID: "mock", Protocol: "mock", Name: "mock", Params: models.Params{Temperature: def.Params.Temperature, MaxTokens: def.Params.MaxTokens}}, nil
 	}
 	spec := models.Spec{
 		Ref:       def.Ref,
@@ -185,6 +190,7 @@ func (r *Runner) resolveModel(name string) (*models.Resolved, error) {
 		Protocol:  def.Protocol,
 		APIKeyEnv: def.APIKeyEnv,
 		Headers:   def.Headers,
+		Params:    models.Params{Temperature: def.Params.Temperature, MaxTokens: def.Params.MaxTokens},
 		Limits:    models.Limits{Context: def.Limits.Context, Output: def.Limits.Output},
 		Cost:      models.Cost{Input: def.Cost.Input, Output: def.Cost.Output},
 	}
@@ -496,7 +502,28 @@ func (r *Runner) runOne(ctx context.Context, j job) (*core.Result, error) {
 		}
 	}
 
+	var (
+		mcpEndpoint *mcpgateway.Endpoint
+		mcpURL      string
+		mcpConfig   string
+		mcpRunScope bool
+	)
+	if j.cell.MCP != "" && j.cell.MCP != config.MCPNone {
+		mcpEndpoint, mcpURL, mcpConfig, mcpRunScope, err = r.startMCP(j, ws, sess, result.ID, agent)
+		if err != nil {
+			result.Status = core.StatusError
+			result.Error = err.Error()
+			result.FinishedAt = store.Now().UTC()
+			return result, nil
+		}
+		defer r.releaseMCP(mcpEndpoint, result.ID, mcpRunScope)
+	}
+
 	data := r.templateData(j, ws, skillDir)
+	data.SessionID = result.ID
+	data.MCP.Name = j.cell.MCP
+	data.MCP.URL = mcpURL
+	data.MCP.ConfigPath = mcpConfig
 	command, err := renderCommand(agent, data)
 	if err != nil {
 		result.Status = core.StatusError
@@ -514,7 +541,7 @@ func (r *Runner) runOne(ctx context.Context, j job) (*core.Result, error) {
 
 	var out *core.Outcome
 	var runErr error
-	if replaying && !r.opts.ReplayProtocol {
+	if replaying {
 		out = &core.Outcome{
 			Final:     replayRec.Final,
 			Usage:     replayRec.Usage,
@@ -527,29 +554,29 @@ func (r *Runner) runOne(ctx context.Context, j job) (*core.Result, error) {
 			mock = def.Mock
 		}
 		session, err := agentsession.Open(agentsession.Input{
-			RunID:          r.run.ID,
-			ResultID:       result.ID,
-			Case:           j.cse,
-			Workspace:      ws,
-			Agent:          agent,
-			Driver:         driver,
-			Model:          r.modelMap[j.cell.Model],
-			ModelTarget:    modelTarget,
-			ModelName:      j.cell.Model,
-			Mock:           mock,
-			SkillDir:       skillDir,
-			SkillName:      j.cell.Skill,
-			Cell:           j.cell,
-			Benchmark:      r.bench.Metadata.Name,
-			Timeout:        timeoutFor(agent),
-			Command:        command,
-			Env:            env,
-			AuthMethod:     driverAuthMethod(agent),
-			Permissions:    driverPermissions(agent),
-			SessionID:      driverSessionID(agent),
-			Session:        sess,
-			Record:         func(rec session.Record) { _, _ = sess.Append(rec) },
-			ProtocolReplay: r.opts.ReplayProtocol,
+			RunID:       r.run.ID,
+			ResultID:    result.ID,
+			Case:        j.cse,
+			Workspace:   ws,
+			Agent:       agent,
+			Driver:      driver,
+			Model:       r.modelMap[j.cell.Model],
+			ModelTarget: modelTarget,
+			ModelName:   j.cell.Model,
+			Mock:        mock,
+			SkillDir:    skillDir,
+			SkillName:   j.cell.Skill,
+			Cell:        j.cell,
+			Benchmark:   r.bench.Metadata.Name,
+			Timeout:     timeoutFor(agent),
+			Command:     command,
+			Env:         env,
+			Session:     sess,
+			Record:      func(rec session.Record) { _, _ = sess.Append(rec) },
+			Template:    data,
+			MCP:         mcpEndpoint,
+			MCPURL:      mcpURL,
+			MCPName:     j.cell.MCP,
 		})
 		if err != nil {
 			result.Status = core.StatusError
@@ -572,7 +599,7 @@ func (r *Runner) runOne(ctx context.Context, j job) (*core.Result, error) {
 		result.SessionID = out.SessionID
 	}
 	if r.bench.Answer != nil {
-		result.Answer = answer.Extract(r.bench.Answer.Extract, r.bench.Answer.Fallback, result.Final)
+		result.Answer = answer.ExtractWithPattern(r.bench.Answer.Extract, r.bench.Answer.Fallback, r.bench.Answer.Pattern, result.Final)
 	}
 
 	if result.Usage.CostUSD == 0 {
@@ -636,6 +663,106 @@ func (r *Runner) runOne(ctx context.Context, j job) (*core.Result, error) {
 	return result, nil
 }
 
+func (r *Runner) startMCP(j job, workspace string, sess *session.Session, sessionID string, agent *config.Agent) (*mcpgateway.Endpoint, string, string, bool, error) {
+	if agent == nil {
+		return nil, "", "", false, fmt.Errorf("mcp %q requires an agent", j.cell.MCP)
+	}
+	def := r.ld.MCPs[j.cell.MCP]
+	if def == nil {
+		return nil, "", "", false, fmt.Errorf("mcp %q is not defined", j.cell.MCP)
+	}
+	cfg := mcpgateway.Config{
+		Name:      j.cell.MCP,
+		Command:   def.Command,
+		Env:       def.Env,
+		URL:       def.URL,
+		Headers:   def.Headers,
+		Lifecycle: def.Lifecycle,
+		Workspace: workspace,
+	}
+	runScoped := strings.EqualFold(strings.TrimSpace(def.Lifecycle), "run")
+	var (
+		ep  *mcpgateway.Endpoint
+		err error
+	)
+	if runScoped {
+		r.mcpMu.Lock()
+		ep = r.mcpRun[j.cell.MCP]
+		if ep == nil {
+			ep, err = mcpgateway.Start(cfg)
+			if err == nil {
+				r.mcpRun[j.cell.MCP] = ep
+			}
+		}
+		r.mcpMu.Unlock()
+		if err != nil {
+			return nil, "", "", false, err
+		}
+		ep.RegisterSession(sessionID, sess)
+	} else {
+		cfg.Session = sess
+		ep, err = mcpgateway.Start(cfg)
+		if err != nil {
+			return nil, "", "", false, err
+		}
+	}
+	endpointURL := ep.URL()
+	if runScoped {
+		endpointURL = ep.SessionURL(sessionID)
+	}
+	configPath, err := writeMCPConfig(workspace, agent, j.cell.MCP, endpointURL)
+	if err != nil {
+		r.releaseMCP(ep, sessionID, runScoped)
+		return nil, "", "", false, err
+	}
+	return ep, endpointURL, configPath, runScoped, nil
+}
+
+func (r *Runner) releaseMCP(ep *mcpgateway.Endpoint, sessionID string, runScoped bool) {
+	if ep == nil {
+		return
+	}
+	if runScoped {
+		ep.UnregisterSession(sessionID)
+		return
+	}
+	_ = ep.Close()
+}
+
+func (r *Runner) closeRunMCP() {
+	r.mcpMu.Lock()
+	defer r.mcpMu.Unlock()
+	for name, ep := range r.mcpRun {
+		_ = ep.Close()
+		delete(r.mcpRun, name)
+	}
+}
+
+func writeMCPConfig(workspace string, agent *config.Agent, name, endpointURL string) (string, error) {
+	rel := ".mcp.json"
+	if agent != nil && agent.MCP != nil && strings.TrimSpace(agent.MCP.Config) != "" {
+		rel = agent.MCP.Config
+	}
+	path := filepath.Join(workspace, filepath.FromSlash(rel))
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return "", fmt.Errorf("mcp config: %w", err)
+	}
+	doc := map[string]any{
+		"mcpServers": map[string]any{
+			name: map[string]any{"type": "http", "url": endpointURL},
+		},
+	}
+	body, err := json.MarshalIndent(doc, "", "  ")
+	if err != nil {
+		return "", fmt.Errorf("mcp config: %w", err)
+	}
+	body = append(body, '\n')
+	if err := os.WriteFile(path, body, 0o644); err != nil {
+		return "", fmt.Errorf("mcp config: %w", err)
+	}
+	return path, nil
+}
+
 func (r *Runner) target(cell core.Cell) (*config.Agent, drivers.Driver, *drivers.ModelTarget, error) {
 	if cell.Agent != "" {
 		agent := r.ld.Agents[cell.Agent]
@@ -673,19 +800,24 @@ func (r *Runner) modelTarget(name string) *drivers.ModelTarget {
 	if m == nil {
 		return nil
 	}
+	output := m.Limits.Output
+	if m.Params.MaxTokens > 0 {
+		output = m.Params.MaxTokens
+	}
 	return &drivers.ModelTarget{
-		Provider:  m.Provider,
-		ID:        m.ID,
-		Ref:       m.String(),
-		Protocol:  m.Protocol,
-		BaseURL:   m.BaseURL,
-		APIKey:    drivers.APIKeyFromEnv(m.APIKeyEnv),
-		APIKeyEnv: m.APIKeyEnv,
-		Headers:   m.Headers,
-		Context:   m.Limits.Context,
-		Output:    m.Limits.Output,
-		CostInput: m.Cost.Input,
-		CostOut:   m.Cost.Output,
+		Provider:    m.Provider,
+		ID:          m.ID,
+		Ref:         m.String(),
+		Protocol:    m.Protocol,
+		BaseURL:     m.BaseURL,
+		APIKey:      drivers.APIKeyFromEnv(m.APIKeyEnv),
+		APIKeyEnv:   m.APIKeyEnv,
+		Headers:     m.Headers,
+		Context:     m.Limits.Context,
+		Output:      output,
+		Temperature: m.Params.Temperature,
+		CostInput:   m.Cost.Input,
+		CostOut:     m.Cost.Output,
 	}
 }
 
@@ -748,9 +880,17 @@ func (r *Runner) buildEnv(agent *config.Agent, model *drivers.ModelTarget, data 
 		env["AGORE_EVAL_SKILL"] = j.cell.Skill
 		env["AGORE_EVAL_SKILL_DIR"] = skillDir
 	}
+	if data.MCP.Name != "" {
+		env["AGORE_EVAL_MCP"] = data.MCP.Name
+		env["AGORE_EVAL_MCP_URL"] = data.MCP.URL
+		env["AGORE_EVAL_MCP_CONFIG"] = data.MCP.ConfigPath
+	}
 	if agent != nil {
 		if skillDir != "" && agent.Skills != nil && agent.Skills.Env != "" {
 			env[agent.Skills.Env] = skillDir
+		}
+		if data.MCP.ConfigPath != "" && agent.MCP != nil && agent.MCP.Env != "" {
+			env[agent.MCP.Env] = data.MCP.ConfigPath
 		}
 		for k, v := range agent.Driver.Env {
 			rendered, err := config.Render(v, data)
@@ -771,7 +911,7 @@ func (r *Runner) grade(ctx context.Context, j job, result *core.Result, data con
 			return nil, fmt.Errorf("render scorer %q: %w", spec.Ref, err)
 		}
 		m, _ := args.(map[string]any)
-		specs = append(specs, core.GraderSpec{Ref: spec.Ref, Args: m})
+		specs = append(specs, core.GraderSpec{ID: spec.ID, Ref: spec.Ref, Args: m})
 	}
 	gc := &core.GradeContext{
 		Case:       j.cse,
@@ -785,6 +925,7 @@ func (r *Runner) grade(ctx context.Context, j job, result *core.Result, data con
 		Artifacts:  result.Artifacts,
 		Usage:      result.Usage,
 		Pricing:    r.catalog,
+		Judge:      drivers.NewJudge(r.catalog),
 	}
 	return graders.RunSpecs(ctx, specs, gc)
 }
@@ -825,6 +966,9 @@ func statusFromScores(scores []core.Score) core.Status {
 func timeoutFor(agent *config.Agent) time.Duration {
 	if agent == nil {
 		return 0
+	}
+	if agent.Limits.TimeoutS > 0 {
+		return time.Duration(agent.Limits.TimeoutS) * time.Second
 	}
 	if agent.Limits.WallClockS > 0 {
 		return time.Duration(agent.Limits.WallClockS) * time.Second
@@ -876,25 +1020,4 @@ func restoreLatestTree(sess *session.Session, ws string) error {
 		return sess.Workspace.Restore(tree, ws)
 	}
 	return nil
-}
-
-func driverAuthMethod(agent *config.Agent) string {
-	if agent == nil {
-		return ""
-	}
-	return agent.Driver.AuthMethod
-}
-
-func driverPermissions(agent *config.Agent) string {
-	if agent == nil {
-		return ""
-	}
-	return agent.Driver.Permissions
-}
-
-func driverSessionID(agent *config.Agent) string {
-	if agent == nil {
-		return ""
-	}
-	return agent.Driver.SessionID
 }

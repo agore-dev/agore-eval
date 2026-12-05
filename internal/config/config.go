@@ -28,6 +28,7 @@ const (
 	Kind       = "Evaluation"
 
 	SkillNone = "none"
+	MCPNone   = "none"
 )
 
 // Load stages let callers distinguish read, parse, definition loading, schema
@@ -72,10 +73,13 @@ type Evaluation struct {
 }
 
 type Definitions struct {
+	// Providers is retained for backward compatibility. Models may declare
+	// protocol, base_url, and api_key_env inline instead.
 	Providers  map[string]string `yaml:"providers,omitempty"`
 	Agents     map[string]string `yaml:"agents,omitempty"`
 	Models     map[string]string `yaml:"models,omitempty"`
 	Skills     map[string]string `yaml:"skills,omitempty"`
+	MCPs       map[string]string `yaml:"mcps,omitempty"`
 	Benchmarks map[string]string `yaml:"benchmarks"`
 }
 
@@ -85,6 +89,7 @@ type Base struct {
 	Agent     string `yaml:"agent,omitempty"`
 	Model     string `yaml:"model,omitempty"`
 	Skill     string `yaml:"skill,omitempty"`
+	MCP       string `yaml:"mcp,omitempty"`
 }
 
 // Matrix holds the axes that vary. Every listed axis is expanded as a
@@ -93,6 +98,7 @@ type Matrix struct {
 	Agent []string `yaml:"agent,omitempty"`
 	Model []string `yaml:"model,omitempty"`
 	Skill []string `yaml:"skill,omitempty"`
+	MCP   []string `yaml:"mcp,omitempty"`
 }
 
 type Provider struct {
@@ -107,35 +113,48 @@ type Provider struct {
 	SourcePath string            `yaml:"-"`
 }
 
+// MCP declares one Model Context Protocol server reachable over stdio
+// (command + env) or remote HTTP (url + headers).
+type MCP struct {
+	APIVersion string            `yaml:"apiVersion,omitempty"`
+	Kind       string            `yaml:"kind"`
+	Metadata   core.Metadata     `yaml:"metadata"`
+	Command    []string          `yaml:"command,omitempty"`
+	Env        map[string]string `yaml:"env,omitempty"`
+	URL        string            `yaml:"url,omitempty"`
+	Headers    map[string]string `yaml:"headers,omitempty"`
+	Lifecycle  string            `yaml:"lifecycle,omitempty"` // "session" (default) or "run"
+	SourcePath string            `yaml:"-"`
+}
+
 type Agent struct {
 	APIVersion string        `yaml:"apiVersion,omitempty"`
 	Kind       string        `yaml:"kind"`
 	Metadata   core.Metadata `yaml:"metadata"`
 	Driver     AgentDriver   `yaml:"driver"`
 	Skills     *SkillInstall `yaml:"skills,omitempty"`
+	MCP        *MCPInstall   `yaml:"mcp,omitempty"`
 	Limits     Limits        `yaml:"limits,omitempty"`
 	SourcePath string        `yaml:"-"`
 }
 
 type AgentDriver struct {
+	KindField   string            `yaml:"kind,omitempty"`
 	Type        string            `yaml:"type,omitempty"`
 	Protocol    string            `yaml:"protocol,omitempty"`
 	Command     []string          `yaml:"command,omitempty"`
 	Env         map[string]string `yaml:"env,omitempty"`
-	Image       string            `yaml:"image,omitempty"`
-	Network     string            `yaml:"network,omitempty"`
-	Sandbox     string            `yaml:"sandbox,omitempty"`
-	AuthMethod  string            `yaml:"auth_method,omitempty"`
-	Permissions string            `yaml:"permissions,omitempty"`
-	SessionID   string            `yaml:"session_id,omitempty"`
 	Instruction string            `yaml:"instruction,omitempty"`
 	Tools       []string          `yaml:"tools,omitempty"`
 	Temperature *float64          `yaml:"temperature,omitempty"`
 }
 
-// Kind returns the agent protocol, accepting both the legacy type field and
-// the clearer protocol field.
+// Kind returns the agent driver kind, preferring the explicit kind field and
+// accepting the legacy protocol and type fields as aliases.
 func (d AgentDriver) Kind() string {
+	if strings.TrimSpace(d.KindField) != "" {
+		return strings.TrimSpace(d.KindField)
+	}
 	if strings.TrimSpace(d.Protocol) != "" {
 		return strings.TrimSpace(d.Protocol)
 	}
@@ -143,13 +162,22 @@ func (d AgentDriver) Kind() string {
 }
 
 // SkillInstall tells the harness where to copy a skill inside the agent
-// workspace and which environment variable exposes the installed path.
+// workspace and which optional environment variable exposes the installed
+// path. AGORE_EVAL_SKILL_DIR is always injected; Env names an extra variable.
 type SkillInstall struct {
 	Install string `yaml:"install"`
-	Env     string `yaml:"env"`
+	Env     string `yaml:"env,omitempty"`
+}
+
+// MCPInstall configures where the generated MCP client configuration lands in
+// the agent workspace and which optional environment variable exposes it.
+type MCPInstall struct {
+	Config string `yaml:"config,omitempty"`
+	Env    string `yaml:"env,omitempty"`
 }
 
 type Limits struct {
+	TimeoutS   int     `yaml:"timeout_s,omitempty"`
 	WallClockS int     `yaml:"wall_clock_s,omitempty"`
 	MaxSteps   int     `yaml:"max_steps,omitempty"`
 	MaxUSD     float64 `yaml:"max_usd,omitempty"`
@@ -166,10 +194,17 @@ type Model struct {
 	Protocol   string            `yaml:"protocol,omitempty"`
 	APIKeyEnv  string            `yaml:"api_key_env,omitempty"`
 	Headers    map[string]string `yaml:"headers,omitempty"`
+	Params     ModelParams       `yaml:"params,omitempty"`
 	Limits     ModelLimits       `yaml:"limits,omitempty"`
 	Cost       ModelCost         `yaml:"cost,omitempty"`
 	Mock       []MockStep        `yaml:"mock,omitempty"`
 	SourcePath string            `yaml:"-"`
+}
+
+// ModelParams holds request-level sampling parameters shared by all drivers.
+type ModelParams struct {
+	Temperature *float64 `yaml:"temperature,omitempty"`
+	MaxTokens   int      `yaml:"max_tokens,omitempty"`
 }
 
 // MockStep scripts one model turn for the built-in mock backend.
@@ -218,6 +253,7 @@ type Benchmark struct {
 // response. Extract and Fallback are policy names, not templates.
 type AnswerSpec struct {
 	Extract  string `yaml:"extract"`
+	Pattern  string `yaml:"pattern,omitempty"`
 	Fallback string `yaml:"fallback,omitempty"`
 }
 
@@ -238,6 +274,7 @@ type Loaded struct {
 	Agents     map[string]*Agent
 	Models     map[string]*Model
 	Skills     map[string]*Skill
+	MCPs       map[string]*MCP
 	Benchmarks map[string]*Benchmark
 	Hash       string
 }
@@ -262,6 +299,7 @@ func Load(path string) (*Loaded, error) {
 		Agents:     map[string]*Agent{},
 		Models:     map[string]*Model{},
 		Skills:     map[string]*Skill{},
+		MCPs:       map[string]*MCP{},
 		Benchmarks: map[string]*Benchmark{},
 	}
 	for name, ref := range ev.Definitions.Providers {
@@ -291,6 +329,13 @@ func Load(path string) (*Loaded, error) {
 			return nil, &StageError{Stage: StageLoad, Err: err}
 		}
 		ld.Skills[name] = s
+	}
+	for name, ref := range ev.Definitions.MCPs {
+		m, err := loadMCP(ev.SourceDir, name, ref)
+		if err != nil {
+			return nil, &StageError{Stage: StageLoad, Err: err}
+		}
+		ld.MCPs[name] = m
 	}
 	for name, ref := range ev.Definitions.Benchmarks {
 		bm, err := loadBenchmark(ev.SourceDir, name, ref)
@@ -346,11 +391,11 @@ func loadAgent(dir, name, ref string) (*Agent, error) {
 	}
 	a.Metadata.Name = name
 	a.SourcePath = resolvePath(dir, ref)
-	if a.Limits.WallClockS == 0 {
-		a.Limits.WallClockS = 300
+	if a.Limits.TimeoutS == 0 && a.Limits.WallClockS > 0 {
+		a.Limits.TimeoutS = a.Limits.WallClockS
 	}
-	if a.Driver.Sandbox == "docker" && a.Driver.Network == "" {
-		a.Driver.Network = "none"
+	if a.Limits.TimeoutS == 0 {
+		a.Limits.TimeoutS = 300
 	}
 	return &a, nil
 }
@@ -376,6 +421,15 @@ func loadModel(dir, name, ref string) (*Model, error) {
 }
 
 func loadSkill(dir, name, ref string) (*Skill, error) {
+	resolved := resolvePath(dir, ref)
+	if info, err := os.Stat(resolved); err == nil && info.IsDir() {
+		return &Skill{
+			Kind:       "Skill",
+			Metadata:   core.Metadata{Name: name},
+			Path:       resolved,
+			SourcePath: resolved,
+		}, nil
+	}
 	var s Skill
 	if err := loadDefinition(dir, ref, &s); err != nil {
 		return nil, fmt.Errorf("skill %q: %w", name, err)
@@ -384,11 +438,24 @@ func loadSkill(dir, name, ref string) (*Skill, error) {
 		return nil, fmt.Errorf("skill %q: kind %q, want Skill", name, s.Kind)
 	}
 	s.Metadata.Name = name
-	s.SourcePath = resolvePath(dir, ref)
+	s.SourcePath = resolved
 	if !filepath.IsAbs(s.Path) {
 		s.Path = filepath.Join(filepath.Dir(s.SourcePath), s.Path)
 	}
 	return &s, nil
+}
+
+func loadMCP(dir, name, ref string) (*MCP, error) {
+	var m MCP
+	if err := loadDefinition(dir, ref, &m); err != nil {
+		return nil, fmt.Errorf("mcp %q: %w", name, err)
+	}
+	if m.Kind != "MCP" {
+		return nil, fmt.Errorf("mcp %q: kind %q, want MCP", name, m.Kind)
+	}
+	m.Metadata.Name = name
+	m.SourcePath = resolvePath(dir, ref)
+	return &m, nil
 }
 
 func loadBenchmark(dir, name, ref string) (*Benchmark, error) {
@@ -472,22 +539,12 @@ func verifyLocalLock(b *Benchmark) error {
 		return err
 	}
 	changed, missing := benchlock.Compare(b.Lock.Local, got)
-	var extra []string
-	for name := range got {
-		if _, ok := b.Lock.Local[name]; !ok {
-			extra = append(extra, name)
-		}
-	}
-	sort.Strings(extra)
 	var problems []string
 	if len(changed) > 0 {
 		problems = append(problems, "modified: "+strings.Join(changed, ", "))
 	}
 	if len(missing) > 0 {
 		problems = append(problems, "missing: "+strings.Join(missing, ", "))
-	}
-	if len(extra) > 0 {
-		problems = append(problems, "not in lock: "+strings.Join(extra, ", "))
 	}
 	if len(problems) > 0 {
 		return fmt.Errorf("local files differ from benchmark.lock.json (%s); run benchmark sync --check", strings.Join(problems, "; "))
@@ -581,10 +638,14 @@ func (l *Loaded) Validate() error {
 	if err := checkAxisDisjoint("skill", ev.Base.Skill, ev.Matrix.Skill); err != nil {
 		return err
 	}
+	if err := checkAxisDisjoint("mcp", ev.Base.MCP, ev.Matrix.MCP); err != nil {
+		return err
+	}
 	for axis, values := range map[string][]string{
 		"agent": ev.Matrix.Agent,
 		"model": ev.Matrix.Model,
 		"skill": ev.Matrix.Skill,
+		"mcp":   ev.Matrix.MCP,
 	} {
 		for _, value := range values {
 			if strings.TrimSpace(value) == "" {
@@ -599,6 +660,9 @@ func (l *Loaded) Validate() error {
 		return err
 	}
 	if err := checkSkillNames(l.axisValues(ev.Base.Skill, ev.Matrix.Skill), l.Skills); err != nil {
+		return err
+	}
+	if err := checkMCPNames(l.axisValues(ev.Base.MCP, ev.Matrix.MCP), l.MCPs); err != nil {
 		return err
 	}
 	if ev.Trials < 1 {
@@ -627,12 +691,15 @@ func (l *Loaded) Validate() error {
 				continue
 			}
 			if a.Skills == nil {
-				return fmt.Errorf("agent %q: skills.install and skills.env are required when the matrix uses a skill", a.Metadata.Name)
+				return fmt.Errorf("agent %q: skills.install is required when the matrix uses a skill", a.Metadata.Name)
 			}
 			if err := validateSkillInstall(a); err != nil {
 				return err
 			}
 		}
+	}
+	if l.usesMCP() && len(agents) == 0 {
+		return fmt.Errorf("mcp %q requires an agent axis", l.firstMCP())
 	}
 	if err := l.validateAgents(); err != nil {
 		return err
@@ -644,6 +711,9 @@ func (l *Loaded) Validate() error {
 		return err
 	}
 	if err := l.validateSkills(); err != nil {
+		return err
+	}
+	if err := l.validateMCPs(); err != nil {
 		return err
 	}
 	for name, b := range l.Benchmarks {
@@ -661,8 +731,8 @@ func (l *Loaded) Validate() error {
 			if a == nil {
 				continue
 			}
-			if kind := a.Driver.Kind(); kind != "builtin" && kind != "acp" {
-				return fmt.Errorf("agent %q: multi-turn benchmark %q requires builtin or acp, got %s", name, b.Metadata.Name, kind)
+			if kind := a.Driver.Kind(); kind != "builtin" && kind != "cli" {
+				return fmt.Errorf("agent %q: multi-turn benchmark %q requires builtin or cli, got %s", name, b.Metadata.Name, kind)
 			}
 		}
 	}
@@ -682,33 +752,15 @@ func (l *Loaded) validateAgents() error {
 	for name, a := range l.Agents {
 		kind := a.Driver.Kind()
 		if kind == "" {
-			return fmt.Errorf("agent %q: driver.type or driver.protocol is required", name)
+			return fmt.Errorf("agent %q: driver.kind is required", name)
 		}
 		switch kind {
-		case "acp", "builtin":
+		case "builtin", "cli":
 		default:
-			return fmt.Errorf("agent %q: unsupported driver protocol %q (available: acp, builtin)", name, kind)
+			return fmt.Errorf("agent %q: unsupported driver kind %q (available: builtin, cli)", name, kind)
 		}
-		if kind == "acp" && len(a.Driver.Command) == 0 {
+		if kind == "cli" && len(a.Driver.Command) == 0 {
 			return fmt.Errorf("agent %q: driver.command is required for %s", name, kind)
-		}
-		switch a.Driver.Sandbox {
-		case "", "none", "docker":
-		default:
-			return fmt.Errorf("agent %q: unsupported driver.sandbox %q (available: none, docker)", name, a.Driver.Sandbox)
-		}
-		if a.Driver.Sandbox == "docker" {
-			if kind != "acp" {
-				return fmt.Errorf("agent %q: driver.sandbox docker requires acp", name)
-			}
-			if a.Driver.Image == "" {
-				return fmt.Errorf("agent %q: driver.image is required for sandbox docker", name)
-			}
-		}
-		switch a.Driver.Permissions {
-		case "", "allow", "deny":
-		default:
-			return fmt.Errorf("agent %q: driver.permissions must be allow or deny", name)
 		}
 		if kind == "builtin" {
 			if a.Driver.Temperature != nil && (*a.Driver.Temperature < 0 || *a.Driver.Temperature > 2) {
@@ -729,12 +781,23 @@ func (l *Loaded) validateAgents() error {
 				}
 			}
 		}
-		if a.Limits.WallClockS < 0 || a.Limits.MaxSteps < 0 || a.Limits.MaxUSD < 0 {
+		if a.Limits.TimeoutS < 0 || a.Limits.WallClockS < 0 || a.Limits.MaxSteps < 0 || a.Limits.MaxUSD < 0 {
 			return fmt.Errorf("agent %q: limits must be non-negative", name)
 		}
 		if a.Skills != nil {
 			if err := validateSkillInstall(a); err != nil {
 				return err
+			}
+		}
+		if a.MCP != nil {
+			if a.MCP.Env != "" && !envName.MatchString(a.MCP.Env) {
+				return fmt.Errorf("agent %q: mcp.env %q is not a valid environment variable name", name, a.MCP.Env)
+			}
+			if a.MCP.Config != "" {
+				clean := filepath.Clean(a.MCP.Config)
+				if filepath.IsAbs(clean) || clean == ".." || strings.HasPrefix(clean, ".."+string(filepath.Separator)) {
+					return fmt.Errorf("agent %q: mcp.config %q must be relative to the workspace", name, a.MCP.Config)
+				}
 			}
 		}
 	}
@@ -745,10 +808,7 @@ func validateSkillInstall(a *Agent) error {
 	if a.Skills.Install == "" {
 		return fmt.Errorf("agent %q: skills.install is required when skills is set", a.Metadata.Name)
 	}
-	if a.Skills.Env == "" {
-		return fmt.Errorf("agent %q: skills.env is required when skills is set", a.Metadata.Name)
-	}
-	if !envName.MatchString(a.Skills.Env) {
+	if a.Skills.Env != "" && !envName.MatchString(a.Skills.Env) {
 		return fmt.Errorf("agent %q: skills.env %q is not a valid environment variable name", a.Metadata.Name, a.Skills.Env)
 	}
 	clean := filepath.Clean(a.Skills.Install)
@@ -798,13 +858,22 @@ func (l *Loaded) validateModels() error {
 			}
 			continue
 		}
-		if m.Provider == "" || m.ID == "" {
-			return fmt.Errorf("model %q: provider and id are required", name)
+		if m.ID == "" {
+			return fmt.Errorf("model %q: id is required", name)
+		}
+		if m.Provider == "" && (strings.TrimSpace(m.Protocol) == "" || strings.TrimSpace(m.BaseURL) == "") {
+			return fmt.Errorf("model %q: provider is required unless protocol and base_url are set", name)
 		}
 		switch strings.ToLower(m.Protocol) {
 		case "", "openai", "openai-compatible", "openai_compatible", "anthropic", "claude", "google", "gemini", "google-generative-ai":
 		default:
 			return fmt.Errorf("model %q: unsupported protocol %q", name, m.Protocol)
+		}
+		if m.Params.Temperature != nil && (*m.Params.Temperature < 0 || *m.Params.Temperature > 2) {
+			return fmt.Errorf("model %q: params.temperature must be between 0 and 2", name)
+		}
+		if m.Params.MaxTokens < 0 {
+			return fmt.Errorf("model %q: params.max_tokens must be non-negative", name)
 		}
 		if m.Limits.Context < 0 || m.Limits.Output < 0 || m.Cost.Input < 0 || m.Cost.Output < 0 {
 			return fmt.Errorf("model %q: limits and cost must be non-negative", name)
@@ -830,6 +899,37 @@ func (l *Loaded) validateSkills() error {
 		}
 		if err := checkSkillFrontmatter(name, s.Path); err != nil {
 			return err
+		}
+	}
+	return nil
+}
+
+func (l *Loaded) validateMCPs() error {
+	for name, m := range l.MCPs {
+		switch strings.ToLower(strings.TrimSpace(m.Lifecycle)) {
+		case "", "session", "run":
+		default:
+			return fmt.Errorf("mcp %q: lifecycle %q must be session or run", name, m.Lifecycle)
+		}
+		hasCommand := len(m.Command) > 0
+		hasURL := strings.TrimSpace(m.URL) != ""
+		if hasCommand && hasURL {
+			return fmt.Errorf("mcp %q: command and url are mutually exclusive", name)
+		}
+		if !hasCommand && !hasURL {
+			return fmt.Errorf("mcp %q: command or url is required", name)
+		}
+		if hasCommand {
+			for i, arg := range m.Command {
+				if strings.TrimSpace(arg) == "" && i == 0 {
+					return fmt.Errorf("mcp %q: command[0] is empty", name)
+				}
+			}
+		}
+		if hasURL {
+			if !strings.HasPrefix(m.URL, "http://") && !strings.HasPrefix(m.URL, "https://") {
+				return fmt.Errorf("mcp %q: url must start with http:// or https://", name)
+			}
 		}
 	}
 	return nil
@@ -953,26 +1053,44 @@ func validateBenchmark(b *Benchmark) error {
 	if b.Answer != nil {
 		switch strings.ToLower(strings.TrimSpace(b.Answer.Extract)) {
 		case "boxed", "answer_line", "last_integer", "choice":
+		case "regex":
+			if strings.TrimSpace(b.Answer.Pattern) == "" {
+				return fmt.Errorf("answer.pattern is required when answer.extract is regex")
+			}
+			if _, err := regexp.Compile(b.Answer.Pattern); err != nil {
+				return fmt.Errorf("answer.pattern %q is not a valid regular expression: %w", b.Answer.Pattern, err)
+			}
 		case "":
 			return fmt.Errorf("answer.extract is required when answer is set")
 		default:
-			return fmt.Errorf("unknown answer.extract %q (use boxed, answer_line, or last_integer)", b.Answer.Extract)
+			return fmt.Errorf("unknown answer.extract %q (use boxed, answer_line, last_integer, choice, or regex)", b.Answer.Extract)
 		}
 		switch strings.ToLower(strings.TrimSpace(b.Answer.Fallback)) {
-		case "", "boxed", "answer_line", "last_integer", "choice":
+		case "", "boxed", "answer_line", "last_integer", "choice", "regex":
 		default:
 			return fmt.Errorf("unknown answer.fallback %q", b.Answer.Fallback)
 		}
 	}
+	scorerIDs := map[string]core.GraderSpec{}
 	for _, spec := range b.Scorers {
 		if err := graders.ValidateSpec(spec); err != nil {
 			return err
 		}
+		id := spec.SpecID()
+		if prev, ok := scorerIDs[id]; ok {
+			return fmt.Errorf("duplicate scorer id %q (set an explicit id to distinguish ref %q from ref %q)", id, prev.Ref, spec.Ref)
+		}
+		scorerIDs[id] = spec
 	}
 	seen := map[string]bool{}
 	for _, metric := range b.Metrics {
 		if !ValidateMetric(metric) {
 			return fmt.Errorf("unknown metric %q", metric)
+		}
+		if id, ok := strings.CutPrefix(metric, "scorer."); ok {
+			if _, exists := scorerIDs[id]; !exists {
+				return fmt.Errorf("metric %q references unknown scorer %q", metric, id)
+			}
 		}
 		if seen[metric] {
 			return fmt.Errorf("duplicate metric %q", metric)
@@ -1026,6 +1144,26 @@ func checkSkillNames(names []string, defs map[string]*Skill) error {
 	return nil
 }
 
+func checkMCPNames(names []string, defs map[string]*MCP) error {
+	seen := map[string]bool{}
+	for _, name := range names {
+		if name == "" {
+			continue
+		}
+		if seen[name] {
+			return fmt.Errorf("axis mcp has duplicate value %q", name)
+		}
+		seen[name] = true
+		if name == MCPNone {
+			continue
+		}
+		if _, ok := defs[name]; !ok {
+			return fmt.Errorf("axis mcp references undefined %q", name)
+		}
+	}
+	return nil
+}
+
 func (l *Loaded) axisValues(base string, matrix []string) []string {
 	if len(matrix) > 0 {
 		return matrix
@@ -1048,6 +1186,24 @@ func (l *Loaded) usesSkill() bool {
 func (l *Loaded) firstSkill() string {
 	for _, name := range l.axisValues(l.Evaluation.Base.Skill, l.Evaluation.Matrix.Skill) {
 		if name != "" && name != SkillNone {
+			return name
+		}
+	}
+	return ""
+}
+
+func (l *Loaded) usesMCP() bool {
+	for _, name := range l.axisValues(l.Evaluation.Base.MCP, l.Evaluation.Matrix.MCP) {
+		if name != "" && name != MCPNone {
+			return true
+		}
+	}
+	return false
+}
+
+func (l *Loaded) firstMCP() string {
+	for _, name := range l.axisValues(l.Evaluation.Base.MCP, l.Evaluation.Matrix.MCP) {
+		if name != "" && name != MCPNone {
 			return name
 		}
 	}
@@ -1077,11 +1233,25 @@ func (l *Loaded) Plan() ([]core.Cell, error) {
 			return nil, fmt.Errorf("skill %q requires an agent axis", s)
 		}
 	}
-	cells := make([]core.Cell, 0, len(agents)*len(models)*len(skills))
+	mcps := l.axisValues(ev.Base.MCP, ev.Matrix.MCP)
+	if len(mcps) == 0 {
+		mcps = []string{MCPNone}
+	}
+	for i, name := range mcps {
+		if name == "" {
+			mcps[i] = MCPNone
+		}
+		if name != "" && name != MCPNone && len(agents) == 1 && agents[0] == "" {
+			return nil, fmt.Errorf("mcp %q requires an agent axis", name)
+		}
+	}
+	cells := make([]core.Cell, 0, len(agents)*len(models)*len(skills)*len(mcps))
 	for _, a := range agents {
 		for _, m := range models {
 			for _, s := range skills {
-				cells = append(cells, core.Cell{Agent: a, Model: m, Skill: s, Benchmark: ev.Base.Benchmark})
+				for _, mcp := range mcps {
+					cells = append(cells, core.Cell{Agent: a, Model: m, Skill: s, MCP: mcp, Benchmark: ev.Base.Benchmark})
+				}
 			}
 		}
 	}
@@ -1200,6 +1370,9 @@ func expandCase(c core.CaseSpec, data any) (core.CaseSpec, error) {
 	if out.Input, err = renderDataTemplate(c.Input, data); err != nil {
 		return out, err
 	}
+	if out.Setup, err = renderDataTemplates(c.Setup, data); err != nil {
+		return out, err
+	}
 	if c.Workspace != "" {
 		if out.Workspace, err = renderDataTemplate(c.Workspace, data); err != nil {
 			return out, err
@@ -1275,6 +1448,21 @@ func renderDataTemplate(text string, data any) (string, error) {
 	return sb.String(), nil
 }
 
+func renderDataTemplates(values []string, data any) ([]string, error) {
+	if len(values) == 0 {
+		return nil, nil
+	}
+	out := make([]string, 0, len(values))
+	for _, value := range values {
+		rendered, err := renderDataTemplate(value, data)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, rendered)
+	}
+	return out, nil
+}
+
 func renderDataMap(m map[string]any, data any) (map[string]any, error) {
 	out := make(map[string]any, len(m))
 	for k, v := range m {
@@ -1302,6 +1490,9 @@ func renderDataMap(m map[string]any, data any) (map[string]any, error) {
 type TemplateData struct {
 	Case      core.CaseSpec
 	Workspace string
+	Turn      int
+	SessionID string
+	Input     string
 	Run       struct{ ID string }
 	Agent     struct{ Name string }
 	Model     struct {
@@ -1318,6 +1509,11 @@ type TemplateData struct {
 	Skill struct {
 		Name string
 		Dir  string
+	}
+	MCP struct {
+		Name       string
+		URL        string
+		ConfigPath string
 	}
 	Benchmark struct{ Name string }
 	Cell      core.Cell
@@ -1418,25 +1614,28 @@ func RenderValue(v any, data TemplateData) (any, error) {
 }
 
 var (
-	metricName = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
-	envName    = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+	envName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 )
 
 var supportedMetrics = map[string]bool{
 	"pass_rate":  true,
+	"pass@k":     true,
+	"pass^k":     true,
 	"mean_score": true,
 	"cost_usd":   true,
 	"latency_ms": true,
 	"error_rate": true,
-	"total":      true,
-	"passed":     true,
-	"failed":     true,
-	"errors":     true,
-	"skipped":    true,
 }
 
+// ValidateMetric reports whether a benchmark metric is supported. Custom
+// scorer metrics use the scorer.<id> form; the id itself is validated against
+// the benchmark's scorer list by validateBenchmark.
 func ValidateMetric(metric string) bool {
-	return metricName.MatchString(metric) && supportedMetrics[metric]
+	if supportedMetrics[metric] {
+		return true
+	}
+	id, ok := strings.CutPrefix(metric, "scorer.")
+	return ok && id != ""
 }
 
 func (l *Loaded) computeHash() (string, error) {
@@ -1460,7 +1659,14 @@ func (l *Loaded) computeHash() (string, error) {
 		add("model/"+name, m.SourcePath, m.Ref)
 	}
 	for name, s := range l.Skills {
-		add("skill/"+name, s.SourcePath, "")
+		path := s.SourcePath
+		if info, err := os.Stat(path); err == nil && info.IsDir() {
+			path = ""
+		}
+		add("skill/"+name, path, "")
+	}
+	for name, m := range l.MCPs {
+		add("mcp/"+name, m.SourcePath, "")
 	}
 	for name, b := range l.Benchmarks {
 		add("benchmark/"+name, b.SourcePath, "")

@@ -1,55 +1,48 @@
 ---
 title: 录制与回放
-description: 复用已有 run 的录制结果重新评分，或重放录制的 ACP 协议。
+description: 复用已有评测运行的录制结果重新评分。
 icon: RotateCcw
 ---
 
-<ImageZoom
-  src="/docs/diagrams/replay-lanes.svg"
-  width={991}
-  height={348}
-  alt="正式运行与两种回放的路径对比"
-  caption="三种路径的差别：是否运行 Agent，输入来自配置还是录制"
-/>
+评测自动录制，无需任何开关。每条结果都保存完整会话、工具调用与工作目录快照，回放因此不需要重新执行受测对象。
 
-评测自动录制，无需任何开关：每个 Case × Cell × Trial 写入独立的 `sessions/<id>/`，包含完整会话、工具调用、workspace 快照，ACP 场景还录制原始协议消息。图中三条泳道只有一处差别：是否运行 Agent。
-
-## 语义回放：重新评分
-
-```bash
-agore-eval eval eval.yaml --replay runs/<run-id>
+```text
+正式运行   执行受测对象 ──→ 评分器 ──→ 新运行
+回放       读取已有录制 ──→ 恢复工作目录 ──→ 重跑评分器 ──→ 新运行
 ```
 
-`--replay` 不调用 Agent：加载指定 run（run ID、run 目录或 `latest`），恢复每个 result 最近一次 workspace 快照，然后重跑当前 Benchmark 的 scorer。适合修改 scorer、验证轨迹匹配或调整指标后快速重评——结果立即可比，且不产生模型成本。
+两条路径的差别只有一处：是否执行受测对象。
 
-约束：当前配置展开出的每个 Case × Cell × Trial 都必须能在指定 run 中找到，缺一个整体报错。修改 case 或矩阵之后想回放旧 run，需要先切回对应的配置。
-
-## 协议回放：重放 ACP 消息
+## 回放：重新评分
 
 ```bash
-agore-eval eval eval.yaml --replay runs/<run-id> --replay-protocol
+agore-eval eval eval.yaml --replay latest
 ```
 
-加 `--replay-protocol` 后，回放的不是语义结果，而是录制的 ACP 原始协议消息：录制内容伪装成一个 ACP Agent，由全新的 client 走完整执行路径，Agent 本身不运行。适合验证协议层改动——消息处理、工具回调、权限应答——对结果的影响。
+`--replay` 不调用受测对象。它加载指定评测运行（运行 ID、目录或 `latest`），恢复每条结果最近一次工作目录快照，然后重跑当前 Benchmark 的评分器。
 
-`--replay-protocol` 必须与 `--replay` 一起使用，且只对 ACP 录制有效。
+适用场景：
 
-## workspace 的保留
+- 修改评分器或 rubric 后快速重评。
+- 验证轨迹匹配逻辑。
+- 调整指标后复用已有结果。
+- 不产生模型成本地复核判分。
 
-两种场景需要注意 workspace 的去向：
+约束：当前配置展开出的每个 Case × Cell × Trial 都必须能在指定评测运行中找到，缺一个整体报错。修改评测用例或矩阵之后想回放旧运行，需要先切回对应的配置。
 
-- 正式运行默认在结束后清理临时 workspace；
-- `--keep-workspace` 把每个 case 的 workspace 保留为产物，便于事后检查文件改动；
-- 语义回放从录制中最近一次 workspace 快照恢复文件内容，供文件类 scorer 使用。
+## 工作目录的去向
+
+- 正式运行默认在结束后清理临时工作目录。
+- `--keep-workspace` 把每个评测用例的工作目录保留为产物，便于事后检查文件改动。
+- 回放从录制中最近一次工作目录快照恢复文件内容，供文件类评分器使用。
 
 ## 典型用途
 
 | 场景 | 做法 |
 |---|---|
-| 调整 scorer 或 rubric 后重评 | `--replay` |
-| 比较不同 metric 口径 | `--replay`（修改 `metrics` 后重跑） |
+| 调整评分器或 rubric 后重评 | `--replay` |
+| 比较不同指标口径 | 修改 `metrics` 后 `--replay` |
 | 验证轨迹匹配逻辑 | `--replay` |
-| 验证协议层改动 | `--replay --replay-protocol` |
 | 检查 Agent 实际改动了哪些文件 | 正式运行加 `--keep-workspace` |
 
-回放产生与普通运行一致的 run 目录与报告，照常用 `agore-eval report` 查看。
+回放产生与普通运行一致的报告，照常用 `agore-eval report` 查看。

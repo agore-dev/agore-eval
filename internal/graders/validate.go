@@ -2,19 +2,25 @@ package graders
 
 import (
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 
 	"github.com/agore-dev/agore-eval/internal/core"
 )
 
+// known holds the six core built-in scorers plus compatibility aliases that
+// forward to them.
 var known = map[string]struct{}{
-	"exact": {}, "contains": {}, "regex": {},
-	"file_exists": {}, "file_contains": {}, "file_equals": {},
-	"command": {},
+	"exact": {}, "regex": {}, "file": {},
+	"trajectory": {}, "llm_judge": {}, "command": {},
+	// Compatibility aliases.
+	"contains": {}, "file_exists": {}, "file_contains": {}, "file_equals": {},
+}
+
+// removed names efficiency scorers that now belong to agent.limits or CI gates.
+var removed = map[string]struct{}{
 	"max_usd": {}, "max_steps": {}, "max_latency": {},
-	"trajectory": {},
-	"llm_judge":  {},
 }
 
 // Known reports whether ref names a built-in grader.
@@ -30,6 +36,9 @@ func ValidateSpec(spec core.GraderSpec) error {
 	if spec.Ref == "" {
 		return fmt.Errorf("grader ref is required")
 	}
+	if _, ok := removed[spec.Ref]; ok {
+		return fmt.Errorf("grader %q was removed; use agent.limits or metrics/ci gate instead", spec.Ref)
+	}
 	if !Known(spec.Ref) {
 		return fmt.Errorf("unknown grader %q", spec.Ref)
 	}
@@ -44,15 +53,23 @@ func ValidateSpec(spec core.GraderSpec) error {
 		return require("pattern")
 	case "command":
 		return require("command")
-	case "file_exists":
-		return require("path")
+	case "file", "file_exists":
+		if err := require("path"); err != nil {
+			return err
+		}
+		if spec.Ref == "file" {
+			if pattern, ok := spec.Args["regex"]; ok {
+				if _, err := regexp.Compile(fmt.Sprint(pattern)); err != nil {
+					return fmt.Errorf("grader %q: args.regex is not a valid regular expression: %w", spec.Ref, err)
+				}
+			}
+		}
+		return nil
 	case "file_contains", "file_equals":
 		if err := require("path"); err != nil {
 			return err
 		}
 		return require("text")
-	case "max_usd", "max_steps", "max_latency":
-		return require("value")
 	case "trajectory":
 		if err := require("match"); err != nil {
 			return err

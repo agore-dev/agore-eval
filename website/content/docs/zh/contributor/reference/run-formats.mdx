@@ -1,10 +1,10 @@
 ---
 title: 产物与内部格式
-description: run 目录、session 记录与 benchmark lock 的文件格式。
+description: run 目录、session 记录与版本锁定的文件格式。
 icon: Box
 ---
 
-本页面向工具与脚本作者，描述评测运行产物的文件格式。用户视角的产物说明见[运行与报告](/docs/user/how-to-guides/operate/run-and-report)与[录制与回放](/docs/user/how-to-guides/operate/record-replay)；字段语义以 `internal/core`、`internal/store` 与 `internal/report` 的实现为准。
+本页面向工具与脚本作者，描述评测运行产物的文件格式。用户视角的运行与分发说明见[运行与报告](/docs/user/how-to-guides/operate/run-and-report)与[录制与回放](/docs/user/how-to-guides/operate/record-replay)。字段语义以 `internal/core`、`internal/store` 与 `internal/report` 的实现为准。
 
 ## run 目录布局
 
@@ -27,11 +27,11 @@ run 元数据，来自 `core.Run`：
 | `id` | run ID（`run_<时间戳><随机>`）。 |
 | `evaluation` | Evaluation 名称（`metadata.name`）。 |
 | `version` / `description` | Evaluation 的版本与描述，省略时不写入。 |
-| `config_hash` | 配置内容哈希，覆盖 Evaluation、定义文件、Skill 目录与本地 Benchmark 数据文件，用于判断 run 是否可复现。 |
+| `config_hash` | 配置内容哈希，覆盖 Evaluation、定义文件、Skill 目录、MCP 定义与本地 Benchmark 数据文件。 |
 | `source` | 配置来源，省略时不写入。 |
-| `metrics` | 生效的 MetricSpec 列表。 |
-| `started_at` / `finished_at` | 起止时间；中断的 run 没有 `finished_at`。 |
-| `cells` | 展开后的全部 cell（agent / model / skill / benchmark）。 |
+| `metrics` | 生效的指标名列表。 |
+| `started_at` / `finished_at` | 起止时间。中断的 run 没有 `finished_at`。 |
+| `cells` | 展开后的全部 cell（agent / model / skill / mcp / benchmark）。 |
 | `trials` | trial 数。 |
 | `results_file` | 结果文件名，固定 `results.jsonl`。 |
 
@@ -43,19 +43,19 @@ run 元数据，来自 `core.Run`：
 |---|---|
 | `id` | 结果 ID。 |
 | `run_id` / `case_id` / `trial` | 归属。 |
-| `cell` | 受测组合（agent / model / skill / benchmark）。 |
+| `cell` | 受测组合（agent / model / skill / mcp / benchmark）。 |
 | `status` | `passed` / `failed` / `error` / `skipped`。 |
 | `started_at` / `finished_at` | 起止时间。 |
 | `input` / `final` / `answer` | 首个 turn 的输入、模型原始输出与抽取后的答案。 |
-| `error` | driver 或 scorer 的错误正文。 |
+| `error` | driver 或评分器的错误正文。 |
 | `session_id` / `session_path` | 对应的 session 目录。 |
 | `usage` | `input_tokens` / `output_tokens` / `cost_usd` / `steps` / `latency_ms`。 |
-| `scores` | 逐 scorer 明细：`grader_id`、`turn`、`kind`、`dimension`、`value`、`label`、`rationale`、`evidence`、`confidence`、`cost_usd`、`status`。 |
-| `artifacts` | 保留的产物路径（`--keep-workspace` 时的 workspace 等）。 |
+| `scores` | 逐评分器明细：`grader_id`、`turn`、`kind`、`dimension`、`value`、`label`、`rationale`、`evidence`、`confidence`、`cost_usd`、`status`。 |
+| `artifacts` | 保留的产物路径（`--keep-workspace` 时的工作目录等）。 |
 
 ## cases.json
 
-实际执行的 case 定义（数据源展开后落盘），结构与 Benchmark 的 `cases` 字段一致：`id`、`turns`（每个 turn 含 `input`、`expected`、`trajectory`）、`workspace`、`expected`、`trajectory`、`tags`、`metadata`。报告详情读取此文件，不依赖原始 Benchmark 文件。
+实际执行的评测用例定义（数据源展开后落盘），结构与 Benchmark 的 `cases` 字段一致：`id`、`turns`（每个 turn 含 `input`、`expected`、`trajectory`）、`workspace`、`setup`、`expected`、`trajectory`、`tags`、`metadata`。报告详情读取此文件，不依赖原始 Benchmark 文件。
 
 ## summary.json
 
@@ -65,13 +65,15 @@ run 元数据，来自 `core.Run`：
 |---|---|
 | `run` | 完整的 run 对象（同 `run.json`）。 |
 | `generated_at` | 生成时间。 |
-| `metrics` | 生效的 MetricSpec 列表。 |
-| `total` | 全局聚合：`results`、`passed`、`failed`、`errors`、`skipped`、`pass_rate`、`error_rate`、`mean_score`、`cost_usd`、`latency_ms` 与按指标名的 `metrics` 值。 |
-| `cells` | 每个 cell 的聚合（cell、标签、结果数与各 scorer 汇总）。 |
+| `metrics` | 生效的指标名列表。 |
+| `total` | 全局聚合：`results`、`passed`、`failed`、`errors`、`skipped`、`pass_rate`、`pass_at_k`、`pass_hat_k`、`error_rate`、`mean_score`、`cost_usd`、`latency_ms`。 |
+| `cells` | 每个 cell 的聚合（cell、标签、Totals 与各评分器汇总）。 |
+
+聚合值在 JSON 中保持 `[0,1]`。100 分制只用于终端、Markdown 与 HTML 展示层，不改变存储契约。
 
 ## `sessions/<id>/`
 
-每个 `Case × Cell × Trial` 对应一个 session 目录：
+每个 Case × Cell × Trial 对应一个 session 目录：
 
 ```files
 runs/<run-id>/sessions/<session-id>/
@@ -90,14 +92,14 @@ runs/<run-id>/sessions/<session-id>/
   "schema": "agore-eval.session/v1",
   "session_id": "run_...-00001",
   "trace_id": "tr_...",
-  "protocol": "acp",
+  "protocol": "cli",
   "protocol_version": "1",
   "semconv": "gen-ai/1.42",
   "config_hash": "sha256:..."
 }
 ```
 
-- `protocol`：`acp` 或 `builtin`。
+- `protocol`：`builtin`、`cli` 或 `model`。
 - `semconv`：`gen_ai.*` 属性所依据的语义约定版本。
 - session 始终记录完整内容，不支持部分采集。
 
@@ -118,7 +120,7 @@ runs/<run-id>/sessions/<session-id>/
   "src": [39],
   "attrs": {
     "gen_ai.operation.name": "execute_tool",
-    "gen_ai.tool.name": "read_file",
+    "gen_ai.tool.name": "mcp:memory/get_value",
     "gen_ai.tool.call.id": "call_1"
   },
   "payload": "sha256:..."
@@ -129,7 +131,7 @@ runs/<run-id>/sessions/<session-id>/
 |---|---|
 | `seq` | 单调递增的顺序号，用于回放定位。 |
 | `ts` | 开始时间。 |
-| `dur_ms` | span 时长；点事件可省略。 |
+| `dur_ms` | span 时长，点事件可省略。 |
 | `turn` | 1-based 用户轮次。 |
 | `type` | 记录类型。 |
 | `span` / `parent` | OTel span 树。 |
@@ -157,11 +159,11 @@ error
   src="/docs/diagrams/session-dual.svg"
   width={708}
   height={368}
-  alt="session.jsonl 的双流记录与共享 payload"
-  caption="两种记录、一份正文：payload 与 workspace 都按内容寻址存储"
+  alt="session.jsonl 的原始记录与语义记录共享 payload"
+  caption="两类记录、一份正文：payload 与 workspace 都按内容寻址存储"
 />
 
-ACP 的原始 JSON-RPC 写入 `protocol`，语义投影写入其余类型；两者共享 payload，不重复保存正文。
+LLM Proxy 写入 `model`、`tool.call`、`tool.result` 与 `usage`，MCP Gateway 写入 `mcp:<server>/<tool>` 形式的工具记录。`builtin` Agent 直接把 function call 与 result 映射为语义记录。原始协议消息写入 `protocol`，语义投影写入其余类型，两者共享 payload，不重复保存正文。
 
 ### workspace
 
@@ -185,9 +187,9 @@ ACP 的原始 JSON-RPC 写入 `protocol`，语义投影写入其余类型；两�
 
 ### 历史状态
 
-`Session.StateAt(seq)` 返回该 seq 对应的消息、工具调用与 workspace 树。它不会重新执行 Agent，只重建录制时的状态；workspace 由最近一次 snapshot 加上其后的 change 组成。
+`Session.StateAt(seq)` 返回该 seq 对应的消息、工具调用与 workspace 树。它不会重新执行 Agent，只重建录制时的状态。workspace 由最近一次 snapshot 加上其后的 change 组成。
 
-回放的命令用法与两种语义见用户文档[录制与回放](/docs/user/how-to-guides/operate/record-replay)。
+回放的命令用法见用户文档[录制与回放](/docs/user/how-to-guides/operate/record-replay)。
 
 ## benchmark.lock.json
 
@@ -214,8 +216,7 @@ ACP 的原始 JSON-RPC 写入 `protocol`，语义投影写入其余类型；两�
   ],
   "local": {
     "benchmark.yaml": "...",
-    "grader/apex_grader.py": "...",
-    "…": "grader/ 目录与其余本地文件也会逐个记录"
+    "grader/apex_grader.py": "..."
   }
 }
 ```
@@ -224,6 +225,6 @@ ACP 的原始 JSON-RPC 写入 `protocol`，语义投影写入其余类型；两�
 - `upstream`：上游评分器仓库的 commit 与文件 hash。
 - `local`：`benchmark.yaml`（或 `benchmark.yml`）与 `grader/` 目录下全部文件的 hash，仅排除 `.git`、`.venv`、`__pycache__`、`node_modules` 与 `.DS_Store`。
 
-`config` / `split` 只出现在 lock 中，代表运行时实际解析到的值；`benchmark.yaml` 不需要重复写。
+`config` / `split` 只出现在 lock 中，代表运行时实际解析到的值。`benchmark.yaml` 不需要重复写。
 
-存在 lock 时，`eval` 与 `inspect` 会校验 `data` 与 `local` 两部分：行数或 hash 不匹配、或本地文件被修改而未重新封存，运行直接失败。`benchmark sync --apply` 按 lock 中已有的 revision/ref 重新取数、重算全部 hash、写入 lock 并推进 `metadata.version`；ref 语法见 [CLI 参考](/docs/user/reference/cli#benchmark)。
+存在 lock 时，`eval` 与 `inspect` 会校验 `data` 与 `local` 两部分。行数或 hash 不匹配、或本地文件被修改而未重新封存时，运行直接失败。`benchmark sync --apply` 按 lock 中已有的 revision/ref 重新取数、重算全部 hash、写入 lock 并推进 `metadata.version`。ref 语法见 [CLI 参考](/docs/user/reference/cli#benchmark)。

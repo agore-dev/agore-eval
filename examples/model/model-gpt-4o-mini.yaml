@@ -3,7 +3,10 @@ kind: Model
 metadata:
   name: gpt-4o-mini
 provider: openai
+protocol: openai
 id: gpt-4o-mini
+base_url: https://api.openai.com/v1
+api_key_env: OPENAI_API_KEY
 limits:
   context: 128000
   output: 16384

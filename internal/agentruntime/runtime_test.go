@@ -1,6 +1,7 @@
 package agentruntime
 
 import (
+	"context"
 	"testing"
 
 	"github.com/agore-dev/agore-eval/internal/config"
@@ -10,7 +11,7 @@ import (
 func TestBuildToolsNone(t *testing.T) {
 	agent := &config.Agent{Metadata: core.Metadata{Name: "agore-eval"}}
 	agent.Driver.Tools = []string{"none"}
-	tools, err := buildTools(Input{Agent: agent, Workspace: t.TempDir()})
+	tools, err := buildTools(context.Background(), Input{Agent: agent, Workspace: t.TempDir()})
 	if err != nil {
 		t.Fatal(err)
 	}

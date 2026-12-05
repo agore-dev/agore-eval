@@ -4,7 +4,7 @@ description: 在 internal/graders 增加内置评分逻辑。
 icon: CheckCheck
 ---
 
-新增一种内置判分逻辑分为五步：注册名字、实现分支、划分 dimension、定义状态、补文档与测试。
+新增一种内置评分逻辑分为五步：注册名字、实现分支、划分 dimension、定义状态、补文档与测试。
 
 ## 1. 加名字
 
@@ -36,6 +36,7 @@ case "my_scorer":
 - `gc.Workspace`、`gc.BaseDir`
 - `gc.Records`
 - `gc.Pricing`（models.dev 成本表）
+- `gc.Trajectory`
 
 ## 3. 分类
 
@@ -43,7 +44,7 @@ case "my_scorer":
 
 - 程序化：`core.GraderProgrammatic`
 - LLM：`core.GraderLLM`
-- 当前 dimension 有四种：`correctness`（默认）、`efficiency`（`max_*` 系列）、`trajectory`（`ref: trajectory`）与 `quality`（LLM scorer）
+- 当前 dimension 有三种：`correctness`（默认）、`trajectory`（`ref: trajectory`）与 `quality`（LLM 评分器）
 
 ## 4. 状态
 
@@ -51,6 +52,8 @@ case "my_scorer":
 - 失败：`Value = 0`、`Label = "fail"`
 - 运行出错时返回 Go error，`RunSpecs` 会把结果转为 `Status: "error"`
 - 跳过：`Status: "skipped"`
+
+评分器的自定义 `id` 由 `RunSpecs` 统一覆盖到 `Score.GraderID`。实现内部不需要读取 `id`。
 
 ## 5. 文档与测试
 

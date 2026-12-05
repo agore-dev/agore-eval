@@ -1,21 +1,21 @@
 ---
 title: 评测 Agent
-description: 使用内置 Agent，或用 ACP 接入外部 Agent。
+description: 用内置 Agent 或外部命令行 Agent 执行评测。
 icon: Bot
 ---
 
 评测 Agent 有两条路径：
 
-- `builtin` 内置 Agent：零外部依赖即可开始；
-- ACP 外部 Agent：以子进程方式接入自己的 Agent。
+- `builtin` 内置 Agent：零外部依赖即可开始。
+- `cli` 外部命令行 Agent：以子进程接入现有 Agent，模型流量经 LLM Proxy 录制。
 
-<Callout title="ACP 是什么" type="info">
-  Agent Client Protocol——评测框架与外部 Agent 之间的开放通信协议：以子进程方式启动 Agent，经 stdio 交换 JSON-RPC 消息。协议细节见 [Drivers 参考](/docs/user/reference/runtime/drivers)。
-</Callout>
+```text
+agent 轴
+├── builtin ── 框架内置循环 ── Model
+└── cli ────── 子进程 ──────── LLM Proxy ── Model
+```
 
 ## 内置 Agent
-
-不依赖外部 Agent 工具时，直接使用 `builtin`：
 
 ```yaml
 apiVersion: agore-eval/v2
@@ -23,19 +23,17 @@ kind: Agent
 metadata:
   name: agore-eval
 driver:
-  type: builtin
+  kind: builtin
   instruction: |
-    You are an evaluation agent. Work only in the workspace.
+    Work only in the workspace.
   tools: [read_file, write_file, list_dir]
   temperature: 0
 limits:
-  wall_clock_s: 120
+  timeout_s: 120
   max_steps: 30
 ```
 
-`driver` 字段声明评测框架如何驱动这个 Agent 执行：`builtin` 表示使用框架内置的 Agent 循环，`instruction` 是它的系统提示，`tools` 限定可用的文件工具。
-
-模型仍由 Evaluation 的 `base.model` / `matrix.model` 选择：
+模型仍由 Evaluation 的 `base.model` 或 `matrix.model` 选择：
 
 ```yaml
 base:
@@ -44,16 +42,15 @@ base:
 matrix:
   model: [gpt, claude, mock]
   skill: [none, pdf]
+  mcp: [none, memory]
 ```
 
 两个实用细节：
 
-- 纯推理类任务（例如只要求最终答案的数学题）不需要 workspace 工具——写 `tools: [none]` 关闭全部工具，并配合 `max_steps: 1` 让每题只发起一次 LLM 调用；
-- `protocol: mock` 是零 Key 的脚本化模型，适合脚手架与框架自测；真实评测时换成 OpenAI/Anthropic 兼容模型即可。
+- 纯推理任务不需要 workspace 工具。写 `tools: [none]` 关闭全部工具，并配合 `max_steps: 1` 让每题只发起一次模型调用。
+- `protocol: mock` 是零 Key 的脚本化模型，适合脚手架与框架自测。真实评测时换成 OpenAI、Anthropic 或 Google 兼容模型。
 
-## 最小外部 Agent
-
-接入外部 Agent 的最小配置如下：
+## 外部命令行 Agent
 
 ```yaml
 apiVersion: agore-eval/v2
@@ -61,68 +58,60 @@ kind: Agent
 metadata:
   name: my-agent
 driver:
-  protocol: acp
-  command: ["my-agent", "--acp"]
+  kind: cli
+  command: ["my-agent", "--prompt", "{{ .Input }}", "--model", "{{ .Model.ID }}"]
+  env:
+    MY_AGENT_MODE: eval
 limits:
-  wall_clock_s: 300
+  timeout_s: 300
+  max_steps: 50
+  max_usd: 1.0
 ```
 
-ACP 通过 stdio 运行：每个 case 一个 session，支持多轮对话、流式工具调用、权限与 workspace 文件回调。两条路径的硬性要求：
+`cli` driver 以子进程运行命令，工作目录是当前评测用例的工作目录。`driver.command` 的每个元素与 `driver.env` 的值都是 Go template，每个轮次重新渲染。
 
-- `acp` 必须提供 `driver.command`；
+两条路径的硬性要求：
+
+- `cli` 必须提供 `driver.command`。
 - `builtin` 必须有 model 轴。
 
-## ACP 会话选项
+## 多轮与初始化
 
-三个 driver 字段控制 ACP 会话行为：
+多轮评测用例在同一会话内连续执行。第 2 轮开始时，受测对象仍保留前几轮的上下文。
 
-```yaml
-driver:
-  protocol: acp
-  command: ["my-agent", "--acp"]
-  auth_method: api-key
-  session_id: persisted-session
-  permissions: deny
-```
-
-- `auth_method`：Agent 声明多种认证方式时，指定 initialize 之后用哪一种完成 `authenticate`；
-- `session_id`：传入后走 `session/load` 恢复既有会话的上下文，Agent 未声明 LoadSession 能力时启动报错；省略时每次 `session/new`；
-- `permissions`：评测无法交互应答权限请求，`allow` 与 `deny` 使其自动选择放行或拒绝选项；未配置时默认放行。
-
-需要容器隔离时加：
+评测用例可以声明 `setup`，在 workspace 准备好后、Agent 执行前运行：
 
 ```yaml
-driver:
-  protocol: acp
-  command: ["my-agent", "--acp"]
-  sandbox: docker
-  image: ghcr.io/example/agent:latest
-  network: none
+cases:
+  - id: init-project
+    setup:
+      - "mkdir -p out"
+      - "cp fixtures/input.txt out/"
+    turns:
+      - input: "读取 out/input.txt 并总结"
 ```
 
-Docker 在这里只是隔离手段（sandbox），不是通信协议：
+`setup` 由 `cli` driver 执行。`builtin` Agent 直接在工作目录中运行，文件工具只访问该目录。
 
-<ImageZoom
-  src="/docs/diagrams/docker-boundary.svg"
-  width={808}
-  height={417}
-  alt="Docker sandbox 的隔离边界"
-  caption="挂载、环境变量注入与默认禁网：密钥被挡在容器之外"
-/>
+## 模型流量与限制
 
-`network` 字段可以放开默认的禁网限制。注入的环境变量会传入容器，但 `AGORE_EVAL_MODEL_API_KEY` 与 `AGORE_EVAL_MODEL_API_KEY_ENV` 被剔除——模型密钥不会进入容器，需要凭据的 Agent 应在镜像或挂载中自行提供。
+`cli` Agent 的模型请求经本地 LLM Proxy 转发。框架因此获得：
+
+- 请求与响应正文。
+- OpenAI 的 `tool_calls`、Anthropic 的 `tool_use` 与 Google 的 `functionCall`。
+- token 用量与按 Model 价格计算的成本。
+- 已安装 Skill 的激活事件。
+
+`max_steps` 与 `max_usd` 在 Proxy 中实时检查。超限时 Proxy 返回 HTTP 429，并取消当前评测用例。`timeout_s` 作为子进程超时。
 
 ## 模板
 
-`driver.command` 的每个元素与 `driver.env` 的值都是 Go template：
-
 ```yaml
 driver:
-  protocol: acp
-  command: ["my-agent", "--acp", "--model", "{{ .Model.ID }}"]
+  kind: cli
+  command: ["my-agent", "--prompt", "{{ .Input }}"]
   env:
     OPENAI_BASE_URL: "{{ .Model.BaseURL }}"
-    OPENAI_API_KEY: "{{ .Model.APIKey }}"
 ```
 
 可用字段见[环境变量与模板](/docs/user/reference/config/environment)。
@@ -133,39 +122,38 @@ driver:
 
 ## 注入的环境变量
 
-无论 driver 类型，harness 都会注入：
+无论 driver 类型，框架都会注入：
 
 - `AGORE_EVAL_RUN_ID`、`AGORE_EVAL_CASE_ID`、`AGORE_EVAL_CELL`、`AGORE_EVAL_WORKSPACE`
-- 有 model 时：`AGORE_EVAL_MODEL*`（ref、provider、id、protocol、base URL、API key 环境变量名与值）
-- 有 skill 时：`AGORE_EVAL_SKILL`、`AGORE_EVAL_SKILL_DIR`
+- 有 Model 时：`AGORE_EVAL_MODEL*`
+- 有 Skill 时：`AGORE_EVAL_SKILL`、`AGORE_EVAL_SKILL_DIR`
+- 有 MCP 时：`AGORE_EVAL_MCP`、`AGORE_EVAL_MCP_URL`、`AGORE_EVAL_MCP_CONFIG`
 
-`driver.env` 可以覆盖这些值。其中 `AGORE_EVAL_WORKSPACE` 指向本 case 的临时工作目录（workspace）：受测对象在其中读写文件，文件类 scorer 也在这里检查，详见[编写评测用例](/docs/user/how-to-guides/benchmarks/cases)。
+`driver.env` 可以覆盖这些值。`AGORE_EVAL_WORKSPACE` 指向当前评测用例的工作目录，文件类评分器也在这里检查。
 
 ## 矩阵
 
-固定 Agent 而变化条件，是比较不同模型或 Skill 的常用手法：
+固定 Agent 而变化条件，是比较不同模型、Skill 或 MCP 的常用手法：
 
 ```yaml
 base:
   benchmark: echo
-  agent: shell
+  agent: solver
 matrix:
   model: [mini, fast]
   skill: [none, pdf]
+  mcp: [none, memory]
 ```
 
-4 个 cell 都会运行同一批 cases。Agent 固定，Model 与 Skill 是条件；`skill: none` 表示不安装 Skill 的对照条件，详见[使用 Skill](/docs/user/how-to-guides/evaluate/use-skills)。
+每个组合是一个测评组合。Agent 固定，Model、Skill 与 MCP 是实验条件。`none` 表示不启用该条件的对照，不是自动计算的基准线。
 
 ## 限制
 
 ```yaml
 limits:
-  wall_clock_s: 300   # 单次运行超时
-  max_steps: 50       # 读取 driver 上报的 usage.steps
-  max_usd: 1.0        # 读取 usage.cost_usd
+  timeout_s: 300   # 单个评测用例的超时
+  max_steps: 50    # 最大 LLM 调用步数
+  max_usd: 1.0     # 最大美元预算
 ```
 
-两个检查时机：
-
-- `wall_clock_s` 传给 driver，作为单次运行超时；
-- `max_steps` 与 `max_usd` 在结果返回后检查，超限把结果标为 `error`。
+`timeout_s` 作为 driver 超时。`max_steps` 与 `max_usd` 在运行期检查，`cli` Agent 由 LLM Proxy 实时熔断，`builtin` Agent 在结果返回后检查。

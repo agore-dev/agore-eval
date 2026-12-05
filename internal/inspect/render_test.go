@@ -15,7 +15,7 @@ func sampleReport() *Report {
 	r := NewReport("agore-eval", "v0.1.0", "abc123", []string{"inspect", "eval.yaml"}, "/repo", start)
 	r.Environment.Runtime = RuntimeInfo{Version: "v0.1.0", Commit: "abc123", Go: "go1.26.10", OS: "darwin", Arch: "arm64"}
 	r.Environment.Paths = Paths{Workspace: "/repo", Config: "/repo/eval.yaml", Benchmark: "/repo/benchmark.yaml", Lock: "/repo/benchmark.lock.json"}
-	r.Environment.Config = &ConfigInfo{Path: "/repo/eval.yaml", APIVersion: "agore-eval/v2", Kind: "Evaluation", Name: "demo", Trials: 1, Cells: 1, Models: []string{"mock"}}
+	r.Environment.Config = &ConfigInfo{Path: "/repo/eval.yaml", APIVersion: "agore-eval/v2", Kind: "Evaluation", Name: "demo", Trials: 1, Cells: 1, Models: []string{"mock"}, MCPs: []string{"echo"}}
 	r.Environment.Benchmark = &BenchmarkInfo{Name: "demo", Path: "/repo/benchmark.yaml", Cases: 3, Lock: "clean"}
 	r.AddCheck(Check{ID: "config.parse", Name: "Parse YAML", Status: StatusPassed, Severity: SeverityError, Message: "ok"})
 	r.AddCheck(Check{ID: "benchmark.lock", Name: "Check benchmark lock", Status: StatusWarning, Severity: SeverityWarning, Message: "lock missing", Location: &Location{Path: "/repo/benchmark.yaml", StartLine: 1}})
@@ -33,7 +33,7 @@ func TestRenderText(t *testing.T) {
 		if strings.Contains(out, "\x1b[") {
 			t.Fatalf("width %d emitted ANSI: %q", width, out)
 		}
-		for _, want := range []string{"✓ pass", "! warn", "✗ fail", "- skip", "4 checks"} {
+		for _, want := range []string{"✓ pass", "! warn", "✗ fail", "- skip", "4 checks", "mcp=echo"} {
 			if !strings.Contains(out, want) {
 				t.Fatalf("width %d missing %q:\n%s", width, want, out)
 			}

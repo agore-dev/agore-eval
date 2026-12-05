@@ -4,7 +4,10 @@ metadata:
   name: deepseek-flash
   description: DeepSeek-V4.1-Flash with thinking mode
 provider: deepseek
+protocol: openai
 id: deepseek-flash
+base_url: https://api.deepseek.com
+api_key_env: DEEPSEEK_API_KEY
 limits:
   context: 1048576
   output: 32768

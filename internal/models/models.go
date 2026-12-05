@@ -315,8 +315,14 @@ type Spec struct {
 	Protocol  string
 	APIKeyEnv string
 	Headers   map[string]string
+	Params    Params
 	Limits    Limits
 	Cost      Cost
+}
+
+type Params struct {
+	Temperature *float64
+	MaxTokens   int
 }
 
 type Limits struct {
@@ -346,6 +352,7 @@ type Resolved struct {
 	Protocol  string
 	APIKeyEnv string
 	Headers   map[string]string
+	Params    Params
 	Limits    Limits
 	Cost      Cost
 }
@@ -361,6 +368,7 @@ func (c *Catalog) Resolve(spec Spec, provider *ProviderSpec) (*Resolved, error) 
 		Protocol:  spec.Protocol,
 		APIKeyEnv: spec.APIKeyEnv,
 		Headers:   map[string]string{},
+		Params:    spec.Params,
 		Limits:    spec.Limits,
 		Cost:      spec.Cost,
 	}
@@ -427,8 +435,11 @@ func (c *Catalog) Resolve(spec Spec, provider *ProviderSpec) (*Resolved, error) 
 	for k, v := range spec.Headers {
 		r.Headers[k] = v
 	}
-	if r.Provider == "" || r.ID == "" {
-		return nil, fmt.Errorf("model provider and id are required")
+	if r.ID == "" {
+		return nil, fmt.Errorf("model id is required")
+	}
+	if r.Provider == "" && (r.BaseURL == "" || r.Protocol == "") {
+		return nil, fmt.Errorf("model provider is required (or set protocol and base_url inline)")
 	}
 	if r.BaseURL == "" {
 		return nil, fmt.Errorf("model %s/%s: base_url is required (not found in models.dev or Provider definition)", r.Provider, r.ID)

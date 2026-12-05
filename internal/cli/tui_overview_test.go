@@ -124,3 +124,28 @@ func TestCaseBarWidth(t *testing.T) {
 		}
 	}
 }
+
+func TestFormatScoreUsesDisplayScale(t *testing.T) {
+	if got := formatScore(0.656); got != "65.6" {
+		t.Fatalf("formatScore(0.656) = %q, want 65.6", got)
+	}
+}
+
+func TestVariableAxesIncludesMCP(t *testing.T) {
+	cells := []report.CellSummary{
+		{Cell: core.Cell{Agent: "a", MCP: "none"}},
+		{Cell: core.Cell{Agent: "a", MCP: "sqlite"}},
+	}
+	axes := variableAxes(cells)
+	var names []string
+	for _, ax := range axes {
+		names = append(names, ax.name)
+	}
+	got := strings.Join(names, ",")
+	if !strings.Contains(got, "MCP") {
+		t.Fatalf("axes = %v, want MCP", names)
+	}
+	if axes[len(axes)-1].value(core.Cell{MCP: "none"}) != "-" {
+		t.Fatal("mcp none should render as -")
+	}
+}

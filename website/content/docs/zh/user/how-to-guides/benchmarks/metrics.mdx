@@ -1,85 +1,67 @@
 ---
 title: 定义指标
-description: 用 MetricSpec 自定义报告的聚合口径。
+description: 选择报告列，并把自定义评分器暴露为一等指标。
 icon: Gauge
 ---
 
-`metrics` 决定报告表格展示哪些列、如何计算。省略时使用默认四项：`pass_rate`、`mean_score`、`cost_usd`、`latency_ms`。需要其他口径——例如 p95 延迟、某个 scorer 的通过率、总成本——时，在 Benchmark 中定义 MetricSpec。字段与算法的完整清单见 [Metrics 参考](/docs/user/reference/runtime/metrics)。
+`metrics` 决定报告表格展示哪些列。省略时使用默认四项：`pass_rate`、`mean_score`、`cost_usd` 与 `latency_ms`。
+
+```yaml
+metrics: [pass_rate, pass@k, pass^k, mean_score, cost_usd, latency_ms]
+```
+
+指标名的完整清单与算法见 [Metrics 参考](/docs/user/reference/runtime/metrics)。
 
 ## 常用配方
 
+### 可靠性
+
+重复运行同一批评测用例时，用 `pass@k` 与 `pass^k` 观察波动：
+
 ```yaml
-metrics:
-  # 通过率：passed 占已评分结果的比例
-  - name: pass_rate
-    type: rate
-    numerator: {status: passed}
-    denominator: {status: scored}
-    format: percent
-  # 单个 scorer 的通过率：exact 判 pass 的比例
-  - name: exact_pass_rate
-    type: rate
-    numerator: {scorer: exact, scorer_status: pass}
-    denominator: {scorer: exact}
-    format: percent
-  # p95 延迟：对每次结果的延迟毫秒数取 95 分位
-  - name: p95_latency
-    type: percentile
-    source: usage.latency_ms
-    percentile: 95
-    format: ms
-  # 总成本：把每次结果的成本求和
-  - name: total_cost
-    type: sum
-    source: usage.cost_usd
-    format: usd
-  # 错误数：只数状态为 error 的结果
-  - name: errors
-    type: count
-    filter: {status: error}
+trials: 5
+metrics: [pass_rate, pass@k, pass^k, mean_score]
 ```
 
-<ImageZoom
-  src="/docs/diagrams/metrics-pipeline.svg"
-  width={878}
-  height={123}
-  alt="一个 metric 的聚合管道"
-  caption="每个指标都是一条管道：筛选 → 取数 → 聚合 → 格式化"
-/>
+`pass@k` 表示每个评测用例至少一次通过的比例。`pass^k` 表示所有试验都通过的比例，对采样方差更敏感。
 
-## source
+### 自定义评分器
 
-`source` 指定数值指标从哪里取数：
+`scorer.<id>` 把任意评分器的均值提升为一等指标：
 
-| source | 含义 |
-|---|---|
-| `score` | 结果综合分。 |
-| `score.<name>` | 指定 scorer 的分数。 |
-| `usage.cost_usd` / `usage.latency_ms` | 成本与延迟。 |
-| `usage.input_tokens` / `usage.output_tokens` | token 用量。 |
-| `usage.steps` | 工具调用或步数。 |
-| `trial` | trial 序号。 |
+```yaml
+scorers:
+  - id: unit-test
+    ref: command
+    args:
+      command: ["./run-tests.sh"]
+  - id: format
+    ref: regex
+    args: {pattern: "^\\d+$"}
 
-## filter
+metrics:
+  - pass_rate
+  - mean_score
+  - scorer.unit-test
+  - scorer.format
+```
 
-`filter` 缩小聚合范围，可用于数值聚合与 `count`：
+`<id>` 必须是同一 Benchmark 中已定义的评分器 `id`。省略 `id` 时使用 `ref`。
 
-| 字段 | 说明 |
-|---|---|
-| `status` | 结果状态（`passed` / `failed` / `error` / `skipped`）；`!` 前缀取反，如 `!skipped`。 |
-| `trial` | trial 序号。 |
-| `scorer` / `scorer_status` | 按 scorer 名称与 pass / fail / skip 过滤。 |
-| `turn` | 轮次。 |
+### 成本与延迟
 
-`rate` 类型用 `numerator` / `denominator` 各写一个过滤器；`denominator` 省略时使用全部结果。
+```yaml
+metrics: [pass_rate, mean_score, cost_usd, latency_ms]
+```
 
-## format
+`cost_usd` 是所有结果成本之和，`latency_ms` 是平均延迟。两者也适合作为 `ci gate` 的阈值指标。
 
-`format` 决定展示格式：`number`（默认）、`percent`、`usd`、`ms`、`integer`、`raw`。
+## 展示口径
+
+`mean_score` 与 `scorer.<id>` 按 100 分制显示，保留一位小数。`pass_rate`、`pass@k`、`pass^k` 与 `error_rate` 按百分数显示。JSON 报告保留 `[0,1]` 原始值，终端、Markdown 与 HTML 报告负责换算。
 
 ## 约束
 
-- `name` 匹配 `[a-z][a-z0-9_]*`，同一 Benchmark 内唯一；
-- `percentile` 类型的 `percentile` 取值范围是 `0 < percentile <= 100`；
-- `rate` 必须提供 `numerator` 或 `filter`；
-- 未知 name、type、source 或重复 name 会在加载时失败。
+- 指标名必须受支持，`scorer.<id>` 必须指向已定义的评分器。
+- 同一 Benchmark 内指标不能重复。
+- 未知或拼写错误的指标会在加载时失败。

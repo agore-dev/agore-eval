@@ -10,7 +10,7 @@ definitions:
   models:
     mock: ./model.yaml
   skills:
-    pdf: ./skill-pdf.yaml
+    pdf: ./skills/pdf
   benchmarks:
     skill-install: ./benchmark.yaml
 base:

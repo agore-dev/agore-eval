@@ -53,6 +53,60 @@ func TestMatchArgs(t *testing.T) {
 	}
 }
 
+func TestSubsetArgsAndOperators(t *testing.T) {
+	exp := []core.ExpectedToolCall{call("query", map[string]any{
+		"path": "$contains:txt",
+		"sql":  "$regex:^select .*",
+		"line": 1,
+	})}
+	act := []core.ToolCall{actual("query", map[string]any{
+		"path": "a.txt",
+		"sql":  "select * from t",
+		"line": float64(1),
+		"mode": "read",
+	})}
+	if ok, diff := Match(exp, act, MatchExact, false); !ok {
+		t.Fatalf("subset args should match: %+v", diff)
+	}
+	delete(act[0].Args, "mode")
+	if ok, _ := Match(exp, act, MatchExact, false); !ok {
+		t.Fatal("extra actual args must be ignored")
+	}
+	act[0].Args["sql"] = "delete from t"
+	if ok, _ := Match(exp, act, MatchExact, false); ok {
+		t.Fatal("regex operator should reject a non-matching value")
+	}
+	act[0].Args["sql"] = "select 1"
+	act[0].Args["path"] = "a.md"
+	if ok, _ := Match(exp, act, MatchExact, false); ok {
+		t.Fatal("contains operator should reject a non-matching value")
+	}
+	if ok, _ := Match([]core.ExpectedToolCall{call("query", map[string]any{"sql": "$regex:("})}, act, MatchExact, false); ok {
+		t.Fatal("invalid regex must not match")
+	}
+}
+
+func TestMCPToolNameMatching(t *testing.T) {
+	cases := []struct {
+		expected string
+		actual   string
+		want     bool
+	}{
+		{"query", "query", true},
+		{"query", "mcp:sqlite/query", true},
+		{"query", "mcp:pg/query", true},
+		{"query", "mcp:sqlite/exec", false},
+		{"mcp:sqlite/query", "mcp:sqlite/query", true},
+		{"mcp:sqlite/query", "mcp:pg/query", false},
+		{"mcp:sqlite/query", "query", false},
+	}
+	for _, tc := range cases {
+		if got := ToolNameMatches(tc.expected, tc.actual); got != tc.want {
+			t.Fatalf("ToolNameMatches(%q, %q) = %v, want %v", tc.expected, tc.actual, got, tc.want)
+		}
+	}
+}
+
 func TestToolCallsPairByIDAndName(t *testing.T) {
 	events := []session.Record{
 		{Type: session.TypeToolCall, Seq: 1, Turn: 1, Attrs: map[string]any{

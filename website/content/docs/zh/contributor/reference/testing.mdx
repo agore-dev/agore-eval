@@ -8,23 +8,26 @@ icon: FlaskConical
 
 | 包 | 覆盖 |
 |---|---|
-| `internal/config` | 加载、校验、矩阵、模板、数据展开。 |
+| `internal/config` | 加载、校验、四轴矩阵、模板、数据展开。 |
 | `internal/models` | catalog 构建、解析优先级、成本。 |
-| `internal/drivers` | OpenAI/Anthropic/Google 协议、ACP、协议 replay。 |
+| `internal/drivers` | OpenAI、Anthropic、Google 协议，cli driver 与多轮渲染。 |
+| `internal/planes/llmproxy` | 请求与响应录制、工具调用提取、预算熔断、mock 上游。 |
+| `internal/planes/mcpgateway` | stdio 与 HTTP MCP 桥接、跨轮次保活、调用录制。 |
 | `internal/session` | manifest、JSONL、payload CAS、workspace tree、StateAt。 |
 | `internal/trajectory` | session records 的轨迹构建与匹配。 |
-| `internal/agentruntime` | builtin Agent、mock LLM、workspace 工具、session record 映射。 |
-| `internal/answer` | boxed / answer_line / last_integer / choice 答案抽取。 |
+| `internal/agentruntime` | builtin Agent、mock LLM、workspace 工具、MCP 工具、session record 映射。 |
+| `internal/answer` | boxed、answer_line、last_integer、choice 与 regex 答案抽取。 |
 | `internal/benchref` | benchmark ref 解析（`./path` vs `org/repo`）。 |
-| `internal/syncbench` | lock 检查、drift 检测与封存（含 benchlock 行为）。 |
-| `internal/ui` | Table / Properties / FileTree / Steps / Status / Progress 渲染。 |
-| `internal/cli` | 命令行为（root_test）。 |
-| `internal/runner` | 端到端矩阵、Skill 安装、错误状态、过滤/trials。 |
-| `internal/store` | run/results 生命周期、`latest` 解析。 |
-| `internal/report` | 聚合、Markdown/HTML/JUnit/JSON。 |
-| `internal/graders` | 内置 scorer 行为。 |
+| `internal/syncbench` | lock 检查、漂移检测与封存（含 benchlock 行为）。 |
+| `internal/ui` | Table、Properties、FileTree、Steps、Status 与 Progress 渲染。 |
+| `internal/cli` | 命令行为与 TUI。 |
+| `internal/runner` | 端到端矩阵、Skill 安装、MCP 生命周期、错误状态、过滤与 trials。 |
+| `internal/store` | run 与 results 生命周期、`latest` 解析。 |
+| `internal/report` | 聚合、100 分制、Markdown、HTML、JUnit 与 JSON。 |
+| `internal/graders` | 六个内置评分器、轨迹参数匹配与 LLM judge。 |
 | `internal/dataset` | JSONL、HuggingFace 分页与限制。 |
 | `internal/planes/sandbox` | workspace 与 Skill 复制。 |
+| `internal/procgroup` | 进程组清理。 |
 
 ## 网络隔离
 

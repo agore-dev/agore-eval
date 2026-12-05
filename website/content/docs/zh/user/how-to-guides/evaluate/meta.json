@@ -3,6 +3,7 @@
   "pages": [
     "evaluate-agent",
     "evaluate-model",
-    "use-skills"
+    "use-skills",
+    "use-mcp"
   ]
 }

@@ -71,7 +71,7 @@ export default async function HomePage({ params }: PageProps<'/[lang]'>) {
 
           <p className="mt-6 max-w-2xl text-pretty text-base leading-7 text-muted-foreground md:text-lg">
             {isZh
-              ? '安装一个命令行工具，即可对 Agent 与模型做可复现、可比较的评测。不修改被测代码，不要求接入 SDK。'
+              ? '安装一个命令行工具，即可对 Agent、Model、Skill 与 MCP 做可复现、可比较的评测。不修改被测代码，不要求接入 SDK。'
               : 'Install a single CLI tool and evaluate agents and models with reproducible, comparable results. No code changes, no SDK required.'}
           </p>
 
@@ -186,6 +186,7 @@ export default async function HomePage({ params }: PageProps<'/[lang]'>) {
               { label: isZh ? '评测 Agent' : 'Evaluate agents', href: '/docs/user/how-to-guides/evaluate/evaluate-agent' },
               { label: isZh ? '评测 Model' : 'Evaluate models', href: '/docs/user/how-to-guides/evaluate/evaluate-model' },
               { label: isZh ? '使用 Skill' : 'Use skills', href: '/docs/user/how-to-guides/evaluate/use-skills' },
+              { label: isZh ? '使用 MCP' : 'Use MCP', href: '/docs/user/how-to-guides/evaluate/use-mcp' },
             ].map((chip) => (
               <Link
                 key={chip.href}
@@ -269,8 +270,8 @@ export default async function HomePage({ params }: PageProps<'/[lang]'>) {
           </h2>
           <p className="mt-3 max-w-xl text-muted-foreground">
             {isZh
-              ? '从一个最小 Evaluation 开始，约一分钟即可获得第一份完整报告，再接入自己的 Agent、Model 或 Skill。'
-              : 'Start from a minimal Evaluation, get a complete report in about a minute, then plug in your own agent, model, or skill.'}
+              ? '从一个最小 Evaluation 开始，约一分钟即可获得第一份完整报告，再接入自己的 Agent、Model、Skill 或 MCP。'
+              : 'Start from a minimal Evaluation, get a complete report in about a minute, then plug in your own agent, model, skill, or MCP.'}
           </p>
           <div className="mt-8 flex flex-wrap justify-center gap-3">
             <Button size="lg" render={<Link href={href('/docs/user/tutorials')} />} nativeButton={false}>

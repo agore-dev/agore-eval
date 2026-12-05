@@ -70,6 +70,7 @@ type ConfigInfo struct {
 	Agents     []string `json:"agents,omitempty"`
 	Models     []string `json:"models,omitempty"`
 	Skills     []string `json:"skills,omitempty"`
+	MCPs       []string `json:"mcps,omitempty"`
 }
 
 type BenchmarkInfo struct {

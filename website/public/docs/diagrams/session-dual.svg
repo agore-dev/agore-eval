@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 708 368" width="708" height="368" font-family='-apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif'>
 <rect x="0" y="0" width="708" height="368" fill="#ffffff"/>
 <rect x="24" y="24" width="280" height="60" rx="12" fill="#a5d8ff" stroke="#1e1e1e" stroke-width="2"/>
-<text font-size="14" fill="#1e1e1e"><tspan x="99" y="48.84">protocol 记录</tspan><tspan x="99" y="68.44">ACP 原始 JSON-RPC</tspan></text>
+<text font-size="14" fill="#1e1e1e"><tspan x="99" y="48.84">protocol 记录</tspan><tspan x="99" y="68.44">原始协议消息</tspan></text>
 <rect x="404" y="24" width="280" height="60" rx="12" fill="#b2f2bb" stroke="#1e1e1e" stroke-width="2"/>
 <text font-size="14" fill="#1e1e1e"><tspan x="445" y="48.84">语义记录</tspan><tspan x="445" y="68.44">message · tool.call · usage …</tspan></text>
 <rect x="114" y="154" width="480" height="55" rx="12" fill="#e9ecef" stroke="#1e1e1e" stroke-width="2"/>

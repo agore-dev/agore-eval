@@ -121,7 +121,7 @@ func (d *detailState) convBody(w, h int) string {
 func (d *detailState) caseFacts() string {
 	r := d.result
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s %s · %.3f\n", statusGlyph(r.Status), r.Status, resultMeanScore(r))
+	fmt.Fprintf(&b, "%s %s · %.1f\n", statusGlyph(r.Status), r.Status, resultMeanScore(r)*100)
 	fmt.Fprintf(&b, "%d ms · $%.4f · steps %d\n", r.Usage.LatencyMS, r.Usage.CostUSD, r.Usage.Steps)
 	var rows [][2]string
 	if r.Cell.Agent != "" {
@@ -262,7 +262,7 @@ func (d *detailState) trajVerdict() string {
 	line += "  " + style.Render(fmt.Sprintf("%d/%d matched", matched, len(expected)))
 	for _, sc := range d.result.Scores {
 		if sc.Dimension == "trajectory" || sc.GraderID == "trajectory" {
-			line += ui.Render(ui.Dim, fmt.Sprintf(" · score %.2f %s", sc.Value, sc.Label))
+			line += ui.Render(ui.Dim, fmt.Sprintf(" · score %.1f %s", sc.Value*100, sc.Label))
 		}
 	}
 	if d.cse == nil {
@@ -330,7 +330,7 @@ func (d *detailState) scoreRows() []table.Row {
 		}
 		rows = append(rows, table.Row{
 			short(sc.GraderID, 20), sc.Kind, turn, dim,
-			fmt.Sprintf("%.3f", sc.Value), sc.Label, conf, cost,
+			fmt.Sprintf("%.1f", sc.Value*100), sc.Label, conf, cost,
 		})
 	}
 	return rows
@@ -361,7 +361,7 @@ func (d *detailState) scoreDetail(w, h int) string {
 	}
 	sc := d.result.Scores[cur]
 	var b strings.Builder
-	head := fmt.Sprintf("%s · turn %d · %s · %.3f %s", sc.GraderID, sc.Turn, sc.Dimension, sc.Value, sc.Label)
+	head := fmt.Sprintf("%s · turn %d · %s · %.1f %s", sc.GraderID, sc.Turn, sc.Dimension, sc.Value*100, sc.Label)
 	b.WriteString(ui.Header.Render(head) + "\n")
 	if sc.Rationale != "" {
 		b.WriteString(sc.Rationale + "\n")

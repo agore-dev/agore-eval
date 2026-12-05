@@ -1,6 +1,0 @@
-apiVersion: agore-eval/v2
-kind: Skill
-metadata:
-  name: pdf
-  description: PDF extraction skill fixture.
-path: ./skills/pdf

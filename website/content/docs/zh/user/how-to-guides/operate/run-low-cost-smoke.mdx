@@ -20,18 +20,17 @@ read -rs "DEEPSEEK_API_KEY?DeepSeek API key: "; export DEEPSEEK_API_KEY
 
 <Step>
 
-## 只跑 3 题
+## 只运行 3 题
 
 在 tinyMMLU 示例目录中执行：
 
 ```bash
 agore-eval eval eval.yaml \
   --limit 3 \
-  --concurrency 1 \
-  --out runs
+  --concurrency 1
 ```
 
-`--limit 3` 在过滤后只取前 3 个 case；它只用于冒烟验证，不要用来生成正式结果。
+`--limit 3` 在过滤后只取前 3 个评测用例。它只用于冒烟验证，不要用来生成正式结果。
 
 </Step>
 
@@ -40,17 +39,16 @@ agore-eval eval eval.yaml \
 ## 查看结果
 
 ```bash
-agore-eval report latest --out runs
+agore-eval report latest
 ```
 
-期望输出：
+报告摘要包含结果数、通过率、平均分、成本与延迟。终端输出以实际运行环境为准：
 
 ```text
- agent=agore-eval model=deepseek-flash   3   100.0%   1.000   $0.0009   2100 ms
- ✓ 3 passed
+...
 ```
 
-3 题全部通过，说明整个流程正常。单题通过与否并非重点，关键是结果中没有 `error`。
+3 题全部通过说明整个流程正常。单题通过与否并非重点，关键是结果中没有 `error`。
 
 </Step>
 
@@ -60,15 +58,14 @@ agore-eval report latest --out runs
 
 | 现象 | 处理 |
 |---|---|
-| `402 Payment Required` | DeepSeek 余额不足；充值后重试 |
-| `401 Unauthorized` | `DEEPSEEK_API_KEY` 未设置或无效 |
-| `data hash ... does not match` | 数据集已变化；执行 `agore-eval benchmark sync ./` 查看 diff，确认后封存 |
-| `local files differ from benchmark.lock.json` | 示例文件被修改；`benchmark sync ./` 后决定是否 `--apply` |
-| `response output did not contain text or tool content` | reasoning 占满输出上限；提高 Model 的 `limits.output` 后重试 |
+| `402 Payment Required` | DeepSeek 余额不足，充值后重试。 |
+| `401 Unauthorized` | `DEEPSEEK_API_KEY` 未设置或无效。 |
+| `data hash ... does not match` | 数据集已变化，执行 `agore-eval benchmark sync ./` 查看差异，确认后封存。 |
+| `local files differ from the version lock` | 示例文件被修改，执行 `benchmark sync ./` 后决定是否 `--apply`。 |
+| `response output did not contain text or tool content` | reasoning 占满输出上限，提高 Model 的 `limits.output` 后重试。 |
 
 </Step>
 
 </Steps>
 
-冒烟通过后，按[评测 tinyMMLU 数据集](/docs/user/tutorials/tiny-mmlu) 运行完整的 100 题。
-
+冒烟通过后，按[评测 tinyMMLU 数据集](/docs/user/tutorials/tiny-mmlu)执行完整的 100 题。

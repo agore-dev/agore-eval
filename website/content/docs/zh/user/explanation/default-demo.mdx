@@ -12,8 +12,8 @@ tinyMMLU 是 MMLU 的 100 题子集，覆盖 46 个学科。每题都是标准 f
 
 这带来三个适合演示的性质：
 
-- **判分确定**：`choice` 抽取 + `exact` 比较，不需要 LLM judge，没有额外 token 成本；
-- **成本可控**：100 题 × 1 trial，实测约 $0.03 off-peak / $0.06 peak；
+- **判分确定**：`choice` 抽取 + `exact` 比较，不需要 LLM judge，没有额外 token 成本。
+- **成本可控**：100 题 × 1 trial，实测约 $0.03 off-peak / $0.06 peak。
 - **覆盖面足够**：不是单一学科，能暴露 prompt、数据映射和选项解析的问题。
 
 它不是“简单题集合”，只是规模较小。分数仍有区分度，足以判断整个流程是否正常。
@@ -24,7 +24,7 @@ tinyMMLU 是 MMLU 的 100 题子集，覆盖 46 个学科。每题都是标准 f
 
 模型采样有方差：同一题多次运行可能得到不同答案。
 
-- 需要稳定排名：增加 `trials` 并取平均；
+- 需要稳定排名：增加 `trials` 并取平均。
 - 需要对齐官方 MMLU 口径：使用完整 MMLU，而不是 tiny 子集。
 
 ## 成本为什么低
@@ -43,19 +43,19 @@ tinyMMLU 是 MMLU 的 100 题子集，覆盖 46 个学科。每题都是标准 f
 
 成本低的原因是输出短：MMLU 题通常直接输出一个字母，少数题才会思考到几千 token。7 个失败都是模型选错选项，不是抽取或判分问题。
 
-报告里的 `cost_usd` 使用 Model 配置的 off-peak 单价；peak 时段实际账单约为两倍。
+报告里的 `cost_usd` 使用 Model 配置的 off-peak 单价。peak 时段实际账单约为两倍。
 
 ## 为什么不用 Apex 做默认演示
 
-MathArena Apex 是 12 道极难题，每道题经常生成 5–9 万 token 的 reasoning；官方口径还要 16 trials。实测 1 trial 的 9 次完成调用约 $0.60 peak，16 trials 预计 $13–16 peak。
+MathArena Apex 是 12 道极难题，每道题经常生成 5–9 万 token 的 reasoning。官方口径还要 16 trials。实测 1 trial 的 9 次完成调用约 $0.60 peak，16 trials 预计 $13–16 peak。
 
 它适合压力测试和观察推理边界，不适合作为第一次运行的演示：速度慢、成本高，而且单次 trial 的方差很大。
 
 ## 边界
 
-- tinyMMLU 是 100 题子集，不能替代完整 MMLU 或官方榜单；
-- 1 trial 只用于演示和冒烟；
-- thinking mode 仍会产生输出成本，`limits.output` 是成本上限保护，不是目标长度；
-- 账户余额不足时所有调用返回 402；充值后重跑即可。
+- tinyMMLU 是 100 题子集，不能替代完整 MMLU 或官方榜单。
+- 1 trial 只用于演示和冒烟。
+- thinking mode 仍会产生输出成本，`limits.output` 是成本上限保护，不是目标长度。
+- 账户余额不足时所有调用返回 402。充值后重跑即可。
 
-想看操作步骤，读[评测 tinyMMLU 数据集](/docs/user/tutorials/tiny-mmlu)；想先花不到一美分验证流程，读[低成本冒烟评测](/docs/user/how-to-guides/operate/run-low-cost-smoke)。
+想看操作步骤，读[评测 tinyMMLU 数据集](/docs/user/tutorials/tiny-mmlu)。想先花不到一美分验证流程，读[低成本冒烟评测](/docs/user/how-to-guides/operate/run-low-cost-smoke)。

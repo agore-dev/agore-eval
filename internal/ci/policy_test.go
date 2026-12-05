@@ -110,3 +110,140 @@ func TestPolicyValidation(t *testing.T) {
 		}
 	}
 }
+
+func summaryFixture() *report.Summary {
+	return &report.Summary{
+		Total: report.Totals{PassRate: 0.7, PassAtK: 0.8, PassHatK: 0.6, MeanScore: 0.7},
+		Cells: []report.CellSummary{
+			{
+				CellLabel: "agent=a model=m",
+				Totals:    report.Totals{PassRate: 0.5, MeanScore: 0.8},
+				Scorers:   map[string]report.ScorerSummary{"unit_test": {Count: 2, Mean: 0.8}},
+			},
+			{
+				CellLabel: "agent=b model=m",
+				Totals:    report.Totals{PassRate: 0.9, MeanScore: 0.6},
+				Scorers:   map[string]report.ScorerSummary{"unit_test": {Count: 2, Mean: 0.6}},
+			},
+		},
+	}
+}
+
+func TestEvaluateSummaryCellFilter(t *testing.T) {
+	path := writePolicy(t, `
+version: 1
+rules:
+  - metric: pass_rate
+    cell: agent=b
+    op: ">="
+    value: 0.85
+  - metric: pass_rate
+    cell: agent=a
+    op: ">="
+    value: 0.85
+`)
+	p, err := LoadPolicy(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := EvaluateSummary(p, summaryFixture())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Passed || len(result.Violations) != 1 || result.Violations[0].Rule.Cell != "agent=a" {
+		t.Fatalf("result = %+v", result)
+	}
+	if result.Violations[0].Actual != 0.5 {
+		t.Fatalf("actual = %v", result.Violations[0].Actual)
+	}
+}
+
+func TestEvaluateSummaryScorerMetric(t *testing.T) {
+	path := writePolicy(t, `
+version: 1
+rules:
+  - metric: scorer.unit_test
+    op: ">="
+    value: 0.65
+`)
+	p, err := LoadPolicy(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := EvaluateSummary(p, summaryFixture())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !result.Passed {
+		t.Fatalf("average scorer metric should pass: %+v", result)
+	}
+
+	path = writePolicy(t, `
+version: 1
+rules:
+  - metric: scorer.unit_test
+    cell: agent=a
+    op: ">="
+    value: 0.75
+`)
+	p, err = LoadPolicy(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err = EvaluateSummary(p, summaryFixture())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !result.Passed {
+		t.Fatalf("cell scorer metric should pass: %+v", result)
+	}
+}
+
+func TestEvaluateSummaryThresholdScales(t *testing.T) {
+	cases := []struct {
+		metric string
+		value  float64
+		pass   bool
+	}{
+		{"mean_score", 0.65, true},
+		{"mean_score", 65.0, true},
+		{"mean_score", 75.0, false},
+		{"scorer.unit_test", 0.65, true},
+		{"scorer.unit_test", 65.0, true},
+		{"scorer.unit_test", 75.0, false},
+	}
+	for _, tc := range cases {
+		value := tc.value
+		p := &Policy{Rules: []Rule{{Metric: tc.metric, Op: ">=", Value: &value, Level: "error"}}}
+		result, err := EvaluateSummary(p, summaryFixture())
+		if err != nil {
+			t.Fatalf("%s %v: %v", tc.metric, tc.value, err)
+		}
+		if result.Passed != tc.pass {
+			t.Fatalf("%s threshold %v passed=%v, want %v (%+v)", tc.metric, tc.value, result.Passed, tc.pass, result)
+		}
+	}
+}
+
+func TestEvaluateSummaryPassAtK(t *testing.T) {
+	value := 0.8
+	p := &Policy{Rules: []Rule{
+		{Metric: "pass@k", Op: ">=", Value: &value, Level: "error"},
+		{Metric: "pass_hat_k", Op: ">=", Value: &value, Level: "error"},
+	}}
+	result, err := EvaluateSummary(p, summaryFixture())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Passed || len(result.Violations) != 1 || result.Violations[0].Rule.Metric != "pass_hat_k" {
+		t.Fatalf("result = %+v", result)
+	}
+}
+
+func TestEvaluateSummaryMissingCell(t *testing.T) {
+	value := 0.5
+	p := &Policy{Rules: []Rule{{Metric: "pass_rate", Cell: "missing", Op: ">=", Value: &value, Level: "error"}}}
+	if _, err := EvaluateSummary(p, summaryFixture()); err == nil {
+		t.Fatal("missing cell did not fail")
+	}
+}

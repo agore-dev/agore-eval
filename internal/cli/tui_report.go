@@ -143,7 +143,7 @@ func explorerRow(r core.Result) table.Row {
 		r.Cell.Agent,
 		r.Cell.Model,
 		skill,
-		fmt.Sprintf("%.3f", resultMeanScore(r)),
+		fmt.Sprintf("%.1f", resultMeanScore(r)*100),
 		fmt.Sprintf("%d ms", r.Usage.LatencyMS),
 		fmt.Sprintf("$%.4f", r.Usage.CostUSD),
 		fmt.Sprint(r.Trial),
@@ -286,8 +286,8 @@ func exportReport(format string, run *core.Run, summary *report.Summary, results
 
 // resultSummary 生成 case 结果的一段可读文字描述。
 func resultSummary(r core.Result) string {
-	desc := fmt.Sprintf("状态 %s，得分 %.3f，耗时 %d ms，成本 $%.4f。",
-		r.Status, resultMeanScore(r), r.Usage.LatencyMS, r.Usage.CostUSD)
+	desc := fmt.Sprintf("状态 %s，得分 %.1f，耗时 %d ms，成本 $%.4f。",
+		r.Status, resultMeanScore(r)*100, r.Usage.LatencyMS, r.Usage.CostUSD)
 	if r.Answer != "" {
 		desc += fmt.Sprintf(" 抽取答案为 %q。", r.Answer)
 	}

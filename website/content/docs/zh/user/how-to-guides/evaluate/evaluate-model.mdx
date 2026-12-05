@@ -1,10 +1,10 @@
 ---
 title: 评测 Model
-description: 用 Provider/Model 定义或 models.dev 直接评测模型。
+description: 用 models.dev 引用或自定义 Model 直接评测模型。
 icon: Cpu
 ---
 
-评测 Model 时不需要 Agent：只在 Evaluation 中声明 `model` 轴，评测框架（harness）直接调用模型协议。
+评测 Model 时不需要 Agent。只在 Evaluation 中声明 `model` 轴，框架直接调用模型协议。
 
 ## 最小配置
 
@@ -23,16 +23,16 @@ matrix:
   model: [mini]
 ```
 
-## 三种 Model 定义
+## 三种 Model 写法
 
-### 1. 轴上直接写 `provider/model` 简写
+### 1. 轴上直接写 `provider/model`
 
-最省事的方式：在 model 轴直接写 `provider/model`，等价于 `models.dev:provider/model`（详见 [Model 引用简写](/docs/user/reference/runtime/models)）。
+最省事的方式。在 model 轴写 `provider/model`，等价于 `models.dev:provider/model`，详见 [Model 引用](/docs/user/reference/runtime/models)。
 
 ### 2. models.dev 引用
 
 <Callout title="models.dev 是什么" type="info">
-  [models.dev](https://models.dev) 是公开维护的模型信息目录，收录各 provider 的接口地址、上下文与输出上限、价格。评测框架把它的数据缓存到本地；`models show` / `models refresh` 查询与刷新这份目录。
+  [models.dev](https://models.dev) 是公开维护的模型信息目录，收录各 provider 的接口地址、上下文与输出上限、价格。框架把数据缓存到本地，`models show` 与 `models refresh` 查询与刷新这份目录。
 </Callout>
 
 ```yaml
@@ -41,41 +41,35 @@ definitions:
     mini: models.dev:openai/gpt-4o-mini
 ```
 
-Provider 的 base URL、protocol、API key 环境变量、context/output 限制与价格都来自目录缓存，无需手工填写。
+provider 的 base URL、protocol、API key 环境变量、context/output 限制与价格都来自目录缓存，无需手工填写。
 
-### 3. 自定义 Provider + Model
+### 3. 自定义 Model
 
-需要覆盖网关、密钥或价格时，显式定义 Provider 与 Model：
-
-```yaml
-apiVersion: agore-eval/v2
-kind: Provider
-metadata: {name: openai}
-protocol: openai
-base_url: https://api.openai.com/v1
-api_key_env: OPENAI_API_KEY
-```
+需要覆盖网关、密钥或价格时，直接定义 Model：
 
 ```yaml
 apiVersion: agore-eval/v2
 kind: Model
 metadata: {name: gpt-4o-mini}
 provider: openai
+protocol: openai
 id: gpt-4o-mini
+base_url: https://gateway.example/v1
+api_key_env: GATEWAY_KEY
 limits: {context: 128000, output: 16384}
-cost: {input: 0.15, output: 0.60}   # USD / 1M tokens
+cost: {input: 0.15, output: 0.60}
 ```
+
+私有网关只需要同时写 `protocol`、`base_url` 与 `api_key_env`，无需独立定义文件。
 
 ## 解析优先级
 
 字段按以下顺序取值，前者覆盖后者：
 
-1. Model 文件里的显式字段（`base_url`、`protocol`、`api_key_env`、`cost`、`limits`）
-2. Provider 定义
-3. models.dev
-4. 报错
+1. Model 文件中的显式字段：`base_url`、`protocol`、`api_key_env`、`cost`、`limits`、`headers`、`params`
+2. models.dev 目录
 
-因此本地网关可以只覆盖 `base_url` 与 `api_key_env`，其余字段从模型目录继承。
+因此本地网关可以只覆盖 `base_url` 与 `api_key_env`，其余字段从目录继承。
 
 ## 协议
 
@@ -85,11 +79,11 @@ cost: {input: 0.15, output: 0.60}   # USD / 1M tokens
 - `anthropic`
 - `google`
 
-不同协议的请求/响应映射见 [Drivers](/docs/user/reference/runtime/drivers#model-driver)。
+不同协议的请求与响应映射见 [Drivers](/docs/user/reference/runtime/drivers#model-driver)。
 
 ## 矩阵
 
-每个 model 是一个 cell，比较多个模型时，把名称都写进 model 轴：
+每个 Model 是一个测评组合。比较多个模型时，把名称都写进 model 轴：
 
 ```yaml
 base: {benchmark: math}
@@ -97,12 +91,12 @@ matrix:
   model: [mini, claude, gemini]
 ```
 
-注意：没有 Agent 轴时不能使用 `skill`。
+没有 Agent 轴时不能使用 `skill` 或 `mcp`，因为两者都需要挂载到 Agent 的执行环境。
 
 ## 成本
 
-- Model driver 按 `cost.input` / `cost.output`（USD / 1M tokens）计算 `usage.cost_usd`。
-- Scorer 自身的成本（例如 LLM judge）会累加到同一结果的 `cost_usd`。
+- Model driver 按 `cost.input` 与 `cost.output`（USD / 1M tokens）计算 `usage.cost_usd`。
+- 评分器自身的成本（例如 LLM judge）累加到同一结果的 `cost_usd`。
 - 报告中的 `cost_usd` 是矩阵内所有结果之和。
 
 ## 常用命令

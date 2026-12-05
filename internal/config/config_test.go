@@ -47,7 +47,7 @@ apiVersion: agore-eval/v2
 kind: Agent
 metadata: {name: shell}
 driver:
-  type: acp
+  kind: cli
   command: ["sh", "-c", "cat"]
 skills:
   install: .skills
@@ -131,7 +131,7 @@ func TestImplicitModelsDevModel(t *testing.T) {
 apiVersion: agore-eval/v2
 kind: Agent
 metadata: {name: shell}
-driver: {type: acp, command: ["sh", "-c", "cat"]}
+driver: {kind: cli, command: ["sh", "-c", "cat"]}
 `)
 	writeFile(t, dir, "benchmark.yaml", `
 apiVersion: agore-eval/v2
@@ -178,7 +178,7 @@ func TestDataExpansion(t *testing.T) {
 apiVersion: agore-eval/v2
 kind: Agent
 metadata: {name: shell}
-driver: {type: acp, command: ["sh", "-c", "cat"]}
+driver: {kind: cli, command: ["sh", "-c", "cat"]}
 `)
 	writeFile(t, dir, "benchmark.yaml", `
 apiVersion: agore-eval/v2
@@ -373,17 +373,93 @@ metrics: [not_a_metric]
 	}
 }
 
-func TestSkillRequiresInstallAndEnv(t *testing.T) {
+func TestSkillInstallEnvOptional(t *testing.T) {
 	dir, evalPath := minimalFiles(t)
 	writeFile(t, dir, "agent.yaml", `
 apiVersion: agore-eval/v2
 kind: Agent
 metadata: {name: shell}
-driver: {type: acp, command: ["sh", "-c", "cat"]}
+driver: {kind: cli, command: ["sh", "-c", "cat"]}
 skills: {install: .skills}
 `)
-	_, err := Load(evalPath)
-	if err == nil || !strings.Contains(err.Error(), "skills.env") {
+	ld, err := Load(evalPath)
+	if err != nil {
+		t.Fatalf("skills.env should be optional: %v", err)
+	}
+	if got := ld.Agents["shell"].Skills.Env; got != "" {
+		t.Fatalf("skills.env = %q, want empty", got)
+	}
+
+	writeFile(t, dir, "agent.yaml", `
+apiVersion: agore-eval/v2
+kind: Agent
+metadata: {name: shell}
+driver: {kind: cli, command: ["sh", "-c", "cat"]}
+skills: {install: .skills, env: "not a name"}
+`)
+	if _, err := Load(evalPath); err == nil || !strings.Contains(err.Error(), "not a valid environment variable name") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestAgentDriverKind(t *testing.T) {
+	cases := []struct {
+		name string
+		in   AgentDriver
+		want string
+	}{
+		{name: "kind wins", in: AgentDriver{KindField: "cli", Protocol: "builtin", Type: "acp"}, want: "cli"},
+		{name: "protocol alias", in: AgentDriver{Protocol: "builtin", Type: "acp"}, want: "builtin"},
+		{name: "type alias", in: AgentDriver{Type: "builtin"}, want: "builtin"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := tc.in.Kind(); got != tc.want {
+				t.Fatalf("Kind() = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestAgentLimitsTimeoutCompat(t *testing.T) {
+	dir, evalPath := minimalFiles(t)
+	ld, err := Load(evalPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := ld.Agents["shell"].Limits.TimeoutS; got != 300 {
+		t.Fatalf("default TimeoutS = %d, want 300", got)
+	}
+
+	writeFile(t, dir, "agent.yaml", `
+apiVersion: agore-eval/v2
+kind: Agent
+metadata: {name: shell}
+driver: {kind: cli, command: ["sh", "-c", "cat"]}
+skills:
+  install: .skills
+  env: SKILL_DIR
+limits: {wall_clock_s: 600}
+`)
+	ld, err = Load(evalPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := ld.Agents["shell"].Limits.TimeoutS; got != 600 {
+		t.Fatalf("backfilled TimeoutS = %d, want 600", got)
+	}
+
+	writeFile(t, dir, "agent.yaml", `
+apiVersion: agore-eval/v2
+kind: Agent
+metadata: {name: shell}
+driver: {kind: cli}
+skills:
+  install: .skills
+  env: SKILL_DIR
+`)
+	_, err = Load(evalPath)
+	if err == nil || !strings.Contains(err.Error(), "driver.command is required") {
 		t.Fatalf("err = %v", err)
 	}
 }
@@ -698,6 +774,364 @@ func mustRead(t *testing.T, path string) []byte {
 	return b
 }
 
+func TestFourAxisMatrix(t *testing.T) {
+	dir, evalPath := minimalFiles(t)
+	writeFile(t, dir, "mcp.yaml", `
+apiVersion: agore-eval/v2
+kind: MCP
+metadata: {name: echo}
+command: ["sh", "-c", "cat"]
+env: {MCP_TOKEN: test}
+lifecycle: session
+`)
+	writeFile(t, dir, "eval.yaml", `
+apiVersion: agore-eval/v2
+kind: Evaluation
+metadata: {name: four-axis}
+definitions:
+  providers: {openai: ./provider.yaml}
+  agents: {shell: ./agent.yaml}
+  models: {m1: ./model.yaml}
+  skills: {pdf: ./skill.yaml}
+  mcps: {echo: ./mcp.yaml}
+  benchmarks: {echo: ./benchmark.yaml}
+base:
+  benchmark: echo
+  agent: shell
+matrix:
+  model: [m1]
+  skill: [none, pdf]
+  mcp: [none, echo]
+`)
+	ld, err := Load(evalPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cells, err := ld.Plan()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cells) != 4 {
+		t.Fatalf("cells = %d, want 4", len(cells))
+	}
+	got := make([]string, 0, len(cells))
+	for _, c := range cells {
+		got = append(got, c.Skill+"/"+c.MCP)
+	}
+	want := []string{"none/none", "none/echo", "pdf/none", "pdf/echo"}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("axes = %v, want %v", got, want)
+		}
+	}
+	if label := cells[1].Label(); !strings.Contains(label, "mcp=echo") {
+		t.Fatalf("label = %q, want mcp=echo", label)
+	}
+	if label := cells[0].Label(); strings.Contains(label, "mcp=") {
+		t.Fatalf("label = %q, want no mcp for none", label)
+	}
+}
+
+func TestSkillDirectoryReference(t *testing.T) {
+	dir, evalPath := minimalFiles(t)
+	writeFile(t, dir, "eval.yaml", `
+apiVersion: agore-eval/v2
+kind: Evaluation
+metadata: {name: dir-skill}
+definitions:
+  providers: {openai: ./provider.yaml}
+  agents: {shell: ./agent.yaml}
+  models: {m1: ./model.yaml}
+  skills: {pdf: ./skills/pdf}
+  benchmarks: {echo: ./benchmark.yaml}
+base:
+  benchmark: echo
+  agent: shell
+matrix:
+  model: [m1]
+  skill: [none, pdf]
+`)
+	ld, err := Load(evalPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := ld.Skills["pdf"]
+	if s == nil {
+		t.Fatal("skill pdf was not loaded")
+	}
+	wantPath := filepath.Join(dir, "skills", "pdf")
+	if s.Kind != "Skill" || s.Metadata.Name != "pdf" || s.Path != wantPath || s.SourcePath != wantPath {
+		t.Fatalf("skill = %+v, want path %s", s, wantPath)
+	}
+}
+
+func TestLoadMCPDefinition(t *testing.T) {
+	dir, evalPath := minimalFiles(t)
+	writeFile(t, dir, "mcp.yaml", `
+apiVersion: agore-eval/v2
+kind: MCP
+metadata: {name: echo, description: test}
+command: ["sh", "-c", "cat"]
+env: {MCP_TOKEN: test}
+lifecycle: run
+`)
+	writeFile(t, dir, "eval.yaml", `
+apiVersion: agore-eval/v2
+kind: Evaluation
+metadata: {name: mcp-load}
+definitions:
+  providers: {openai: ./provider.yaml}
+  agents: {shell: ./agent.yaml}
+  models: {m1: ./model.yaml}
+  skills: {pdf: ./skill.yaml}
+  mcps: {echo: ./mcp.yaml}
+  benchmarks: {echo: ./benchmark.yaml}
+base:
+  benchmark: echo
+  agent: shell
+matrix:
+  model: [m1]
+  mcp: [none, echo]
+`)
+	ld, err := Load(evalPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := ld.MCPs["echo"]
+	if m == nil || m.Kind != "MCP" || len(m.Command) != 3 || m.Env["MCP_TOKEN"] != "test" || m.Lifecycle != "run" {
+		t.Fatalf("mcp = %+v", m)
+	}
+	if m.SourcePath != filepath.Join(dir, "mcp.yaml") {
+		t.Fatalf("source path = %q", m.SourcePath)
+	}
+}
+
+func TestMCPValidationErrors(t *testing.T) {
+	cases := []struct {
+		name string
+		body string
+		want string
+	}{
+		{
+			name: "command and url",
+			body: `
+apiVersion: agore-eval/v2
+kind: MCP
+metadata: {name: echo}
+command: ["sh", "-c", "cat"]
+url: https://example.com/mcp
+`,
+			want: "mutually exclusive",
+		},
+		{
+			name: "missing command and url",
+			body: `
+apiVersion: agore-eval/v2
+kind: MCP
+metadata: {name: echo}
+`,
+			want: "command or url is required",
+		},
+		{
+			name: "bad lifecycle",
+			body: `
+apiVersion: agore-eval/v2
+kind: MCP
+metadata: {name: echo}
+command: ["sh", "-c", "cat"]
+lifecycle: forever
+`,
+			want: "lifecycle",
+		},
+		{
+			name: "bad url",
+			body: `
+apiVersion: agore-eval/v2
+kind: MCP
+metadata: {name: echo}
+url: file:///tmp/mcp
+`,
+			want: "http://",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir, _ := minimalFiles(t)
+			writeFile(t, dir, "mcp.yaml", tc.body)
+			evalPath := writeFile(t, dir, "eval.yaml", `
+apiVersion: agore-eval/v2
+kind: Evaluation
+metadata: {name: bad-mcp}
+definitions:
+  agents: {shell: ./agent.yaml}
+  models: {m1: ./model.yaml}
+  skills: {pdf: ./skill.yaml}
+  mcps: {echo: ./mcp.yaml}
+  benchmarks: {echo: ./benchmark.yaml}
+base: {benchmark: echo, agent: shell, model: m1, mcp: echo}
+`)
+			_, err := Load(evalPath)
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("err = %v, want contains %q", err, tc.want)
+			}
+		})
+	}
+}
+
+func TestMCPRequiresAgentAxis(t *testing.T) {
+	dir, evalPath := minimalFiles(t)
+	writeFile(t, dir, "mcp.yaml", `
+apiVersion: agore-eval/v2
+kind: MCP
+metadata: {name: echo}
+command: ["sh", "-c", "cat"]
+`)
+	writeFile(t, dir, "eval.yaml", `
+apiVersion: agore-eval/v2
+kind: Evaluation
+metadata: {name: mcp-no-agent}
+definitions:
+  models: {m1: ./model.yaml}
+  mcps: {echo: ./mcp.yaml}
+  benchmarks: {echo: ./benchmark.yaml}
+base: {benchmark: echo, model: m1, mcp: echo}
+`)
+	_, err := Load(evalPath)
+	if err == nil || !strings.Contains(err.Error(), "requires an agent axis") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestAnswerRegexValidation(t *testing.T) {
+	dir := t.TempDir()
+	path := writeFile(t, dir, "benchmark.yaml", `
+apiVersion: agore-eval/v2
+kind: Benchmark
+metadata: {name: b}
+answer: {extract: regex, pattern: "answer:\\s*([0-9]+)"}
+cases:
+  - id: c
+    input: hi
+scorers:
+  - ref: exact
+`)
+	if _, err := LoadBenchmarkFile(path); err != nil {
+		t.Fatalf("valid regex rejected: %v", err)
+	}
+	writeFile(t, dir, "benchmark.yaml", `
+apiVersion: agore-eval/v2
+kind: Benchmark
+metadata: {name: b}
+answer: {extract: regex}
+cases:
+  - id: c
+    input: hi
+scorers:
+  - ref: exact
+`)
+	if _, err := LoadBenchmarkFile(path); err == nil || !strings.Contains(err.Error(), "answer.pattern is required") {
+		t.Fatalf("err = %v", err)
+	}
+	writeFile(t, dir, "benchmark.yaml", `
+apiVersion: agore-eval/v2
+kind: Benchmark
+metadata: {name: b}
+answer: {extract: regex, pattern: "("}
+cases:
+  - id: c
+    input: hi
+scorers:
+  - ref: exact
+`)
+	if _, err := LoadBenchmarkFile(path); err == nil || !strings.Contains(err.Error(), "not a valid regular expression") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestDuplicateScorerIDsRejected(t *testing.T) {
+	dir := t.TempDir()
+	path := writeFile(t, dir, "benchmark.yaml", `
+apiVersion: agore-eval/v2
+kind: Benchmark
+metadata: {name: b}
+cases:
+  - id: c
+    input: hi
+scorers:
+  - ref: exact
+  - ref: exact
+`)
+	if _, err := LoadBenchmarkFile(path); err == nil || !strings.Contains(err.Error(), "duplicate scorer id") {
+		t.Fatalf("err = %v", err)
+	}
+	writeFile(t, dir, "benchmark.yaml", `
+apiVersion: agore-eval/v2
+kind: Benchmark
+metadata: {name: b}
+cases:
+  - id: c
+    input: hi
+scorers:
+  - {id: short, ref: exact}
+  - id: long
+    ref: contains
+    args: {text: hi}
+`)
+	if _, err := LoadBenchmarkFile(path); err != nil {
+		t.Fatalf("explicit ids rejected: %v", err)
+	}
+}
+
+func TestModelParamsWithoutProvider(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "model.yaml", `
+apiVersion: agore-eval/v2
+kind: Model
+metadata: {name: custom}
+protocol: openai
+base_url: https://api.example/v1
+id: custom-model
+params: {temperature: 0.25, max_tokens: 512}
+`)
+	writeFile(t, dir, "benchmark.yaml", `
+apiVersion: agore-eval/v2
+kind: Benchmark
+metadata: {name: b}
+cases:
+  - id: c
+    input: hi
+scorers:
+  - ref: exact
+`)
+	evalPath := writeFile(t, dir, "eval.yaml", `
+apiVersion: agore-eval/v2
+kind: Evaluation
+metadata: {name: custom}
+definitions:
+  models: {custom: ./model.yaml}
+  benchmarks: {b: ./benchmark.yaml}
+base: {benchmark: b, model: custom}
+`)
+	ld, err := Load(evalPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := ld.Models["custom"]
+	if m.Params.Temperature == nil || *m.Params.Temperature != 0.25 || m.Params.MaxTokens != 512 {
+		t.Fatalf("params = %+v", m.Params)
+	}
+
+	writeFile(t, dir, "model.yaml", `
+apiVersion: agore-eval/v2
+kind: Model
+metadata: {name: custom}
+id: custom-model
+`)
+	if _, err := Load(evalPath); err == nil || !strings.Contains(err.Error(), "provider is required unless protocol and base_url") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
 func TestLetterTemplate(t *testing.T) {
 	got, err := Render("{{ letter 3 }}", TemplateData{})
 	if err != nil {
@@ -705,5 +1139,44 @@ func TestLetterTemplate(t *testing.T) {
 	}
 	if got != "D" {
 		t.Fatalf("letter = %q, want D", got)
+	}
+}
+
+func TestScorerMetricValidation(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		metrics string
+		wantErr string
+	}{
+		{name: "known scorer", metrics: "scorer.unit_test"},
+		{name: "missing scorer", metrics: "scorer.missing", wantErr: "unknown scorer"},
+		{name: "pass at k", metrics: "pass@k, pass^k, pass_rate"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir, evalPath := minimalFiles(t)
+			writeFile(t, dir, "benchmark.yaml", `
+apiVersion: agore-eval/v2
+kind: Benchmark
+metadata: {name: echo}
+cases:
+  - id: hello
+    input: hello
+scorers:
+  - id: unit_test
+    ref: exact
+    args: {value: hello}
+metrics: [`+tc.metrics+`]
+`)
+			_, err := Load(evalPath)
+			if tc.wantErr == "" {
+				if err != nil {
+					t.Fatalf("load: %v", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("err = %v, want contains %q", err, tc.wantErr)
+			}
+		})
 	}
 }

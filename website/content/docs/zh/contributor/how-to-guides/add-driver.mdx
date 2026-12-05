@@ -1,10 +1,10 @@
 ---
 title: 新增 Driver
-description: 在 internal/drivers 增加一种 Agent 执行方式。
+description: 在 internal/drivers 增加一种执行方式。
 icon: Plug
 ---
 
-新增一种 Agent 执行方式分为五步：实现接口、注册、遵守约定、补配置校验、写测试。
+新增一种执行方式分为五步：实现接口、注册、遵守约定、补配置校验、写测试。
 
 ## 1. 实现接口
 
@@ -17,37 +17,39 @@ type Driver interface {
 }
 ```
 
-`Context` 提供 case、workspace、command、env、timeout、model target 与 session 记录回调。
+`Context` 提供 case、workspace、command、env、timeout、model target、session 记录回调与 MCP Gateway 端点。
 
 ## 2. 注册
 
-在 `New` 的 switch 里增加分支：
+在 `drivers.New` 的 switch 里增加分支：
 
 ```go
 case "mykind":
     return MyKind{}, nil
 ```
 
-注意 `builtin` 不经过 `drivers.New` 注册：`internal/agentsession` 把它分派给 `internal/agentruntime`。`drivers.New` 负责 `acp`、`model`。
+`builtin` 不经过 `drivers.New` 注册。`internal/agentsession` 把它分派给 `internal/agentruntime`。`drivers.New` 当前负责 `model` 与 `cli`。
 
 ## 3. 约定
 
-- 不要修改 workspace 之外的文件。
-- 非零退出、超时与上游错误写入 `Outcome.Error`；只有 harness 自身的错误才作为 Go error 返回。
-- 用 `rc.record(...)` / `rc.recordPayload(...)` 写 session records；records 供报告与 `trajectory` scorer 使用。
+- 不修改 workspace 之外的文件。
+- 非零退出、超时与上游错误写入 `Outcome.Error`。只有 harness 自身的错误才作为 Go error 返回。
+- 用 `rc.Record` 与 `rc.recordPayload` 写 session records。records 供报告与 `trajectory` 评分器使用。
 - 用 `MergeEnv` 叠加环境变量，保留父进程环境。
-- 设置 `Usage.LatencyMS`；如果知道 token/成本也一并填写。
+- 设置 `Usage.LatencyMS`。知道 token 与成本时一并填写。
+- 需要模型流量录制时复用 `internal/planes/llmproxy`，不要在 driver 内重新实现代理。
 
 ## 4. 配置
 
 在 `internal/config/config.go` 的 `AgentDriver` 增加字段，并在 `validateAgents` 中校验：
 
-- `acp` 需要 `command`。
-- `sandbox: docker` 还需要 `image`，且只适用于 `acp`。
+- Agent driver 目前只接受 `builtin` 与 `cli`。
+- `cli` 需要 `driver.command`。
+- 新增 kind 时同步 `runner.target` 的分派逻辑与 `agent session` 的选择逻辑。
 
 ## 5. 测试
 
-在 `internal/drivers` 加表驱动测试；涉及网络时用 `httptest`，涉及进程时用 `sh` 并跳过 Windows：
+在 `internal/drivers` 加表驱动测试。涉及网络时用 `httptest`，涉及进程时用 `sh` 并跳过 Windows：
 
 ```go
 if runtime.GOOS == "windows" {

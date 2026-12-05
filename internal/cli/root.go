@@ -92,15 +92,14 @@ func outDir(cmd *cobra.Command) string {
 
 func newEvalCmd() *cobra.Command {
 	var (
-		concurrency    int
-		trials         int
-		filter         string
-		limit          int
-		replay         string
-		replayProtocol bool
-		offline        bool
-		keepWorkspace  bool
-		quiet          bool
+		concurrency   int
+		trials        int
+		filter        string
+		limit         int
+		replay        string
+		offline       bool
+		keepWorkspace bool
+		quiet         bool
 	)
 	cmd := &cobra.Command{
 		Use:   "eval <evaluation.yaml>",
@@ -189,7 +188,6 @@ func newEvalCmd() *cobra.Command {
 	cmd.Flags().StringVar(&filter, "filter", "", "only run cases whose id or tags match this regexp")
 	cmd.Flags().IntVar(&limit, "limit", 0, "run only the first N cases after filtering (smoke tests only)")
 	cmd.Flags().StringVar(&replay, "replay", "", "replay recorded results from a run instead of executing agents")
-	cmd.Flags().BoolVar(&replayProtocol, "replay-protocol", false, "replay the recorded ACP protocol instead of semantic results")
 	cmd.Flags().BoolVar(&offline, "offline", false, "use only the cached models.dev catalog")
 	cmd.Flags().BoolVar(&keepWorkspace, "keep-workspace", false, "keep case workspaces after the run")
 	cmd.Flags().BoolVar(&quiet, "quiet", false, "suppress per-result progress lines")
@@ -250,10 +248,15 @@ definitions:
     mock: ./model-mock.yaml
   benchmarks:
     first: ./benchmark.yaml
+  # Optional axes:
+  #   skills: {pdf: ./skills/pdf}   # a directory that contains SKILL.md
+  #   mcps: {echo: ./mcp.yaml}      # a local stdio or remote HTTP MCP server
 base:
   benchmark: first
   agent: agore-eval
   model: mock
+  # skill: pdf
+  # mcp: echo
 trials: 1
 `
 
@@ -263,14 +266,18 @@ metadata:
   name: agore-eval
   description: Built-in benchmark agent
 driver:
-  type: builtin
+  kind: builtin
   instruction: |
     You are an evaluation agent. Work only in the workspace.
     Use tools when needed. When finished, output the final answer only.
   tools: [read_file, write_file, list_dir]
-  temperature: 0
+# Set these only when the evaluation uses the skill or mcp axis:
+# skills:
+#   install: .agore-eval/skills
+# mcp:
+#   config: .mcp.json
 limits:
-  wall_clock_s: 120
+  timeout_s: 120
   max_steps: 10
 `
 
@@ -280,6 +287,8 @@ metadata:
   name: mock
   description: Scripted model used by the zero-key starter evaluation
 protocol: mock
+params:
+  temperature: 0
 mock:
   - tool: list_dir
     args:
@@ -667,13 +676,13 @@ func printSummary(w io.Writer, s *report.Summary) {
 	for _, c := range s.Cells {
 		row := []string{c.CellLabel, fmt.Sprintf("%d", c.Totals.Results)}
 		for _, m := range s.Metrics {
-			row = append(row, report.MetricValue(m, c.Totals))
+			row = append(row, report.CellMetricValue(m, c))
 		}
 		table.Row(row...)
 	}
 	footer := []string{"TOTAL", fmt.Sprintf("%d", s.Total.Results)}
 	for _, m := range s.Metrics {
-		footer = append(footer, report.MetricValue(m, s.Total))
+		footer = append(footer, report.MetricValue(m, s))
 	}
 	table.Footer(footer...)
 	fmt.Fprintln(w, table.Render())

@@ -78,11 +78,11 @@ func (d *detailState) cellSummaryBody(w, h int) string {
 		global[3][1] = fmt.Sprintf("%d ms", gLatency/int64(gResults))
 	}
 	if gScored > 0 {
-		global[1][1] = fmt.Sprintf("%.3f", gScoreSum/float64(gScored))
+		global[1][1] = fmt.Sprintf("%.1f", gScoreSum/float64(gScored)*100)
 	}
 	cell := [][2]string{
 		{"pass_rate", fmt.Sprintf("%.1f%%", t.PassRate*100)},
-		{"mean_score", fmt.Sprintf("%.3f", t.MeanScore)},
+		{"mean_score", fmt.Sprintf("%.1f", t.MeanScore*100)},
 		{"cost/result", fmt.Sprintf("$%.4f", t.CostUSD/float64(max(1, t.Results)))},
 		{"latency", fmt.Sprintf("%d ms", t.LatencyMS/int64(max(1, t.Results)))},
 	}
@@ -106,7 +106,7 @@ func (d *detailState) cellScoreRows() []table.Row {
 		rows = append(rows, table.Row{
 			name,
 			fmt.Sprint(ss.Count),
-			fmt.Sprintf("%.3f", ss.Mean),
+			fmt.Sprintf("%.1f", ss.Mean*100),
 			fmt.Sprintf("%.1f%%", ss.PassRate*100),
 			fmt.Sprint(ss.Errors),
 		})
@@ -132,7 +132,7 @@ func (d *detailState) cellScoreDetail(w, h int) string {
 			if sc.GraderID != name || sc.Label == "pass" {
 				continue
 			}
-			fails = append(fails, fmt.Sprintf("%s · trial %d · %.3f", r.CaseID, r.Trial, sc.Value))
+			fails = append(fails, fmt.Sprintf("%s · trial %d · %.1f", r.CaseID, r.Trial, sc.Value*100))
 		}
 	}
 	var b strings.Builder

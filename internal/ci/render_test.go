@@ -29,6 +29,7 @@ func TestRenderComment(t *testing.T) {
 		"<!-- agore-eval-report:v1 -->",
 		"## Agore Eval",
 		"pass_rate",
+		"50.0",
 		"case-2",
 		"answer mismatch",
 		"[Run 详情](https://example/run)",

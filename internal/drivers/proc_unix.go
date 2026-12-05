@@ -4,16 +4,16 @@ package drivers
 
 import (
 	"os/exec"
-	"syscall"
+
+	"github.com/agore-dev/agore-eval/internal/procgroup"
 )
 
+// configureProcessGroup is kept as a thin wrapper so existing driver code and
+// tests share one process-group implementation with internal/planes/mcpgateway.
 func configureProcessGroup(cmd *exec.Cmd) {
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	procgroup.Configure(cmd)
 }
 
 func killProcessGroup(cmd *exec.Cmd) error {
-	if cmd.Process == nil {
-		return nil
-	}
-	return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+	return procgroup.Kill(cmd)
 }

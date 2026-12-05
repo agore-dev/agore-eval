@@ -34,3 +34,28 @@ func TestExtract(t *testing.T) {
 		})
 	}
 }
+
+func TestExtractWithPattern(t *testing.T) {
+	tests := []struct {
+		name     string
+		extract  string
+		fallback string
+		pattern  string
+		text     string
+		want     string
+	}{
+		{"capture group", "regex", "", `answer:\s*([0-9]+)`, "The answer: 42", "42"},
+		{"full match", "regex", "", `[0-9]+`, "The answer is 4049", "4049"},
+		{"no match", "regex", "", `answer:\s*([0-9]+)`, "nothing here", ""},
+		{"fallback", "regex", "last_integer", `answer:\s*([0-9]+)`, "value 9", "9"},
+		{"invalid pattern", "regex", "", `(`, "anything", ""},
+		{"empty pattern", "regex", "", "", "anything", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := ExtractWithPattern(tt.extract, tt.fallback, tt.pattern, tt.text); got != tt.want {
+				t.Fatalf("ExtractWithPattern(%q, %q, %q, %q) = %q, want %q", tt.extract, tt.fallback, tt.pattern, tt.text, got, tt.want)
+			}
+		})
+	}
+}

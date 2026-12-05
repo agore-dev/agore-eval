@@ -1,6 +1,6 @@
 # Agore Eval
 
-黑盒评测 Model 与 Agent：用一个可复用的 Benchmark，把 Agent、Model、Skill 组成矩阵逐格运行，按统一 Scorer 打分，并保存可复现的 run 产物。
+黑盒评测 Agent、Model、Skill 与 MCP：用一个可复用的 Benchmark，把四个轴组成矩阵逐格运行，按统一评分器打分，并保存可复现的评测运行。
 
 ![Agore Eval 终端演示](demo/demo.gif)
 
@@ -14,26 +14,30 @@
 v2 把“怎么测”和“测谁”分开：
 
 - **Benchmark**：`data + cases + scorers + metrics`，只描述评测协议，不绑定执行主体。
-- **Evaluation**：用 `base` 固定轴、`matrix` 声明变量轴；轴只有 `agent`、`model`、`skill`，`base.benchmark` 固定。
-- **执行路径**：有 `agent` 轴时由 Agent 执行，否则由 Model 执行；`skill` 不是 `none` 时必须配置 Agent。
-- **定义复用**：`definitions` 引用 `Provider`、`Agent`、`Model`、`Skill`、`Benchmark` 文件；Model/Provider 也可直接引用 `models.dev:provider/model`。
+- **Evaluation**：用 `base` 固定轴、`matrix` 声明变量轴。轴有 `agent`、`model`、`skill`、`mcp`，`base.benchmark` 固定。
+- **执行路径**：有 `agent` 轴时由 Agent 执行，否则由 Model 执行。`skill` 或 `mcp` 不是 `none` 时必须配置 Agent。
+- **五种定义**：Evaluation、Benchmark、Agent、Model、MCP。Skill 直接指向包含 `SKILL.md` 的目录。
+- **双驱动**：Agent 支持 `builtin` 内置循环与 `cli` 外部命令行 Agent。
+- **双网关**：LLM Proxy 录制 `cli` Agent 的模型流量并执行实时预算熔断。MCP Gateway 托管 stdio 与 HTTP Server 并录制工具调用。
 
 ```yaml
 apiVersion: agore-eval/v2
 kind: Evaluation
 metadata:
-  name: pdf-skill-matrix
+  name: mcp-skill-matrix
 definitions:
-  agents: {pi: ./agent-pi.yaml}
+  agents: {solver: ./agent.yaml}
   models: {mini: models.dev:openai/gpt-4o-mini}
-  skills: {pdf: ./skill-pdf.yaml}
-  benchmarks: {pdf-tasks: ./benchmark.yaml}
+  skills: {pdf: ./skills/pdf}
+  mcps: {memory: ./mcp.yaml}
+  benchmarks: {tasks: ./benchmark.yaml}
 base:
-  benchmark: pdf-tasks
-  agent: pi
+  benchmark: tasks
+  agent: solver
 matrix:
   model: [mini]
   skill: [none, pdf]
+  mcp: [none, memory]
 trials: 1
 ```
 
@@ -50,9 +54,9 @@ agore-eval eval eval.yaml
 agore-eval report latest
 ```
 
-`init` 在当前目录生成 `eval.yaml`、`agent-builtin.yaml`、`model-mock.yaml`、`benchmark.yaml`：默认 Agent 是内置的 `agore-eval`，默认模型是脚本化 `mock`。它走完整的 Agent 循环（prompt → LLM → tool call → tool result → final），但不需要 API Key 或外部 Agent。`eval` 会把 run 写到 `runs/<run-id>/`：`run.json`、`results.jsonl`、`sessions/`、`summary.json`、`report.md`；完整会话与 workspace 在 `sessions/<session-id>/`。
+`init` 在当前目录生成 `eval.yaml`、`agent-builtin.yaml`、`model-mock.yaml` 与 `benchmark.yaml`。默认 Agent 是内置的 `agore-eval`，默认模型是脚本化 `mock`。它走完整的 Agent 循环（prompt → LLM → tool call → tool result → final），但不需要 API Key 或外部 Agent。
 
-更多可运行示例见下文[示例](#示例)；完整上手路径见[用户教程](website/content/docs/zh/user/tutorials/first-eval.mdx)。
+更多可运行示例见下文[示例](#示例)。完整上手路径见[用户教程](website/content/docs/zh/user/tutorials/first-eval.mdx)。
 
 ## CLI
 
@@ -65,47 +69,53 @@ agore-eval
 ├── ci
 │   ├── gate [run]                        # 按 gate policy 判定并上报 Check Run
 │   └── comment [run]                     # 创建或更新 PR 评论
+├── benchmark
+│   └── sync [--offline] [--apply] <ref>  # 检查或封存版本锁定
 ├── models
 │   ├── show [query] [--provider ID] [--limit N]
 │   └── refresh
 └── version
 ```
 
-全局参数：`--out runs`、`--no-color`。`eval` 即使有 case 失败也以 0 退出；CI 判定交给 `ci gate`。执行层错误退出 1，参数/配置错误退出 2。
+全局参数：`--out` 与 `--no-color`。`eval` 即使有 case 失败也以 0 退出，CI 判定交给 `ci gate`。执行层错误退出 1，参数或配置错误退出 2。
 
 ## 内置能力
 
-- **Drivers**：`acp` 多轮协议、`builtin` 内置 Agent；Docker 是可选 sandbox。评测 Model 使用独立的 `model` 路径。
-- **内置 Agent**：`agore-eval`，支持 workspace 文件工具与 Skill；首次脚手架使用 `mock` 模型。
-- **Model 协议**：OpenAI（含兼容端点）、Anthropic Messages、Google Generative Language。
-- **Model 解析优先级**：显式 Model 字段 → Provider 定义 → models.dev → 报错。
-- **Scorers**：exact、contains、regex、file_exists、file_contains、file_equals、command、trajectory、max_usd、max_steps、max_latency、llm_judge。
-- **数据驱动**：本地 JSONL 或 HuggingFace datasets-server；`{{ .Row }}` / `{{ .RowIndex }}` 展开成 cases。
-- **模板**：Agent `driver.command`/`driver.env` 与 Scorer `args` 支持 `{{ .Case }}`、`{{ .Model }}`、`{{ .Skill }}`、`{{ .Cell }}` 等上下文。
-- **报告**：Markdown、HTML、JSON、JUnit；`summary.json` 可直接被脚本消费。
-- **models.dev**：`models refresh` / `models show`，缓存 24 小时，离线可复用。
+- **Agent drivers**：`builtin` 内置 Agent 与 `cli` 外部命令行 Agent。
+- **LLM Proxy**：录制 `cli` Agent 的模型请求、响应、工具调用与用量，实时执行 `max_steps` 与 `max_usd`。
+- **MCP Gateway**：stdio 与 HTTP MCP Server 统一暴露为本地 HTTP 端点，支持 `session` 与 `run` 生命周期。
+- **Model 协议**：OpenAI（含兼容端点）、Anthropic Messages、Google Generative Language 与 mock。
+- **Model 解析优先级**：Model 显式字段 → models.dev → 报错。
+- **Scorers**：`exact`、`regex`、`file`、`trajectory`、`llm_judge`、`command`。`trajectory` 支持子集参数匹配、`$contains:`、`$regex:` 与 `forbidden`。
+- **Metrics**：`pass_rate`、`pass@k`、`pass^k`、`mean_score`、`cost_usd`、`latency_ms`、`error_rate` 与 `scorer.<id>`。展示层使用 100 分制。
+- **数据驱动**：本地 JSONL 或 HuggingFace datasets-server，`{{ .Row }}` / `{{ .RowIndex }}` 展开成 cases。
+- **模板**：Agent `driver.command`、`driver.env` 与 Scorer `args` 支持 `{{ .Case }}`、`{{ .Model }}`、`{{ .Skill }}`、`{{ .MCP }}`、`{{ .Cell }}` 等上下文。
+- **报告**：Markdown、HTML、JSON、JUnit。JSON 保留 `[0,1]` 原始值，供脚本判定。
+- **models.dev**：`models refresh` 与 `models show`，缓存 24 小时，离线可复用。
 
 ## 示例
 
 | 目录 | 内容 |
 |---|---|
-| [`examples/tiny-mmlu`](examples/tiny-mmlu) | **推荐默认演示**：tinyMMLU 100 题，单次约 $0.03 off-peak / $0.06 peak |
-| [`examples/model`](examples/model) | 自定义 Provider/Model，Model 评测 |
+| [`examples/tiny-mmlu`](examples/tiny-mmlu) | **推荐默认演示**：tinyMMLU 100 题，单次约 $0.03 off-peak 或 $0.06 peak |
+| [`examples/model`](examples/model) | 自定义 Model 与内联网关参数，Model 评测 |
 | [`examples/data`](examples/data) | 本地 JSONL 展开 cases |
-| [`examples/skill`](examples/skill) | Skill 安装与 `SKILL_DIR` 注入 |
+| [`examples/skill`](examples/skill) | Skill 目录安装与 `SKILL_DIR` 注入 |
+| [`examples/mcp`](examples/mcp) | stdio MCP Server、跨轮次记忆与 MCP 工具轨迹 |
 | [`examples/trajectory`](examples/trajectory) | 多轮 case + 工具轨迹匹配，零成本 |
+| [`examples/workspace`](examples/workspace) | 文件 workspace 与轨迹匹配 |
 | [`examples/matharena-apex`](examples/matharena-apex) | MathArena Apex 2025：12 道极难题 |
 
 ## 从源码开发
 
-所有工程命令经根目录 `./dx` 执行；工具链由 [mise](https://mise.jdx.dev) 按 `mise.toml` 供给。
+所有工程命令经根目录 `./dx` 执行。工具链由 [mise](https://mise.jdx.dev) 按 `mise.toml` 供给。
 
 ```bash
 curl https://mise.run | sh
 
 ./dx build
 ./dx inspect examples/trajectory/eval.yaml
-./dx eval examples/trajectory/eval.yaml
+./dx eval examples/mcp/eval.yaml
 ./dx report latest
 ./dx models show openai
 ./dx check          # vet + test + build

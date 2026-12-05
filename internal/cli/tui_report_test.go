@@ -82,3 +82,18 @@ func TestLayoutWidthsHidesSidebarWhenNarrow(t *testing.T) {
 		t.Fatalf("wide layout = %d/%d/%v", main, side, show)
 	}
 }
+
+func TestResultDisplayScale(t *testing.T) {
+	r := core.Result{
+		CaseID: "case-1",
+		Status: core.StatusPassed,
+		Scores: []core.Score{{GraderID: "exact", Value: 0.656, Label: "pass", Status: "scored"}},
+	}
+	row := explorerRow(r)
+	if row[5] != "65.6" {
+		t.Fatalf("explorer mean = %q, want 65.6", row[5])
+	}
+	if summary := resultSummary(r); !strings.Contains(summary, "得分 65.6") {
+		t.Fatalf("result summary = %q", summary)
+	}
+}

@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/agore-dev/agore-eval/internal/core"
@@ -227,18 +228,71 @@ func matchAnyOrder(expected []core.ExpectedToolCall, actual []core.ToolCall, ign
 }
 
 func callEqual(expected core.ExpectedToolCall, actual core.ToolCall, ignoreArgs bool) bool {
-	if expected.Tool != actual.Name {
+	if !ToolNameMatches(expected.Tool, actual.Name) {
 		return false
 	}
 	if ignoreArgs {
 		return true
 	}
-	return equalJSON(expected.Args, actual.Args)
+	return matchArgs(expected.Args, actual.Args)
 }
 
-func equalJSON(a, b map[string]any) bool {
-	ab, errA := canonicalJSON(a)
-	bb, errB := canonicalJSON(b)
+// ToolNameMatches reports whether an expected tool name refers to the actual
+// call. A bare name such as "query" matches both the bare tool and any MCP
+// tool with the same leaf name ("mcp:<server>/query"). A qualified name such as
+// "mcp:sqlite/query" only matches that MCP tool.
+func ToolNameMatches(expected, actual string) bool {
+	expected = strings.TrimSpace(expected)
+	if expected == actual {
+		return true
+	}
+	if expected == "" || strings.HasPrefix(expected, "mcp:") || strings.Contains(expected, "/") {
+		return false
+	}
+	_, leaf, ok := splitMCPTool(actual)
+	return ok && leaf == expected
+}
+
+func splitMCPTool(name string) (server, tool string, ok bool) {
+	rest := strings.TrimPrefix(name, "mcp:")
+	if rest == name {
+		return "", "", false
+	}
+	parts := strings.SplitN(rest, "/", 2)
+	if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
+		return "", "", false
+	}
+	return parts[0], parts[1], true
+}
+
+// matchArgs applies subset matching: every expected key must be present in the
+// actual arguments and satisfy its matcher, while extra actual keys are
+// ignored. An empty expectation matches any arguments.
+func matchArgs(expected, actual map[string]any) bool {
+	for key, want := range expected {
+		got, ok := actual[key]
+		if !ok || !matchArgValue(want, got) {
+			return false
+		}
+	}
+	return true
+}
+
+func matchArgValue(expected, actual any) bool {
+	if op, ok := expected.(string); ok {
+		switch {
+		case strings.HasPrefix(op, "$contains:"):
+			return strings.Contains(fmt.Sprint(actual), strings.TrimPrefix(op, "$contains:"))
+		case strings.HasPrefix(op, "$regex:"):
+			re, err := regexp.Compile(strings.TrimPrefix(op, "$regex:"))
+			if err != nil {
+				return false
+			}
+			return re.MatchString(fmt.Sprint(actual))
+		}
+	}
+	ab, errA := canonicalJSON(expected)
+	bb, errB := canonicalJSON(actual)
 	if errA != nil || errB != nil {
 		return false
 	}

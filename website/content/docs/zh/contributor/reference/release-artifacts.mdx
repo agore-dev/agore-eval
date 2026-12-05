@@ -15,7 +15,7 @@ icon: Package
 | OS | `darwin`、`linux`、`windows` |
 | Arch | `amd64`、`arm64` |
 | CGO | `0` |
-| 归档 | `tar.gz`；Windows 为 `zip` |
+| 归档 | `tar.gz`。Windows 为 `zip` |
 
 主程序：`./cmd/agore-eval`，产物名 `agore-eval`。
 
@@ -48,4 +48,4 @@ cosign verify-blob --signature checksums.txt.sig \
 
 ## Changelog
 
-goreleaser 的 changelog 按提交排序，并排除 `docs:`、`test:`、`chore:`、`copy:`、`ci:` 前缀；其余提交进入 Release notes。
+goreleaser 的 changelog 按提交排序，并排除 `docs:`、`test:`、`chore:`、`copy:`、`ci:` 前缀。其余提交进入 Release notes。

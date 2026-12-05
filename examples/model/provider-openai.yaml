@@ -1,7 +1,0 @@
-apiVersion: agore-eval/v2
-kind: Provider
-metadata:
-  name: openai
-protocol: openai
-base_url: https://api.openai.com/v1
-api_key_env: OPENAI_API_KEY

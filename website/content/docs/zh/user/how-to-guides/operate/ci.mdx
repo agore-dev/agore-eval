@@ -4,11 +4,11 @@ description: 用 ci gate 与 ci comment 把评测接入流水线。
 icon: GitBranch
 ---
 
-`eval` 只记录评测结果，不因 case 失败而改变退出码。CI 的判定与 PR 反馈由两个显式命令承担：
+`eval` 只记录评测结果，不因评测用例失败而改变退出码。CI 的判定与 PR 反馈由两个显式命令承担：
 
 ```text
-ci gate     读取 run 与 policy，输出问题，并在 GitHub Actions 中更新 Check Run
-ci comment  读取 run，在 GitHub Actions 中创建或更新 PR 评论
+ci gate     读取评测运行与 policy，输出问题，并在 GitHub Actions 中更新 Check Run
+ci comment  读取评测运行，在 GitHub Actions 中创建或更新 PR 评论
 ```
 
 这样评测记录保持客观，流水线策略由仓库自行定义。
@@ -35,22 +35,22 @@ GitHub Actions 中，存在 token 时上报 Check Run 与 PR 评论。其它环�
 
 | 命令 | 码 | 含义 |
 |---|---|---|
-| `eval` | `0` | run 完成，即使存在 failed 或 error |
-| `eval` | `1` | 执行层错误，或 benchmark drift |
-| `eval` | `2` | 参数或配置错误 |
-| `ci gate` | `0` | 全部规则通过 |
-| `ci gate` | `1` | 存在 error 级规则违规 |
-| `ci gate` | `2` | run、policy 或 API 配置错误 |
+| `eval` | `0` | 评测运行完成，即使存在 failed 或 error。 |
+| `eval` | `1` | 执行层错误，或 benchmark drift。 |
+| `eval` | `2` | 参数或配置错误。 |
+| `ci gate` | `0` | 全部规则通过。 |
+| `ci gate` | `1` | 存在 error 级规则违规。 |
+| `ci gate` | `2` | 评测运行、policy 或 API 配置错误。 |
 
 ## ci gate
 
 ```bash
-agore-eval ci gate --runs-dir runs --policy .agore/gate.yaml
+agore-eval ci gate --policy .agore/gate.yaml
 ```
 
 默认行为：
 
-- `--runs-dir` 来自全局 `--out`，默认 `runs`。
+- `--runs-dir` 来自全局 `--out`。
 - `--policy` 默认 `.agore/gate.yaml`。
 - 自动识别运行环境，读取对应的仓库、修订与 PR。
 - GitHub Actions 中创建 Check Run 并更新为 completed。
@@ -76,30 +76,38 @@ rules:
     level: error
     message: 通过率低于 90%
 
-  - metric: latency_ms
-    op: "<="
-    value: 3000
+  - metric: pass@k
+    op: ">="
+    value: 0.8
     level: warning
+
+  - metric: mean_score
+    op: ">="
+    value: 65.0
+    level: error
+
+  - metric: scorer.unit-test
+    op: ">="
+    value: 0.8
+    level: error
+    cell: agent=solver model=mini
 ```
 
-指标来自 run summary：
+指标来自评测运行的聚合摘要：
 
 - `results`、`passed`、`failed`、`errors`、`skipped`
-- `pass_rate`、`error_rate`、`mean_score`
+- `pass_rate`、`pass@k`、`pass^k`、`error_rate`、`mean_score`
 - `cost_usd`、`latency_ms`
+- `scorer.<id>`
+
+`cell` 可选，按测评组合标签精确匹配，也接受子串匹配。`mean_score` 与 `scorer.<id>` 的阈值同时接受 `[0,1]` 与 100 分制写法，`65.0` 与 `0.65` 等价。
 
 `level: error` 违规时 conclusion 为 `failure`。`level: warning` 违规时 conclusion 为 `neutral`，不阻塞流水线。
-
-非 GitHub 环境或本地运行时，输出文本与退出码：
-
-```bash
-agore-eval ci gate --runs-dir runs --policy .agore/gate.yaml
-```
 
 需要机器可读结果时使用 JSON：
 
 ```bash
-agore-eval ci gate --runs-dir runs --policy .agore/gate.yaml --format json
+agore-eval ci gate --policy .agore/gate.yaml --format json
 ```
 
 JSON 输出包含 `provider`、`violations` 与 Check Run 信息，适合其它 CI 系统消费。
@@ -107,12 +115,12 @@ JSON 输出包含 `provider`、`violations` 与 Check Run 信息，适合其它 
 ## ci comment
 
 ```bash
-agore-eval ci comment --runs-dir runs
+agore-eval ci comment
 ```
 
 行为：
 
-- 从 run 的 summary 与 results 生成简短 Markdown。
+- 从评测运行的摘要与结果生成简短 Markdown。
 - 通过固定 marker 查找已有评论。
 - 找到时更新，未找到时创建。
 - 自动识别运行环境，GitHub Actions 中解析 PR。
@@ -123,10 +131,10 @@ agore-eval ci comment --runs-dir runs
 本地预览：
 
 ```bash
-agore-eval ci comment --runs-dir runs --output comment.md
+agore-eval ci comment --output comment.md
 ```
 
-评论包含状态、指标、cell 摘要与主要失败 case，不包含完整会话与逐条详情。
+评论包含状态、指标、测评组合摘要与主要失败评测用例，不包含完整会话与逐条详情。
 
 ## GitHub Actions
 
@@ -137,7 +145,7 @@ GitHub Actions 的工作流与权限属于 GitHub 平台行为。模板位于仓
 双工作流模板：
 
 ```text
-agore-eval.yml          pull_request：运行评测并上传 runs/
+agore-eval.yml          pull_request：运行评测并上传评测产物
 agore-eval-report.yml   workflow_run：下载 artifacts，执行 gate 与 comment
 ```
 
@@ -161,11 +169,11 @@ AGORE_EVAL_CI_RUN_URL
 AGORE_EVAL_CI_TOKEN
 ```
 
-需要把结果上报到 GitHub 时，显式传入 `--repo owner/name` 与 token。后续 provider 实现状态上报后，可以复用同一套 gate policy 与报告渲染。
+需要把结果上报到 GitHub 时，显式传入 `--repo owner/name` 与 token。
 
 ## 缓存
 
 - models.dev 目录缓存在用户缓存目录，24 小时内复用。
 - HuggingFace 数据源缓存到用户缓存目录。
 - 本地 JSONL 不缓存。
-- LLM judge 的评分缓存在 `runs/.cache/judge`。
+- LLM judge 的评分缓存跨评测运行复用。

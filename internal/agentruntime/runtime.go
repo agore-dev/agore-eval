@@ -28,6 +28,7 @@ import (
 	"github.com/agore-dev/agore-eval/internal/config"
 	"github.com/agore-dev/agore-eval/internal/core"
 	"github.com/agore-dev/agore-eval/internal/models"
+	"github.com/agore-dev/agore-eval/internal/planes/mcpgateway"
 	"github.com/agore-dev/agore-eval/internal/session"
 )
 
@@ -52,6 +53,12 @@ type Input struct {
 	Timeout    time.Duration
 	Session    *session.Session
 	Record     func(session.Record)
+	// MCPURL, when set, points at the loopback MCP gateway. Its tools are
+	// registered alongside the builtin file and shell tools.
+	MCPURL  string
+	MCPName string
+	// MCP attributes gateway records to the current turn.
+	MCP *mcpgateway.Endpoint
 }
 
 // Run executes the built-in agent and returns its final answer, usage, and
@@ -67,7 +74,7 @@ func Run(ctx context.Context, in Input) (*core.Outcome, error) {
 	if err != nil {
 		return nil, err
 	}
-	tools, err := buildTools(in)
+	tools, err := buildTools(ctx, in)
 	if err != nil {
 		return nil, err
 	}
@@ -150,6 +157,9 @@ func Run(ctx context.Context, in Input) (*core.Outcome, error) {
 
 	for i, input := range inputs {
 		current = i + 1
+		if in.MCP != nil {
+			in.MCP.SetTurn(current)
+		}
 		recordPayload(session.Record{Type: session.TypeMessage, Turn: current, Attrs: map[string]any{
 			session.AttrMessageRole: "user",
 		}}, []byte(input))

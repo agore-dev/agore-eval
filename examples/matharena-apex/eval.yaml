@@ -5,8 +5,6 @@ metadata:
   version: "1"
   description: MathArena Apex 2025 with the built-in agent and DeepSeek-V4.1-Flash.
 definitions:
-  providers:
-    deepseek: ./provider-deepseek.yaml
   agents:
     agore-eval: ./agent-solver.yaml
   models:

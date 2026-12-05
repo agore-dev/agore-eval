@@ -91,7 +91,7 @@ func newCIGateCmd() *cobra.Command {
 			if err != nil {
 				return &ExitError{Code: 2, Err: err}
 			}
-			result, err := ci.Evaluate(p, summary.Total)
+			result, err := ci.EvaluateSummary(p, summary)
 			if err != nil {
 				return &ExitError{Code: 2, Err: err}
 			}

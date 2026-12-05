@@ -35,6 +35,32 @@ func gradeTrajectory(gc *core.GradeContext, args map[string]any) (core.Score, er
 		return score, err
 	}
 
+	tr := gc.Trajectory
+	if len(tr.Steps) == 0 {
+		tr = trajectory.Build(gc.Records)
+	}
+	actual := trajectory.ToolCalls(tr)
+
+	// Forbidden tools are checked against the whole observable trajectory,
+	// even when the case defines no expected calls.
+	if forbidden := argStrings(args, "forbidden"); len(forbidden) > 0 {
+		var violations []string
+		for _, call := range actual {
+			for _, name := range forbidden {
+				if trajectory.ToolNameMatches(name, call.Name) {
+					violations = append(violations, call.Name)
+					break
+				}
+			}
+		}
+		if len(violations) > 0 {
+			score.Value = 0
+			score.Label = "fail"
+			score.Rationale = "forbidden tool called: " + strings.Join(violations, ", ")
+			return score, nil
+		}
+	}
+
 	groups := expectedGroups(gc.Case)
 	if len(groups) == 0 {
 		score.Status = "skipped"
@@ -42,12 +68,6 @@ func gradeTrajectory(gc *core.GradeContext, args map[string]any) (core.Score, er
 		score.Rationale = "case has no trajectory expectation"
 		return score, nil
 	}
-
-	tr := gc.Trajectory
-	if len(tr.Steps) == 0 {
-		tr = trajectory.Build(gc.Records)
-	}
-	actual := trajectory.ToolCalls(tr)
 
 	matched := 0
 	var failures []string

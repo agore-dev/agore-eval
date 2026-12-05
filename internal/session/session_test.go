@@ -77,7 +77,7 @@ func TestWorkspaceSnapshotRestoreDiff(t *testing.T) {
 
 func TestSessionAppendRead(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "session")
-	s, err := Create(dir, Manifest{Protocol: "acp"})
+	s, err := Create(dir, Manifest{Protocol: "builtin"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,7 +113,7 @@ func TestSessionAppendRead(t *testing.T) {
 
 func TestStateAt(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "session")
-	s, err := Create(dir, Manifest{Protocol: "acp"})
+	s, err := Create(dir, Manifest{Protocol: "builtin"})
 	if err != nil {
 		t.Fatal(err)
 	}

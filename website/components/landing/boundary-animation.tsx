@@ -1,8 +1,8 @@
 const CHANNELS = [
   { title: '进程行为', note: '退出码 · 输出 · 耗时', x: 40, y: 70, path: 'M 210 105 L 258 158' },
-  { title: 'ACP 交互', note: '会话 · 工具 · 用量', x: 470, y: 70, path: 'M 470 105 L 422 158' },
+  { title: 'LLM Proxy', note: '请求 · 工具 · 用量', x: 470, y: 70, path: 'M 470 105 L 422 158' },
   { title: '文件系统', note: '工作目录中的文件', x: 40, y: 268, path: 'M 210 268 L 258 215' },
-  { title: '模型调用', note: '请求 · token · 成本', x: 470, y: 268, path: 'M 470 268 L 422 215' },
+  { title: 'MCP Gateway', note: '工具 · 结果 · 耗时', x: 470, y: 268, path: 'M 470 268 L 422 215' },
 ];
 
 /** 差异化动效：黑盒 Agent 与四条观测通道，脉冲点表示只采集边界上的证据。 */

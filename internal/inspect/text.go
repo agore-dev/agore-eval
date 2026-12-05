@@ -121,6 +121,9 @@ func matrixSummary(c *ConfigInfo) string {
 	if len(c.Skills) > 0 {
 		parts = append(parts, "skill="+strings.Join(c.Skills, ","))
 	}
+	if len(c.MCPs) > 0 {
+		parts = append(parts, "mcp="+strings.Join(c.MCPs, ","))
+	}
 	return strings.Join(parts, " · ")
 }
 

@@ -1,0 +1,9 @@
+apiVersion: agore-eval/v2
+kind: MCP
+metadata:
+  name: memory
+  description: In-memory stdio MCP server from the case workspace.
+command:
+  - python3
+  - "{{ .Workspace }}/mcp_server.py"
+lifecycle: session

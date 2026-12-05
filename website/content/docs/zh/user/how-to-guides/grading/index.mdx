@@ -1,45 +1,46 @@
 ---
 title: 评分
-description: Scorer、结果状态与 metric。
+description: Scorer、结果状态与 Metric。
 icon: Scale
 ---
 
-Benchmark 的 `scorers` 是共享的评分规则；每个 Case × Cell × Trial 执行完后按顺序运行。
+Benchmark 的 `scorers` 是共享的评分规则。每个 Case × Cell × Trial 执行完后按顺序运行。
 
 ```yaml
 scorers:
-  - ref: exact
+  - id: answer
+    ref: exact
     args: {value: "{{ .Case.Expected.answer }}"}
-  - ref: max_latency
-    args: {value: 5000}
+  - id: format
+    ref: regex
+    args: {pattern: "^\\d+$"}
 ```
 
 ## 结果状态
 
 | 状态 | 含义 |
 |---|---|
-| `passed` | 所有非 skipped scorer 都通过。 |
-| `failed` | 至少一个 scorer 返回 fail。 |
-| `error` | driver 执行失败，或 scorer 运行出错。 |
-| `skipped` | 所有 scorer 都 skipped/pending。 |
+| `passed` | 所有非 skipped 评分器都通过。 |
+| `failed` | 至少一个评分器返回 fail。 |
+| `error` | driver 执行失败，或评分器运行出错。 |
+| `skipped` | 所有评分器都 skipped 或 pending。 |
 
-driver 返回非空 `Error` 时不会继续评分，结果直接为 `error`。
+driver 返回非空 `error` 时不会继续评分，结果直接为 `error`。
 
-## Scorer 类型
+## 评分器类型
 
 | 类型 | 代表 |
 |---|---|
-| 程序化 | exact、contains、regex、file_*、command |
-| 效率 | max_usd、max_steps、max_latency |
-| LLM | llm_judge |
+| 程序化 | `exact`、`regex`、`file`、`trajectory`、`command` |
+| LLM | `llm_judge` |
 
-完整参数见 [Scorers 参考](/docs/user/reference/runtime/scorers)。
+完整参数见[评分器参考](/docs/user/reference/runtime/scorers)。预算限制由 Agent 的 `limits` 与 CI 指标规则承担，不再是评分器。
 
-## Metric
+## 指标
 
-`metrics` 决定报告表格展示哪些列，默认为 `pass_rate`、`mean_score`、`cost_usd`、`latency_ms`。各指标的算法与结果状态的判定规则，见 [Metrics 参考](/docs/user/reference/runtime/metrics)。
+`metrics` 决定报告表格展示哪些列，默认为 `pass_rate`、`mean_score`、`cost_usd` 与 `latency_ms`。自定义评分器可以用 `scorer.<id>` 作为指标。各指标的算法与展示口径见 [Metrics 参考](/docs/user/reference/runtime/metrics)。
 
 ## 下一步
 
-- [编写 Scorer](/docs/user/how-to-guides/grading/write-scorers)
-- [LLM judge](/docs/user/how-to-guides/grading/llm-judge)
+- [编写评分器](/docs/user/how-to-guides/benchmarks/write-scorers)
+- [配置 LLM 评审](/docs/user/how-to-guides/benchmarks/llm-judge)

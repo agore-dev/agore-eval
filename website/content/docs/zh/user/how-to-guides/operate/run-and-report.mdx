@@ -1,10 +1,10 @@
 ---
 title: 运行与报告
-description: 把评测跑起来，找到结果文件，并把报告交给他人或 CI。
+description: 执行评测，找到运行结果，并把报告交给他人或 CI。
 icon: Play
 ---
 
-评测配置就绪后，用 `eval` 运行评测，用 `report` 查看结果并对外分发；字段级参数见 [CLI 参考](/docs/user/reference/cli)。
+评测配置就绪后，用 `eval` 执行评测，用 `report` 查看结果并对外分发。字段级参数见 [CLI 参考](/docs/user/reference/cli)。
 
 ## 运行
 
@@ -18,33 +18,35 @@ agore-eval eval eval.yaml
 agore-eval eval eval.yaml --concurrency 4 --trials 3 --filter smoke
 ```
 
-- TTY 下运行期间显示交互式进度界面（按 `q` 取消）；结束后打印摘要与下一步提示。
-- 非 TTY（管道、CI）时 stdout 不打印内容，进度与汇总以结构化日志写到 stderr；脚本请读取 `summary.json` 或 `report --format json`。
-- `--filter` 是正则，匹配 case ID 或 tags；`--limit N` 在过滤后取前 N 个——两者用于试跑子集，不用于正式结果。
-- 中断的 run 会保留已完成结果，`run.json` 没有 `finished_at`。
+- TTY 下运行期间显示交互式进度界面，按 `q` 取消。结束后打印摘要与下一步提示。
+- 非 TTY（管道、CI）时 stdout 不打印内容，进度与汇总以结构化日志写入 stderr。脚本使用 `report --format json` 取数。
+- `--filter` 是正则，匹配评测用例 ID 或 tags。`--limit N` 在过滤后取前 N 个，两者用于试跑子集，不用于正式结果。
+- 中断的评测运行会保留已完成结果。
+- `--out` 指定产物目录，默认目录由 CLI 决定。报告通过运行 ID、目录或 `latest` 引用。
 
 ## 复用录制结果
 
-评测会自动录制每个 Case × Cell × Trial 的完整会话与 workspace 快照。指定一个已有 run，即可不调用 Agent、复用录制结果重跑当前 Benchmark 的 scorer：
+评测自动录制每个 Case × Cell × Trial 的完整会话与工作目录快照。指定一个已有评测运行，即可不执行受测对象、复用录制结果重跑当前 Benchmark 的评分器：
 
 ```bash
-agore-eval eval eval.yaml --replay runs/<run-id>
+agore-eval eval eval.yaml --replay latest
 ```
 
-适合修改 scorer、验证轨迹或调整指标后快速重评。协议级回放（`--replay-protocol`）与全部约束见[录制与回放](/docs/user/how-to-guides/operate/record-replay)。
+适合修改评分器、验证轨迹或调整指标后快速重评。约束见[录制与回放](/docs/user/how-to-guides/operate/record-replay)。
 
 ## 报告
 
 ```bash
 agore-eval report latest
 agore-eval report <run-id> --format html -o report.html
-agore-eval report runs/<run-id> --format junit
+agore-eval report latest --format json
 ```
 
 格式选择：
 
-- Markdown：`-o` 写出完整报告，包含逐条 Details（Input、Final、Answer、Scores、Rationale、Session、Turns、Trajectory、Artifacts），适合存档与分享；
-- HTML：自包含摘要页；
+- Markdown：`-o` 写出完整报告，包含逐条 Details（Input、Final、Answer、Scores、Rationale、Session、Turns、Trajectory、Artifacts），适合存档与分享。
+- HTML：自包含摘要页。
+- JSON：供脚本消费的完整聚合结果。
 - JUnit：用于 CI。
 
 格式与交互式报告屏的完整行为见 [CLI 参考](/docs/user/reference/cli#report)。

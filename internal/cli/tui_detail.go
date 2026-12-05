@@ -271,7 +271,7 @@ func (d *detailState) sidePanel() string {
 			{"failed", fmt.Sprint(t.Failed)},
 			{"errors", fmt.Sprint(t.Errors)},
 			{"pass_rate", fmt.Sprintf("%.1f%%", t.PassRate*100)},
-			{"mean_score", fmt.Sprintf("%.3f", t.MeanScore)},
+			{"mean_score", fmt.Sprintf("%.1f", t.MeanScore*100)},
 			{"cost", fmt.Sprintf("$%.4f", t.CostUSD)},
 		}))
 	}

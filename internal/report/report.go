@@ -8,6 +8,7 @@ import (
 	"encoding/xml"
 	"fmt"
 	"html/template"
+	"math"
 	"sort"
 	"strings"
 	"time"
@@ -34,6 +35,8 @@ type Totals struct {
 	Errors    int     `json:"errors"`
 	Skipped   int     `json:"skipped"`
 	PassRate  float64 `json:"pass_rate"`
+	PassAtK   float64 `json:"pass_at_k"`
+	PassHatK  float64 `json:"pass_hat_k"`
 	ErrorRate float64 `json:"error_rate"`
 	MeanScore float64 `json:"mean_score"`
 	CostUSD   float64 `json:"cost_usd"`
@@ -95,8 +98,18 @@ func aggregate(results []core.Result, scorers map[string]ScorerSummary) Totals {
 	var scoreSum float64
 	var scoreCount int
 	var latencySum int64
+	type caseTrials struct {
+		total  int
+		passed int
+	}
+	trialsByCase := map[string]*caseTrials{}
+	maxTrials := 0
+	maxTrial := 0
 	for _, r := range results {
 		t.Results++
+		if r.Trial > maxTrial {
+			maxTrial = r.Trial
+		}
 		switch r.Status {
 		case core.StatusPassed:
 			t.Passed++
@@ -106,6 +119,20 @@ func aggregate(results []core.Result, scorers map[string]ScorerSummary) Totals {
 			t.Errors++
 		case core.StatusSkipped:
 			t.Skipped++
+		}
+		if r.Status != core.StatusSkipped {
+			ct := trialsByCase[r.CaseID]
+			if ct == nil {
+				ct = &caseTrials{}
+				trialsByCase[r.CaseID] = ct
+			}
+			ct.total++
+			if r.Status == core.StatusPassed {
+				ct.passed++
+			}
+			if ct.total > maxTrials {
+				maxTrials = ct.total
+			}
 		}
 		t.CostUSD += r.Usage.CostUSD
 		latencySum += r.Usage.LatencyMS
@@ -133,6 +160,26 @@ func aggregate(results []core.Result, scorers map[string]ScorerSummary) Totals {
 	if scored > 0 {
 		t.PassRate = float64(t.Passed) / float64(scored)
 	}
+	if len(trialsByCase) > 0 {
+		k := maxTrial
+		if k < 1 {
+			k = maxTrials
+		}
+		if k < 1 {
+			k = 1
+		}
+		var passAtK, passHatK float64
+		for _, ct := range trialsByCase {
+			if ct.passed >= 1 {
+				passAtK++
+			}
+			hat := float64(ct.passed) / float64(ct.total)
+			passHatK += math.Pow(hat, float64(k))
+		}
+		cases := float64(len(trialsByCase))
+		t.PassAtK = passAtK / cases
+		t.PassHatK = passHatK / cases
+	}
 	if t.Results > 0 {
 		t.ErrorRate = float64(t.Errors) / float64(t.Results)
 		t.LatencyMS = latencySum / int64(t.Results)
@@ -152,13 +199,21 @@ func aggregate(results []core.Result, scorers map[string]ScorerSummary) Totals {
 	return t
 }
 
-// MetricValue formats one metric for tables.
-func MetricValue(metric string, t Totals) string {
+// MetricValue formats one metric for tables. The underlying totals stay in
+// [0, 1]; human-facing scores are scaled to the 0-100 display convention.
+// When value is a CellSummary or a Summary, scorer.<id> metrics resolve to the
+// corresponding scorer mean instead of staying empty.
+func MetricValue(metric string, value any) string {
+	t, scorers := metricTotals(value)
 	switch metric {
 	case "pass_rate":
 		return fmt.Sprintf("%.1f%%", t.PassRate*100)
+	case "pass@k", "pass_at_k":
+		return fmt.Sprintf("%.1f%%", t.PassAtK*100)
+	case "pass^k", "pass_hat_k":
+		return fmt.Sprintf("%.1f%%", t.PassHatK*100)
 	case "mean_score":
-		return fmt.Sprintf("%.3f", t.MeanScore)
+		return fmt.Sprintf("%.1f", t.MeanScore*100)
 	case "cost_usd":
 		return fmt.Sprintf("$%.4f", t.CostUSD)
 	case "latency_ms":
@@ -175,9 +230,61 @@ func MetricValue(metric string, t Totals) string {
 		return fmt.Sprintf("%d", t.Errors)
 	case "skipped":
 		return fmt.Sprintf("%d", t.Skipped)
-	default:
-		return ""
 	}
+	if id, ok := strings.CutPrefix(metric, "scorer."); ok {
+		if ss, ok := scorers[id]; ok && ss.Count > 0 {
+			return fmt.Sprintf("%.1f", ss.Mean*100)
+		}
+		return "-"
+	}
+	return ""
+}
+
+// CellMetricValue formats one metric for a single cell so scorer.<id> metrics
+// can read the per-cell scorer mean.
+func CellMetricValue(metric string, cs CellSummary) string { return MetricValue(metric, cs) }
+
+func metricTotals(value any) (Totals, map[string]ScorerSummary) {
+	switch v := value.(type) {
+	case Totals:
+		return v, nil
+	case *Totals:
+		if v != nil {
+			return *v, nil
+		}
+	case CellSummary:
+		return v.Totals, v.Scorers
+	case *CellSummary:
+		if v != nil {
+			return v.Totals, v.Scorers
+		}
+	case Summary:
+		return v.Total, averageScorerMeans(v.Cells)
+	case *Summary:
+		if v != nil {
+			return v.Total, averageScorerMeans(v.Cells)
+		}
+	}
+	return Totals{}, nil
+}
+
+func averageScorerMeans(cells []CellSummary) map[string]ScorerSummary {
+	means := map[string]ScorerSummary{}
+	sums := map[string]float64{}
+	counts := map[string]int{}
+	for _, c := range cells {
+		for id, ss := range c.Scorers {
+			if ss.Count == 0 {
+				continue
+			}
+			sums[id] += ss.Mean
+			counts[id]++
+		}
+	}
+	for id, n := range counts {
+		means[id] = ScorerSummary{Count: n, Mean: sums[id] / float64(n)}
+	}
+	return means
 }
 
 func Markdown(s *Summary) []byte { return markdown(s, true) }
@@ -272,7 +379,11 @@ func writeSummary(b *strings.Builder, s *Summary) {
 	writeRow("Skipped", func(t Totals) string { return fmt.Sprint(t.Skipped) })
 	for _, m := range s.Metrics {
 		metric := m
-		writeRow(metric, func(t Totals) string { return MetricValue(metric, t) })
+		fmt.Fprintf(b, "| %s |", metric)
+		for _, c := range s.Cells {
+			fmt.Fprintf(b, " %s |", CellMetricValue(metric, c))
+		}
+		fmt.Fprintf(b, " %s |\n", MetricValue(metric, s))
 	}
 	b.WriteString("\n")
 }
@@ -291,8 +402,8 @@ func writeScorers(b *strings.Builder, s *Summary) {
 		sort.Strings(names)
 		for _, name := range names {
 			ss := c.Scorers[name]
-			fmt.Fprintf(b, "| %s | %s | %d | %.3f | %.1f%% | %d |\n",
-				mdCell(c.CellLabel), mdCell(name), ss.Count, ss.Mean, ss.PassRate*100, ss.Errors)
+			fmt.Fprintf(b, "| %s | %s | %d | %.1f | %.1f%% | %d |\n",
+				mdCell(c.CellLabel), mdCell(name), ss.Count, ss.Mean*100, ss.PassRate*100, ss.Errors)
 		}
 	}
 	b.WriteString("\n")
@@ -342,13 +453,13 @@ func (c caseCellStat) display() string {
 		if c.errors > 0 {
 			return "error"
 		}
-		return fmt.Sprintf("%.3f", mean)
+		return fmt.Sprintf("%.1f", mean*100)
 	}
 	suffix := fmt.Sprintf("%d/%d", c.passed, c.trials)
 	if c.errors > 0 {
 		suffix += fmt.Sprintf(", %d err", c.errors)
 	}
-	return fmt.Sprintf("%.3f (%s)", mean, suffix)
+	return fmt.Sprintf("%.1f (%s)", mean*100, suffix)
 }
 
 func writeCaseMatrix(b *strings.Builder, s *Summary) {
@@ -451,7 +562,7 @@ func writeDetails(b *strings.Builder, s *Summary) {
 		fmt.Fprintf(b, "- **Evaluation:** `%s`\n", mdCell(r.Cell.Label()))
 		fmt.Fprintf(b, "- **Status:** `%s`\n", r.Status)
 		if v, ok := resultScore(r); ok {
-			fmt.Fprintf(b, "- **Score:** %.3f\n", v)
+			fmt.Fprintf(b, "- **Score:** %.1f\n", v*100)
 		}
 		fmt.Fprintf(b, "- **Usage:** %s\n\n", usageText(r.Usage))
 		if r.Error != "" {
@@ -467,9 +578,9 @@ func writeDetails(b *strings.Builder, s *Summary) {
 			b.WriteString("| Scorer | Kind | Dimension | Value | Label | Status |\n")
 			b.WriteString("|---|---|---|---|---|---|\n")
 			for _, score := range r.Scores {
-				fmt.Fprintf(b, "| %s | %s | %s | %.3f | %s | %s |\n",
+				fmt.Fprintf(b, "| %s | %s | %s | %.1f | %s | %s |\n",
 					mdCell(score.GraderID), mdCell(score.Kind), mdCell(score.Dimension),
-					score.Value, mdCell(score.Label), mdCell(score.Status))
+					score.Value*100, mdCell(score.Label), mdCell(score.Status))
 			}
 			b.WriteString("\n")
 			var rationales []string
@@ -725,7 +836,7 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.86em}
 <div class="wrap"><table>
 <thead><tr><th>Evaluation</th><th>Results</th>{{ range .Metrics }}<th>{{ . }}</th>{{ end }}</tr></thead>
 <tbody>
-{{ range .Cells }}{{ $c := . }}<tr><td>{{ .CellLabel }}</td><td>{{ .Totals.Results }}</td>{{ range $.Metrics }}<td>{{ metric . $c.Totals }}</td>{{ end }}</tr>{{ end }}
+{{ range .Cells }}{{ $c := . }}<tr><td>{{ .CellLabel }}</td><td>{{ .Totals.Results }}</td>{{ range $.Metrics }}<td>{{ metric . $c }}</td>{{ end }}</tr>{{ end }}
 </tbody>
 <tfoot><tr><td>total</td><td>{{ .Total.Results }}</td>{{ range .Metrics }}<td>{{ metric . $.Total }}</td>{{ end }}</tr></tfoot>
 </table></div>
@@ -735,7 +846,7 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.86em}
 <div class="wrap"><table>
 <thead><tr><th>Evaluation</th><th>Scorer</th><th>Mean</th><th>Pass rate</th><th>Errors</th></tr></thead>
 <tbody>
-{{ range .Cells }}{{ $label := .CellLabel }}{{ range $name, $ss := .Scorers }}<tr><td>{{ $label }}</td><td>{{ $name }}</td><td>{{ printf "%.3f" $ss.Mean }}</td><td>{{ printf "%.1f%%" (pct $ss.PassRate) }}</td><td>{{ $ss.Errors }}</td></tr>{{ end }}{{ end }}
+{{ range .Cells }}{{ $label := .CellLabel }}{{ range $name, $ss := .Scorers }}<tr><td>{{ $label }}</td><td>{{ $name }}</td><td>{{ printf "%.1f" (pct $ss.Mean) }}</td><td>{{ printf "%.1f%%" (pct $ss.PassRate) }}</td><td>{{ $ss.Errors }}</td></tr>{{ end }}{{ end }}
 </tbody>
 </table></div>
 {{ end }}
@@ -853,7 +964,7 @@ func JUnit(run *core.Run, results []core.Result) []byte {
 func scoreDetails(r core.Result) string {
 	var parts []string
 	for _, s := range r.Scores {
-		parts = append(parts, fmt.Sprintf("%s=%s (%.3f) %s", s.GraderID, s.Label, s.Value, s.Rationale))
+		parts = append(parts, fmt.Sprintf("%s=%s (%.1f) %s", s.GraderID, s.Label, s.Value*100, s.Rationale))
 	}
 	if r.Error != "" {
 		parts = append([]string{r.Error}, parts...)

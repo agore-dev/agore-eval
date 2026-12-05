@@ -1,35 +1,38 @@
 ---
 title: 编写评分器
-description: 用 args 与模板组合内置 scorer，并用 trajectory 校验工具轨迹。
+description: 用 args 与模板组合六个内置评分器，并用 trajectory 校验工具轨迹。
 icon: PenLine
 ---
 
-大多数判分需求可以用内置 scorer 的组合完成：
+大多数判分需求可以用六个内置评分器的组合完成：
 
-- `ref` 选择判分器；
-- `args` 传递参数；
-- 字符串值支持模板。
+- `exact`：最终答案完全相等。
+- `regex`：最终答案匹配正则。
+- `file`：检查工作目录中的文件。
+- `trajectory`：比对工具调用轨迹。
+- `llm_judge`：由评审模型按 rubric 打分。
+- `command`：运行外部判分程序。
 
-组合无法实现时，再考虑 `command` 外部判分器或新增内置 scorer。
+每个评分器通过 `ref` 选择，`args` 传递参数，字符串值支持模板。组合无法实现时，再考虑 `command` 外部判分器或新增内置评分器。
 
 ## 基本形式
 
 ```yaml
 scorers:
-  - ref: contains
+  - ref: exact
     args:
-      text: "{{ .Case.Expected.answer }}"
+      value: "{{ .Case.Expected.answer }}"
 ```
 
 ## 模板上下文
 
 `args` 里的字符串在评分时渲染，常用上下文：
 
-- `.Case`：当前 case（`ID`、`Input`、`Expected`、`Tags`…）
-- `.Cell`：受测组合（`Agent`、`Model`、`Skill`、`Benchmark`）
-- `.Model`：模型定义（`Provider`、`ID`、`Protocol`、`BaseURL`…）
+- `.Case`：当前评测用例（`ID`、`Input`、`Expected`、`Tags` 等）
+- `.Cell`：受测组合（`Agent`、`Model`、`Skill`、`MCP`、`Benchmark`）
+- `.Model`：模型定义（`Provider`、`ID`、`Protocol`、`BaseURL` 等）
 
-完整字段清单见 [环境与上下文参考](/docs/user/reference/config/environment)。缺失的 key 会报错，不会静默变成空串。
+完整字段清单见[环境与上下文参考](/docs/user/reference/config/environment)。缺失的 key 会报错，不会静默变成空串。
 
 ## 常见组合
 
@@ -40,29 +43,29 @@ scorers:
   args: {value: "{{ .Case.Expected.answer }}"}
 ```
 
+### 正则匹配
+
+```yaml
+- ref: regex
+  args: {pattern: "^\\d+$"}
+```
+
 ### 文件检查
 
 ```yaml
-- ref: file_exists
+- ref: file
   args: {path: out/result.json}
-- ref: file_contains
-  args: {path: out/result.json, text: "ok"}
+- ref: file
+  args: {path: out/result.json, contains: '"ok": true'}
+- ref: file
+  args: {path: out/result.txt, equals: "done\n"}
 ```
 
-路径相对 case workspace。
-
-### 预算
-
-```yaml
-- ref: max_usd
-  args: {value: 0.02}
-- ref: max_steps
-  args: {value: 20}
-```
+路径相对当前评测用例的工作目录。`file` 的 `contains`、`equals` 与 `regex` 可以组合，多个条件必须同时成立。
 
 ### 轨迹匹配
 
-`ref: trajectory` 校验 Agent 的工具调用序列是否符合预期。期望轨迹写在 case（或 turn）的 `trajectory` 字段，scorer 只负责匹配方式：
+`ref: trajectory` 校验 Agent 的工具调用序列是否符合预期。期望轨迹写在评测用例或 turn 的 `trajectory` 字段，评分器只负责匹配方式：
 
 ```yaml
 cases:
@@ -78,14 +81,49 @@ scorers:
     args: {match: in_order}
 ```
 
-| arg | 说明 |
+| 参数 | 说明 |
 |---|---|
-| `match` | 必填；`exact`（完全一致）、`in_order`（保持相对顺序）或 `any_order`（仅要求都出现）。 |
+| `match` | 必填，`exact`（完全一致）、`in_order`（保持相对顺序）或 `any_order`（只要求都出现）。 |
 | `ignore_args` | 只比对工具名，忽略参数。 |
 | `threshold` | 通过比例，0 到 1，默认 1。 |
+| `forbidden` | 禁用工具列表，命中任意一项直接判 0 分。 |
 
-多轮评测用例的期望轨迹按轮次分组比对：每个 turn 的期望与该轮的实际调用比较，再按 `threshold` 聚合；没有写 `trajectory` 的轮次不参与评分。轨迹证据（实际调用的 seq 列表）可在报告的 Trajectory 视图中查看。
+轨迹匹配的补充规则：
+
+- 工具名 `query` 同时匹配裸工具与任意 `mcp:<server>/query`。
+- 参数默认采用子集匹配，只检查期望中出现的键，实际调用多出的参数被忽略。
+- 参数值支持 `$contains:text` 与 `$regex:pattern` 算子。
+- 多轮评测用例按 turn 分组比对，再按 `threshold` 聚合。没有写 `trajectory` 的 turn 不参与评分。
+
+### 预算限制
+
+预算不再由评分器承担，改用 Agent 的 `limits` 与 `ci gate` 指标规则：
+
+```yaml
+agent:
+  limits:
+    max_usd: 0.02
+    max_steps: 20
+```
+
+## 自定义 id
+
+同一 Benchmark 中需要多个同 `ref` 评分器时，为每个评分器指定 `id`：
+
+```yaml
+scorers:
+  - id: answer
+    ref: exact
+    args: {value: "42"}
+  - id: format
+    ref: regex
+    args: {pattern: "^\\d+$"}
+
+metrics: [pass_rate, scorer.answer, scorer.format]
+```
+
+`id` 默认等于 `ref`。指标名 `scorer.<id>` 读取对应评分器的均值。
 
 ## 自定义逻辑
 
-需要组合之外的逻辑时，优先使用 `command` 外部判分器复用现有判分代码；只有确认是通用能力时，才考虑新增内置 scorer，步骤见贡献者文档 [新增 Scorer](/docs/contributor/how-to-guides/add-scorer)。
+需要组合之外的逻辑时，优先使用 `command` 外部判分器复用现有判分代码。只有确认是通用能力时，才考虑新增内置评分器，步骤见贡献者文档[新增 Scorer](/docs/contributor/how-to-guides/add-scorer)。

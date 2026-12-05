@@ -36,8 +36,8 @@ agore-eval init
 
 四个文件各司其职：
 
-- `eval.yaml`：Evaluation，声明受测对象；
-- `benchmark.yaml`：Benchmark，定义评测方法；
+- `eval.yaml`：Evaluation，声明受测对象。
+- `benchmark.yaml`：Benchmark，定义评测方法。
 - `agent-builtin.yaml` 与 `model-mock.yaml`：受测 Agent 与模型的定义。
 
 如需查看文件内容，可以使用 `cat eval.yaml`。
@@ -66,10 +66,10 @@ trials: 1
 
 其中几个字段值得注意：
 
-- `definitions` 把配置里使用的名字（`agore-eval`、`mock`、`first`）映射到对应的定义文件；
-- `base.agent: agore-eval` 指定内置 Agent 作为受测对象；
-- `base.model: mock` 指定脚本化模型，因此全程不需要 API Key；
-- `trials: 1` 表示每个组合只跑一次；调大它，同一 case 会重复执行，用于观察模型采样带来的波动；
+- `definitions` 把配置里使用的名字（`agore-eval`、`mock`、`first`）映射到对应的定义文件。
+- `base.agent: agore-eval` 指定内置 Agent 作为受测对象。
+- `base.model: mock` 指定脚本化模型，因此全程不需要 API Key。
+- `trials: 1` 表示每个组合只运行一次。调大它，同一评测用例会重复执行，用于观察模型采样带来的波动。
 - mock 模型并非直接返回固定文本，而是走完整的 Agent 循环：先调用 `list_dir` 工具，再根据工具结果给出最终回答。
 
 </Step>
@@ -94,7 +94,7 @@ agore-eval inspect eval.yaml
   caption="inspect 的实际输出：属性表与展开后的组合"
 />
 
-输出里的每个组合称为一个 `cell`。本例的 Evaluation 没有声明 `matrix` 变量轴，所以只有一个组合，即"内置 Agent + mock 模型"；引入 `matrix` 后，各轴列表两两组合展开成多个 cell。看到 `✓ ok` 即表示校验通过。
+输出里的每个组合称为一个 `cell`。本例的 Evaluation 没有声明 `matrix` 变量轴，所以只有一个组合，即“内置 Agent + mock 模型”。引入 `matrix` 后，各轴列表按笛卡尔积展开成多个 cell。看到 `✓ ok` 即表示校验通过。
 
 </Step>
 
@@ -106,7 +106,7 @@ agore-eval inspect eval.yaml
 agore-eval eval eval.yaml
 ```
 
-TTY 下，运行期间会显示交互式进度界面（进度条、实时 cell 矩阵、最近结果，按 q 可取消）；结束后界面退出，stdout 打印矩阵摘要、run 目录、下一步提示与结论：
+TTY 下，运行期间会显示交互式进度界面（进度条、实时 cell 矩阵、最近结果，按 `q` 可取消）。结束后界面退出，stdout 打印矩阵摘要、运行 ID、下一步提示与结论：
 
 <ImageZoom
   src="/docs/terminal/first-eval.gif"
@@ -116,17 +116,7 @@ TTY 下，运行期间会显示交互式进度界面（进度条、实时 cell �
   caption="eval 的实际运行：TUI 进度界面，按 q 后打印终态摘要"
 />
 
-摘要中 `pass_rate 100.0%` 表示唯一的结果通过了判分。运行产物写入 `runs/<run-id>/`：
-
-<Files>
-  <File name="run.json" />
-  <File name="results.jsonl" />
-  <Folder name="sessions" />
-  <File name="summary.json" />
-  <File name="report.md" />
-</Files>
-
-`sessions/` 保存每个组合的完整执行录制（会话、工具调用与 workspace 快照），查看与复用方式见[录制与回放](/docs/user/how-to-guides/operate/record-replay)。
+摘要中 `pass_rate 100.0%` 表示唯一的结果通过了判分。评测运行以运行 ID 标识，`report latest` 引用最近一次运行。完整会话与工作目录快照由框架自动录制，查看与复用方式见[录制与回放](/docs/user/how-to-guides/operate/record-replay)。
 
 </Step>
 

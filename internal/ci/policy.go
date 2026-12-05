@@ -24,9 +24,11 @@ type CheckConfig struct {
 }
 
 // Rule is one metric assertion. Value is a pointer so a missing value is
-// distinguishable from the legitimate value 0.
+// distinguishable from the legitimate value 0. Cell optionally narrows the
+// assertion to one matrix cell (exact label, or a label substring).
 type Rule struct {
 	Metric  string   `yaml:"metric"`
+	Cell    string   `yaml:"cell,omitempty"`
 	Op      string   `yaml:"op"`
 	Value   *float64 `yaml:"value"`
 	Level   string   `yaml:"level,omitempty"`
@@ -133,13 +135,27 @@ func applyRuleLines(p *Policy, doc *yaml.Node) {
 
 // Evaluate checks every rule against the aggregate totals.
 func Evaluate(p *Policy, totals report.Totals) (*GateResult, error) {
+	return evaluateRules(p, func(rule Rule) (float64, bool) {
+		return metricValue(rule.Metric, totals)
+	})
+}
+
+// EvaluateSummary checks every rule against the full summary, so rules may
+// filter by cell and use per-cell scorer means.
+func EvaluateSummary(p *Policy, summary *report.Summary) (*GateResult, error) {
+	return evaluateRules(p, func(rule Rule) (float64, bool) {
+		return summaryMetricValue(rule, summary)
+	})
+}
+
+func evaluateRules(p *Policy, resolve func(Rule) (float64, bool)) (*GateResult, error) {
 	result := &GateResult{Passed: true, Conclusion: "success"}
 	for _, rule := range p.Rules {
-		got, ok := metricValue(rule.Metric, totals)
+		got, ok := resolve(rule)
 		if !ok {
 			return nil, fmt.Errorf("metric %q is not present in the run summary", rule.Metric)
 		}
-		if compare(got, rule.Op, *rule.Value) {
+		if compareThreshold(rule.Metric, got, rule.Op, *rule.Value) {
 			continue
 		}
 		result.Passed = false
@@ -156,9 +172,70 @@ func Evaluate(p *Policy, totals report.Totals) (*GateResult, error) {
 	return result, nil
 }
 
-func metricValue(name string, t report.Totals) (float64, bool) {
+func summaryMetricValue(rule Rule, summary *report.Summary) (float64, bool) {
+	if summary == nil {
+		return 0, false
+	}
+	if rule.Cell == "" {
+		if isScorerMetric(rule.Metric) {
+			return averageScorerMetric(rule.Metric, summary.Cells)
+		}
+		return metricValue(rule.Metric, summary.Total)
+	}
+	cell := findCell(summary.Cells, rule.Cell)
+	if cell == nil {
+		return 0, false
+	}
+	return metricValue(rule.Metric, cell.Totals, cell.Scorers)
+}
+
+func findCell(cells []report.CellSummary, want string) *report.CellSummary {
+	for i := range cells {
+		if cells[i].CellLabel == want {
+			return &cells[i]
+		}
+	}
+	for i := range cells {
+		if strings.Contains(cells[i].CellLabel, want) {
+			return &cells[i]
+		}
+	}
+	return nil
+}
+
+func isScorerMetric(name string) bool {
+	_, ok := strings.CutPrefix(name, "scorer.")
+	return ok
+}
+
+func averageScorerMetric(name string, cells []report.CellSummary) (float64, bool) {
+	var sum float64
+	var count int
+	for _, cell := range cells {
+		if got, ok := metricValue(name, cell.Totals, cell.Scorers); ok {
+			sum += got
+			count++
+		}
+	}
+	if count == 0 {
+		return 0, false
+	}
+	return sum / float64(count), true
+}
+
+// metricValue resolves a metric against totals and, when present, a scorer
+// summary map for scorer.<id> metrics.
+func metricValue(name string, t report.Totals, scorers ...map[string]report.ScorerSummary) (float64, bool) {
 	name = strings.TrimPrefix(name, "total.")
 	name = strings.TrimPrefix(name, "metrics.")
+	if id, ok := strings.CutPrefix(name, "scorer."); ok {
+		if len(scorers) > 0 {
+			if ss, ok := scorers[0][id]; ok && ss.Count > 0 {
+				return ss.Mean, true
+			}
+		}
+		return 0, false
+	}
 	switch name {
 	case "results":
 		return float64(t.Results), true
@@ -172,6 +249,10 @@ func metricValue(name string, t report.Totals) (float64, bool) {
 		return float64(t.Skipped), true
 	case "pass_rate":
 		return t.PassRate, true
+	case "pass@k", "pass_at_k":
+		return t.PassAtK, true
+	case "pass^k", "pass_hat_k":
+		return t.PassHatK, true
 	case "error_rate":
 		return t.ErrorRate, true
 	case "mean_score":
@@ -182,6 +263,21 @@ func metricValue(name string, t report.Totals) (float64, bool) {
 		return float64(t.LatencyMS), true
 	}
 	return 0, false
+}
+
+// compareThreshold applies the gate comparison. mean_score and scorer.<id>
+// thresholds accept both the [0, 1] form and the 0-100 display form.
+func compareThreshold(metric string, got float64, op string, want float64) bool {
+	if isScoreMetric(metric) && want > 1.0 {
+		return compare(got*100, op, want)
+	}
+	return compare(got, op, want)
+}
+
+func isScoreMetric(metric string) bool {
+	metric = strings.TrimPrefix(metric, "total.")
+	metric = strings.TrimPrefix(metric, "metrics.")
+	return metric == "mean_score" || isScorerMetric(metric)
 }
 
 func compare(got float64, op string, want float64) bool {
@@ -207,8 +303,10 @@ func compare(got float64, op string, want float64) bool {
 func FormatValue(metric string, v float64) string {
 	metric = strings.TrimPrefix(metric, "total.")
 	switch {
-	case strings.Contains(metric, "rate"):
+	case strings.Contains(metric, "rate") || strings.HasPrefix(metric, "pass@") || strings.HasPrefix(metric, "pass^") || strings.HasPrefix(metric, "pass_"):
 		return fmt.Sprintf("%.1f%%", v*100)
+	case metric == "mean_score" || isScorerMetric(metric):
+		return fmt.Sprintf("%.1f", v*100)
 	case strings.Contains(metric, "cost") || strings.Contains(metric, "usd"):
 		return fmt.Sprintf("$%.4f", v)
 	case strings.Contains(metric, "latency") || strings.HasSuffix(metric, "_ms"):
@@ -221,6 +319,15 @@ func FormatValue(metric string, v float64) string {
 	}
 }
 
+// formatWant renders a threshold, keeping an already 0-100 score threshold in
+// the display scale instead of multiplying it again.
+func formatWant(metric string, want float64) string {
+	if isScoreMetric(metric) && want > 1.0 {
+		return fmt.Sprintf("%.1f", want)
+	}
+	return FormatValue(metric, want)
+}
+
 // Message returns the rule's message or a generated one.
 func (v Violation) Message() string {
 	if v.Rule.Message != "" {
@@ -230,5 +337,5 @@ func (v Violation) Message() string {
 	if v.Rule.Value != nil {
 		want = *v.Rule.Value
 	}
-	return fmt.Sprintf("%s is %s, want %s %s", v.Rule.Metric, FormatValue(v.Rule.Metric, v.Actual), v.Rule.Op, FormatValue(v.Rule.Metric, want))
+	return fmt.Sprintf("%s is %s, want %s %s", v.Rule.Metric, FormatValue(v.Rule.Metric, v.Actual), v.Rule.Op, formatWant(v.Rule.Metric, want))
 }

@@ -1,8 +1,10 @@
 package core
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -42,12 +44,13 @@ type Cell struct {
 	Agent     string `json:"agent,omitempty" yaml:"agent,omitempty"`
 	Model     string `json:"model,omitempty" yaml:"model,omitempty"`
 	Skill     string `json:"skill,omitempty" yaml:"skill,omitempty"`
+	MCP       string `json:"mcp,omitempty" yaml:"mcp,omitempty"`
 	Benchmark string `json:"benchmark" yaml:"benchmark"`
 }
 
 // Label is a compact human-readable form of the cell.
 func (c Cell) Label() string {
-	parts := make([]string, 0, 3)
+	parts := make([]string, 0, 4)
 	if c.Agent != "" {
 		parts = append(parts, "agent="+c.Agent)
 	}
@@ -56,6 +59,9 @@ func (c Cell) Label() string {
 	}
 	if c.Skill != "" && c.Skill != "none" {
 		parts = append(parts, "skill="+c.Skill)
+	}
+	if c.MCP != "" && c.MCP != "none" {
+		parts = append(parts, "mcp="+c.MCP)
 	}
 	if len(parts) == 0 {
 		return c.Benchmark
@@ -84,6 +90,7 @@ type CaseSpec struct {
 	Input      string             `json:"input,omitempty" yaml:"input,omitempty"`
 	Turns      []TurnSpec         `json:"turns,omitempty" yaml:"turns,omitempty"`
 	Workspace  string             `json:"workspace,omitempty" yaml:"workspace,omitempty"`
+	Setup      []string           `json:"setup,omitempty" yaml:"setup,omitempty"`
 	Expected   map[string]any     `json:"expected,omitempty" yaml:"expected,omitempty"`
 	Trajectory []ExpectedToolCall `json:"trajectory,omitempty" yaml:"trajectory,omitempty"`
 	Tags       []string           `json:"tags,omitempty" yaml:"tags,omitempty"`
@@ -107,8 +114,17 @@ func (c CaseSpec) CaseTurns() []TurnSpec {
 }
 
 type GraderSpec struct {
+	ID   string         `json:"id,omitempty" yaml:"id,omitempty"`
 	Ref  string         `json:"ref" yaml:"ref"`
 	Args map[string]any `json:"args,omitempty" yaml:"args,omitempty"`
+}
+
+// SpecID returns the explicit scorer ID, falling back to the scorer ref.
+func (g GraderSpec) SpecID() string {
+	if g.ID != "" {
+		return g.ID
+	}
+	return g.Ref
 }
 
 // Result is one Case × Cell × Trial execution.
@@ -179,11 +195,40 @@ type GradeContext struct {
 	Artifacts  []Artifact
 	Usage      Usage
 	Pricing    CostTable
+	// Judge, when set, performs LLM judge calls through the runner's protocol
+	// client. It is injected to keep the graders package free of a dependency
+	// on the drivers and config packages.
+	Judge JudgeClient
 }
 
 type CostTable interface {
 	Cost(model string, inputTokens, outputTokens int) float64
 }
+
+// JudgeRequest is one chat completion requested by the llm_judge scorer.
+type JudgeRequest struct {
+	// Model is a provider/model reference such as "openai/gpt-4o-mini". An
+	// empty value selects the judge default.
+	Model  string
+	System string
+	User   string
+	// JSON asks the provider for a JSON object response when supported.
+	JSON bool
+}
+
+// JudgeResponse is the text and token usage of one judge call.
+type JudgeResponse struct {
+	Text  string
+	Usage Usage
+}
+
+// JudgeClient calls a model for the llm_judge scorer.
+type JudgeClient interface {
+	Judge(ctx context.Context, req JudgeRequest) (JudgeResponse, error)
+}
+
+// ErrJudgeUnconfigured reports a judge model without a usable API key.
+var ErrJudgeUnconfigured = errors.New("llm judge is not configured")
 
 // SortResults orders results deterministically by cell label, case and trial.
 func SortResults(results []Result) {

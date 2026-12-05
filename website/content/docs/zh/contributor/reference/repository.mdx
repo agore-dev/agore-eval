@@ -10,41 +10,46 @@ icon: FolderTree
 |---|---|
 | `cmd/agore-eval` | CLI 入口，调用 `internal/cli` |
 | `internal/cli` | Cobra 命令、fang 渲染、输出格式 |
-| `internal/config` | v2 Evaluation 加载、校验、矩阵展开、模板 |
+| `internal/config` | v2 Evaluation 加载、校验、四轴展开、模板 |
 | `internal/core` | Run / Cell / Result / Score / Usage / Trajectory |
 | `internal/runner` | 矩阵计划、并发执行、评分、结果状态 |
-| `internal/agentsession` | 统一 builtin 与协议 driver 的执行入口 |
-| `internal/drivers` | `acp / model` |
+| `internal/agentsession` | 统一 builtin 与 cli driver 的执行入口 |
+| `internal/drivers` | `cli / model` |
+| `internal/planes/llmproxy` | cli Agent 的本地 LLM 录制代理与实时预算熔断 |
+| `internal/planes/mcpgateway` | stdio 与 HTTP MCP Server 的统一网关与轨迹录制 |
 | `internal/session` | manifest、session record、payload CAS、workspace tree 与时间旅行 |
 | `internal/trajectory` | session records 到工具轨迹的构建与匹配 |
 | `internal/agentruntime` | 内置 `builtin` Agent：ADK runtime、模型适配、workspace 工具、mock LLM |
 | `internal/planes/sandbox` | workspace 准备与 Skill 安装 |
-| `internal/models` | models.dev 拉取/缓存、Provider/Model 解析 |
-| `internal/store` | `run.json` + `results.jsonl` 摘要索引 |
-| `internal/graders` | 内置 scorer 与 LLM judge |
+| `internal/procgroup` | 跨平台进程组清理，cli driver 与 MCP stdio 复用 |
+| `internal/models` | models.dev 拉取与缓存、Model 解析 |
+| `internal/store` | run 元数据与 results 摘要索引 |
+| `internal/graders` | 六个内置评分器与 LLM judge |
 | `internal/report` | summary、Markdown、HTML、JUnit |
 | `internal/dataset` | 本地 JSONL 与 HuggingFace 数据源 |
-| `internal/answer` | Benchmark 级最终答案抽取（boxed / answer_line / last_integer） |
-| `internal/benchlock` | `benchmark.lock.json` 读写与文件 hash |
+| `internal/answer` | Benchmark 级最终答案抽取（boxed / answer_line / last_integer / choice / regex） |
+| `internal/benchlock` | 版本锁定读写与文件 hash |
 | `internal/benchref` | benchmark ref 解析（`./path` vs `org/repo`） |
-| `internal/syncbench` | lock 检查、drift 检测与封存 |
+| `internal/syncbench` | lock 检查、漂移检测与封存 |
 | `internal/ui` | 公共 Table / Properties / FileTree / Steps / Status / Progress 与 Markdown/JSON 渲染（见 [UI 组件](/docs/contributor/reference/ui-components)） |
 | `examples/` | 可运行示例 |
 | `website/` | Fumadocs 文档站 |
-| `docs/` | 设计、发布流程 |
+| `docs/` | 设计与发布流程 |
 | `dx` | 工程命令唯一入口 |
 
 ## 依赖方向
 
 - `cmd/*` → `internal/cli`
 - `internal/cli` → `config`、`runner`、`report`、`store`、`models`、`ui`、`benchref`、`syncbench`、`core`、`session`
-- `internal/runner` → `config`、`core`、`agentsession`、`drivers`、`answer`、`graders`、`models`、`planes/sandbox`、`store`、`session`、`trajectory`
+- `internal/runner` → `config`、`core`、`agentsession`、`drivers`、`answer`、`graders`、`models`、`planes/sandbox`、`planes/mcpgateway`、`store`、`session`、`trajectory`
 - `internal/config` → `core`、`benchlock`、`dataset`、`graders`
 - `internal/syncbench` → `benchlock`、`benchref`、`config`、`dataset`
 - `internal/models` → `core`
-- `internal/agentsession` → `agentruntime`、`drivers`、`config`、`core`、`models`、`session`
+- `internal/agentsession` → `agentruntime`、`drivers`、`config`、`core`、`models`、`planes/mcpgateway`、`session`
+- `internal/drivers` → `core`、`session`、`planes/llmproxy`
+- `internal/planes/llmproxy` → `core`、`session`
+- `internal/planes/mcpgateway` → `core`、`session`、`procgroup`
 - `internal/session` → 标准库
 - `internal/trajectory` → `core`、`session`
-- `internal/drivers` → `core`、`session`、ACP SDK
 
 反向依赖（`drivers` → `runner`、`session` → `core`、`report` → `runner`）不属于当前架构，引入前需要重新审视分层。

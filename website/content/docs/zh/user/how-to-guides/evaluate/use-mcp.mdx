@@ -1,0 +1,151 @@
+---
+title: 使用 MCP
+description: 把 stdio 或 HTTP MCP Server 接入评测，并校验工具调用轨迹。
+icon: Cable
+---
+
+[MCP（Model Context Protocol）](/docs/user/reference/glossary) 是向 Agent 提供工具与上下文的协议。MCP 是 Evaluation 的第四个轴：框架启动或连接 Server，通过本地 MCP Gateway 暴露标准 HTTP 端点，并记录每一次工具调用。
+
+```text
+Evaluation.mcp 轴
+  └── MCP Gateway（本地 HTTP 端点）
+        ├── stdio Server   由网关拉起进程，跨轮次保活
+        └── HTTP Server    由网关反向代理
+              │
+              ├── builtin Agent  工具直接注册进 Agent 循环
+              └── cli Agent      生成 .mcp.json 并注入路径
+```
+
+## 定义 MCP
+
+```yaml
+apiVersion: agore-eval/v2
+kind: MCP
+metadata: {name: memory}
+command:
+  - python3
+  - "{{ .Workspace }}/mcp_server.py"
+env:
+  LOG_LEVEL: info
+lifecycle: session
+```
+
+`command` 与 `url` 二选一：
+
+```yaml
+apiVersion: agore-eval/v2
+kind: MCP
+metadata: {name: remote}
+url: https://mcp.example.com/mcp
+headers:
+  Authorization: "Bearer <token>"
+```
+
+| 字段 | 说明 |
+|---|---|
+| `command` | 本地 stdio Server 的 argv，支持 `{{ .Workspace }}` 与 `{{ .Env.NAME }}` 模板。 |
+| `env` | 启动 stdio Server 时附加的环境变量。 |
+| `url` | 远端 HTTP Server 地址。 |
+| `headers` | 访问远端 HTTP Server 时附加的请求头。 |
+| `lifecycle` | `session`（默认）或 `run`。 |
+
+`session` 生命周期为每个 Case × Cell × Trial 独立启动 Server，跨多个轮次保活。`run` 生命周期在整个评测运行内共享同一个 Server 实例。
+
+## 在 Evaluation 中使用
+
+```yaml
+definitions:
+  agents:
+    agore-eval: ./agent.yaml
+  models:
+    mock: ./model.yaml
+  mcps:
+    memory: ./mcp.yaml
+  benchmarks:
+    memory: ./benchmark.yaml
+base:
+  benchmark: memory
+  agent: agore-eval
+  model: mock
+  mcp: memory
+```
+
+或者把 `none` 与 MCP 作为变量轴比较：
+
+```yaml
+base:
+  benchmark: memory
+  agent: agore-eval
+matrix:
+  mcp: [none, memory]
+```
+
+MCP 需要 Agent 轴。没有 Agent 时，模型直连路径没有可挂载 MCP 工具的执行环境。
+
+## Agent 侧契约
+
+### builtin
+
+`builtin` Agent 无需额外配置。MCP Gateway 在 `initialize` 与 `tools/list` 之后，把每个 MCP 工具注册为内置 Agent 的可用工具。调用经网关转发，并写入会话记录。
+
+### cli
+
+`cli` Agent 在 workspace 中生成 MCP 客户端配置，默认路径 `.mcp.json`：
+
+```json
+{
+  "mcpServers": {
+    "memory": {
+      "type": "http",
+      "url": "http://127.0.0.1:<port>/mcp/memory"
+    }
+  }
+}
+```
+
+Agent 可以声明配置路径与暴露变量：
+
+```yaml
+mcp:
+  config: .agent/mcp.json
+  env: AGENT_MCP_CONFIG
+```
+
+框架始终注入 `AGORE_EVAL_MCP`、`AGORE_EVAL_MCP_URL` 与 `AGORE_EVAL_MCP_CONFIG`。`mcp.env` 指定的变量额外指向配置文件。
+
+## 校验工具调用
+
+工具名统一记为 `mcp:<server>/<tool>`。轨迹期望可以写完整名，也可以写裸工具名：
+
+```yaml
+cases:
+  - id: remember-value
+    turns:
+      - input: "Store the value kept in memory."
+        trajectory:
+          - tool: mcp:memory/set_value
+            args:
+              value: kept
+      - input: "Read the value back."
+        trajectory:
+          - tool: mcp:memory/get_value
+scorers:
+  - ref: trajectory
+    args:
+      match: in_order
+```
+
+- `tool: query` 同时匹配裸工具与任意 `mcp:<server>/query`。
+- `tool: mcp:memory/query` 只匹配该 Server 的工具。
+- `args` 采用子集匹配，值支持 `$contains:` 与 `$regex:`。
+- `forbidden` 可以禁用指定工具，命中后直接判 0 分。
+
+## 运行
+
+```bash
+agore-eval inspect eval.yaml
+agore-eval eval eval.yaml
+agore-eval report latest
+```
+
+零 Key 的完整示例见 [`examples/mcp`](https://github.com/agore-dev/agore-eval/tree/main/examples/mcp)。示例使用 stdio Server 与 `mock` 模型，跨两个轮次验证进程保活与状态保留。

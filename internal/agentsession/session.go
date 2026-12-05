@@ -5,7 +5,6 @@ package agentsession
 import (
 	"context"
 	"fmt"
-	"sort"
 	"time"
 
 	"github.com/agore-dev/agore-eval/internal/agentruntime"
@@ -13,6 +12,7 @@ import (
 	"github.com/agore-dev/agore-eval/internal/core"
 	"github.com/agore-dev/agore-eval/internal/drivers"
 	"github.com/agore-dev/agore-eval/internal/models"
+	"github.com/agore-dev/agore-eval/internal/planes/mcpgateway"
 	"github.com/agore-dev/agore-eval/internal/session"
 )
 
@@ -34,17 +34,18 @@ type Input struct {
 	Benchmark   string
 	Timeout     time.Duration
 
-	Command        []string
-	Env            map[string]string
-	Image          string
-	Network        string
-	Sandbox        string
-	AuthMethod     string
-	Permissions    string
-	SessionID      string
-	Session        *session.Session
-	Record         func(session.Record)
-	ProtocolReplay bool
+	// MCP carries the loopback MCP gateway for the active MCP axis.
+	MCP     *mcpgateway.Endpoint
+	MCPURL  string
+	MCPName string
+
+	Command []string
+	Env     map[string]string
+	Session *session.Session
+	Record  func(session.Record)
+	// Template is the base template data for driver.command/driver.env. The
+	// cli driver re-renders them per turn.
+	Template config.TemplateData
 }
 
 // Session runs all turns of one result.
@@ -59,14 +60,14 @@ func Open(in Input) (Session, error) {
 		kind = in.Agent.Driver.Kind()
 	}
 	turns := in.Case.CaseTurns()
-	if len(turns) > 1 && kind != "builtin" && kind != "acp" {
-		return nil, fmt.Errorf("multi-turn cases require the builtin or acp driver")
+	if len(turns) > 1 && kind != "builtin" && kind != "cli" {
+		return nil, fmt.Errorf("multi-turn cases require the builtin or cli driver")
 	}
 	if kind == "builtin" {
 		return builtinSession{in: in}, nil
 	}
 	if in.Driver == nil {
-		return nil, fmt.Errorf("agent %q: no driver for protocol %q", in.Cell.Agent, kind)
+		return nil, fmt.Errorf("agent %q: no driver for kind %q", in.Cell.Agent, kind)
 	}
 	return driverSession{in: in}, nil
 }
@@ -93,6 +94,9 @@ func (s builtinSession) Run(ctx context.Context) (*core.Outcome, error) {
 		Timeout:    s.in.Timeout,
 		Session:    s.in.Session,
 		Record:     s.in.Record,
+		MCP:        s.in.MCP,
+		MCPURL:     s.in.MCPURL,
+		MCPName:    s.in.MCPName,
 	})
 }
 
@@ -107,53 +111,25 @@ func (s driverSession) Run(ctx context.Context) (*core.Outcome, error) {
 		cse.Input = turns[0].Input
 	}
 	command, env, agentCwd := s.in.Command, s.in.Env, s.in.Workspace
-	if s.in.Sandbox == "docker" {
-		command, env = dockerCommand(s.in)
-		agentCwd = "/work"
-	}
 	dc := &drivers.Context{
-		Case:           cse,
-		Workspace:      s.in.Workspace,
-		AgentCwd:       agentCwd,
-		Command:        command,
-		Env:            env,
-		AuthMethod:     s.in.AuthMethod,
-		Permissions:    s.in.Permissions,
-		SessionID:      s.in.SessionID,
-		Timeout:        s.in.Timeout,
-		Model:          s.in.ModelTarget,
-		Session:        s.in.Session,
-		Record:         s.in.Record,
-		ProtocolReplay: s.in.ProtocolReplay,
+		Case:      cse,
+		Workspace: s.in.Workspace,
+		AgentCwd:  agentCwd,
+		Command:   command,
+		Env:       env,
+		Timeout:   s.in.Timeout,
+		Model:     s.in.ModelTarget,
+		Session:   s.in.Session,
+		Record:    s.in.Record,
+		Agent:     s.in.Agent,
+		Template:  s.in.Template,
+		Mock:      s.in.Mock,
+		SkillDir:  s.in.SkillDir,
+		SkillName: s.in.SkillName,
+		ResultID:  s.in.ResultID,
+		MCP:       s.in.MCP,
 	}
 	return s.in.Driver.Run(ctx, dc)
-}
-
-func dockerCommand(in Input) ([]string, map[string]string) {
-	network := in.Network
-	if network == "" {
-		network = "none"
-	}
-	args := []string{
-		"docker", "run", "--rm", "-i",
-		"--network", network,
-		"-v", in.Workspace + ":/work",
-		"-w", "/work",
-	}
-	keys := make([]string, 0, len(in.Env))
-	for key := range in.Env {
-		keys = append(keys, key)
-	}
-	sort.Strings(keys)
-	for _, key := range keys {
-		if key == "AGORE_EVAL_MODEL_API_KEY" || key == "AGORE_EVAL_MODEL_API_KEY_ENV" {
-			continue
-		}
-		args = append(args, "-e", key+"="+in.Env[key])
-	}
-	args = append(args, in.Image)
-	args = append(args, in.Command...)
-	return args, nil
 }
 
 func turnInputs(c core.CaseSpec) []string {

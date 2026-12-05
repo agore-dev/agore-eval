@@ -1,8 +1,0 @@
-apiVersion: agore-eval/v2
-kind: Provider
-metadata:
-  name: deepseek
-  description: DeepSeek OpenAI-compatible API
-protocol: openai
-base_url: https://api.deepseek.com
-api_key_env: DEEPSEEK_API_KEY

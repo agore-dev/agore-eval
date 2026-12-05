@@ -15,17 +15,24 @@ var (
 )
 
 // Extract applies an extraction policy. Supported policies are boxed,
-// answer_line, and last_integer. An empty result falls back to fallback when
-// it names a different supported policy.
+// answer_line, last_integer, choice, and regex. An empty result falls back to
+// fallback when it names a different supported policy.
 func Extract(extract, fallback, text string) string {
-	value := extractOne(extract, text)
+	return ExtractWithPattern(extract, fallback, "", text)
+}
+
+// ExtractWithPattern is Extract with an optional regular expression for the
+// regex policy. When the expression has a capture group the first group is
+// returned, otherwise the full match.
+func ExtractWithPattern(extract, fallback, pattern, text string) string {
+	value := extractOne(extract, pattern, text)
 	if strings.TrimSpace(value) == "" && fallback != "" && fallback != extract {
-		value = extractOne(fallback, text)
+		value = extractOne(fallback, pattern, text)
 	}
 	return strings.TrimSpace(value)
 }
 
-func extractOne(policy, text string) string {
+func extractOne(policy, pattern, text string) string {
 	switch strings.ToLower(strings.TrimSpace(policy)) {
 	case "boxed":
 		return lastBoxed(text)
@@ -35,9 +42,31 @@ func extractOne(policy, text string) string {
 		return lastInteger(text)
 	case "choice":
 		return firstChoice(text)
+	case "regex":
+		return firstRegex(pattern, text)
 	default:
 		return ""
 	}
+}
+
+// firstRegex returns the first match of pattern. A capture group takes
+// precedence over the full match.
+func firstRegex(pattern, text string) string {
+	if strings.TrimSpace(pattern) == "" {
+		return ""
+	}
+	re, err := regexp.Compile(pattern)
+	if err != nil {
+		return ""
+	}
+	m := re.FindStringSubmatch(text)
+	if len(m) == 0 {
+		return ""
+	}
+	if len(m) > 1 {
+		return m[1]
+	}
+	return m[0]
 }
 
 // firstChoice returns the first standalone uppercase A-D. It is intended for

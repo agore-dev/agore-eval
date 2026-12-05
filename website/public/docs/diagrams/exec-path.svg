@@ -6,7 +6,7 @@
 <polygon points="24,174 124,124 224,174 124,224" fill="#a5d8ff" stroke="#1e1e1e" stroke-width="2" stroke-linejoin="round"/>
 <text font-size="15" fill="#1e1e1e"><tspan x="76" y="179.15">有 agent 轴？</tspan></text>
 <rect x="284" y="139" width="210" height="70" rx="12" fill="#b2f2bb" stroke="#1e1e1e" stroke-width="2"/>
-<text font-size="14" fill="#1e1e1e"><tspan x="344" y="168.84">由 Agent 执行</tspan><tspan x="344" y="188.44">builtin / acp</tspan></text>
+<text font-size="14" fill="#1e1e1e"><tspan x="344" y="168.84">由 Agent 执行</tspan><tspan x="344" y="188.44">builtin / cli</tspan></text>
 <path d="M 224 174 L 284 174" fill="none" stroke="#495057" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><polygon points="284,174 273,179.5 273,168.5" fill="#495057"/>
 <text font-size="13" fill="#495057"><tspan x="248" y="164.13">是</tspan></text>
 <path d="M 124 224 L 124 294" fill="none" stroke="#495057" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><polygon points="124,294 118.5,283 129.5,283" fill="#495057"/>

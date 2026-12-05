@@ -7,6 +7,28 @@
 > 2. **工程入口**：所有构建与测试必须经根目录 `./dx` 执行（`./dx check` 执行 `vet + test + build`；涉及文档站时执行 `./dx docs-build`）。
 > 3. **小步提交**：每完成一个独立的 Stage 并通过 `./dx check` 后，立即进行一次原子化的 `git commit`（英文祈使句前缀：`refactor:`、`feat:`、`fix:`、`docs:`）。
 
+## 实施状态
+
+Stage 1 至 Stage 8 已按顺序落地，全部提交位于本地 `main` 分支。
+
+| Stage | 主题 | 状态 | 提交 |
+|---|---|---|---|
+| 1 | 移除 ACP 驱动与内置 Docker sandbox | 已完成 | `refactor(driver)!: remove acp driver and built-in docker sandbox` |
+| 2 | 四轴配置、目录 Skill 与 Model 参数 | 已完成 | `feat(config): add mcp axis, directory skills, and model params` |
+| 3 | `cli` driver 与透明 LLM Proxy | 已完成 | `feat(driver): add cli driver and transparent llm recording proxy` |
+| 4 | 统一 Remote MCP Gateway | 已完成 | `feat(mcp): add unified remote mcp gateway for stdio and http servers` |
+| 5 | 六个核心 Scorer 与轨迹匹配 | 已完成 | `feat(graders): refine 6 core scorers, subset trajectory matching, and exit-code command grader` |
+| 6 | 100 分制、`pass@k` / `pass^k` 与 `scorer.<id>` | 已完成 | `feat(report): unify 100-point display scale, add pass@k/pass^k and custom scorer metrics` |
+| 7 | 示例、`init` 与 `inspect` | 已完成 | `refactor(examples): migrate examples to v2 schema and add mcp evaluation example` |
+| 8 | 文档站与 CHANGELOG | 已完成 | `docs: update documentation for 4-axis mcp eval, cli driver, and dual gateways` |
+
+实施偏差：
+
+- `definitions.providers` 与 `kind: Provider` 在代码中保留只读兼容路径，公开文档只描述 Model 内联网关字段。
+- MCP Gateway 的 loopback 端点是 `/mcp/<name>`。`run` 生命周期通过 `?session=<id>` 归属记录，而不是把 session 放进路径。
+- `supportedMetrics` 在六个核心指标之外还接受 `error_rate`，用于诊断。
+- `Setup` 命令目前只在 `cli` driver 中执行。
+
 ---
 
 ## 一、 核心架构总览（收敛后的 MVP 不变量）
@@ -52,7 +74,7 @@ Axes       = agent × model × skill × mcp （base.benchmark 固定）
    - 接管 `kind: MCP` 定义的 Server：
      - 若为 `stdio`（配置了 `command`），由网关在 Session（或 Run）生命周期内拉起进程并保持 stdio 长连接，**跨多轮对话（Turns）不重启**；
      - 若为 `http`（配置了 `url`），由网关作为反向代理转发。
-   - 统一在本地暴露标准 HTTP MCP 端点：`http://127.0.0.1:<port>/mcp/<session_id>/<mcp_name>`（支持 JSON-RPC POST Streamable HTTP 与 SSE）。
+   - 统一在本地暴露标准 HTTP MCP 端点：`http://127.0.0.1:<port>/mcp/<mcp_name>`（支持 JSON-RPC POST Streamable HTTP 与 SSE）。`run` 生命周期使用 `?session=<session_id>` 归属记录。
    - 网关拦截所有 `tools/list`、`tools/call` 等 JSON-RPC 往返，自动将 `mcp:<mcp_name>/<tool_name>` 的调用参数、返回结果、耗时与状态写入 `session.jsonl`（`TypeToolCall` / `TypeToolResult`）。
    - 对 `cli` Agent：按 `agent.mcp.config` 相对路径在 Workspace 下生成标准 `.mcp.json`（`{"mcpServers": {"<name>": {"type": "http", "url": "..."}}}`），并注入 `AGORE_EVAL_MCP_CONFIG` 与 `AGORE_EVAL_MCP_URL`；
    - 对 `builtin` Agent：直接将网关中的 MCP tools 注册为内置 Agent 的可用工具，调用直接经网关转发并记录。
@@ -252,6 +274,7 @@ metrics:                        # 可选：默认 [pass_rate, mean_score, cost_u
   - mean_score                  # 质量得分均值（展示层 × 100 显示为 0.0~100.0）
   - cost_usd
   - latency_ms
+  - error_rate                 # 错误结果的比率
   - scorer.<id>                 # 允许将任意自定义 scorer.<id> 的均值作为一等指标列展示！
 ```
 
@@ -263,7 +286,7 @@ metrics:                        # 可选：默认 [pass_rate, mean_score, cost_u
 
 ---
 
-### Stage 1：彻底移除 ACP 驱动与内置 Docker 沙箱
+### Stage 1（已完成）：彻底移除 ACP 驱动与内置 Docker 沙箱
 
 **目标**：清理历史包袱，为 `cli` 驱动和双代理腾出干净的底座。
 
@@ -291,7 +314,7 @@ metrics:                        # 可选：默认 [pass_rate, mean_score, cost_u
 
 ---
 
-### Stage 2：配置模型升级（`MCP` 第四轴、无包装 `Skill` 目录、内联 `Provider`、`Model.Params`）
+### Stage 2（已完成）：配置模型升级（`MCP` 第四轴、无包装 `Skill` 目录、内联 `Provider`、`Model.Params`）
 
 **目标**：在 `internal/core` 和 `internal/config` 中完成四轴模型与 5 种实体的解析和校验。
 
@@ -353,7 +376,7 @@ metrics:                        # 可选：默认 [pass_rate, mean_score, cost_u
 
 ---
 
-### Stage 3：实现 `cli` Driver 与内置透明 LLM Proxy
+### Stage 3（已完成）：实现 `cli` Driver 与内置透明 LLM Proxy
 
 **目标**：让任何外部命令行 Agent 零改造接入，通过环境变量劫持实现 100% 流量录制、Tool Call 提取、Skill 激活检测与 `max_usd` / `max_steps` 硬熔断。
 
@@ -395,7 +418,7 @@ metrics:                        # 可选：默认 [pass_rate, mean_score, cost_u
 
 ---
 
-### Stage 4：实现统一 Remote MCP Gateway（stdio/HTTP → 本地 HTTP MCP）
+### Stage 4（已完成）：实现统一 Remote MCP Gateway（stdio/HTTP → 本地 HTTP MCP）
 
 **目标**：统一管理 MCP Server 生命周期（跨 Turn 保活），将所有 MCP 暴露为本地 HTTP MCP 端点，100% 录制 MCP 工具调用轨迹，并同时支持 `cli` 与 `builtin` Agent。
 
@@ -438,7 +461,7 @@ metrics:                        # 可选：默认 [pass_rate, mean_score, cost_u
 
 ---
 
-### Stage 5：精简 Scorers、升级 Trajectory 匹配与 `command` 判分器
+### Stage 5（已完成）：精简 Scorers、升级 Trajectory 匹配与 `command` 判分器
 
 **目标**：消除污染 `mean_score` 的冗余判分器，打通自定义 Scorer 与 Trajectory 模式匹配。
 
@@ -482,7 +505,7 @@ metrics:                        # 可选：默认 [pass_rate, mean_score, cost_u
 
 ---
 
-### Stage 6：100 分制展示层、`pass@k` / `pass^k` 统计指标与自定义 `scorer.<id>` 指标
+### Stage 6（已完成）：100 分制展示层、`pass@k` / `pass^k` 统计指标与自定义 `scorer.<id>` 指标
 
 **目标**：对齐业界 100 分制榜单视觉习惯，补齐多试验可靠性指标，打通自定义指标与 Cell 级 CI Gate。
 
@@ -548,7 +571,7 @@ metrics:                        # 可选：默认 [pass_rate, mean_score, cost_u
 
 ---
 
-### Stage 7：更新示例（Examples）、`init` 脚手架与 `inspect` 检查器
+### Stage 7（已完成）：更新示例（Examples）、`init` 脚手架与 `inspect` 检查器
 
 **目标**：让所有自带示例展示最新最佳实践，并提供开箱即用的 MCP 评测示例。
 
@@ -568,7 +591,7 @@ metrics:                        # 可选：默认 [pass_rate, mean_score, cost_u
 
 ---
 
-### Stage 8：同步更新文档站与 CHANGELOG
+### Stage 8（已完成）：同步更新文档站与 CHANGELOG
 
 **目标**：保持文档与代码 100% 同步，通过 `./dx docs-build`。
 

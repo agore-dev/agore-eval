@@ -1,114 +1,109 @@
 ---
 title: 定义文件
-description: Provider、Agent、Model、Skill 的字段。
+description: Agent、Model、MCP 与 Skill 的字段，以及 definitions 的引用规则。
 icon: Blocks
 ---
 
-## definitions
+Evaluation 通过 `definitions` 引用可复用的配置。Agent、Model、MCP 与 Skill 覆盖执行主体与实验条件，Benchmark 覆盖评测方法。
+
+```text
+Evaluation
+├── definitions.agents      Agent（builtin 或 cli）
+├── definitions.models      Model（openai、anthropic、google 或 mock）
+├── definitions.mcps        MCP（stdio 或 HTTP）
+├── definitions.skills      Skill 目录（通常包含 SKILL.md）
+└── definitions.benchmarks  Benchmark（题目、评分器与指标）
+```
 
 ```yaml
 definitions:
-  providers: {openai: ./provider.yaml}
-  agents: {pi: ./agent.yaml}
-  models: {mini: ./model.yaml, fast: models.dev:openai/gpt-4o-mini}
-  skills: {pdf: ./skill.yaml}
+  agents: {solver: ./agent.yaml}
+  models: {flash: ./model.yaml}
+  mcps: {memory: ./mcp.yaml}
+  skills: {pdf: ./skills/pdf}
   benchmarks: {tasks: ./benchmark.yaml}
 ```
 
-值是相对 Evaluation 文件的路径；Model/Provider 也接受 `models.dev:` 引用。
-
-## Provider
-
-```yaml
-apiVersion: agore-eval/v2
-kind: Provider
-metadata: {name: openai}
-protocol: openai
-base_url: https://api.openai.com/v1
-api_key_env: OPENAI_API_KEY
-headers:
-  X-Team: evals
-```
-
-| 字段 | 说明 |
-|---|---|
-| `protocol` | `openai`、`anthropic`、`google`；也接受 `openai-compatible`。 |
-| `base_url` | 显式 Provider 必填。 |
-| `api_key_env` | 读取密钥的环境变量名；为空则不发送鉴权头。 |
-| `headers` | 附加到每个模型请求。 |
-
-也可以写 `openai: models.dev:openai`，从模型目录（catalog）继承 base URL、protocol 与 env。
+值是相对 Evaluation 文件的路径。Model 也接受 `models.dev:provider/model` 引用。Skill 直接指向目录，Model 的网关参数内联在 Model 中。
 
 ## Agent
 
 ```yaml
 apiVersion: agore-eval/v2
 kind: Agent
-metadata: {name: pi}
+metadata: {name: solver}
 driver:
-  protocol: acp
-  command: ["pi", "{{ .Case.Input }}"]
+  kind: cli
+  command: ["my-agent", "--prompt", "{{ .Input }}"]
   env:
     OPENAI_BASE_URL: "{{ .Model.BaseURL }}"
 skills:
-  install: .pi/skills
-  env: PI_SKILL_DIR
+  install: .agent/skills
+  env: AGENT_SKILL_DIR
+mcp:
+  config: .mcp.json
+  env: AGENT_MCP_CONFIG
 limits:
-  wall_clock_s: 300
+  timeout_s: 300
   max_steps: 50
   max_usd: 1.0
 ```
 
 | 字段 | 说明 |
 |---|---|
-| `driver.protocol` | `acp`、`builtin`。 |
-| `driver.command` | argv；`acp` 必填。 |
-| `driver.env` | 注入的环境变量；值支持模板。 |
-| `driver.sandbox` | `none` 或 `docker`；`docker` 仅用于 `acp`。 |
-| `driver.image` | `sandbox: docker` 必填。 |
-| `driver.network` | Docker 网络，默认 `none`。 |
-| `driver.permissions` | ACP 权限策略：`allow`（默认）或 `deny`。 |
-| `driver.auth_method` | ACP 认证方法 ID；需要时在 initialize 后调用 `authenticate`。 |
-| `driver.session_id` | ACP 已有 session ID；设置后使用 `session/load`。 |
-| `driver.instruction` | 仅 `builtin`：系统提示；省略时使用内置评测提示。 |
-| `driver.tools` | 仅 `builtin`：工具白名单，默认 `read_file`、`write_file`、`list_dir`。 |
-| `driver.temperature` | 仅 `builtin`：采样温度；建议评测使用 `0`。 |
-| `skills.install` | 相对 workspace 的安装目录；有 Skill 时必填。 |
-| `skills.env` | 暴露安装路径的环境变量；有 Skill 时必填。 |
-| `limits.wall_clock_s` | 单次运行超时，默认 `300` 秒。 |
-| `limits.max_steps` / `max_usd` | 结果返回后检查，超限标为 error；`builtin` 的 `max_steps` 同时限制 LLM 调用次数。 |
+| `driver.kind` | 必填，`builtin` 或 `cli`。 |
+| `driver.command` | `cli` 必填，argv 数组，元素支持模板。 |
+| `driver.env` | 注入的环境变量，值支持模板。 |
+| `driver.instruction` | 仅 `builtin`：系统提示。 |
+| `driver.tools` | 仅 `builtin`：`read_file`、`write_file`、`list_dir`、`shell` 或 `none`。 |
+| `driver.temperature` | 仅 `builtin`：采样温度，取值 0 到 2。 |
+| `skills.install` | Skill 安装目录，相对 workspace。使用 `skill` 轴时必填。 |
+| `skills.env` | 暴露安装目录的环境变量名。 |
+| `mcp.config` | 生成的 MCP 客户端配置路径，相对 workspace，默认 `.mcp.json`。 |
+| `mcp.env` | 暴露 MCP 配置路径的环境变量名。 |
+| `limits.timeout_s` | 单个 Case 的超时秒数，默认 300。 |
+| `limits.max_steps` | 最大 LLM 调用步数。 |
+| `limits.max_usd` | 最大美元预算。 |
+
+`builtin` 使用框架内置的 Agent 循环。`cli` 以子进程运行外部命令行 Agent，并通过本地 LLM Proxy 录制模型请求、工具调用与用量。两类 Agent 都接受 Model、Skill 与 MCP 条件。
 
 ## Model
 
 ```yaml
 apiVersion: agore-eval/v2
 kind: Model
-metadata: {name: gpt-4o-mini}
-provider: openai
-id: gpt-4o-mini
-base_url: https://gateway.example/v1   # 可选覆盖
-protocol: openai                        # 可选覆盖
-api_key_env: GATEWAY_KEY                # 可选覆盖
+metadata: {name: flash}
+provider: deepseek
+protocol: openai
+id: deepseek-flash
+base_url: https://api.deepseek.com
+api_key_env: DEEPSEEK_API_KEY
 headers: {X-Tenant: evals}
-limits: {context: 128000, output: 16384}
-cost: {input: 0.15, output: 0.60}       # USD / 1M tokens
+params:
+  temperature: 0
+  max_tokens: 8192
+limits: {context: 1048576, output: 32768}
+cost: {input: 0.15, output: 0.60}
 ```
 
 | 字段 | 说明 |
 |---|---|
-| `provider` | Provider 定义名，或 models.dev provider ID。 |
-| `id` | 上游模型 ID。 |
-| `base_url` / `protocol` / `api_key_env` | 覆盖 Provider 或 catalog。 |
-| `headers` | 合并到 Provider headers，Model 优先。 |
-| `limits.context` / `output` | token 限制。 |
-| `cost.input` / `output` | USD / 1M tokens。 |
-| `mock` | 仅 `protocol: mock`：脚本化的模型步骤。 |
+| `provider` | 可选，models.dev 中的 provider ID，用于补全端点、密钥变量与成本。 |
+| `protocol` | `openai`、`anthropic`、`google` 或 `mock`。省略时按 provider 从 models.dev 推导。 |
+| `id` | 上游模型 ID，`protocol` 非 `mock` 时必填。 |
+| `base_url` | 上游地址。省略时按 provider 从 models.dev 解析。 |
+| `api_key_env` | 读取密钥的环境变量名。省略时按 provider 从 models.dev 解析。 |
+| `headers` | 附加到每个模型请求。 |
+| `params.temperature` / `max_tokens` | 请求级采样参数，`max_tokens` 优先于 `limits.output`。 |
+| `limits.context` / `output` | 上下文与输出窗口。 |
+| `cost.input` / `output` | USD / 1M tokens，用于成本统计。 |
+| `mock` | 仅 `protocol: mock`：按步骤返回工具调用或最终文本。 |
 
-解析优先级：Model 显式字段 → Provider 定义 → models.dev；全部缺失时报错。
+解析优先级：Model 的显式字段优先，缺失字段按 `provider` 从 models.dev 目录补全，仍缺失时报错。私有网关直接在 Model 中声明 `protocol`、`base_url`、`api_key_env` 与 `headers`。
 
 ### mock 模型
 
-`protocol: mock` 用于零 Key 脚手架和框架自测：
+`protocol: mock` 用于零 Key 脚手架与框架自测：
 
 ```yaml
 apiVersion: agore-eval/v2
@@ -121,25 +116,44 @@ mock:
   - final: "workspace listed"
 ```
 
-- 每个 step 对应一次模型调用。
-- `tool` 返回一次工具调用；`final` 返回最终文本。
-- 不需要 `provider` / `id` / `base_url`。
-- 它执行与真实模型相同的 Agent 循环，但结果不代表模型能力。
+每个步骤对应一次模型调用。`tool` 返回一次工具调用，`final` 返回最终文本，两者在单个步骤中二选一。mock 模型走与真实模型相同的 Agent 循环，结果不代表模型能力。
 
+## MCP
+
+```yaml
+apiVersion: agore-eval/v2
+kind: MCP
+metadata: {name: memory}
+command: ["python3", "{{ .Workspace }}/mcp_server.py"]
+env:
+  LOG_LEVEL: info
+lifecycle: session
+```
+
+| 字段 | 说明 |
+|---|---|
+| `command` | 本地 stdio Server 的 argv，与 `url` 二选一，支持模板。 |
+| `env` | 启动 stdio Server 时附加的环境变量。 |
+| `url` | 远端 HTTP Server 地址，以 `http://` 或 `https://` 开头。 |
+| `headers` | 访问远端 HTTP Server 时附加的请求头。 |
+| `lifecycle` | `session`（默认，每个 Case × Cell × Trial 独立启动并跨轮次保活）或 `run`（同一 Server 在整个评测运行内共享）。 |
+
+框架接管 MCP Server 的生命周期，并在本地暴露标准 HTTP MCP 端点。stdio Server 在多个轮次之间保持存活。`builtin` Agent 直接获得 MCP 工具，`cli` Agent 获得生成的 MCP 客户端配置。
 
 ## Skill
 
 ```yaml
-apiVersion: agore-eval/v2
-kind: Skill
-metadata: {name: pdf}
-path: ./skills/pdf
+definitions:
+  skills:
+    pdf: ./skills/pdf
 ```
 
-`path` 相对 Skill 文件解析，必须是目录。安装时复制到 `<workspace>/<install>/<skill-name>`，skill 名取 `metadata.name`（即 definitions 中的键名）。
+Skill 是一个目录，通常包含带 YAML frontmatter 的 `SKILL.md`。存在 `SKILL.md` 时，frontmatter 的 `name` 必须与 `definitions` 中的键名一致。
+
+安装时框架把目录复制到 `<workspace>/<skills.install>/<skill-name>`，并把绝对路径写入 `AGORE_EVAL_SKILL_DIR` 与 `skills.env` 指定的变量。`skills.install` 必须是 workspace 内的相对路径。
 
 ## 引用简写
 
 - `models.dev:provider/model`：Model。
-- `models.dev:provider`：Provider。
 - 在 model 轴直接写 `provider/model`：等价于 `models.dev:provider/model`。
+- `definitions.skills` 的值是目录路径，不再指向 `kind: Skill` 文件。

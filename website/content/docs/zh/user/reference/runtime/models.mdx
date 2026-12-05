@@ -1,24 +1,22 @@
 ---
 title: Models 与 models.dev
-description: 目录缓存、引用格式与解析优先级。
+description: 目录缓存、引用格式、解析优先级与私有网关。
 icon: Cloud
 ---
 
-本页说明 models.dev 的引用格式、缓存行为与解析优先级。
-
 <Callout title="models.dev 是什么" type="info">
-  [models.dev](https://models.dev) 是公开维护的模型信息目录；评测框架从中解析价格、上下文限制与接口信息，并缓存到本地。
+  [models.dev](https://models.dev) 是公开维护的模型信息目录。框架从中解析价格、上下文限制与接口信息，并缓存到本地。
 </Callout>
 
-## 引用格式
+## 三种写法
 
 | 写法 | 含义 |
 |---|---|
-| `models.dev:openai/gpt-4o-mini` | Model。 |
-| `models.dev:openai` | Provider。 |
+| `models.dev:openai/gpt-4o-mini` | Model，字段从目录补全。 |
 | `openai/gpt-4o-mini`（model 轴） | Model 简写，等价于 `models.dev:openai/gpt-4o-mini`。 |
+| `kind: Model` 文件 | 自定义 Model，可覆盖目录字段或声明私有网关。 |
 
-也可以在 `definitions.models` 中把名字映射到引用：
+`definitions.models` 可以把名字映射到引用：
 
 ```yaml
 definitions:
@@ -26,37 +24,52 @@ definitions:
     fast: models.dev:openai/gpt-4o-mini
 ```
 
+## 自定义 Model
+
+```yaml
+apiVersion: agore-eval/v2
+kind: Model
+metadata: {name: gateway-model}
+provider: openai
+protocol: openai
+id: gpt-4o-mini
+base_url: https://gateway.example/v1
+api_key_env: GATEWAY_KEY
+headers: {X-Tenant: evals}
+limits: {context: 128000, output: 16384}
+cost: {input: 0.15, output: 0.60}
+```
+
+`provider` 用于查询 models.dev。私有网关只需要同时写 `protocol`、`base_url` 与 `api_key_env`，无需额外的定义文件。
+
 ## mock 模型
 
-`protocol: mock` 不访问 models.dev，也不需要 API Key；它按顶层 `mock:` 步骤列表返回 tool call 或 final，用于 `init` 脚手架和框架自测。
+`protocol: mock` 不访问 models.dev，也不需要 API Key。它按 `mock:` 步骤列表返回工具调用或最终文本，用于 `init` 脚手架、框架自测与 `cli` Agent 的零 Key 演练。
 
 ## 目录缓存
 
 - `agore-eval models refresh` 拉取 `https://models.dev/api.json`。
-- 缓存 24 小时，位于用户缓存目录的 `agore-eval/models.dev.json`。
-- `eval` 默认使用最新缓存；需要强制刷新时先执行 `models refresh`；`--offline` 只用缓存。
-- 网络失败时使用磁盘缓存兜底；没有缓存时，完整的自定义 Model/Provider 仍可运行。
+- 缓存 24 小时，位于用户缓存目录。
+- `eval` 默认使用最新缓存。需要强制刷新时先执行 `models refresh`，`--offline` 只用缓存。
+- 网络失败时使用磁盘缓存兜底。没有缓存时，字段完整的自定义 Model 仍可运行。
 
 ## 解析优先级
 
-1. Model 文件显式字段：`base_url`、`protocol`、`api_key_env`、`limits`、`cost`、`headers`
-2. Provider 定义：`base_url`、`protocol`、`api_key_env`、`headers`
-3. models.dev：provider 的 `api`、`env`、`npm`，model 的 `limit`、`cost`
-4. 缺少 base URL 或 protocol 时报错
-
-Provider 定义可以写 `models.dev:openai`，此时模型目录（catalog）用 `openai` 查询，但展示名仍是 definitions 的 key。
+1. Model 文件显式字段：`base_url`、`protocol`、`api_key_env`、`limits`、`cost`、`headers`、`params`。
+2. models.dev：provider 的接口地址、密钥变量，model 的上下文与价格。
+3. 缺少 base URL 或 protocol 时报错。
 
 ## 价格
 
-- `cost.input` / `cost.output` 单位是 USD / 1M tokens。
+- `cost.input` 与 `cost.output` 的单位是 USD / 1M tokens。
 - Model driver 计算 `usage.cost_usd`。
-- Agent 若上报 token 数但未上报成本，harness 会用解析后的 Model 价格补算。
+- Agent 上报 token 数但未上报成本时，框架用解析后的 Model 价格补算。
 - LLM judge 的成本单独计算后累加到结果。
 
 ## Provider 兼容性
 
-- DeepSeek 的 OpenAI 兼容接口忽略 `max_completion_tokens`，默认输出上限为 64K；runtime 对 `deepseek-*` 模型改用 `max_tokens`，值来自 `limits.output`，避免模型的推理输出占满上限后，最终回答（content）没有空间。
-- 其他 OpenAI 兼容 provider 仍使用 ADK 默认的 `max_completion_tokens`。
+- DeepSeek 的 OpenAI 兼容接口忽略 `max_completion_tokens`，默认输出上限为 64K。runtime 对 `deepseek-*` 模型改用 `max_tokens`，值来自 `limits.output`，避免推理输出占满上限后最终回答没有空间。
+- 其他 OpenAI 兼容 provider 使用 ADK 默认的 `max_completion_tokens`。
 
 ## 命令
 
@@ -67,4 +80,4 @@ agore-eval models show openai/gpt-4o-mini
 agore-eval models refresh
 ```
 
-`show` 的表格列为 provider、model、context、input/output 价格（每 1M tokens）。
+`show` 的表格列为 provider、model、context 与 input/output 价格（每 1M tokens）。

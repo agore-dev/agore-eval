@@ -172,8 +172,8 @@ func RenderComment(run *core.Run, summary *report.Summary, results []core.Result
 		b.WriteString("| Cell | Results | Pass rate | Mean score |\n")
 		b.WriteString("|---|---:|---:|---:|\n")
 		for _, cell := range summary.Cells {
-			fmt.Fprintf(&b, "| %s | %d | %s | %.3f |\n",
-				code(cell.CellLabel), cell.Totals.Results, percent(cell.Totals.PassRate), cell.Totals.MeanScore)
+			fmt.Fprintf(&b, "| %s | %d | %s | %.1f |\n",
+				code(cell.CellLabel), cell.Totals.Results, percent(cell.Totals.PassRate), cell.Totals.MeanScore*100)
 		}
 		b.WriteString("\n")
 	}

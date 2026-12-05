@@ -210,6 +210,12 @@ func variableAxes(cells []report.CellSummary) []cellAxis {
 			}
 			return c.Skill
 		}},
+		{"MCP", func(c core.Cell) string {
+			if c.MCP == "" || c.MCP == "none" {
+				return "-"
+			}
+			return c.MCP
+		}},
 	}
 	var out []cellAxis
 	for _, ax := range candidates {
@@ -445,7 +451,7 @@ func formatPercent(rate float64, results int) string {
 }
 
 func formatScore(score float64) string {
-	return fmt.Sprintf("%.3f", score)
+	return fmt.Sprintf("%.1f", score*100)
 }
 
 func formatCost(cost float64) string {

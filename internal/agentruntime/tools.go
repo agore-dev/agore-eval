@@ -54,16 +54,16 @@ type shellResult struct {
 	ExitCode int    `json:"exit_code"`
 }
 
-func buildTools(in Input) ([]tool.Tool, error) {
+func buildTools(ctx context.Context, in Input) ([]tool.Tool, error) {
 	names := in.Agent.Driver.Tools
 	if len(names) == 0 {
 		names = []string{"read_file", "write_file", "list_dir"}
 	}
-	if len(names) == 1 && names[0] == "none" {
-		return nil, nil
-	}
 	seen := map[string]bool{}
 	out := make([]tool.Tool, 0, len(names))
+	if len(names) == 1 && names[0] == "none" {
+		names = nil
+	}
 	for _, name := range names {
 		if seen[name] {
 			continue
@@ -101,6 +101,18 @@ func buildTools(in Input) ([]tool.Tool, error) {
 			return nil, fmt.Errorf("create builtin tool %q: %w", name, err)
 		}
 		out = append(out, t)
+	}
+	if in.MCPURL != "" {
+		mcpTools, err := buildMCPTools(ctx, in.MCPURL, in.MCPName)
+		if err != nil {
+			return nil, err
+		}
+		for _, t := range mcpTools {
+			if seen[t.Name()] {
+				return nil, fmt.Errorf("agent %q: builtin tool %q collides with an MCP tool", in.Agent.Metadata.Name, t.Name())
+			}
+			out = append(out, t)
+		}
 	}
 	return out, nil
 }

@@ -38,6 +38,24 @@ func TestInspectJSON(t *testing.T) {
 	}
 }
 
+func TestInspectMCPAxis(t *testing.T) {
+	ui.Init(true)
+	cmd := newInspectCmd()
+	var out bytes.Buffer
+	cmd.SetOut(&out)
+	cmd.SetArgs([]string{"--format", "json", "--offline", filepath.Join("..", "..", "examples", "mcp", "eval.yaml")})
+	if err := cmd.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	var report inspect.Report
+	if err := json.Unmarshal(out.Bytes(), &report); err != nil {
+		t.Fatal(err)
+	}
+	if report.Environment.Config == nil || len(report.Environment.Config.MCPs) != 1 || report.Environment.Config.MCPs[0] != "memory" {
+		t.Fatalf("mcps = %+v", report.Environment.Config)
+	}
+}
+
 func TestInspectSARIFInvalid(t *testing.T) {
 	ui.Init(true)
 	dir := t.TempDir()

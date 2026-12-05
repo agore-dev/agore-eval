@@ -1,20 +1,19 @@
 ---
 title: 评测对象
-description: 声明受测对象——评测 Agent、Model 还是 Skill。
+description: 声明受测对象，评测 Agent、Model、Skill 与 MCP。
 icon: Target
 ---
 
-[Evaluation](/docs/user/reference/config/evaluation) 负责声明受测对象：在同一份 [Benchmark](/docs/user/how-to-guides/benchmarks) 的题目上，评测哪些 Agent、Model 或 [Skill](/docs/user/how-to-guides/evaluate/use-skills)，以及它们的组合。
-
-按受测对象选择入口：
+[Evaluation](/docs/user/reference/config/evaluation) 负责声明受测对象。在同一份 [Benchmark](/docs/user/how-to-guides/benchmarks) 的题目上，四个轴决定评测哪些 Agent、Model、Skill 与 MCP，以及它们的组合。
 
 | 目标 | 入口 |
 |---|---|
 | 评测一个或多个 Agent | [评测 Agent](/docs/user/how-to-guides/evaluate/evaluate-agent) |
-| 评测 Model（单个或多个） | [评测 Model](/docs/user/how-to-guides/evaluate/evaluate-model) |
+| 评测 Model | [评测 Model](/docs/user/how-to-guides/evaluate/evaluate-model) |
 | 比较 Skill 的增益 | [使用 Skill](/docs/user/how-to-guides/evaluate/use-skills) |
+| 比较 MCP Server | [使用 MCP](/docs/user/how-to-guides/evaluate/use-mcp) |
 
 其余两个环节：
 
-- [编写 Benchmark](/docs/user/how-to-guides/benchmarks)：编写题目与判分规则；
-- [运行与分发](/docs/user/how-to-guides/operate)：调整运行方式、分发结果。
+- [编写 Benchmark](/docs/user/how-to-guides/benchmarks)：编写题目与判分规则。
+- [运行与分发](/docs/user/how-to-guides/operate)：调整运行方式并分发结果。

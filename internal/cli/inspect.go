@@ -309,6 +309,7 @@ func fillInspectEnvironment(r *inspect.Report, ld *config.Loaded, abs string, ce
 		Agents:     axisList(ev.Base.Agent, ev.Matrix.Agent),
 		Models:     axisList(ev.Base.Model, ev.Matrix.Model),
 		Skills:     axisList(ev.Base.Skill, ev.Matrix.Skill),
+		MCPs:       axisList(ev.Base.MCP, ev.Matrix.MCP),
 	}
 	r.Environment.Config = info
 	if b := ld.Benchmark(); b != nil {

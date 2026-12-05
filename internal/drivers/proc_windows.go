@@ -2,13 +2,18 @@
 
 package drivers
 
-import "os/exec"
+import (
+	"os/exec"
 
-func configureProcessGroup(cmd *exec.Cmd) {}
+	"github.com/agore-dev/agore-eval/internal/procgroup"
+)
+
+// configureProcessGroup is kept as a thin wrapper so existing driver code and
+// tests share one process-group implementation with internal/planes/mcpgateway.
+func configureProcessGroup(cmd *exec.Cmd) {
+	procgroup.Configure(cmd)
+}
 
 func killProcessGroup(cmd *exec.Cmd) error {
-	if cmd.Process == nil {
-		return nil
-	}
-	return cmd.Process.Kill()
+	return procgroup.Kill(cmd)
 }

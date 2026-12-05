@@ -1,6 +1,6 @@
 ---
 title: 设计
-description: Benchmark 与 Evaluation 分离、矩阵与最小 schema。
+description: Benchmark 与 Evaluation 分离，四轴矩阵与双网关的可观测性。
 icon: Compass
 ---
 
@@ -16,47 +16,71 @@ v2 的设计围绕一个核心问题：评测内容与受测对象如何互不�
   caption="Evaluation 声明受测对象，Benchmark 声明评测方法"
 />
 
-Benchmark 只描述评测协议：题目、判分器与指标。Evaluation 只描述受测对象：引用哪些定义、固定哪些轴、变化哪些轴。二者各司其职，因此同一份 Benchmark 既可用于 Agent 评测，也可用于 Model 评测，无需任何改动。
+Benchmark 只描述评测协议：题目、评分器与指标。Evaluation 只描述受测对象：引用哪些定义、固定哪些轴、变化哪些轴。二者各司其职，因此同一份 Benchmark 既可用于 Agent 评测，也可用于 Model 评测，无需任何改动。
 
 ## 为什么执行主体交给轴推导
 
-Benchmark 不声明执行主体——执行路径完全由 Evaluation 的轴推导：
+Benchmark 不声明执行主体，执行路径完全由 Evaluation 的轴推导：
 
-<ImageZoom
-  src="/docs/diagrams/exec-path.svg"
-  width={518}
-  height={523}
-  alt="轴与执行路径：由 agent 轴决定由谁执行"
-  caption="执行路径由轴推导：有 agent 轴由 Agent 执行，否则直接调用 Model 协议"
-/>
+```text
+cell.agent != ""
+  ├── agent.driver.kind = builtin  内置 Agent 循环
+  └── agent.driver.kind = cli      外部命令行 Agent + LLM Proxy
+cell.agent == "" 且 cell.model != ""
+  └── 直接调用 Model 协议
+```
 
 Benchmark 若再声明一次执行主体，会带来两个问题：
 
-- 与轴推导的结论冲突，两处声明可能相互矛盾；
-- 声明了"测模型"的 Benchmark 无法直接用于 Agent。
+- 与轴推导的结论冲突，两处声明可能相互矛盾。
+- 声明了“测模型”的 Benchmark 无法直接用于 Agent。
 
 把执行主体交给轴推导，这类矛盾在结构上就不可能出现。
 
-## 为什么是矩阵
+## 为什么是四轴矩阵
 
-评测的典型需求是比较而非单次运行：不同模型下的同一 Agent、有无 Skill 的差异、多个 Agent 的稳定性。矩阵正为此设：`base` 固定不变量，`matrix` 展开变量，二者构成笛卡尔积，每个组合是一个 cell。报告按 cell 聚合，比较因而成为默认视图，而非事后手工整理。
+评测的典型需求是比较而非单次运行：
 
-## 为什么没有 baseline 与 CI gate
+- 同一 Agent 在不同模型下的表现。
+- 有无 Skill 的差异。
+- 不同 MCP Server 提供的工具是否改变任务完成率。
+- 多个 Agent 的稳定性。
 
-`skill: none` 只是一个普通条件，不是基准线。v2 不内置 baseline 差值、阈值或 CI gate，理由有三：
+矩阵正为此设。`base` 固定不变量，`matrix` 展开变量，四轴构成笛卡尔积，每个组合是一个测评组合。报告按测评组合聚合，比较因此成为默认视图，而非事后手工整理。
 
-- 差值口径（按 case、按 trial、按 scorer）因团队而异，框架难以代为选择；
-- CI 是否阻塞属于流水线策略，不应由评测工具越俎代庖；
-- 报告保持原始矩阵，`summary.json` 足以支撑任何脚本化判断。
+## 为什么是五个定义
+
+只保留五个定义实体：
+
+- Evaluation。
+- Benchmark。
+- Agent。
+- Model。
+- MCP。
+
+Skill 直接指向目录。Model 的网关参数内联在 Model 中。定义数量减少后，配置的引用关系与校验路径都更短。
+
+## 为什么有双网关
+
+黑盒 Agent 不暴露内部实现，框架仍需要可观测性与预算控制。两个本地回环网关解决这对矛盾：
+
+- LLM Proxy 接管 `cli` Agent 的模型请求，录制请求、响应、工具调用与 token 用量，并实时执行 `max_steps` 与 `max_usd`。
+- MCP Gateway 托管 stdio 与 HTTP MCP Server，统一暴露本地 HTTP 端点，并录制 `tools/call` 与 `tools/result`。
+
+两者都不要求 Agent 修改代码。观测发生在边界上，而不是侵入内部。
+
+## 为什么 CI 判定独立于执行
+
+`eval` 只记录结果，不因评测用例失败而改变退出码。是否阻塞合并由 `ci gate` 的 policy 决定。这样评测记录保持客观，流水线阈值属于仓库策略，可以独立演进。
 
 ## 能力边界
 
-v2 的功能面刻意保持最小：
+v2 的功能面保持收敛：
 
-- `Provider`、`Agent`、`Model`、`Skill`、`Benchmark` 五种定义；
-- `agent`、`model`、`skill` 三个轴；
-- `builtin`、`acp` 两种 Agent 执行路径；
-- Docker 是可选 sandbox，不是第三种协议；
-- OpenAI、Anthropic、Google 三种 Model 协议。
+- 五个定义：Evaluation、Benchmark、Agent、Model、MCP。
+- 四个轴：`agent`、`model`、`skill`、`mcp`。
+- 两种 Agent 执行路径：`builtin` 与 `cli`。
+- 四种 Model 后端：OpenAI、Anthropic、Google 与 mock。
+- 两个本地网关：LLM Proxy 与 MCP Gateway。
 
-MCP Gateway、LLM proxy、OTLP、人工复核、Prompt/Environment 定义文件均不在范围内。收敛的意图很明确：框架只做"运行矩阵并判分"这一件事，其余集成留给用户的工作区与脚本。
+OTLP 导出、人工复核与 Prompt 定义文件不在范围内。框架只做“运行矩阵并判分”这一件事，其余集成留给外部工作区与脚本。
