@@ -1,5 +1,5 @@
 // 手写过滤表单（替代 huh）：透明背景、按键完全可控。
-// keyword 输入 + status/agent/model/skill 选择；↑↓ 切换字段、←→ 改选项、
+// keyword 输入 + status/agent/model/skill/mcp 选择；↑↓ 切换字段、←→ 改选项、
 // enter 应用、esc 取消。
 package cli
 
@@ -36,7 +36,7 @@ type filterForm struct {
 	cancelled bool
 }
 
-func newFilterForm(crit filterCriteria, agents, models, skills []string) *filterForm {
+func newFilterForm(crit filterCriteria, agents, models, skills, mcps []string) *filterForm {
 	ti := textinput.New()
 	ti.Placeholder = "substring across columns"
 	ti.SetValue(crit.keyword)
@@ -63,6 +63,7 @@ func newFilterForm(crit filterCriteria, agents, models, skills []string) *filter
 			mk("Agent", agents, crit.agent),
 			mk("Model", models, crit.model),
 			mk("Skill", skills, crit.skill),
+			mk("MCP", mcps, crit.mcp),
 		},
 	}
 }
@@ -74,6 +75,7 @@ func (f *filterForm) criteria() filterCriteria {
 		agent:   f.selects[1].value(),
 		model:   f.selects[2].value(),
 		skill:   f.selects[3].value(),
+		mcp:     f.selects[4].value(),
 	}
 }
 
@@ -89,11 +91,13 @@ func (f *filterForm) Update(msg tea.Msg) (*filterForm, tea.Cmd) {
 			f.done = true
 			return f, nil
 		case key.Matches(km, keyFormUp):
-			f.focus = (f.focus - 1 + 5) % 5
+			n := len(f.selects) + 1
+			f.focus = (f.focus - 1 + n) % n
 			f.syncFocus()
 			return f, nil
 		case key.Matches(km, keyFormDown):
-			f.focus = (f.focus + 1) % 5
+			n := len(f.selects) + 1
+			f.focus = (f.focus + 1) % n
 			f.syncFocus()
 			return f, nil
 		case key.Matches(km, keyFormLeft):

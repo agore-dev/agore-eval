@@ -2,6 +2,7 @@ package mcpgateway
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -10,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/agore-dev/agore-eval/internal/mcptest"
 	"github.com/agore-dev/agore-eval/internal/session"
@@ -99,9 +101,9 @@ func TestStdioCrossTurnAndRecording(t *testing.T) {
 	rpcCall(t, ep.URL(), 1, "initialize", map[string]any{"protocolVersion": "2024-11-05"})
 	rpcCall(t, ep.URL(), 2, "tools/list", map[string]any{})
 
-	ep.SetTurn(1)
+	ep.SetTurn(sess.Manifest.SessionID, 1)
 	rpcCall(t, ep.URL(), 3, "tools/call", map[string]any{"name": "set_value", "arguments": map[string]any{"value": "kept"}})
-	ep.SetTurn(2)
+	ep.SetTurn(sess.Manifest.SessionID, 2)
 	got := rpcCall(t, ep.URL(), 4, "tools/call", map[string]any{"name": "get_value", "arguments": map[string]any{}})
 	result, _ := got["result"].(map[string]any)
 	content, _ := result["content"].([]any)
@@ -130,6 +132,65 @@ func TestStdioCrossTurnAndRecording(t *testing.T) {
 	if calls != 1 || results != 1 {
 		t.Fatalf("recorded calls=%d results=%d", calls, results)
 	}
+}
+
+func TestToolNames(t *testing.T) {
+	ep, err := Start(Config{
+		Name:      "mock",
+		Command:   helperCommand(t),
+		Env:       map[string]string{"AGORE_EVAL_MCP_HELPER": "1", "AGORE_EVAL_MCP_ROLE": "stdio"},
+		Workspace: t.TempDir(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ep.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	names, err := ep.ToolNames(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(names, ",") != "set_value,get_value" {
+		t.Fatalf("names = %v", names)
+	}
+}
+
+func TestTurnAttributionIsPerSession(t *testing.T) {
+	a := newSession(t)
+	b := newSession(t)
+	ep, err := Start(Config{
+		Name:      "mock",
+		Command:   helperCommand(t),
+		Env:       map[string]string{"AGORE_EVAL_MCP_HELPER": "1", "AGORE_EVAL_MCP_ROLE": "stdio"},
+		Workspace: t.TempDir(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ep.Close()
+	ep.RegisterSession("case-a", a)
+	ep.RegisterSession("case-b", b)
+
+	ep.SetTurn("case-a", 1)
+	ep.SetTurn("case-b", 2)
+	rpcCall(t, ep.SessionURL("case-a"), 1, "tools/call", map[string]any{"name": "set_value", "arguments": map[string]any{"value": "a"}})
+	rpcCall(t, ep.SessionURL("case-b"), 2, "tools/call", map[string]any{"name": "set_value", "arguments": map[string]any{"value": "b"}})
+
+	assertTurn := func(name string, sess *session.Session, want int) {
+		t.Helper()
+		for _, rec := range mustRead(t, sess) {
+			if rec.Type == session.TypeToolCall && rec.Attrs["gen_ai.tool.name"] == "mcp:mock/set_value" {
+				if rec.Turn != want {
+					t.Fatalf("%s turn = %d, want %d", name, rec.Turn, want)
+				}
+				return
+			}
+		}
+		t.Fatalf("%s missing MCP tool call", name)
+	}
+	assertTurn("case-a", a, 1)
+	assertTurn("case-b", b, 2)
 }
 
 func TestHTTPBackendAndToolError(t *testing.T) {

@@ -117,6 +117,16 @@ func buildTools(ctx context.Context, in Input) ([]tool.Tool, error) {
 	return out, nil
 }
 
+func mcpToolNames(tools []tool.Tool) map[string]bool {
+	names := map[string]bool{}
+	for _, t := range tools {
+		if _, ok := t.(*mcpTool); ok {
+			names[t.Name()] = true
+		}
+	}
+	return names
+}
+
 func readFile(workspace string) func(agent.Context, readFileArgs) (readFileResult, error) {
 	return func(_ agent.Context, in readFileArgs) (readFileResult, error) {
 		path, err := workspacePath(workspace, in.Path)

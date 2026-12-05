@@ -59,12 +59,12 @@ type Endpoint struct {
 	ln      net.Listener
 	srv     *http.Server
 	backend backend
-
-	turn atomic.Int64
+	rpcID   atomic.Int64
 
 	mu          sync.RWMutex
 	defaultSink *session.Session
 	sinks       map[string]*session.Session
+	turns       map[string]int
 
 	closeOnce sync.Once
 	closeErr  error
@@ -108,6 +108,7 @@ func Start(cfg Config) (*Endpoint, error) {
 		ln:      ln,
 		backend: b,
 		sinks:   map[string]*session.Session{},
+		turns:   map[string]int{},
 	}
 	if cfg.Session != nil {
 		e.defaultSink = cfg.Session
@@ -156,8 +157,93 @@ func (e *Endpoint) UnregisterSession(sessionID string) {
 	e.mu.Unlock()
 }
 
-// SetTurn sets the turn number attached to subsequent records.
-func (e *Endpoint) SetTurn(turn int) { e.turn.Store(int64(turn)) }
+// SetTurn sets the turn number attached to subsequent records for one
+// session. Turn attribution is per session so concurrent cases sharing a
+// run-scoped endpoint never read each other's turn.
+func (e *Endpoint) SetTurn(sessionID string, turn int) {
+	e.mu.Lock()
+	e.turns[sessionID] = turn
+	e.mu.Unlock()
+}
+
+// ToolNames asks the gateway backend for its tool names. Callers use it to
+// teach transparent recorders which raw tool calls the gateway already records
+// as mcp:<server>/<tool>.
+func (e *Endpoint) ToolNames(ctx context.Context) ([]string, error) {
+	if _, err := e.rpc(ctx, "initialize", map[string]any{
+		"protocolVersion": "2024-11-05",
+		"capabilities":    map[string]any{},
+		"clientInfo":      map[string]any{"name": "agore-eval", "version": "0.1"},
+	}); err != nil {
+		return nil, err
+	}
+	raw, err := e.rpc(ctx, "tools/list", map[string]any{})
+	if err != nil {
+		return nil, err
+	}
+	var listed struct {
+		Tools []struct {
+			Name string `json:"name"`
+		} `json:"tools"`
+	}
+	if err := json.Unmarshal(raw, &listed); err != nil {
+		return nil, fmt.Errorf("mcpgateway: decode tools/list: %w", err)
+	}
+	names := make([]string, 0, len(listed.Tools))
+	for _, tool := range listed.Tools {
+		if strings.TrimSpace(tool.Name) != "" {
+			names = append(names, tool.Name)
+		}
+	}
+	return names, nil
+}
+
+func (e *Endpoint) rpc(ctx context.Context, method string, params any) (json.RawMessage, error) {
+	body, err := json.Marshal(map[string]any{
+		"jsonrpc": "2.0",
+		"id":      e.rpcID.Add(1),
+		"method":  method,
+		"params":  params,
+	})
+	if err != nil {
+		return nil, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, e.URL(), bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	client := e.cfg.Client
+	if client == nil {
+		client = &http.Client{Timeout: 30 * time.Second}
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxBodyBytes))
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode >= 300 {
+		return nil, fmt.Errorf("mcpgateway: %s: status %d: %s", method, resp.StatusCode, strings.TrimSpace(string(raw)))
+	}
+	var out struct {
+		Result json.RawMessage `json:"result"`
+		Error  *struct {
+			Code    int    `json:"code"`
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return nil, fmt.Errorf("mcpgateway: decode %s: %w", method, err)
+	}
+	if out.Error != nil {
+		return nil, fmt.Errorf("mcpgateway: %s: %s (%d)", method, out.Error.Message, out.Error.Code)
+	}
+	return out.Result, nil
+}
 
 // Close stops the frontend and shuts down the backend process.
 func (e *Endpoint) Close() error {
@@ -359,13 +445,17 @@ func (e *Endpoint) recordToolResult(sessionID string, inv toolInvocation, resp *
 }
 
 func (e *Endpoint) recordFor(sessionID string, rec session.Record) {
-	if rec.Turn == 0 {
-		rec.Turn = int(e.turn.Load())
-	}
 	e.mu.RLock()
 	sess := e.sinks[sessionID]
 	if sess == nil {
 		sess = e.defaultSink
+	}
+	key := sessionID
+	if key == "" && sess != nil {
+		key = sess.Manifest.SessionID
+	}
+	if rec.Turn == 0 {
+		rec.Turn = e.turns[key]
 	}
 	e.mu.RUnlock()
 	if sess != nil {

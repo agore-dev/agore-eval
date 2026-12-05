@@ -38,6 +38,7 @@ driver:
 - `max_steps` 限制最大 LLM 调用次数。
 - Skill 通过 Skill 工具集提供给模型，MCP 工具经 MCP Gateway 注册为内置工具。
 - 模型由 `base.model` 或 `matrix.model` 选择，`protocol: mock` 可用于零 Key 脚手架。
+- 采样参数优先取 Model 的 `params.temperature` 与 `params.max_tokens`，未配置时回退到 `driver.temperature` 与 `limits.output`。
 
 ### cli
 
@@ -51,7 +52,7 @@ driver:
 
 - 以子进程运行外部命令行 Agent，工作目录是当前 Case 的 workspace。
 - 每个轮次重新渲染 `driver.command` 与 `driver.env`，多轮 Case 依次执行。
-- Case 的 `setup` 命令在首轮前执行。
+- Case 的 `setup` 命令由 runner 在首轮前统一运行一次，对所有 driver 生效。
 - 子进程的模型流量经本地 LLM Proxy 转发，框架因此获得请求、响应、工具调用与 token 用量。
 - `max_steps` 与 `max_usd` 在 Proxy 中实时检查，超限返回 HTTP 429 并取消当前 Case。
 - 没有真实模型时，`protocol: mock` 仍可驱动 `cli` Agent，Proxy 直接返回脚本化响应。

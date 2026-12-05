@@ -538,6 +538,20 @@ func (r *Runner) runOne(ctx context.Context, j job) (*core.Result, error) {
 		result.FinishedAt = store.Now().UTC()
 		return result, nil
 	}
+	caseCtx := ctx
+	if timeout := timeoutFor(agent); timeout > 0 {
+		var cancel context.CancelFunc
+		caseCtx, cancel = context.WithTimeout(ctx, timeout)
+		defer cancel()
+	}
+	if !replaying {
+		if err := runCaseSetup(caseCtx, ws, j.cse.Setup, env); err != nil {
+			result.Status = core.StatusError
+			result.Error = err.Error()
+			result.FinishedAt = store.Now().UTC()
+			return result, nil
+		}
+	}
 
 	var out *core.Outcome
 	var runErr error
@@ -584,7 +598,7 @@ func (r *Runner) runOne(ctx context.Context, j job) (*core.Result, error) {
 			result.FinishedAt = store.Now().UTC()
 			return result, nil
 		}
-		out, runErr = session.Run(ctx)
+		out, runErr = session.Run(caseCtx)
 	}
 	if out == nil {
 		out = &core.Outcome{}

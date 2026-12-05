@@ -44,6 +44,23 @@ func TestRenderComment(t *testing.T) {
 	}
 }
 
+func TestRenderCommentCustomScorerMetric(t *testing.T) {
+	now := time.Now().UTC()
+	run := &core.Run{
+		ID: "run_1", Evaluation: "demo", StartedAt: now, FinishedAt: &now,
+		Trials: 1, Cells: []core.Cell{{Agent: "a", Benchmark: "b"}},
+		Metrics: []string{"scorer.unit_test"},
+	}
+	results := []core.Result{
+		{ID: "1", RunID: run.ID, CaseID: "case-1", Cell: run.Cells[0], Trial: 1, Status: core.StatusPassed,
+			Scores: []core.Score{{GraderID: "unit_test", Value: 0.75, Label: "pass", Status: "scored"}}},
+	}
+	body := RenderComment(run, report.Build(run, results), results, CommentOptions{})
+	if !strings.Contains(body, "scorer.unit_test 75.0") {
+		t.Fatalf("comment missing custom scorer metric:\n%s", body)
+	}
+}
+
 func TestGateRendering(t *testing.T) {
 	p := &Policy{Check: CheckConfig{Name: "gate"}, Rules: []Rule{{
 		Metric: "pass_rate", Op: ">=", Value: floatPtr(0.9), Level: "error", Line: 4,

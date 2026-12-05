@@ -41,6 +41,10 @@ type Totals struct {
 	MeanScore float64 `json:"mean_score"`
 	CostUSD   float64 `json:"cost_usd"`
 	LatencyMS int64   `json:"latency_ms"`
+	// Scorers holds weighted scorer aggregates over the results behind these
+	// totals. It stays out of the JSON contract: scorer means are exposed as
+	// cells[].scorers, while total is the weighted aggregate of all results.
+	Scorers map[string]ScorerSummary `json:"-"`
 }
 
 type CellSummary struct {
@@ -88,7 +92,7 @@ func Build(run *core.Run, results []core.Result) *Summary {
 		cs.Totals = aggregate(group, cs.Scorers)
 		s.Cells = append(s.Cells, cs)
 	}
-	var allScorers map[string]ScorerSummary
+	allScorers := map[string]ScorerSummary{}
 	s.Total = aggregate(results, allScorers)
 	return s
 }
@@ -196,6 +200,7 @@ func aggregate(results []core.Result, scorers map[string]ScorerSummary) Totals {
 			scorers[name] = ss
 		}
 	}
+	t.Scorers = scorers
 	return t
 }
 
@@ -259,32 +264,13 @@ func metricTotals(value any) (Totals, map[string]ScorerSummary) {
 			return v.Totals, v.Scorers
 		}
 	case Summary:
-		return v.Total, averageScorerMeans(v.Cells)
+		return v.Total, v.Total.Scorers
 	case *Summary:
 		if v != nil {
-			return v.Total, averageScorerMeans(v.Cells)
+			return v.Total, v.Total.Scorers
 		}
 	}
 	return Totals{}, nil
-}
-
-func averageScorerMeans(cells []CellSummary) map[string]ScorerSummary {
-	means := map[string]ScorerSummary{}
-	sums := map[string]float64{}
-	counts := map[string]int{}
-	for _, c := range cells {
-		for id, ss := range c.Scorers {
-			if ss.Count == 0 {
-				continue
-			}
-			sums[id] += ss.Mean
-			counts[id]++
-		}
-	}
-	for id, n := range counts {
-		means[id] = ScorerSummary{Count: n, Mean: sums[id] / float64(n)}
-	}
-	return means
 }
 
 func Markdown(s *Summary) []byte { return markdown(s, true) }
@@ -838,7 +824,7 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.86em}
 <tbody>
 {{ range .Cells }}{{ $c := . }}<tr><td>{{ .CellLabel }}</td><td>{{ .Totals.Results }}</td>{{ range $.Metrics }}<td>{{ metric . $c }}</td>{{ end }}</tr>{{ end }}
 </tbody>
-<tfoot><tr><td>total</td><td>{{ .Total.Results }}</td>{{ range .Metrics }}<td>{{ metric . $.Total }}</td>{{ end }}</tr></tfoot>
+<tfoot><tr><td>total</td><td>{{ .Total.Results }}</td>{{ range .Metrics }}<td>{{ metric . $.Summary }}</td>{{ end }}</tr></tfoot>
 </table></div>
 
 {{ if .Cells }}

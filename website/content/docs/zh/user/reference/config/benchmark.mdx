@@ -117,7 +117,7 @@ HuggingFace 数据可以用版本锁定固定 revision 与行 hash。存在锁�
 | `input` | 单轮输入，与 `turns` 二选一。 |
 | `turns` | 多轮输入列表，与 `input` 二选一。 |
 | `workspace` | 可选 fixture 目录，复制到临时工作目录。 |
-| `setup` | 在 workspace 准备好后、Agent 执行前运行的 shell 命令列表，由 `cli` driver 执行，字符串支持 `.Row` 模板。 |
+| `setup` | 在 workspace 准备好后、Agent 执行前运行的 shell 命令列表，由 runner 对所有 driver 统一执行一次，字符串支持 `.Row` 模板。 |
 | `expected` | 任意键值，供执行器与评分器读取。 |
 | `trajectory` | 单轮期望工具轨迹，多轮可写在每个 turn 里。 |
 | `tags` | 供 `--filter` 匹配。 |

@@ -152,6 +152,409 @@ func TestProxyMockOpenAI(t *testing.T) {
 	}
 }
 
+func TestProxyMockOpenAIStream(t *testing.T) {
+	target := &Target{
+		Protocol: "mock",
+		ID:       "mock-model",
+		Mock: []MockStep{
+			{Tool: "read_file", Args: map[string]any{"path": "a.txt"}},
+			{Final: "done"},
+		},
+	}
+	srv, sess := startTestProxy(t, target, nil)
+	status, raw := postJSON(t, srv.OpenAIURL()+"/chat/completions", map[string]any{
+		"model":    "client-model",
+		"stream":   true,
+		"messages": []any{map[string]any{"role": "user", "content": "hi"}},
+	})
+	if status != http.StatusOK {
+		t.Fatalf("first status = %d body = %s", status, raw)
+	}
+	body := string(raw)
+	for _, want := range []string{"chat.completion.chunk", `"tool_calls"`, "data: [DONE]"} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("OpenAI SSE missing %q:\n%s", want, body)
+		}
+	}
+	parsed := parseSSEResponse("openai", raw)
+	if len(parsed.ToolCalls) != 1 || parsed.ToolCalls[0].Name != "read_file" || !strings.Contains(parsed.ToolCalls[0].Arguments, "a.txt") {
+		t.Fatalf("parsed SSE tool calls = %+v\n%s", parsed.ToolCalls, body)
+	}
+
+	var recorded []byte
+	for _, rec := range recordsOfType(sess, session.TypeModel) {
+		if fmt.Sprint(rec.Attrs["eval.model.phase"]) != "response" {
+			continue
+		}
+		b, err := sess.Payloads.Get(rec.Payload)
+		if err != nil {
+			t.Fatalf("read recorded payload: %v", err)
+		}
+		recorded = b
+	}
+	if !bytes.Equal(recorded, raw) {
+		t.Fatalf("recorded stream payload differs from client body\nrecorded:\n%s\nclient:\n%s", recorded, raw)
+	}
+
+	status, raw = postJSON(t, srv.OpenAIURL()+"/chat/completions", map[string]any{
+		"model":    "client-model",
+		"stream":   true,
+		"messages": []any{map[string]any{"role": "tool", "tool_call_id": parsed.ToolCalls[0].ID, "content": "file body"}},
+	})
+	if status != http.StatusOK {
+		t.Fatalf("second status = %d body = %s", status, raw)
+	}
+	if !strings.Contains(string(raw), `"content":"done"`) || !strings.Contains(string(raw), "data: [DONE]") {
+		t.Fatalf("second response = %s", raw)
+	}
+}
+
+func TestProxySkipsMCPToolRecords(t *testing.T) {
+	target := &Target{
+		Protocol: "mock",
+		ID:       "mock-model",
+		Mock: []MockStep{
+			{Tool: "set_value", Args: map[string]any{"value": "kept"}},
+			{Final: "done"},
+		},
+	}
+	srv, sess := startTestProxy(t, target, func(cfg *Config) {
+		cfg.MCPTools = []string{"set_value"}
+	})
+
+	status, raw := postJSON(t, srv.OpenAIURL()+"/chat/completions", map[string]any{
+		"model":    "client-model",
+		"messages": []any{map[string]any{"role": "user", "content": "store"}},
+	})
+	if status != http.StatusOK {
+		t.Fatalf("first status = %d body = %s", status, raw)
+	}
+	var first struct {
+		Choices []struct {
+			Message struct {
+				ToolCalls []struct {
+					ID string `json:"id"`
+				} `json:"tool_calls"`
+			} `json:"message"`
+		} `json:"choices"`
+	}
+	if err := json.Unmarshal(raw, &first); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if len(first.Choices) == 0 || len(first.Choices[0].Message.ToolCalls) != 1 {
+		t.Fatalf("response = %s", raw)
+	}
+	id := first.Choices[0].Message.ToolCalls[0].ID
+
+	status, raw = postJSON(t, srv.OpenAIURL()+"/chat/completions", map[string]any{
+		"model":    "client-model",
+		"messages": []any{map[string]any{"role": "tool", "tool_call_id": id, "content": "stored"}},
+	})
+	if status != http.StatusOK {
+		t.Fatalf("second status = %d body = %s", status, raw)
+	}
+
+	if got := len(recordsOfType(sess, session.TypeToolCall)); got != 0 {
+		t.Fatalf("raw MCP tool calls = %d, want 0 (gateway owns them)", got)
+	}
+	if got := len(recordsOfType(sess, session.TypeToolResult)); got != 0 {
+		t.Fatalf("raw MCP tool results = %d, want 0 (gateway owns them)", got)
+	}
+	if stats := srv.Stats(); stats.Steps != 2 {
+		t.Fatalf("steps = %d, want 2", stats.Steps)
+	}
+}
+
+func TestProxySkipsNamespacedMCPToolRecords(t *testing.T) {
+	for _, toolName := range []string{
+		"mcp__memory__set_value",
+		"memory__set_value",
+		"mcp.memory.set_value",
+	} {
+		t.Run(toolName, func(t *testing.T) {
+			target := &Target{
+				Protocol: "mock",
+				ID:       "mock-model",
+				Mock:     []MockStep{{Tool: toolName, Args: map[string]any{"value": "kept"}}, {Final: "done"}},
+			}
+			srv, sess := startTestProxy(t, target, func(cfg *Config) {
+				cfg.MCPTools = []string{"set_value"}
+			})
+
+			status, raw := postJSON(t, srv.OpenAIURL()+"/chat/completions", map[string]any{
+				"model":    "client-model",
+				"messages": []any{map[string]any{"role": "user", "content": "store"}},
+			})
+			if status != http.StatusOK {
+				t.Fatalf("first status = %d body = %s", status, raw)
+			}
+			var first struct {
+				Choices []struct {
+					Message struct {
+						ToolCalls []struct {
+							ID string `json:"id"`
+						} `json:"tool_calls"`
+					} `json:"message"`
+				} `json:"choices"`
+			}
+			if err := json.Unmarshal(raw, &first); err != nil {
+				t.Fatalf("decode: %v", err)
+			}
+			if len(first.Choices) == 0 || len(first.Choices[0].Message.ToolCalls) != 1 {
+				t.Fatalf("response = %s", raw)
+			}
+			id := first.Choices[0].Message.ToolCalls[0].ID
+
+			status, raw = postJSON(t, srv.OpenAIURL()+"/chat/completions", map[string]any{
+				"model":    "client-model",
+				"messages": []any{map[string]any{"role": "tool", "tool_call_id": id, "content": "stored"}},
+			})
+			if status != http.StatusOK {
+				t.Fatalf("second status = %d body = %s", status, raw)
+			}
+			if got := len(recordsOfType(sess, session.TypeToolCall)); got != 0 {
+				t.Fatalf("raw MCP tool calls = %d, want 0 (gateway owns them)", got)
+			}
+			if got := len(recordsOfType(sess, session.TypeToolResult)); got != 0 {
+				t.Fatalf("raw MCP tool results = %d, want 0 (gateway owns them)", got)
+			}
+		})
+	}
+}
+
+func TestProxyMockAnthropic(t *testing.T) {
+	target := &Target{
+		Protocol: "mock",
+		ID:       "claude-mock",
+		Mock: []MockStep{
+			{Tool: "lookup", Args: map[string]any{"q": "x"}},
+			{Final: "done"},
+		},
+	}
+	srv, sess := startTestProxy(t, target, nil)
+
+	status, raw := postJSON(t, srv.AnthropicURL()+"/v1/messages", map[string]any{
+		"model":      "client-model",
+		"max_tokens": 64,
+		"messages":   []any{map[string]any{"role": "user", "content": "hi"}},
+	})
+	if status != http.StatusOK {
+		t.Fatalf("first status = %d body = %s", status, raw)
+	}
+	var first struct {
+		Type    string `json:"type"`
+		Role    string `json:"role"`
+		Content []struct {
+			Type  string         `json:"type"`
+			ID    string         `json:"id"`
+			Name  string         `json:"name"`
+			Input map[string]any `json:"input"`
+		} `json:"content"`
+		StopReason string `json:"stop_reason"`
+		Usage      struct {
+			InputTokens  int `json:"input_tokens"`
+			OutputTokens int `json:"output_tokens"`
+		} `json:"usage"`
+	}
+	if err := json.Unmarshal(raw, &first); err != nil {
+		t.Fatalf("decode: %v: %s", err, raw)
+	}
+	if first.Type != "message" || first.Role != "assistant" {
+		t.Fatalf("anthropic payload = %s", raw)
+	}
+	if len(first.Content) != 1 || first.Content[0].Type != "tool_use" || first.Content[0].Name != "lookup" {
+		t.Fatalf("content = %+v", first.Content)
+	}
+	if first.Content[0].Input["q"] != "x" || first.StopReason != "tool_use" {
+		t.Fatalf("tool_use = %+v stop=%q", first.Content[0], first.StopReason)
+	}
+	if first.Usage.InputTokens == 0 {
+		t.Fatalf("usage = %+v", first.Usage)
+	}
+
+	status, raw = postJSON(t, srv.AnthropicURL()+"/v1/messages", map[string]any{
+		"model":      "client-model",
+		"max_tokens": 64,
+		"messages": []any{
+			map[string]any{"role": "user", "content": "hi"},
+			map[string]any{"role": "user", "content": []any{map[string]any{"type": "tool_result", "tool_use_id": first.Content[0].ID, "content": "ok"}}},
+		},
+	})
+	if status != http.StatusOK {
+		t.Fatalf("second status = %d body = %s", status, raw)
+	}
+	var second struct {
+		Content []struct {
+			Type string `json:"type"`
+			Text string `json:"text"`
+		} `json:"content"`
+		StopReason string `json:"stop_reason"`
+	}
+	if err := json.Unmarshal(raw, &second); err != nil {
+		t.Fatalf("decode second: %v: %s", err, raw)
+	}
+	if len(second.Content) != 1 || second.Content[0].Type != "text" || second.Content[0].Text != "done" || second.StopReason != "end_turn" {
+		t.Fatalf("second payload = %s", raw)
+	}
+	if got := len(recordsOfType(sess, session.TypeToolCall)); got != 1 {
+		t.Fatalf("tool calls = %d, want 1", got)
+	}
+	if stats := srv.Stats(); stats.Steps != 2 {
+		t.Fatalf("steps = %d, want 2", stats.Steps)
+	}
+}
+
+func TestProxyMockAnthropicStream(t *testing.T) {
+	target := &Target{
+		Protocol: "mock",
+		ID:       "claude-mock",
+		Mock: []MockStep{
+			{Tool: "lookup", Args: map[string]any{"q": "x"}},
+			{Final: "done"},
+		},
+	}
+	srv, _ := startTestProxy(t, target, nil)
+	status, raw := postJSON(t, srv.AnthropicURL()+"/v1/messages", map[string]any{
+		"model":      "client-model",
+		"max_tokens": 64,
+		"stream":     true,
+		"messages":   []any{map[string]any{"role": "user", "content": "hi"}},
+	})
+	if status != http.StatusOK {
+		t.Fatalf("status = %d body = %s", status, raw)
+	}
+	body := string(raw)
+	for _, want := range []string{"event: message_start", `"type":"tool_use"`, `"type":"input_json_delta"`, "event: message_stop"} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("SSE missing %q:\n%s", want, body)
+		}
+	}
+	parsed := parseSSEResponse("anthropic", raw)
+	if len(parsed.ToolCalls) != 1 || parsed.ToolCalls[0].Name != "lookup" || !strings.Contains(parsed.ToolCalls[0].Arguments, `"x"`) {
+		t.Fatalf("parsed SSE tool calls = %+v\n%s", parsed.ToolCalls, body)
+	}
+
+	status, raw = postJSON(t, srv.AnthropicURL()+"/v1/messages", map[string]any{
+		"model":      "client-model",
+		"max_tokens": 64,
+		"stream":     true,
+		"messages":   []any{map[string]any{"role": "user", "content": "hi"}},
+	})
+	if status != http.StatusOK {
+		t.Fatalf("second status = %d body = %s", status, raw)
+	}
+	body = string(raw)
+	for _, want := range []string{`"type":"text_delta"`, `"text":"done"`, "event: message_stop"} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("SSE missing %q:\n%s", want, body)
+		}
+	}
+	parsed = parseSSEResponse("anthropic", raw)
+	if parsed.Content != "done" || parsed.InputTokens == 0 {
+		t.Fatalf("parsed SSE = %+v\n%s", parsed, body)
+	}
+}
+
+func TestProxyMockGoogle(t *testing.T) {
+	target := &Target{
+		Protocol: "mock",
+		ID:       "gemini-mock",
+		Mock: []MockStep{
+			{Tool: "lookup", Args: map[string]any{"q": "x"}},
+			{Final: "done"},
+		},
+	}
+	srv, sess := startTestProxy(t, target, nil)
+
+	status, raw := postJSON(t, srv.GoogleURL()+"/v1beta/models/gemini-mock:generateContent", map[string]any{
+		"contents": []any{map[string]any{"role": "user", "parts": []any{map[string]any{"text": "hi"}}}},
+	})
+	if status != http.StatusOK {
+		t.Fatalf("first status = %d body = %s", status, raw)
+	}
+	var first struct {
+		Candidates []struct {
+			Content struct {
+				Role  string `json:"role"`
+				Parts []struct {
+					FunctionCall struct {
+						Name string         `json:"name"`
+						Args map[string]any `json:"args"`
+					} `json:"functionCall"`
+				} `json:"parts"`
+			} `json:"content"`
+			FinishReason string `json:"finishReason"`
+		} `json:"candidates"`
+		UsageMetadata struct {
+			PromptTokenCount     int `json:"promptTokenCount"`
+			CandidatesTokenCount int `json:"candidatesTokenCount"`
+		} `json:"usageMetadata"`
+	}
+	if err := json.Unmarshal(raw, &first); err != nil {
+		t.Fatalf("decode: %v: %s", err, raw)
+	}
+	if len(first.Candidates) != 1 || first.Candidates[0].Content.Role != "model" {
+		t.Fatalf("google payload = %s", raw)
+	}
+	parts := first.Candidates[0].Content.Parts
+	if len(parts) != 1 || parts[0].FunctionCall.Name != "lookup" || parts[0].FunctionCall.Args["q"] != "x" {
+		t.Fatalf("parts = %+v", parts)
+	}
+	if first.Candidates[0].FinishReason != "STOP" || first.UsageMetadata.PromptTokenCount == 0 {
+		t.Fatalf("candidate = %+v", first.Candidates[0])
+	}
+
+	status, raw = postJSON(t, srv.GoogleURL()+"/v1beta/models/gemini-mock:generateContent", map[string]any{
+		"contents": []any{map[string]any{"role": "user", "parts": []any{map[string]any{"text": "hi"}}}},
+	})
+	if status != http.StatusOK {
+		t.Fatalf("second status = %d body = %s", status, raw)
+	}
+	var second struct {
+		Candidates []struct {
+			Content struct {
+				Parts []struct {
+					Text string `json:"text"`
+				} `json:"parts"`
+			} `json:"content"`
+		} `json:"candidates"`
+	}
+	if err := json.Unmarshal(raw, &second); err != nil {
+		t.Fatalf("decode second: %v: %s", err, raw)
+	}
+	if len(second.Candidates) != 1 || len(second.Candidates[0].Content.Parts) != 1 || second.Candidates[0].Content.Parts[0].Text != "done" {
+		t.Fatalf("second payload = %s", raw)
+	}
+	if got := len(recordsOfType(sess, session.TypeToolCall)); got != 1 {
+		t.Fatalf("tool calls = %d, want 1", got)
+	}
+}
+
+func TestProxyMockGoogleStream(t *testing.T) {
+	target := &Target{
+		Protocol: "mock",
+		ID:       "gemini-mock",
+		Mock:     []MockStep{{Final: "streamed"}},
+	}
+	srv, _ := startTestProxy(t, target, nil)
+	status, raw := postJSON(t, srv.GoogleURL()+"/v1beta/models/gemini-mock:streamGenerateContent", map[string]any{
+		"contents": []any{map[string]any{"role": "user", "parts": []any{map[string]any{"text": "hi"}}}},
+	})
+	if status != http.StatusOK {
+		t.Fatalf("status = %d body = %s", status, raw)
+	}
+	body := string(raw)
+	if !strings.HasPrefix(body, "data: ") || !strings.Contains(body, `"text":"streamed"`) {
+		t.Fatalf("google SSE = %s", body)
+	}
+	if strings.Contains(body, "chat.completion") || strings.Contains(body, `"choices"`) {
+		t.Fatalf("google SSE leaked OpenAI shape: %s", body)
+	}
+	if parsed := parseSSEResponse("google", raw); parsed.Content != "streamed" {
+		t.Fatalf("parsed google SSE = %+v\n%s", parsed, body)
+	}
+}
+
 func TestProxyForwardOpenAI(t *testing.T) {
 	var gotPath, gotAuth string
 	var gotBody map[string]any

@@ -78,6 +78,10 @@ func Run(ctx context.Context, in Input) (*core.Outcome, error) {
 	if err != nil {
 		return nil, err
 	}
+	// MCP tools are recorded canonically by the gateway as
+	// mcp:<server>/<tool>. Their raw ADK events are skipped so one logical
+	// call yields exactly one trajectory step.
+	mcpTools := mcpToolNames(tools)
 	toolsets, closers, err := buildToolsets(ctx, in)
 	if err != nil {
 		return nil, err
@@ -96,16 +100,8 @@ func Run(ctx context.Context, in Input) (*core.Outcome, error) {
 		Tools:       tools,
 		Toolsets:    toolsets,
 	}
-	if in.Agent.Driver.Temperature != nil || (in.Model != nil && in.Model.Limits.Output > 0) {
-		genCfg := &genai.GenerateContentConfig{}
-		if in.Agent.Driver.Temperature != nil {
-			t := float32(*in.Agent.Driver.Temperature)
-			genCfg.Temperature = &t
-		}
-		if in.Model != nil && in.Model.Limits.Output > 0 {
-			genCfg.MaxOutputTokens = int32(in.Model.Limits.Output)
-		}
-		agentCfg.GenerateContentConfig = genCfg
+	if cfg := generationConfig(in); cfg != nil {
+		agentCfg.GenerateContentConfig = cfg
 	}
 	a, err := llmagent.New(agentCfg)
 	if err != nil {
@@ -158,7 +154,7 @@ func Run(ctx context.Context, in Input) (*core.Outcome, error) {
 	for i, input := range inputs {
 		current = i + 1
 		if in.MCP != nil {
-			in.MCP.SetTurn(current)
+			in.MCP.SetTurn(in.ResultID, current)
 		}
 		recordPayload(session.Record{Type: session.TypeMessage, Turn: current, Attrs: map[string]any{
 			session.AttrMessageRole: "user",
@@ -202,7 +198,7 @@ func Run(ctx context.Context, in Input) (*core.Outcome, error) {
 						final = part.Text
 					}
 				}
-				if fc := part.FunctionCall; fc != nil {
+				if fc := part.FunctionCall; fc != nil && !mcpTools[fc.Name] {
 					attrs := map[string]any{
 						"gen_ai.operation.name":      "execute_tool",
 						"gen_ai.tool.name":           fc.Name,
@@ -218,7 +214,7 @@ func Run(ctx context.Context, in Input) (*core.Outcome, error) {
 					}
 					record(session.Record{Type: session.TypeToolCall, Turn: current, Span: fc.ID, Status: "ok", Attrs: attrs})
 				}
-				if fr := part.FunctionResponse; fr != nil {
+				if fr := part.FunctionResponse; fr != nil && !mcpTools[fr.Name] {
 					status := "ok"
 					if _, ok := fr.Response["error"]; ok {
 						status = "error"
@@ -263,6 +259,41 @@ func Run(ctx context.Context, in Input) (*core.Outcome, error) {
 	return out, nil
 }
 
+// generationConfig resolves sampling parameters. Model.Params wins over the
+// legacy Agent driver temperature and the model output limit.
+func generationConfig(in Input) *genai.GenerateContentConfig {
+	var temperature *float64
+	if in.Model != nil {
+		temperature = in.Model.Params.Temperature
+	}
+	if temperature == nil && in.Agent != nil {
+		temperature = in.Agent.Driver.Temperature
+	}
+	maxTokens := maxOutputTokens(in)
+	if temperature == nil && maxTokens <= 0 {
+		return nil
+	}
+	cfg := &genai.GenerateContentConfig{}
+	if temperature != nil {
+		t := float32(*temperature)
+		cfg.Temperature = &t
+	}
+	if maxTokens > 0 {
+		cfg.MaxOutputTokens = int32(maxTokens)
+	}
+	return cfg
+}
+
+func maxOutputTokens(in Input) int {
+	if in.Model == nil {
+		return 0
+	}
+	if in.Model.Params.MaxTokens > 0 {
+		return in.Model.Params.MaxTokens
+	}
+	return in.Model.Limits.Output
+}
+
 func instruction(a *config.Agent) string {
 	if text := strings.TrimSpace(a.Driver.Instruction); text != "" {
 		return text
@@ -276,12 +307,12 @@ func newLLM(ctx context.Context, in Input) (model.LLM, error) {
 		return newMockLLM(in.Mock), nil
 	case "openai", "openai-compatible", "openai_compatible":
 		opts := []option.RequestOption{}
-		if isDeepSeek(in.Model) && in.Model.Limits.Output > 0 {
+		if isDeepSeek(in.Model) && maxOutputTokens(in) > 0 {
 			// DeepSeek ignores max_completion_tokens and falls back to a 64K
 			// output cap, which can be consumed entirely by reasoning. Its API
 			// honors max_tokens instead.
 			opts = append(opts,
-				option.WithJSONSet("max_tokens", in.Model.Limits.Output),
+				option.WithJSONSet("max_tokens", maxOutputTokens(in)),
 				option.WithJSONDel("max_completion_tokens"),
 			)
 		}
@@ -349,35 +380,6 @@ func buildToolsets(ctx context.Context, in Input) ([]tool.Toolset, []io.Closer, 
 		toolsets = append(toolsets, ts)
 	}
 	return toolsets, closers, nil
-}
-
-func templateData(in Input) config.TemplateData {
-	data := config.TemplateData{
-		Case:      in.Case,
-		Workspace: in.Workspace,
-		Cell:      in.Cell,
-		Benchmark: struct{ Name string }{in.Benchmark},
-		Env:       config.Environment(),
-	}
-	data.Run.ID = in.RunID
-	data.Agent.Name = in.Agent.Metadata.Name
-	data.Skill.Name = in.SkillName
-	data.Skill.Dir = in.SkillDir
-	if in.Model != nil {
-		data.Model.Provider = in.Model.Provider
-		data.Model.ID = in.Model.ID
-		data.Model.Ref = in.ModelName
-		if data.Model.Ref == "" {
-			data.Model.Ref = in.Model.String()
-		}
-		data.Model.Protocol = in.Model.Protocol
-		data.Model.BaseURL = in.Model.BaseURL
-		data.Model.APIKey = apiKey(in.Model)
-		data.Model.APIKeyEnv = in.Model.APIKeyEnv
-		data.Model.Context = in.Model.Limits.Context
-		data.Model.Output = in.Model.Limits.Output
-	}
-	return data
 }
 
 func isDeepSeek(m *models.Resolved) bool {

@@ -230,11 +230,11 @@ func (m appModel) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case key.Matches(msg, keyFilter):
 		if at := m.report.activeTable(); at != nil {
 			m.filterCrit = at.crit
-			agents, models, skills := m.report.distinct()
+			agents, models, skills, mcps := m.report.distinct()
 			if m.report.active == tabFailures {
-				agents, models, skills = nil, nil, nil
+				agents, models, skills, mcps = nil, nil, nil, nil
 			}
-			m.filterForm = newFilterForm(m.filterCrit, agents, models, skills)
+			m.filterForm = newFilterForm(m.filterCrit, agents, models, skills, mcps)
 			return m, m.filterForm.Init()
 		}
 		return m, nil

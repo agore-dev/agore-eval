@@ -3,7 +3,7 @@
 用真实的 [MathArena Apex 2025](https://matharena.ai/apex/) 数据集评测内置 `agore-eval` Agent，模型为 DeepSeek-V4.1-Flash，判分复用 MathArena 自己的答案解析与 sympy 等价判定。
 
 - 数据：HuggingFace [`MathArena/apex_2025`](https://huggingface.co/datasets/MathArena/apex_2025)，12 题
-- Agent：`driver.type: builtin`，名称 `agore-eval`
+- Agent：`driver.kind: builtin`，名称 `agore-eval`
 - 模型：`deepseek-flash`，OpenAI 兼容协议
 - 评分：`\boxed{}` 抽取 + `benchmark/vendor` 中的 MathArena parser
 - 固定：`benchmark.lock.json` 记录数据 revision、行 hash、上游 parser commit、本地 grader hash

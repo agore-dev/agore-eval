@@ -91,7 +91,7 @@ cases:
       - input: "读取 out/input.txt 并总结"
 ```
 
-`setup` 由 `cli` driver 执行。`builtin` Agent 直接在工作目录中运行，文件工具只访问该目录。
+`setup` 由 runner 在 driver 执行前统一运行一次，对所有 driver 生效。`builtin` Agent 直接在工作目录中运行，文件工具只访问该目录。
 
 ## 模型流量与限制
 
@@ -102,7 +102,7 @@ cases:
 - token 用量与按 Model 价格计算的成本。
 - 已安装 Skill 的激活事件。
 
-`max_steps` 与 `max_usd` 在 Proxy 中实时检查。超限时 Proxy 返回 HTTP 429，并取消当前评测用例。`timeout_s` 作为子进程超时。
+`max_steps` 与 `max_usd` 在 Proxy 中实时检查。超限时 Proxy 返回 HTTP 429，并取消当前评测用例。`timeout_s` 是整个评测用例的预算，Case setup 与 Agent 共用这一预算。
 
 ## 模板
 
@@ -156,4 +156,4 @@ limits:
   max_usd: 1.0     # 最大美元预算
 ```
 
-`timeout_s` 作为 driver 超时。`max_steps` 与 `max_usd` 在运行期检查，`cli` Agent 由 LLM Proxy 实时熔断，`builtin` Agent 在结果返回后检查。
+`timeout_s` 是整个评测用例的预算，Case setup 与 Agent 及驱动共用同一份预算，setup 消耗的时间从后续运行中扣除。`max_steps` 与 `max_usd` 在运行期检查，`cli` Agent 由 LLM Proxy 实时熔断，`builtin` Agent 在结果返回后检查。

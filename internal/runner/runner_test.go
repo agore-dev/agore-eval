@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/agore-dev/agore-eval/internal/config"
 	"github.com/agore-dev/agore-eval/internal/core"
@@ -514,6 +515,158 @@ base: {benchmark: skill, agent: agore-eval, model: mock, skill: pdf}
 	}
 	if !skillCall {
 		t.Fatalf("skill call not recorded")
+	}
+}
+
+func TestRunCaseSetupEveryDriver(t *testing.T) {
+	t.Run("builtin", func(t *testing.T) {
+		dir := t.TempDir()
+		write(t, dir, "agent.yaml", `
+apiVersion: agore-eval/v2
+kind: Agent
+metadata: {name: builtin}
+driver:
+  kind: builtin
+  tools: [none]
+limits: {max_steps: 2}
+`)
+		write(t, dir, "model.yaml", `
+apiVersion: agore-eval/v2
+kind: Model
+metadata: {name: mock}
+protocol: mock
+mock: [{final: "setup done"}]
+`)
+		write(t, dir, "benchmark.yaml", `
+apiVersion: agore-eval/v2
+kind: Benchmark
+metadata: {name: setup-builtin}
+cases:
+  - id: setup-once
+    input: run setup
+    setup:
+      - "echo setup >> setup.txt"
+scorers:
+  - ref: file
+    args: {path: setup.txt, equals: setup}
+`)
+		ld := loadEval(t, dir, `
+apiVersion: agore-eval/v2
+kind: Evaluation
+metadata: {name: setup-builtin}
+definitions:
+  agents: {builtin: ./agent.yaml}
+  models: {mock: ./model.yaml}
+  benchmarks: {setup: ./benchmark.yaml}
+base: {benchmark: setup, agent: builtin, model: mock}
+`)
+		st := store.New(t.TempDir())
+		_, results, err := Run(context.Background(), Options{Loaded: ld, Store: st})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(results) != 1 || results[0].Status != core.StatusPassed {
+			t.Fatalf("results = %+v", results)
+		}
+	})
+
+	t.Run("cli", func(t *testing.T) {
+		dir := t.TempDir()
+		write(t, dir, "agent.yaml", `
+apiVersion: agore-eval/v2
+kind: Agent
+metadata: {name: cli}
+driver:
+  kind: cli
+  command: ["sh", "-c", "cat setup.txt"]
+limits: {timeout_s: 30}
+`)
+		write(t, dir, "benchmark.yaml", `
+apiVersion: agore-eval/v2
+kind: Benchmark
+metadata: {name: setup-cli}
+cases:
+  - id: setup-once
+    input: run setup
+    setup:
+      - "echo setup >> setup.txt"
+scorers:
+  - ref: file
+    args: {path: setup.txt, equals: setup}
+  - ref: exact
+    args: {value: setup}
+`)
+		ld := loadEval(t, dir, `
+apiVersion: agore-eval/v2
+kind: Evaluation
+metadata: {name: setup-cli}
+definitions:
+  agents: {cli: ./agent.yaml}
+  benchmarks: {setup: ./benchmark.yaml}
+base: {benchmark: setup, agent: cli}
+`)
+		st := store.New(t.TempDir())
+		_, results, err := Run(context.Background(), Options{Loaded: ld, Store: st})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(results) != 1 || results[0].Status != core.StatusPassed {
+			t.Fatalf("results = %+v", results)
+		}
+		// A second run of setup would append to the file and fail both scorers.
+		if results[0].Final != "setup" {
+			t.Fatalf("final = %q (setup must run exactly once)", results[0].Final)
+		}
+	})
+}
+
+func TestRunCaseSetupRespectsCaseTimeout(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, "agent.yaml", `
+apiVersion: agore-eval/v2
+kind: Agent
+metadata: {name: cli}
+driver:
+  kind: cli
+  command: ["sh", "-c", "echo ok"]
+limits: {timeout_s: 1}
+`)
+	write(t, dir, "benchmark.yaml", `
+apiVersion: agore-eval/v2
+kind: Benchmark
+metadata: {name: setup-timeout}
+cases:
+  - id: slow-setup
+    input: run setup
+    setup:
+      - "sleep 3"
+scorers:
+  - ref: exact
+    args: {value: ok}
+`)
+	ld := loadEval(t, dir, `
+apiVersion: agore-eval/v2
+kind: Evaluation
+metadata: {name: setup-timeout}
+definitions:
+  agents: {cli: ./agent.yaml}
+  benchmarks: {setup: ./benchmark.yaml}
+base: {benchmark: setup, agent: cli}
+`)
+	st := store.New(t.TempDir())
+	start := time.Now()
+	_, results, err := Run(context.Background(), Options{Loaded: ld, Store: st})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if elapsed := time.Since(start); elapsed > 2500*time.Millisecond {
+		t.Fatalf("setup run took %s, want about 1s", elapsed)
+	}
+	if len(results) != 1 || results[0].Status != core.StatusError {
+		t.Fatalf("results = %+v", results)
+	}
+	if !strings.Contains(results[0].Error, "setup") || !strings.Contains(results[0].Error, "timed out") {
+		t.Fatalf("error = %q, want a setup timeout", results[0].Error)
 	}
 }
 

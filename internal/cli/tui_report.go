@@ -40,6 +40,7 @@ var explorerCols = []table.Column{
 	{Title: "AGENT", Width: 14},
 	{Title: "MODEL", Width: 16},
 	{Title: "SKILL", Width: 7},
+	{Title: "MCP", Width: 12},
 	{Title: "SCORE", Width: 7},
 	{Title: "LATENCY", Width: 9},
 	{Title: "COST", Width: 9},
@@ -137,12 +138,17 @@ func explorerRow(r core.Result) table.Row {
 	if skill == "" || skill == "none" {
 		skill = "-"
 	}
+	mcp := r.Cell.MCP
+	if mcp == "" || mcp == "none" {
+		mcp = "-"
+	}
 	return table.Row{
 		statusGlyph(r.Status) + " " + string(r.Status),
 		r.CaseID,
 		r.Cell.Agent,
 		r.Cell.Model,
 		skill,
+		mcp,
 		fmt.Sprintf("%.1f", resultMeanScore(r)*100),
 		fmt.Sprintf("%d ms", r.Usage.LatencyMS),
 		fmt.Sprintf("$%.4f", r.Usage.CostUSD),
@@ -237,8 +243,8 @@ func (s *reportState) selectedResult() (core.Result, bool) {
 }
 
 // distinct 返回结果中出现过的去重维度值（供过滤表单选项）。
-func (s *reportState) distinct() (agents, models, skills []string) {
-	seenA, seenM, seenS := map[string]bool{}, map[string]bool{}, map[string]bool{}
+func (s *reportState) distinct() (agents, models, skills, mcps []string) {
+	seenA, seenM, seenS, seenC := map[string]bool{}, map[string]bool{}, map[string]bool{}, map[string]bool{}
 	for _, r := range s.results {
 		if v := r.Cell.Agent; v != "" && !seenA[v] {
 			seenA[v] = true
@@ -252,11 +258,16 @@ func (s *reportState) distinct() (agents, models, skills []string) {
 			seenS[v] = true
 			skills = append(skills, v)
 		}
+		if v := r.Cell.MCP; v != "" && v != "none" && !seenC[v] {
+			seenC[v] = true
+			mcps = append(mcps, v)
+		}
 	}
 	sort.Strings(agents)
 	sort.Strings(models)
 	sort.Strings(skills)
-	return agents, models, skills
+	sort.Strings(mcps)
+	return agents, models, skills, mcps
 }
 
 // exportReport 把当前 run 按格式写出到当前目录文件，返回状态行文本。

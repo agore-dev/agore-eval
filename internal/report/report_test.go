@@ -59,6 +59,87 @@ func TestBuild(t *testing.T) {
 	}
 }
 
+func TestScorerTotalWeightsAllResults(t *testing.T) {
+	now := time.Now().UTC()
+	cellA := core.Cell{Agent: "a", Benchmark: "b"}
+	cellB := core.Cell{Agent: "b", Benchmark: "b"}
+	run := &core.Run{
+		ID:         "run_weighted",
+		Evaluation: "weighted",
+		StartedAt:  now,
+		FinishedAt: &now,
+		Trials:     1,
+		Cells:      []core.Cell{cellA, cellB},
+		Metrics:    []string{"scorer.quality"},
+	}
+	results := []core.Result{
+		{ID: "a1", RunID: run.ID, CaseID: "a1", Cell: cellA, Trial: 1, Status: core.StatusPassed,
+			Scores: []core.Score{{GraderID: "quality", Value: 0.5, Label: "fail", Status: "scored"}}},
+		{ID: "a2", RunID: run.ID, CaseID: "a2", Cell: cellA, Trial: 1, Status: core.StatusPassed,
+			Scores: []core.Score{{GraderID: "quality", Value: 1.0, Label: "pass", Status: "scored"}}},
+		{ID: "b1", RunID: run.ID, CaseID: "b1", Cell: cellB, Trial: 1, Status: core.StatusPassed,
+			Scores: []core.Score{{GraderID: "quality", Value: 1.0, Label: "pass", Status: "scored"}}},
+	}
+	s := Build(run, results)
+	total := s.Total.Scorers["quality"]
+	if total.Count != 3 {
+		t.Fatalf("total scorer count = %d, want 3", total.Count)
+	}
+	if want := 2.5 / 3.0; diff(total.Mean, want) > 1e-9 {
+		t.Fatalf("total scorer mean = %v, want %v", total.Mean, want)
+	}
+	// Unweighted cell average would be 0.875 and display as 87.5.
+	if got := MetricValue("scorer.quality", s); got != "83.3" {
+		t.Fatalf("MetricValue = %q, want 83.3", got)
+	}
+	md := string(Markdown(s))
+	if !strings.Contains(md, "83.3") || strings.Contains(md, "87.5") {
+		t.Fatalf("markdown total must use weighted mean:\n%s", md)
+	}
+	if got := CellMetricValue("scorer.quality", s.Cells[0]); got != "75.0" {
+		t.Fatalf("cell A metric = %q, want 75.0", got)
+	}
+	if got := CellMetricValue("scorer.quality", s.Cells[1]); got != "100.0" {
+		t.Fatalf("cell B metric = %q, want 100.0", got)
+	}
+
+	raw, err := JSON(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Total map[string]any `json:"total"`
+		Cells []struct {
+			Totals  map[string]any `json:"totals"`
+			Scorers map[string]any `json:"scorers"`
+		} `json:"cells"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := doc.Total["scorers"]; ok {
+		t.Fatalf("json total must not contain scorers: %s", raw)
+	}
+	if len(doc.Cells) != 2 {
+		t.Fatalf("json cells = %d, want 2", len(doc.Cells))
+	}
+	for i, cell := range doc.Cells {
+		if _, ok := cell.Totals["scorers"]; ok {
+			t.Fatalf("cells[%d].totals must not contain scorers: %s", i, raw)
+		}
+		if _, ok := cell.Scorers["quality"]; !ok {
+			t.Fatalf("cells[%d].scorers missing quality: %s", i, raw)
+		}
+	}
+}
+
+func diff(a, b float64) float64 {
+	if a > b {
+		return a - b
+	}
+	return b - a
+}
+
 func TestRenderers(t *testing.T) {
 	run, results := sample()
 	s := Build(run, results)
@@ -190,6 +271,28 @@ func TestCellMetricValueScorer(t *testing.T) {
 	}
 	if got := CellMetricValue("scorer.missing", cs); got != "-" {
 		t.Fatalf("missing scorer metric = %q, want -", got)
+	}
+}
+
+func TestHTMLTotalRowCustomScorerMetric(t *testing.T) {
+	run, results := sample()
+	run.Metrics = []string{"scorer.unit_test"}
+	results = results[:2]
+	for i := range results {
+		results[i].Scores = append(results[i].Scores, core.Score{GraderID: "unit_test", Value: 0.75, Label: "pass", Status: "scored"})
+	}
+	html := string(HTML(Build(run, results)))
+	start := strings.Index(html, "<tfoot>")
+	end := strings.Index(html, "</tfoot>")
+	if start < 0 || end < start {
+		t.Fatalf("html has no tfoot:\n%s", html)
+	}
+	foot := html[start:end]
+	if !strings.Contains(foot, "<td>75.0</td>") {
+		t.Fatalf("total row missing custom scorer metric:\n%s", foot)
+	}
+	if strings.Contains(foot, "<td>-</td>") {
+		t.Fatalf("total row renders custom scorer as dash:\n%s", foot)
 	}
 }
 

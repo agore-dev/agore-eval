@@ -4,7 +4,7 @@ metadata:
   name: agore-eval
   description: Built-in multiple-choice solver
 driver:
-  type: builtin
+  kind: builtin
   instruction: |
     You are taking a multiple-choice exam. Do not use any tools.
     For the final question, answer with exactly one uppercase letter:

@@ -100,7 +100,7 @@ icon: CheckCheck
 |---|---|
 | `args.command` | 必填，argv 数组，不经过 shell。 |
 | 工作目录 | Benchmark 文件所在目录。 |
-| 相对路径 | `command[0]` 含 `/` 时相对 Benchmark 目录解析。 |
+| 相对路径 | 只有 `command[0]` 含 `/` 时才相对 Benchmark 目录解析，裸命令名走 `PATH`。 |
 | 超时 | 固定 60 秒。 |
 | 环境变量 | 只继承 `PATH`、`HOME`、`TMPDIR`、`LANG`、`LC_ALL`，不继承模型密钥。 |
 

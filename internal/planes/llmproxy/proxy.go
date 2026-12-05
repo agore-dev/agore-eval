@@ -81,7 +81,12 @@ type Config struct {
 	// SkillContent is a fragment of the installed SKILL.md. The first request
 	// whose text contains it produces a synthetic load_skill tool call.
 	SkillContent string
-	SkillName    string
+	// SkillName is the installed skill name recorded with load_skill.
+	SkillName string
+	// MCPTools lists tool names served by the MCP gateway. The gateway records
+	// their calls canonically as mcp:<server>/<tool>, so the proxy must not also
+	// record the raw LLM tool call and its tool result.
+	MCPTools []string
 	// OnLimitExceeded is called once when a limit trips. Drivers use it to
 	// cancel the agent subprocess context.
 	OnLimitExceeded func()
@@ -110,6 +115,8 @@ type Server struct {
 	stats       Stats
 	mockIndex   int
 	skillSeen   bool
+	mcpTools    map[string]bool
+	mcpCalls    map[string]bool
 	limitReason string
 	limitOnce   sync.Once
 	closeOnce   sync.Once
@@ -129,10 +136,15 @@ func Start(cfg Config) (*Server, error) {
 		client = &http.Client{Timeout: 10 * time.Minute}
 	}
 	s := &Server{
-		cfg:    cfg,
-		target: *cfg.Target,
-		ln:     ln,
-		client: client,
+		cfg:      cfg,
+		target:   *cfg.Target,
+		ln:       ln,
+		client:   client,
+		mcpTools: map[string]bool{},
+		mcpCalls: map[string]bool{},
+	}
+	for _, name := range cfg.MCPTools {
+		s.mcpTools[name] = true
 	}
 	id := cfg.SessionID
 	if id == "" && cfg.Session != nil {
@@ -389,6 +401,73 @@ func (s *Server) turn() int {
 
 // inspectRequest records tool results and skill activation found in an
 // incoming request before it is rewritten and forwarded.
+// suppressMCPResult reports whether a tool result belongs to an MCP call the
+// gateway already records. Calls seen in a model response are remembered by
+// id so a later role=tool or tool_result message is not recorded twice.
+func (s *Server) suppressMCPResult(id, name string) bool {
+	if s.isMCPTool(name) {
+		return true
+	}
+	if id == "" {
+		return false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.mcpCalls[id]
+}
+
+func (s *Server) markMCPCall(id, name string) bool {
+	if !s.isMCPTool(name) {
+		return false
+	}
+	if id != "" {
+		s.mu.Lock()
+		s.mcpCalls[id] = true
+		s.mu.Unlock()
+	}
+	return true
+}
+
+// isMCPTool reports whether name identifies a tool served by the MCP gateway.
+// CLIs expose the same tool under several namespaced forms, so the bare leaf is
+// matched as well as the exact name the gateway advertised.
+func (s *Server) isMCPTool(name string) bool {
+	if name == "" {
+		return false
+	}
+	if s.mcpTools[name] {
+		return true
+	}
+	leaf := mcpToolLeaf(name)
+	return leaf != "" && leaf != name && s.mcpTools[leaf]
+}
+
+// mcpToolLeaf normalizes common CLI namespacing: mcp__<server>__<tool>,
+// <server>__<tool>, and mcp.<server>.<tool> all resolve to <tool>.
+func mcpToolLeaf(name string) string {
+	name = strings.TrimSpace(name)
+	lower := strings.ToLower(name)
+	switch {
+	case strings.HasPrefix(lower, "mcp__"):
+		rest := name[len("mcp__"):]
+		if i := strings.Index(rest, "__"); i >= 0 {
+			return rest[i+2:]
+		}
+		return rest
+	case strings.HasPrefix(lower, "mcp."):
+		rest := name[len("mcp."):]
+		if i := strings.LastIndex(rest, "."); i >= 0 {
+			return rest[i+1:]
+		}
+		return rest
+	default:
+		if i := strings.Index(name, "__"); i >= 0 {
+			return name[i+2:]
+		}
+		return name
+	}
+}
+
 func (s *Server) inspectRequest(kind string, req map[string]any) {
 	msgs := asSlice(req["messages"])
 	if kind == "google" {
@@ -400,13 +479,17 @@ func (s *Server) inspectRequest(kind string, req map[string]any) {
 			continue
 		}
 		if kind == "openai" && asString(msg["role"]) == "tool" {
+			id := asString(msg["tool_call_id"])
+			if s.suppressMCPResult(id, asString(msg["name"])) {
+				continue
+			}
 			attrs := map[string]any{
 				"gen_ai.operation.name":   "execute_tool",
 				"gen_ai.tool.call.result": msg["content"],
-				"gen_ai.tool.call.id":     asString(msg["tool_call_id"]),
+				"gen_ai.tool.call.id":     id,
 				"gen_ai.tool.name":        asString(msg["name"]),
 			}
-			s.record(session.Record{Type: session.TypeToolResult, Span: asString(msg["tool_call_id"]), Status: "ok", Attrs: cleanAttrs(attrs)})
+			s.record(session.Record{Type: session.TypeToolResult, Span: id, Status: "ok", Attrs: cleanAttrs(attrs)})
 		}
 		for _, blockRaw := range asSlice(msg["content"]) {
 			block := asMap(blockRaw)
@@ -416,6 +499,9 @@ func (s *Server) inspectRequest(kind string, req map[string]any) {
 			switch asString(block["type"]) {
 			case "tool_result":
 				id := asString(block["tool_use_id"])
+				if s.suppressMCPResult(id, "") {
+					continue
+				}
 				attrs := map[string]any{
 					"gen_ai.operation.name":   "execute_tool",
 					"gen_ai.tool.call.id":     id,
@@ -431,6 +517,9 @@ func (s *Server) inspectRequest(kind string, req map[string]any) {
 			}
 			if fr := asMap(part["functionResponse"]); fr != nil {
 				id := asString(fr["id"])
+				if s.suppressMCPResult(id, asString(fr["name"])) {
+					continue
+				}
 				attrs := map[string]any{
 					"gen_ai.operation.name":   "execute_tool",
 					"gen_ai.tool.call.id":     id,
@@ -826,12 +915,20 @@ func (s *Server) respondMock(w http.ResponseWriter, kind string, streaming bool,
 	}
 	comp.InputTokens = estimateTokens(body)
 	comp.OutputTokens = estimateTokens([]byte(comp.Content)) + len(comp.ToolCalls)*8
-	comp.ResponseID = fmt.Sprintf("chatcmpl-mock-%d", idx+1)
+	comp.ResponseID = mockResponseID(kind, idx)
 
-	payload := mockPayload(&s.target, comp)
+	payload := mockPayload(kind, &s.target, comp)
 	raw, _ := json.Marshal(payload)
 	if streaming {
-		writeMockSSE(w, &s.target, comp)
+		// Record exactly what the client receives: the SSE body, not the
+		// equivalent JSON payload.
+		var stream bytes.Buffer
+		writeMockSSE(&stream, kind, &s.target, comp)
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.Header().Set("Cache-Control", "no-cache")
+		w.WriteHeader(http.StatusOK)
+		raw = stream.Bytes()
+		_, _ = w.Write(raw)
 		s.complete(comp, raw, comp.ResponseID, true)
 		return
 	}
@@ -841,7 +938,33 @@ func (s *Server) respondMock(w http.ResponseWriter, kind string, streaming bool,
 	s.complete(comp, raw, comp.ResponseID, false)
 }
 
-func mockPayload(target *Target, comp completion) map[string]any {
+func mockResponseID(kind string, idx int) string {
+	switch kind {
+	case "anthropic":
+		return fmt.Sprintf("msg_mock_%d", idx+1)
+	case "google":
+		return fmt.Sprintf("mock-gen-%d", idx+1)
+	default:
+		return fmt.Sprintf("chatcmpl-mock-%d", idx+1)
+	}
+}
+
+func mockPayload(kind string, target *Target, comp completion) map[string]any {
+	model := target.ID
+	if model == "" {
+		model = "mock"
+	}
+	switch kind {
+	case "anthropic":
+		return mockAnthropicPayload(model, comp)
+	case "google":
+		return mockGooglePayload(model, comp)
+	default:
+		return mockOpenAIPayload(model, comp)
+	}
+}
+
+func mockOpenAIPayload(model string, comp completion) map[string]any {
 	message := map[string]any{"role": "assistant"}
 	finish := "stop"
 	if len(comp.ToolCalls) > 0 {
@@ -862,10 +985,6 @@ func mockPayload(target *Target, comp completion) map[string]any {
 	} else {
 		message["content"] = comp.Content
 	}
-	model := target.ID
-	if model == "" {
-		model = "mock"
-	}
 	return map[string]any{
 		"id":      comp.ResponseID,
 		"object":  "chat.completion",
@@ -884,10 +1003,94 @@ func mockPayload(target *Target, comp completion) map[string]any {
 	}
 }
 
-func writeMockSSE(w http.ResponseWriter, target *Target, comp completion) {
-	w.Header().Set("Content-Type", "text/event-stream")
-	w.Header().Set("Cache-Control", "no-cache")
-	w.WriteHeader(http.StatusOK)
+func mockAnthropicPayload(model string, comp completion) map[string]any {
+	content := make([]any, 0, len(comp.ToolCalls)+1)
+	stop := "end_turn"
+	if len(comp.ToolCalls) > 0 {
+		stop = "tool_use"
+		for _, call := range comp.ToolCalls {
+			content = append(content, map[string]any{
+				"type":  "tool_use",
+				"id":    call.ID,
+				"name":  call.Name,
+				"input": mockToolArguments(call),
+			})
+		}
+	} else {
+		content = append(content, map[string]any{"type": "text", "text": comp.Content})
+	}
+	return map[string]any{
+		"id":          comp.ResponseID,
+		"type":        "message",
+		"role":        "assistant",
+		"model":       model,
+		"content":     content,
+		"stop_reason": stop,
+		"usage": map[string]any{
+			"input_tokens":  comp.InputTokens,
+			"output_tokens": comp.OutputTokens,
+		},
+	}
+}
+
+func mockGooglePayload(model string, comp completion) map[string]any {
+	parts := make([]any, 0, len(comp.ToolCalls)+1)
+	finish := "STOP"
+	if len(comp.ToolCalls) > 0 {
+		for _, call := range comp.ToolCalls {
+			parts = append(parts, map[string]any{
+				"functionCall": map[string]any{
+					"id":   call.ID,
+					"name": call.Name,
+					"args": mockToolArguments(call),
+				},
+			})
+		}
+	} else {
+		parts = append(parts, map[string]any{"text": comp.Content})
+	}
+	return map[string]any{
+		"candidates": []any{map[string]any{
+			"content": map[string]any{
+				"role":  "model",
+				"parts": parts,
+			},
+			"finishReason": finish,
+			"index":        0,
+		}},
+		"usageMetadata": map[string]any{
+			"promptTokenCount":     comp.InputTokens,
+			"candidatesTokenCount": comp.OutputTokens,
+			"totalTokenCount":      comp.InputTokens + comp.OutputTokens,
+		},
+		"modelVersion": model,
+		"responseId":   comp.ResponseID,
+	}
+}
+
+func mockToolArguments(call toolCall) any {
+	if strings.TrimSpace(call.Arguments) == "" {
+		return map[string]any{}
+	}
+	var args any
+	if err := json.Unmarshal([]byte(call.Arguments), &args); err != nil {
+		return map[string]any{}
+	}
+	return args
+}
+
+func writeMockSSE(w io.Writer, kind string, target *Target, comp completion) {
+	switch kind {
+	case "anthropic":
+		writeMockAnthropicSSE(w, target, comp)
+	case "google":
+		writeMockGoogleSSE(w, target, comp)
+	default:
+		writeMockOpenAISSE(w, target, comp)
+	}
+}
+
+func writeMockOpenAISSE(w io.Writer, target *Target, comp completion) {
 	model := target.ID
 	if model == "" {
 		model = "mock"
@@ -932,14 +1135,72 @@ func writeMockSSE(w http.ResponseWriter, target *Target, comp completion) {
 	b, _ := json.Marshal(chunk)
 	_, _ = fmt.Fprintf(w, "data: %s\n\n", b)
 	_, _ = io.WriteString(w, "data: [DONE]\n\n")
-	if flusher, ok := w.(http.Flusher); ok {
-		flusher.Flush()
+}
+
+func writeMockAnthropicSSE(w io.Writer, target *Target, comp completion) {
+	model := target.ID
+	if model == "" {
+		model = "mock"
 	}
+	writeEvent := func(event string, payload map[string]any) {
+		b, _ := json.Marshal(payload)
+		_, _ = fmt.Fprintf(w, "event: %s\ndata: %s\n\n", event, b)
+	}
+	writeEvent("message_start", map[string]any{
+		"type": "message_start",
+		"message": map[string]any{
+			"id": comp.ResponseID, "type": "message", "role": "assistant",
+			"model": model, "content": []any{},
+			"usage": map[string]any{"input_tokens": comp.InputTokens, "output_tokens": 0},
+		},
+	})
+	stop := "end_turn"
+	if len(comp.ToolCalls) > 0 {
+		stop = "tool_use"
+		for i, call := range comp.ToolCalls {
+			writeEvent("content_block_start", map[string]any{
+				"type": "content_block_start", "index": i,
+				"content_block": map[string]any{
+					"type": "tool_use", "id": call.ID, "name": call.Name, "input": map[string]any{},
+				},
+			})
+			args, _ := json.Marshal(mockToolArguments(call))
+			writeEvent("content_block_delta", map[string]any{
+				"type": "content_block_delta", "index": i,
+				"delta": map[string]any{"type": "input_json_delta", "partial_json": string(args)},
+			})
+			writeEvent("content_block_stop", map[string]any{"type": "content_block_stop", "index": i})
+		}
+	} else {
+		writeEvent("content_block_start", map[string]any{
+			"type": "content_block_start", "index": 0,
+			"content_block": map[string]any{"type": "text", "text": ""},
+		})
+		writeEvent("content_block_delta", map[string]any{
+			"type": "content_block_delta", "index": 0,
+			"delta": map[string]any{"type": "text_delta", "text": comp.Content},
+		})
+		writeEvent("content_block_stop", map[string]any{"type": "content_block_stop", "index": 0})
+	}
+	writeEvent("message_delta", map[string]any{
+		"type":  "message_delta",
+		"delta": map[string]any{"stop_reason": stop},
+		"usage": map[string]any{"output_tokens": comp.OutputTokens},
+	})
+	writeEvent("message_stop", map[string]any{"type": "message_stop"})
+}
+
+func writeMockGoogleSSE(w io.Writer, target *Target, comp completion) {
+	b, _ := json.Marshal(mockGooglePayload(target.ID, comp))
+	_, _ = fmt.Fprintf(w, "data: %s\n\n", b)
 }
 
 func (s *Server) complete(comp completion, raw []byte, responseID string, streamed bool) {
 	s.recordResponse(comp, raw, "ok", responseID, streamed)
 	for _, call := range comp.ToolCalls {
+		if s.markMCPCall(call.ID, call.Name) {
+			continue
+		}
 		args := call.Arguments
 		if args == "" {
 			args = "{}"

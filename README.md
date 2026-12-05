@@ -115,7 +115,7 @@ curl https://mise.run | sh
 
 ./dx build
 ./dx inspect examples/trajectory/eval.yaml
-./dx eval examples/mcp/eval.yaml
+./dx eval eval examples/mcp/eval.yaml
 ./dx report latest
 ./dx models show openai
 ./dx check          # vet + test + build

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/agore-dev/agore-eval/internal/config"
 	"github.com/agore-dev/agore-eval/internal/core"
 	"github.com/agore-dev/agore-eval/internal/session"
 )
@@ -30,6 +31,9 @@ func (Model) Run(ctx context.Context, rc *Context) (*core.Outcome, error) {
 	defer cancel()
 
 	start := time.Now()
+	if normalizeProtocol(rc.Model.Protocol) == "mock" {
+		return runMockModel(rc, start), nil
+	}
 	res, httpErr := chatOnce(ctx, rc.Model, chatRequest{
 		System:      caseString(rc, "system", "system_prompt"),
 		User:        rc.Case.Input,
@@ -50,6 +54,49 @@ func (Model) Run(ctx context.Context, rc *Context) (*core.Outcome, error) {
 		out.Usage.CostUSD = rc.Model.CostUSD(out.Usage.InputTokens, out.Usage.OutputTokens)
 	}
 	return out, nil
+}
+
+// runMockModel executes a scripted, single-turn mock model. A direct model
+// call has no tool loop, so every tool step is recorded as an observable tool
+// call and the last final step becomes the answer. This keeps model-axis mock
+// evaluations usable for trajectory and contains scorers.
+func runMockModel(rc *Context, start time.Time) *core.Outcome {
+	steps := rc.Mock
+	if len(steps) == 0 {
+		steps = []config.MockStep{{Final: "done"}}
+	}
+	out := &core.Outcome{}
+	for i, step := range steps {
+		if step.Tool != "" {
+			args := step.Args
+			if args == nil {
+				args = map[string]any{}
+			}
+			attrs := map[string]any{
+				"gen_ai.operation.name":      "execute_tool",
+				"gen_ai.tool.name":           step.Tool,
+				"gen_ai.tool.call.arguments": args,
+				"gen_ai.tool.call.id":        fmt.Sprintf("mock-call-%d", i+1),
+			}
+			rc.record(session.Record{
+				Type:   session.TypeToolCall,
+				Turn:   1,
+				Span:   fmt.Sprintf("mock-call-%d", i+1),
+				Status: "ok",
+				Attrs:  attrs,
+			})
+		} else if step.Final != "" {
+			out.Final = step.Final
+		}
+		out.Usage.InputTokens++
+		out.Usage.OutputTokens++
+		out.Usage.Steps++
+	}
+	if out.Final == "" {
+		out.Final = "done"
+	}
+	out.Usage.LatencyMS = time.Since(start).Milliseconds()
+	return out
 }
 
 func normalizeProtocol(p string) string {

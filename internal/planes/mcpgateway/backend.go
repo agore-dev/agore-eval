@@ -36,6 +36,10 @@ type stdioBackend struct {
 	writeMu sync.Mutex
 	pendMu  sync.Mutex
 	pending map[string]chan rpcResponse
+	// roundMu serializes round trips. A run-scoped stdio process is shared by
+	// concurrent sessions whose JSON-RPC ids may collide; one in-flight request
+	// at a time keeps response routing unambiguous.
+	roundMu sync.Mutex
 
 	stderrMu sync.Mutex
 	stderr   bytes.Buffer
@@ -121,6 +125,8 @@ func (b *stdioBackend) readLoop(stdout io.Reader) {
 }
 
 func (b *stdioBackend) RoundTrip(ctx context.Context, body []byte, reqs []rpcRequest, batch bool) ([]byte, string, error) {
+	b.roundMu.Lock()
+	defer b.roundMu.Unlock()
 	responses := make([]rpcResponse, 0, len(reqs))
 	for _, req := range reqs {
 		raw, err := json.Marshal(req)

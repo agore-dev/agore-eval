@@ -151,8 +151,8 @@ func TestCLIMultiTurnMockProxy(t *testing.T) {
 	if !strings.Contains(out.Final, "turn=2 session=res_test text=done") {
 		t.Fatalf("final = %q", out.Final)
 	}
-	if b, err := os.ReadFile(filepath.Join(rc.Workspace, "setup.txt")); err != nil || !strings.Contains(string(b), "setup") {
-		t.Fatalf("setup output = %q err = %v", b, err)
+	if b, err := os.ReadFile(filepath.Join(rc.Workspace, "setup.txt")); !os.IsNotExist(err) {
+		t.Fatalf("cli driver must not run case setup (runner owns it): %q err=%v", b, err)
 	}
 	if out.Usage.Steps != 2 || out.Usage.InputTokens == 0 {
 		t.Fatalf("usage = %+v", out.Usage)

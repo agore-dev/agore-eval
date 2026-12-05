@@ -22,6 +22,8 @@ func Main() {
 	switch os.Getenv("AGORE_EVAL_MCP_ROLE") {
 	case "client":
 		client()
+	case "llm":
+		llmClient()
 	default:
 		serve(os.Stdin, os.Stdout)
 	}
@@ -119,7 +121,131 @@ func client() {
 	fmt.Println(text(out))
 }
 
+// llmClient is a black-box CLI agent that routes its model traffic through
+// the transparent LLM proxy and its tool call through the MCP gateway. It
+// exercises the case where both planes observe the same logical MCP call.
+func llmClient() {
+	base := strings.TrimRight(os.Getenv("OPENAI_BASE_URL"), "/")
+	if base == "" {
+		fmt.Fprintln(os.Stderr, "missing OPENAI_BASE_URL")
+		os.Exit(2)
+	}
+
+	type chatFunction struct {
+		Name      string `json:"name"`
+		Arguments string `json:"arguments"`
+	}
+	type chatToolCall struct {
+		ID       string       `json:"id"`
+		Function chatFunction `json:"function"`
+	}
+	type chatMessage struct {
+		Content   string         `json:"content"`
+		ToolCalls []chatToolCall `json:"tool_calls"`
+	}
+	type chatChoice struct {
+		Message chatMessage `json:"message"`
+	}
+	choiceText := func(choices []chatChoice) string {
+		if len(choices) == 0 {
+			return ""
+		}
+		return choices[0].Message.Content
+	}
+	var first struct {
+		Choices []chatChoice `json:"choices"`
+	}
+	if err := postLLM(base+"/chat/completions", map[string]any{
+		"model":    "client-model",
+		"messages": []any{map[string]any{"role": "user", "content": "store the value"}},
+	}, &first); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	if len(first.Choices) == 0 || len(first.Choices[0].Message.ToolCalls) == 0 {
+		fmt.Println(choiceText(first.Choices))
+		return
+	}
+	call := first.Choices[0].Message.ToolCalls[0]
+	var args map[string]any
+	if call.Function.Arguments != "" {
+		_ = json.Unmarshal([]byte(call.Function.Arguments), &args)
+	}
+	raw, err := callMCP(os.Getenv("AGORE_EVAL_MCP_URL"), "tools/call", map[string]any{
+		"name":      mcpLeaf(call.Function.Name),
+		"arguments": args,
+	})
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	var second struct {
+		Choices []chatChoice `json:"choices"`
+	}
+	if err := postLLM(base+"/chat/completions", map[string]any{
+		"model": "client-model",
+		"messages": []any{
+			map[string]any{"role": "user", "content": "store the value"},
+			map[string]any{"role": "assistant", "content": nil, "tool_calls": []any{call}},
+			map[string]any{"role": "tool", "tool_call_id": call.ID, "content": text(raw)},
+		},
+	}, &second); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	fmt.Println(choiceText(second.Choices))
+}
+
+// mcpLeaf strips common CLI namespaces so the mock client calls the bare tool
+// name the MCP server advertises.
+func mcpLeaf(name string) string {
+	lower := strings.ToLower(name)
+	switch {
+	case strings.HasPrefix(lower, "mcp__"):
+		rest := name[len("mcp__"):]
+		if i := strings.Index(rest, "__"); i >= 0 {
+			return rest[i+2:]
+		}
+		return rest
+	case strings.HasPrefix(lower, "mcp."):
+		rest := name[len("mcp."):]
+		if i := strings.LastIndex(rest, "."); i >= 0 {
+			return rest[i+1:]
+		}
+		return rest
+	default:
+		if i := strings.Index(name, "__"); i >= 0 {
+			return name[i+2:]
+		}
+		return name
+	}
+}
+
+func postLLM(url string, body any, out any) error {
+	payload, err := json.Marshal(body)
+	if err != nil {
+		return err
+	}
+	resp, err := http.Post(url, "application/json", bytes.NewReader(payload))
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	raw, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return err
+	}
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("llm status %d: %s", resp.StatusCode, raw)
+	}
+	return json.Unmarshal(raw, out)
+}
+
 func call(endpoint, method string, params any) (json.RawMessage, error) {
+	return callMCP(endpoint, method, params)
+}
+
+func callMCP(endpoint, method string, params any) (json.RawMessage, error) {
 	body, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": method, "params": params})
 	req, err := http.NewRequest(http.MethodPost, endpoint, bytes.NewReader(body))
 	if err != nil {

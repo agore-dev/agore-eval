@@ -36,7 +36,7 @@ cells   = agents × models × skills × mcps
 2. 创建评测运行元数据、结果索引与 session 目录。
 3. 生成 job 列表：cell × 评测用例 × trial。
 4. worker pool 并发执行。
-5. 每个 job 依次完成：准备工作目录 → 创建 session → 安装 Skill → 启动 MCP Gateway → 渲染 command 与 env → 调 driver 或 builtin runtime → 拼接 Benchmark prompt → 抽取 answer → 评分 → 写 session records 与结果摘要。
+5. 每个 job 依次完成：准备工作目录 → 创建 session → 安装 Skill → 启动 MCP Gateway → 渲染 command 与 env → 运行 Case 的 setup → 调 driver 或 builtin runtime → 拼接 Benchmark prompt → 抽取 answer → 评分 → 写 session records 与结果摘要。
 
 `cli` driver 在子进程启动前拉起 LLM Proxy，并把模型相关环境变量指向本地端点。Proxy 与 MCP Gateway 在同一个 session 上写入记录，评测与回放使用同一份事实。
 

@@ -61,7 +61,7 @@ scorers:
     args: {path: "out/result.txt", contains: "syntax"}
 ```
 
-评分器的文件路径相对工作目录解析。`setup` 在 workspace 准备好后、Agent 执行前运行，`cli` Agent 会执行这些命令。
+评分器的文件路径相对工作目录解析。`setup` 在 workspace 准备好后、Agent 执行前由 runner 统一运行一次，对所有 driver 生效。
 
 默认情况下临时工作目录在结束后清理。正式运行加 `--keep-workspace` 可将其保留为产物，便于事后检查。
 

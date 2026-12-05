@@ -20,7 +20,7 @@ Benchmark 的 `metrics` 决定报告表格列。未知或重复的值会在加�
 |---|---|---|
 | `pass_rate` | 通过率 | `passed / (results - skipped)` |
 | `pass@k` | 至少一次通过的比例 | 每个评测用例至少一次通过计 1，其余计 0，对所有评测用例取平均 |
-| `pass^k` | 全部试验通过的比例 | 每个评测用例按 `(通过次数 / 有效试验数)^k` 计算，再取平均 |
+| `pass^k` | k 次独立采样全部通过的概率 | 每个评测用例按 `(通过次数 / 有效试验数)^k` 计算，再取平均 |
 | `mean_score` | 平均分 | 所有非 skipped 评分器取值的平均 |
 | `cost_usd` | 总成本 | 所有结果的 `usage.cost_usd` 之和 |
 | `latency_ms` | 平均延迟 | 所有结果 `usage.latency_ms` 的平均 |
@@ -28,6 +28,13 @@ Benchmark 的 `metrics` 决定报告表格列。未知或重复的值会在加�
 | `scorer.<id>` | 自定义评分器均值 | 指定评分器所有非 skipped 取值的平均 |
 
 `pass@k` 与 `pass^k` 只在重复次数大于 1 时有区分意义。`k` 取该测评组合中实际出现的最大试验序号。
+
+这两个指标采用简化定义：
+
+- `pass@k` 是每个评测用例至少通过 1 次的比率。
+- `pass^k` 用 `(通过次数 / 有效试验数)^k` 估计 k 次独立采样全部通过的概率。
+
+简化定义不等同于业界无偏 pass@k 估计。后者按组合数校正有限样本偏差，本项目不复现该估计。
 
 ## 自定义评分器指标
 
@@ -45,6 +52,8 @@ metrics: [pass_rate, mean_score, scorer.unit-test, scorer.format]
 ```
 
 `scorer.<id>` 中的 `<id>` 必须是同一 Benchmark 中已定义的评分器 `id`。省略 `id` 时使用 `ref`。
+
+`scorer.<id>` 的总计按全部非 skipped 结果聚合，不是各评测组合均值的简单平均。结果数不等的评测组合按结果数加权。JSON 报告的 `total` 与 `cells[].totals` 不包含 `scorer.<id>` 字段：`cells[].scorers` 保存每个评测组合的评分器统计，总计列由 HTML、Markdown、CI 评论与 `ci gate` 从全部结果计算。
 
 ## 展示口径
 
@@ -73,6 +82,6 @@ metrics: [pass_rate, mean_score, cost_usd, latency_ms]
 ## 报告与 CI
 
 - Markdown 与 HTML 的矩阵表按指标列展开。
-- JSON 报告的 `total` 与每个 `cells[].totals` 包含全部指标字段。
+- JSON 报告的 `total` 与每个 `cells[].totals` 包含内置指标字段。`scorer.<id>` 不在其中，按 `cells[].scorers` 读取每个评测组合的评分器统计。
 - JUnit 按测评组合生成 testsuite，failed 记为 `<failure>`，error 记为 `<error>`，skipped 记为 `<skipped>`。
 - `ci gate` 的规则可以使用同一组指标名，`scorer.<id>` 与 `mean_score` 的阈值同时接受 `[0,1]` 与 100 分制写法。

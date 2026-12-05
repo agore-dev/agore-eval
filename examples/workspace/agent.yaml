@@ -3,7 +3,7 @@ kind: Agent
 metadata:
   name: agore-eval
 driver:
-  type: builtin
+  kind: builtin
   tools: [read_file, list_dir]
 limits:
   max_steps: 5

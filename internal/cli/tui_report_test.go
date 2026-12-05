@@ -56,6 +56,51 @@ func TestConversationShowsFailureReason(t *testing.T) {
 	}
 }
 
+func TestExplorerRowIncludesMCP(t *testing.T) {
+	r := core.Result{
+		CaseID: "case-1",
+		Status: core.StatusPassed,
+		Cell:   core.Cell{Agent: "a", Model: "m", Skill: "none", MCP: "sqlite"},
+	}
+	row := explorerRow(r)
+	if row[4] != "-" {
+		t.Fatalf("skill = %q, want -", row[4])
+	}
+	if row[5] != "sqlite" {
+		t.Fatalf("mcp = %q, want sqlite", row[5])
+	}
+}
+
+func TestExplorerFilterByMCP(t *testing.T) {
+	results := []core.Result{
+		{CaseID: "case-1", Cell: core.Cell{Agent: "a", Model: "m", MCP: "sqlite"}},
+		{CaseID: "case-2", Cell: core.Cell{Agent: "a", Model: "m", MCP: "none"}},
+	}
+	rows := []table.Row{explorerRow(results[0]), explorerRow(results[1])}
+	tv := newTableView(explorerCols, rows, []int{0, 1}, 100, 20)
+	tv.applyCriteria(filterCriteria{mcp: "sqlite"})
+	if len(tv.refs) != 1 || tv.refs[0] != 0 {
+		t.Fatalf("filtered refs = %v, want [0]", tv.refs)
+	}
+	if !strings.Contains(tv.criteriaBarText(), "mcp=sqlite") {
+		t.Fatalf("criteria bar missing mcp: %q", tv.criteriaBarText())
+	}
+}
+
+func TestFilterFormIncludesMCP(t *testing.T) {
+	f := newFilterForm(filterCriteria{}, nil, nil, nil, []string{"sqlite"})
+	if len(f.selects) != 5 {
+		t.Fatalf("selects = %d, want 5", len(f.selects))
+	}
+	if f.selects[4].label != "MCP" || len(f.selects[4].options) != 2 {
+		t.Fatalf("mcp select = %+v", f.selects[4])
+	}
+	f.selects[4].choice = 1
+	if got := f.criteria().mcp; got != "sqlite" {
+		t.Fatalf("criteria mcp = %q, want sqlite", got)
+	}
+}
+
 func TestReportAppDoesNotAutoOpenFailures(t *testing.T) {
 	cell := core.Cell{Agent: "a", Model: "m", Benchmark: "b"}
 	results := []core.Result{{
@@ -90,8 +135,8 @@ func TestResultDisplayScale(t *testing.T) {
 		Scores: []core.Score{{GraderID: "exact", Value: 0.656, Label: "pass", Status: "scored"}},
 	}
 	row := explorerRow(r)
-	if row[5] != "65.6" {
-		t.Fatalf("explorer mean = %q, want 65.6", row[5])
+	if row[6] != "65.6" {
+		t.Fatalf("explorer mean = %q, want 65.6", row[6])
 	}
 	if summary := resultSummary(r); !strings.Contains(summary, "得分 65.6") {
 		t.Fatalf("result summary = %q", summary)

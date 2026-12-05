@@ -249,7 +249,7 @@ answer:                         # 可选：答案抽取器
 cases:
   - id: string
     workspace: string           # 可选：初始工作区模板目录
-    setup: [string]             # 可选：在 workspace 准备好后、Agent 执行前运行的初始化 shell 命令列表（支持 {{ .Row.xxx }}）
+    setup: [string]             # 可选：由 runner 在 workspace 准备好后、Agent 执行前对所有 driver 统一运行一次（支持 {{ .Row.xxx }}）
     input: string               # 单轮输入（与 turns 二选一）
     turns:                      # 多轮输入（与 input 二选一）
       - input: string
@@ -399,7 +399,7 @@ metrics:                        # 可选：默认 [pass_rate, mean_score, cost_u
 2. **新建 `internal/drivers/cli.go` 并注册 `drivers.New("cli")`**：
    - 支持单轮与多轮 `rc.Case.CaseTurns()` 循环。
    - 在进入 Turns 循环前：
-     - 若配置了 `rc.Case.Setup`，在 `rc.Workspace` 下依次执行 `sh -c <setup_cmd>`。
+     - 若配置了 `rc.Case.Setup`，由 runner 在 driver 执行前于 `rc.Workspace` 下依次执行 `sh -c <setup_cmd>`，对所有 driver 生效（该逻辑后续从 cli driver 上移到 runner）。
      - 若 `rc.Model != nil`（且非 mock），启动 `llmproxy.Server`，并将代理环境变量注入子进程 `Env`：
        - `OPENAI_BASE_URL = proxy.OpenAIURL()`
        - `ANTHROPIC_BASE_URL = proxy.AnthropicURL()`

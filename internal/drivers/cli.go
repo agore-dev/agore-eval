@@ -38,11 +38,6 @@ func (CLI) Run(ctx context.Context, rc *Context) (*core.Outcome, error) {
 	defer cancel()
 
 	out := &core.Outcome{}
-	if err := runSetup(runCtx, rc); err != nil {
-		out.Error = err.Error()
-		out.Usage.LatencyMS = time.Since(start).Milliseconds()
-		return out, nil
-	}
 
 	env := make(map[string]string, len(rc.Env))
 	for k, v := range rc.Env {
@@ -55,6 +50,14 @@ func (CLI) Run(ctx context.Context, rc *Context) (*core.Outcome, error) {
 		proxyErr    error
 		passthrough = rc.Agent == nil
 	)
+	var mcpTools []string
+	if rc.MCP != nil {
+		// Best effort: when the gateway answers tools/list, the proxy can skip
+		// raw tool records for calls the gateway records canonically.
+		if names, err := rc.MCP.ToolNames(runCtx); err == nil {
+			mcpTools = names
+		}
+	}
 	if rc.Model != nil {
 		proxy, proxyErr = llmproxy.Start(llmproxy.Config{
 			Target:          cliTarget(rc),
@@ -66,6 +69,7 @@ func (CLI) Run(ctx context.Context, rc *Context) (*core.Outcome, error) {
 			MaxUSD:          maxUSDFor(rc),
 			SkillContent:    skillContent(rc.SkillDir),
 			SkillName:       rc.SkillName,
+			MCPTools:        mcpTools,
 			OnLimitExceeded: func() { cancel() },
 		})
 		if proxyErr != nil {
@@ -82,7 +86,7 @@ func (CLI) Run(ctx context.Context, rc *Context) (*core.Outcome, error) {
 		turnNo := i + 1
 		turn.Store(int64(turnNo))
 		if rc.MCP != nil {
-			rc.MCP.SetTurn(turnNo)
+			rc.MCP.SetTurn(rc.ResultID, turnNo)
 		}
 		data := rc.Template
 		data.Turn = turnNo
@@ -152,22 +156,6 @@ func (CLI) Run(ctx context.Context, rc *Context) (*core.Outcome, error) {
 	}
 	out.Usage.LatencyMS = time.Since(start).Milliseconds()
 	return out, nil
-}
-
-func runSetup(ctx context.Context, rc *Context) error {
-	for _, command := range rc.Case.Setup {
-		cmd := exec.CommandContext(ctx, "sh", "-c", command)
-		cmd.Dir = rc.Workspace
-		cmd.Env = MergeEnv(os.Environ(), rc.Env)
-		configureProcessGroup(cmd)
-		output := newCapBuffer(4 << 20)
-		cmd.Stdout = output
-		cmd.Stderr = output
-		if err := cmd.Run(); err != nil {
-			return fmt.Errorf("case setup %q: %w: %s", command, err, truncate(strings.TrimSpace(output.String()), 2000))
-		}
-	}
-	return nil
 }
 
 func injectProxyEnv(env map[string]string, proxy *llmproxy.Server) {

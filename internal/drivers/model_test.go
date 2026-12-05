@@ -9,7 +9,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/agore-dev/agore-eval/internal/config"
 	"github.com/agore-dev/agore-eval/internal/core"
+	"github.com/agore-dev/agore-eval/internal/session"
 )
 
 func TestOpenAIModel(t *testing.T) {
@@ -102,6 +104,50 @@ func TestGoogleModel(t *testing.T) {
 	}
 	if gotPath != "/v1beta/models/gemini-2.0-flash:generateContent" || gotKey != "secret" {
 		t.Fatalf("path = %q key = %q", gotPath, gotKey)
+	}
+}
+
+func TestMockModelAxis(t *testing.T) {
+	dir := t.TempDir()
+	sess, err := session.Create(dir, session.Manifest{SessionID: "ses_mock"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sess.Close()
+
+	out, err := (Model{}).Run(context.Background(), &Context{
+		Case:  core.CaseSpec{ID: "mock-case", Input: "hi"},
+		Model: &ModelTarget{Provider: "mock", ID: "mock", Protocol: "mock"},
+		Mock: []config.MockStep{
+			{Tool: "list_dir", Args: map[string]any{"path": "."}},
+			{Final: "model answer"},
+		},
+		Session: sess,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Final != "model answer" || out.Error != "" {
+		t.Fatalf("outcome = %+v", out)
+	}
+	if out.Usage.Steps != 2 || out.Usage.InputTokens != 2 {
+		t.Fatalf("usage = %+v", out.Usage)
+	}
+	records, err := sess.Records()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var calls []session.Record
+	for _, rec := range records {
+		if rec.Type == session.TypeToolCall {
+			calls = append(calls, rec)
+		}
+	}
+	if len(calls) != 1 {
+		t.Fatalf("tool calls = %+v", calls)
+	}
+	if calls[0].Attrs["gen_ai.tool.name"] != "list_dir" || calls[0].Turn != 1 {
+		t.Fatalf("tool call = %+v", calls[0])
 	}
 }
 

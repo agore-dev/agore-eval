@@ -161,7 +161,7 @@ func RenderComment(run *core.Run, summary *report.Summary, results []core.Result
 	b.WriteString("**指标：** ")
 	parts := make([]string, 0, len(summary.Metrics))
 	for _, metric := range summary.Metrics {
-		if value := report.MetricValue(metric, summary.Total); value != "" {
+		if value := report.MetricValue(metric, summary); value != "" {
 			parts = append(parts, fmt.Sprintf("%s %s", metric, value))
 		}
 	}

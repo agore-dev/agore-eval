@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/agore-dev/agore-eval/internal/core"
 	"github.com/agore-dev/agore-eval/internal/report"
 )
 
@@ -113,7 +114,10 @@ func TestPolicyValidation(t *testing.T) {
 
 func summaryFixture() *report.Summary {
 	return &report.Summary{
-		Total: report.Totals{PassRate: 0.7, PassAtK: 0.8, PassHatK: 0.6, MeanScore: 0.7},
+		Total: report.Totals{
+			PassRate: 0.7, PassAtK: 0.8, PassHatK: 0.6, MeanScore: 0.7,
+			Scorers: map[string]report.ScorerSummary{"unit_test": {Count: 4, Mean: 0.7}},
+		},
 		Cells: []report.CellSummary{
 			{
 				CellLabel: "agent=a model=m",
@@ -196,6 +200,47 @@ rules:
 	}
 	if !result.Passed {
 		t.Fatalf("cell scorer metric should pass: %+v", result)
+	}
+}
+
+func TestEvaluateSummaryScorerMetricWeightedTotal(t *testing.T) {
+	cellA := core.Cell{Agent: "a", Benchmark: "b"}
+	cellB := core.Cell{Agent: "b", Benchmark: "b"}
+	run := &core.Run{
+		ID:      "run_gate",
+		Cells:   []core.Cell{cellA, cellB},
+		Trials:  1,
+		Metrics: []string{"scorer.quality"},
+	}
+	results := []core.Result{
+		{ID: "a1", CaseID: "a1", Cell: cellA, Trial: 1, Status: core.StatusPassed,
+			Scores: []core.Score{{GraderID: "quality", Value: 0.5, Status: "scored"}}},
+		{ID: "a2", CaseID: "a2", Cell: cellA, Trial: 1, Status: core.StatusPassed,
+			Scores: []core.Score{{GraderID: "quality", Value: 1.0, Status: "scored"}}},
+		{ID: "b1", CaseID: "b1", Cell: cellB, Trial: 1, Status: core.StatusPassed,
+			Scores: []core.Score{{GraderID: "quality", Value: 1.0, Status: "scored"}}},
+	}
+	summary := report.Build(run, results)
+
+	// The weighted mean is 0.8333; the old unweighted cell average was 0.875.
+	for _, tc := range []struct {
+		value float64
+		pass  bool
+	}{
+		{0.84, false},
+		{0.83, true},
+		{84.0, false},
+		{83.0, true},
+	} {
+		value := tc.value
+		p := &Policy{Rules: []Rule{{Metric: "scorer.quality", Op: ">=", Value: &value, Level: "error"}}}
+		result, err := EvaluateSummary(p, summary)
+		if err != nil {
+			t.Fatalf("threshold %v: %v", tc.value, err)
+		}
+		if result.Passed != tc.pass {
+			t.Fatalf("threshold %v passed=%v, want %v (%+v)", tc.value, result.Passed, tc.pass, result)
+		}
 	}
 }
 

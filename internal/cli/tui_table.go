@@ -20,10 +20,11 @@ type filterCriteria struct {
 	agent   string
 	model   string
 	skill   string
+	mcp     string
 }
 
 func (c filterCriteria) active() bool {
-	return c.keyword != "" || c.status != "" || c.agent != "" || c.model != "" || c.skill != ""
+	return c.keyword != "" || c.status != "" || c.agent != "" || c.model != "" || c.skill != "" || c.mcp != ""
 }
 
 type tableView struct {
@@ -33,7 +34,7 @@ type tableView struct {
 	allRefs    []int
 	refs       []int
 	crit       filterCriteria
-	filterDims []int // status/agent/model/skill column indices; -1 disables
+	filterDims []int // status/agent/model/skill/mcp column indices; -1 disables
 }
 
 func newTableView(cols []table.Column, rows []table.Row, refs []int, w, h int) *tableView {
@@ -46,7 +47,7 @@ func newTableView(cols []table.Column, rows []table.Row, refs []int, w, h int) *
 	s.Selected = s.Selected.
 		Background(lipgloss.Color("62")).
 		Foreground(lipgloss.Color("231"))
-	tv := &tableView{cols: cols, all: rows, allRefs: refs, filterDims: []int{0, 2, 3, 4}}
+	tv := &tableView{cols: cols, all: rows, allRefs: refs, filterDims: []int{0, 2, 3, 4, 5}}
 	tv.t = table.New(
 		table.WithColumns(cols),
 		table.WithRows(rows),
@@ -168,6 +169,9 @@ func (c filterCriteria) match(r table.Row, dims []int) bool {
 	if c.skill != "" && !strings.EqualFold(col(3), c.skill) {
 		return false
 	}
+	if c.mcp != "" && !strings.EqualFold(col(4), c.mcp) {
+		return false
+	}
 	return true
 }
 
@@ -223,6 +227,9 @@ func (tv *tableView) criteriaBarText() string {
 	}
 	if tv.crit.skill != "" {
 		parts = append(parts, "skill="+tv.crit.skill)
+	}
+	if tv.crit.mcp != "" {
+		parts = append(parts, "mcp="+tv.crit.mcp)
 	}
 	return ui.Render(ui.Dim, strings.Join(parts, " · ")+fmt.Sprintf("  %d/%d", len(tv.refs), len(tv.allRefs)))
 }

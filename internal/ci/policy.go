@@ -177,10 +177,7 @@ func summaryMetricValue(rule Rule, summary *report.Summary) (float64, bool) {
 		return 0, false
 	}
 	if rule.Cell == "" {
-		if isScorerMetric(rule.Metric) {
-			return averageScorerMetric(rule.Metric, summary.Cells)
-		}
-		return metricValue(rule.Metric, summary.Total)
+		return metricValue(rule.Metric, summary.Total, summary.Total.Scorers)
 	}
 	cell := findCell(summary.Cells, rule.Cell)
 	if cell == nil {
@@ -206,21 +203,6 @@ func findCell(cells []report.CellSummary, want string) *report.CellSummary {
 func isScorerMetric(name string) bool {
 	_, ok := strings.CutPrefix(name, "scorer.")
 	return ok
-}
-
-func averageScorerMetric(name string, cells []report.CellSummary) (float64, bool) {
-	var sum float64
-	var count int
-	for _, cell := range cells {
-		if got, ok := metricValue(name, cell.Totals, cell.Scorers); ok {
-			sum += got
-			count++
-		}
-	}
-	if count == 0 {
-		return 0, false
-	}
-	return sum / float64(count), true
 }
 
 // metricValue resolves a metric against totals and, when present, a scorer

@@ -4,7 +4,7 @@ metadata:
   name: agore-eval
   description: Built-in solver for final-answer mathematics
 driver:
-  type: builtin
+  kind: builtin
   instruction: |
     You are solving one extremely hard olympiad-style mathematics problem.
     Do not use any tools. Reason carefully, then give the final answer as
