@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "build": "next build && node scripts/check-static-assets.mjs",
+    "build": "next build && node scripts/check-static-assets.mjs && node scripts/check-doc-assets.mjs",
     "dev": "next dev",
     "preview": "npx --yes serve out",
     "types:check": "next typegen && tsc --noEmit"

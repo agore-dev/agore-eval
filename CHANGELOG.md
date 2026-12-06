@@ -10,6 +10,10 @@
 
 - 文档站目录由 `website/` 迁移到 `docs/`，与 Cloudflare Pages 的 root directory 设置一致。构建命令、CI 与文档引用同步更新。
 
+### Fixed
+
+- 文档站的旧文档重定向收窄到 `/docs/user/*` 与 `/docs/contributor/*`，不再劫持 `/docs/terminal/*`、`/docs/diagrams/*` 与 `/docs/*.png` 等静态资源。构建新增校验，断言内容引用的 `/docs/` 资源存在且不被 `_redirects` 规则匹配。
+
 ## [0.1.0] - 2026-12-05
 
 ### Added

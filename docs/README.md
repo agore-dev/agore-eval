@@ -23,7 +23,7 @@ Open `http://localhost:3000`. `/zh` is Chinese; `/en` is English.
 
 ## Build
 
-The site is a static export (`output: 'export'`), not a Node.js server. `npm run build` writes the complete site to `out/` and then checks that directory for Git LFS pointer files.
+The site is a static export (`output: 'export'`), not a Node.js server. `npm run build` writes the complete site to `out/`, checks that directory for Git LFS pointer files, and verifies that every `/docs/` static asset referenced by the content exists in `public/` and `out/` and is not shadowed by a `_redirects` rule.
 
 ```bash
 npm run build
