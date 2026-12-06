@@ -11,7 +11,7 @@ icon: FileText
 在对应象限目录下新建 `.mdx` 文件：
 
 ```files
-website/content/docs/zh/contributor/
+docs/content/docs/zh/contributor/
 ├── tutorials/
 ├── how-to-guides/
 ├── reference/
@@ -53,7 +53,7 @@ icon: FileText
 ./dx docs-snapshots
 ```
 
-脚本读取 `demo/docs/*.tape`，把 GIF 写到 `website/public/docs/terminal/`。依赖 `ffmpeg` 与 `ttyd`。`tiny-eval` 与 `smoke-eval` 需要 `DEEPSEEK_API_KEY`，密钥缺失时脚本跳过这两项并提示补录。
+脚本读取 `demo/docs/*.tape`，把 GIF 写到 `docs/public/docs/terminal/`。依赖 `ffmpeg` 与 `ttyd`。`tiny-eval` 与 `smoke-eval` 需要 `DEEPSEEK_API_KEY`，密钥缺失时脚本跳过这两项并提示补录。
 
 录制不可得时，终端窗口只保留省略号，不预写输出内容：
 
@@ -66,4 +66,4 @@ icon: FileText
 ./dx docs-build
 ```
 
-`docs-types` 执行 Next 类型生成与 `tsc --noEmit`。`docs-build` 以静态导出方式构建整站到 `website/out/`，检查 MDX 与侧边栏配置，并扫描产物中的 Git LFS 指针文件。页内链接需要可达，外部链接人工核对。预览页面时运行 `./dx docs-dev`，访问 http://localhost:3000。
+`docs-types` 执行 Next 类型生成与 `tsc --noEmit`。`docs-build` 以静态导出方式构建整站到 `docs/out/`，检查 MDX 与侧边栏配置，并扫描产物中的 Git LFS 指针文件。页内链接需要可达，外部链接人工核对。预览页面时运行 `./dx docs-dev`，访问 http://localhost:3000。

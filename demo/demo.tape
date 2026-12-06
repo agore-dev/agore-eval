@@ -34,7 +34,7 @@ Enter
 Sleep 2500ms
 Escape
 Sleep 1s
-Screenshot "website/public/docs/tui-explorer.png"
+Screenshot "docs/public/docs/tui-explorer.png"
 Type "1"
 Sleep 1500ms
 Type "q"

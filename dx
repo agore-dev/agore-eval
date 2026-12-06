@@ -60,7 +60,7 @@ cmd_check() {
 cmd_release_check() {
   cmd_check
   cmd_diagrams
-  if ! git diff --exit-code -- website/public/docs/diagrams; then
+  if ! git diff --exit-code -- docs/public/docs/diagrams; then
     die "generated diagrams differ from the committed ones; commit the output of ./dx diagrams"
   fi
   cmd_docs_types
@@ -129,7 +129,7 @@ cmd_demo() {
   root=$(pwd)
   tmp=$(mktemp -d)
   trap "rm -rf '$tmp'" EXIT
-  mkdir -p "$tmp/demo" "$tmp/website/public/docs"
+  mkdir -p "$tmp/demo" "$tmp/docs/public/docs"
   cp -R "$root/examples/tiny-mmlu/." "$tmp/"
   echo "dx: recording demo/demo.tape -> demo/demo.gif"
   (
@@ -137,17 +137,17 @@ cmd_demo() {
     PATH="$root/bin:$PATH" GLAMOUR_STYLE=dark vhs "$root/demo/demo.tape"
   )
   cp "$tmp/demo/demo.gif" "$root/demo/demo.gif"
-  cp "$root/demo/demo.gif" "$root/website/public/demo.gif"
-  if [ -f "$tmp/website/public/docs/tui-explorer.png" ]; then
-    cp "$tmp/website/public/docs/tui-explorer.png" "$root/website/public/docs/tui-explorer.png"
-    echo "dx: updated website/public/docs/tui-explorer.png" >&2
+  cp "$root/demo/demo.gif" "$root/docs/public/demo.gif"
+  if [ -f "$tmp/docs/public/docs/tui-explorer.png" ]; then
+    cp "$tmp/docs/public/docs/tui-explorer.png" "$root/docs/public/docs/tui-explorer.png"
+    echo "dx: updated docs/public/docs/tui-explorer.png" >&2
   fi
-  echo "dx: synced website/public/demo.gif (referenced by the docs site)"
+  echo "dx: synced docs/public/demo.gif (referenced by the docs site)"
 }
 
 # ---------- Documentation snapshots ----------
 
-# docs-snapshots: record the tutorials' terminal output as real vhs snapshots (website/public/docs/terminal/*.gif).
+# docs-snapshots: record the tutorials' terminal output as real vhs snapshots (docs/public/docs/terminal/*.gif).
 # Each tape runs in a prepared directory: first-* in a freshly initialized dir, tiny-*/smoke-* in a copy of the tinyMMLU example.
 # tiny-eval and smoke-eval need a real model (DEEPSEEK_API_KEY); without a key they are skipped with a reminder.
 cmd_snapshots() {
@@ -159,7 +159,7 @@ cmd_snapshots() {
   ensure_build
   local root tmp out t base d
   root=$(pwd)
-  out=website/public/docs/terminal
+  out=docs/public/docs/terminal
   tmp=$(mktemp -d)
   trap "rm -rf '$tmp'" EXIT
   mkdir -p "$out" "$tmp/first-fresh" "$tmp/first" "$tmp/tiny"
@@ -197,20 +197,20 @@ ensure_docs_deps() {
   fi
 }
 
-cmd_docs_install() { (cd website && npm ci); }
-cmd_docs_dev()     { (cd website && ensure_docs_deps && npm run dev); }
-cmd_docs_build()   { (cd website && ensure_docs_deps && npm run build); }
-cmd_docs_types()   { (cd website && ensure_docs_deps && npm run types:check); }
+cmd_docs_install() { (cd docs && npm ci); }
+cmd_docs_dev()     { (cd docs && ensure_docs_deps && npm run dev); }
+cmd_docs_build()   { (cd docs && ensure_docs_deps && npm run build); }
+cmd_docs_types()   { (cd docs && ensure_docs_deps && npm run types:check); }
 
 cmd_diagrams() {
-  node website/scripts/render-diagrams.mjs
+  node docs/scripts/render-diagrams.mjs
 }
 
 # ---------- Other ----------
 
 cmd_clean() {
-  rm -rf bin runs website/.next website/out
-  echo "dx: cleaned bin/ runs/ website/.next website/out"
+  rm -rf bin runs docs/.next docs/out
+  echo "dx: cleaned bin/ runs/ docs/.next docs/out"
 }
 
 usage() {
@@ -233,17 +233,17 @@ Evaluation
 
 Demo
   dx demo            record the README demo GIF (vhs; script demo/demo.tape, needs ffmpeg and ttyd)
-  dx docs-snapshots  record docs terminal snapshots (demo/docs/*.tape -> website/public/docs/terminal/; tiny-eval and smoke-eval need DEEPSEEK_API_KEY)
+  dx docs-snapshots  record docs terminal snapshots (demo/docs/*.tape -> docs/public/docs/terminal/; tiny-eval and smoke-eval need DEEPSEEK_API_KEY)
 
 Docs site
-  dx diagrams        render excalidraw diagrams and copy website/diagrams/animated/*.svg -> website/public/docs/diagrams/
+  dx diagrams        render excalidraw diagrams and copy docs/diagrams/animated/*.svg -> docs/public/docs/diagrams/
   dx docs-install    install dependencies (npm ci)
   dx docs-dev        dev server at http://localhost:3000
-  dx docs-build      production static export (writes website/out)
+  dx docs-build      production static export (writes docs/out)
   dx docs-types      type check (next typegen + tsc --noEmit)
 
 Other
-  dx clean           clean bin/ runs/ website/.next website/out
+  dx clean           clean bin/ runs/ docs/.next docs/out
   dx help            show this help
 EOF
 }

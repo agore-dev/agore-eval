@@ -32,8 +32,8 @@ curl https://mise.run | sh   # 安装 mise
 
 文档站分为两套，各自按 [Diátaxis](https://diataxis.fr/) 四象限组织：
 
-- `website/content/docs/zh/user/`：用户文档，只描述安装后的 `agore-eval` 二进制。
-- `website/content/docs/zh/contributor/`：贡献者文档，描述 `./dx`、源码结构、测试与发布。
+- `docs/content/docs/zh/user/`：用户文档，只描述安装后的 `agore-eval` 二进制。
+- `docs/content/docs/zh/contributor/`：贡献者文档，描述 `./dx`、源码结构、测试与发布。
 
 规则：
 

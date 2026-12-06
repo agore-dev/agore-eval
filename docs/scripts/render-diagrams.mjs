@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Render website/diagrams/*.excalidraw -> website/public/docs/diagrams/*.svg
+// Render docs/diagrams/*.excalidraw -> docs/public/docs/diagrams/*.svg
 //
 // Zero dependencies, offline, deterministic: supports only the element subset the docs diagrams use
 // (rectangle / ellipse / diamond / arrow / text) and does not chase excalidraw's
@@ -159,7 +159,7 @@ const animated = existsSync(animatedDir)
   ? readdirSync(animatedDir).filter((f) => f.endsWith(".svg")).sort()
   : [];
 if (files.length === 0 && animated.length === 0) {
-  console.log("render-diagrams: no sources under website/diagrams/");
+  console.log("render-diagrams: no sources under docs/diagrams/");
   process.exit(0);
 }
 for (const f of files) {

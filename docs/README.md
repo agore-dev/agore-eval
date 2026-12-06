@@ -12,7 +12,7 @@ The documentation site for [Agore Eval](../README.md).
 
 ## Develop
 
-From the repo root, prefer the unified `dx` entry (`./dx docs-dev`, `./dx docs-build`, `./dx docs-types`) — tasks are defined in `mise.toml`. The npm commands below remain valid inside `website/`.
+From the repo root, prefer the unified `dx` entry (`./dx docs-dev`, `./dx docs-build`, `./dx docs-types`) — tasks are defined in `mise.toml`. The npm commands below remain valid inside `docs/`.
 
 ```bash
 npm install
@@ -32,7 +32,9 @@ npm run preview
 
 `npm run preview` serves `out/` with `npx serve`. `/` redirects to `/zh`; page URLs use `/zh/...` and `/en/...`. Search is static: the build writes `out/api/search.json`, and the browser downloads it and queries the index locally.
 
-Cloudflare Pages settings: root directory `website`, build command `npm ci && npm run build`, build output directory `out`. `public/_redirects` handles the `/` redirect, legacy unprefixed `/docs` URLs, and the `/zh/docs` entry; `public/index.html` is the equivalent redirect for static servers that do not read `_redirects`. Set `NEXT_PUBLIC_SITE_URL` to the production origin when using a custom domain; absolute OG metadata defaults to `https://agore-eval.pages.dev`.
+Cloudflare Pages settings: root directory `docs`, build command `npm ci && npm run build`, build output directory `out`. `public/_redirects` handles the `/` redirect, legacy unprefixed `/docs` URLs, and the `/zh/docs` entry; `public/index.html` is the equivalent redirect for static servers that do not read `_redirects`. Set `NEXT_PUBLIC_SITE_URL` to the production origin when using a custom domain; absolute OG metadata defaults to `https://agore-eval.pages.dev`.
+
+Pages installs dependencies with npm because `package-lock.json` is the only lockfile, so the build command must not depend on a pnpm-managed store. A `pnpm build` command still works after that install: it runs `next` from the local `node_modules/.bin`, which `npm ci` populated. Moving to a pnpm lockfile would require changing the install command as well.
 
 The build checks `out/` for Git LFS pointer files and warns when image assets were checked out without LFS. Set `STATIC_EXPORT_STRICT=1` to turn that warning into a build failure.
 

@@ -49,8 +49,8 @@ icon: Terminal
 
 | 命令 | 行为 |
 |---|---|
-| `./dx demo` | 用 vhs 录制 `demo/demo.gif` 并同步到 `website/public/demo.gif`。需要 vhs、ffmpeg、ttyd 与 `DEEPSEEK_API_KEY`，运行 tinyMMLU 3 题 smoke。 |
-| `./dx docs-snapshots` | 录制文档终端快照，把 `demo/docs/*.tape` 的输出写到 `website/public/docs/terminal/`。需要 vhs、ffmpeg 与 ttyd。`tiny-eval` 与 `smoke-eval` 另需 `DEEPSEEK_API_KEY`，密钥缺失时跳过并提示补录。 |
+| `./dx demo` | 用 vhs 录制 `demo/demo.gif` 并同步到 `docs/public/demo.gif`。需要 vhs、ffmpeg、ttyd 与 `DEEPSEEK_API_KEY`，运行 tinyMMLU 3 题 smoke。 |
+| `./dx docs-snapshots` | 录制文档终端快照，把 `demo/docs/*.tape` 的输出写到 `docs/public/docs/terminal/`。需要 vhs、ffmpeg 与 ttyd。`tiny-eval` 与 `smoke-eval` 另需 `DEEPSEEK_API_KEY`，密钥缺失时跳过并提示补录。 |
 
 快照脚本按 tape 名准备目录：`first-init` 在空目录执行，其余 `first-*` 在已 `init` 的目录执行，`tiny-*` 与 `smoke-*` 在 tinyMMLU 示例副本中执行。
 
@@ -58,10 +58,10 @@ icon: Terminal
 
 | 命令 | 行为 |
 |---|---|
-| `./dx diagrams` | 调用 `website/scripts/render-diagrams.mjs`，把 `website/diagrams/*.excalidraw` 渲染为 `website/public/docs/diagrams/*.svg`，并校验、复制 `website/diagrams/animated/*.svg`。脚本零依赖，输出确定。 |
-| `./dx docs-install` | 在 `website` 目录执行 `npm ci`。 |
+| `./dx diagrams` | 调用 `docs/scripts/render-diagrams.mjs`，把 `docs/diagrams/*.excalidraw` 渲染为 `docs/public/docs/diagrams/*.svg`，并校验、复制 `docs/diagrams/animated/*.svg`。脚本零依赖，输出确定。 |
+| `./dx docs-install` | 在 `docs` 目录执行 `npm ci`。 |
 | `./dx docs-dev` | 启动开发服务器，地址为 http://localhost:3000。 |
-| `./dx docs-build` | 执行静态导出的生产构建，产出 `website/out/`，并检查其中是否混入 Git LFS 指针文件。 |
+| `./dx docs-build` | 执行静态导出的生产构建，产出 `docs/out/`，并检查其中是否混入 Git LFS 指针文件。 |
 | `./dx docs-types` | 执行 `next typegen` 与 `tsc --noEmit`。 |
 
 `docs-dev`、`docs-build` 与 `docs-types` 在依赖缺失或 `package-lock.json` 更新时先执行 `npm ci`。
@@ -70,5 +70,5 @@ icon: Terminal
 
 | 命令 | 行为 |
 |---|---|
-| `./dx clean` | 删除 `bin/`、`runs/`、`website/.next` 与 `website/out`。 |
+| `./dx clean` | 删除 `bin/`、`runs/`、`docs/.next` 与 `docs/out`。 |
 | `./dx help` | 打印全部子命令的分组帮助。 |

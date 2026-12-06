@@ -30,7 +30,7 @@
 
 **在范围内**：本仓库交付的 harness 本体——CLI、runner、drivers、session 存储、沙箱、报告与 TUI；默认配置下的安全问题（如密钥泄漏路径、越权文件访问）。
 
-**不在范围内**：被测 Agent / MCP Server / 模型的自身行为；评测用例的语义正确性；针对已声明"预留/未实现"功能的缺失（见[参考文档](website/content/docs/zh/user/reference/index.mdx)的边界标注）。
+**不在范围内**：被测 Agent / MCP Server / 模型的自身行为；评测用例的语义正确性；针对已声明"预留/未实现"功能的缺失（见[参考文档](docs/content/docs/zh/user/reference/index.mdx)的边界标注）。
 
 ## 加固说明
 

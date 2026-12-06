@@ -25,4 +25,4 @@ body:
     attributes:
       label: 确认
       options:
-        - label: 我已查看[参考文档](https://github.com/agore-dev/agore-eval/blob/main/website/content/docs/zh/user/reference/index.mdx)，确认这不是已有功能。
+        - label: 我已查看[参考文档](https://github.com/agore-dev/agore-eval/blob/main/docs/content/docs/zh/user/reference/index.mdx)，确认这不是已有功能。

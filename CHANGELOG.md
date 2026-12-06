@@ -6,6 +6,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- 文档站目录由 `website/` 迁移到 `docs/`，与 Cloudflare Pages 的 root directory 设置一致。构建命令、CI 与文档引用同步更新。
+
 ## [0.1.0] - 2026-12-05
 
 ### Added

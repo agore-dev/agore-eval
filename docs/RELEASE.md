@@ -27,7 +27,7 @@
 - [ ] Branches：`main` 分支保护（要求 PR + 状态检查通过）
 - [ ] [CII Best Practices](https://www.bestpractices.dev/) 申请徽章，通过后在 README 添加徽章
 - [ ] 首次发布后核对 Release 产物包含 `.sig` / `.pem` 签名文件
-- [ ] 若 README 演示有变化，确认 `demo/demo.gif` 与 `website/public/demo.gif` 已重新录制并同步
+- [ ] 若 README 演示有变化，确认 `demo/demo.gif` 与 `docs/public/demo.gif` 已重新录制并同步
 
 ## 后续项
 

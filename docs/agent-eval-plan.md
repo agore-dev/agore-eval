@@ -597,7 +597,7 @@ metrics:                        # 可选：默认 [pass_rate, mean_score, cost_u
 
 1. **必须遵守 `AGENTS.md` 文档红线**：
    - 正文严禁使用中文分号（`；`）与破折号（`——`）。
-   - 用户文档（`website/content/docs/zh/user/`）不出现 `./dx`、`./bin` 或内部存储布局（`runs/`、`sessions/` 放贡献者文档）。
+   - 用户文档（`docs/content/docs/zh/user/`）不出现 `./dx`、`./bin` 或内部存储布局（`runs/`、`sessions/` 放贡献者文档）。
    - 参考文档逐项对齐新代码（5 种定义、4 个轴、`builtin`/`cli` 双驱动、LLM Proxy 与 MCP Gateway、6 个 Scorer、6 个核心 Metric + `scorer.<id>`、100 分制展示）。
 2. **更新 `CHANGELOG.md`、`README.md` 与 `docs/agent-eval-plan.md`**。
 3. **验证与提交**：

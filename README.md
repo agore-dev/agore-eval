@@ -16,8 +16,8 @@ Black-box evaluation for Agents, Models, Skills, and MCP: run a reusable Benchma
 
 <!-- Re-record: ./dx demo (vhs script demo/demo.tape; dependencies in demo/README.md) -->
 
-Documentation site: [`website/`](website/) (Fumadocs, Chinese by default).
-Documentation is currently in Chinese. User guide: [`/zh/docs/user`](website/content/docs/zh/user) · Contributor guide: [`/zh/docs/contributor`](website/content/docs/zh/contributor)
+Documentation site: [`docs/`](docs/) (Fumadocs, Chinese by default).
+Documentation is currently in Chinese. User guide: [`/zh/docs/user`](docs/content/docs/zh/user) · Contributor guide: [`/zh/docs/contributor`](docs/content/docs/zh/contributor)
 
 ## Core model
 
@@ -71,7 +71,7 @@ agore-eval report latest
 
 `init` generates `eval.yaml`, `agent-builtin.yaml`, `model-mock.yaml`, and `benchmark.yaml` in the current directory. The default Agent is the built-in `agore-eval`, and the default model is a scripted `mock`. It runs a full Agent loop (prompt → LLM → tool call → tool result → final) without an API key or an external Agent.
 
-More runnable examples are in [Examples](#examples) below. For the full getting-started path, see the [user tutorial](website/content/docs/zh/user/tutorials/first-eval.mdx).
+More runnable examples are in [Examples](#examples) below. For the full getting-started path, see the [user tutorial](docs/content/docs/zh/user/tutorials/first-eval.mdx).
 
 ## CLI
 

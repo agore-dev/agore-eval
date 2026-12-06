@@ -13,7 +13,7 @@ read -rs "DEEPSEEK_API_KEY?DeepSeek API key: "; export DEEPSEEK_API_KEY
 ./dx demo
 ```
 
-录制会真实调用 DeepSeek，需要网络和可用余额；3 题 smoke 的成本低于一美分。录制后会自动同步一份到 `website/public/demo.gif`（文档站首页引用）；两处图片随本次提交一同进入 git。
+录制会真实调用 DeepSeek，需要网络和可用余额；3 题 smoke 的成本低于一美分。录制后会自动同步一份到 `docs/public/demo.gif`（文档站首页引用）；两处图片随本次提交一同进入 git。
 
 ## 依赖
 

@@ -16,8 +16,8 @@
 
 <!-- 重新录制：./dx demo（vhs 脚本 demo/demo.tape，依赖说明见 demo/README.md） -->
 
-文档站：[`website/`](website/)（Fumadocs，中文默认）
-用户文档：[`/zh/docs/user`](website/content/docs/zh/user) · 贡献者文档：[`/zh/docs/contributor`](website/content/docs/zh/contributor)
+文档站：[`docs/`](docs/)（Fumadocs，中文默认）
+用户文档：[`/zh/docs/user`](docs/content/docs/zh/user) · 贡献者文档：[`/zh/docs/contributor`](docs/content/docs/zh/contributor)
 
 ## 核心模型
 
@@ -71,7 +71,7 @@ agore-eval report latest
 
 `init` 在当前目录生成 `eval.yaml`、`agent-builtin.yaml`、`model-mock.yaml` 与 `benchmark.yaml`。默认 Agent 是内置的 `agore-eval`，默认模型是脚本化 `mock`。它走完整的 Agent 循环（prompt → LLM → tool call → tool result → final），但不需要 API Key 或外部 Agent。
 
-更多可运行示例见下文[示例](#示例)。完整上手路径见[用户教程](website/content/docs/zh/user/tutorials/first-eval.mdx)。
+更多可运行示例见下文[示例](#示例)。完整上手路径见[用户教程](docs/content/docs/zh/user/tutorials/first-eval.mdx)。
 
 ## CLI
 
