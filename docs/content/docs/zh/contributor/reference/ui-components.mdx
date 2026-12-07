@@ -26,7 +26,7 @@ ui.Init(noColor)
 fmt.Fprintln(w, ui.Logo(false))
 ```
 
-当前用于 `inspect` 页眉。
+`Logo` 当前用于 `inspect` 页眉。
 
 ## Table
 
@@ -66,14 +66,14 @@ fmt.Fprintln(w, props.Render())
 props.RightValues()
 ```
 
-当前用于：
+`Properties` 当前用于：
 
 - `models show <provider/model>`
 - `models refresh`
 
 ## FileTree
 
-基于 `charm.land/lipgloss/v2/tree`，用于文件列表。
+`FileTree` 基于 `charm.land/lipgloss/v2/tree`，用于文件列表。
 
 ```go
 tree := ui.NewFileTree(".",
@@ -102,7 +102,7 @@ ui.NewFileTree(".").
     Add("configs/model.yaml")
 ```
 
-当前用于 `init` 生成文件列表与 TUI 的工作目录浏览。
+`FileTree` 当前用于 `init` 生成文件列表与 TUI 的工作目录浏览。
 
 ## Steps
 
@@ -121,7 +121,7 @@ fmt.Fprintln(w, steps.Render())
 
 <Terminal title="下一步提示">{"next:\n  → agore-eval inspect eval.yaml\n  → agore-eval eval eval.yaml\n  → agore-eval report latest"}</Terminal>
 
-当前用于 `init` 与 `eval`。
+`Steps` 当前用于 `init` 与 `eval`。
 
 ## Status
 
@@ -147,7 +147,7 @@ ui.StatusLine(ui.StatusSuccess, "ok")   // ✓ ok
   结论行放在输出底部（例如 `✓ ok`、`✓ created`、`✓ 1 passed`）。逐条进度使用 `StatusMark`。颜色与符号不在 CLI 命令中硬编码。
 </Callout>
 
-当前用于：
+`Status` 当前用于：
 
 - `inspect` 底部结论。
 - `eval` 逐条进度与底部结论。
@@ -174,9 +174,11 @@ progress.Clear()
 - 非 TTY 保留普通日志行，方便 CI
 - `enabled=false` 时 `Line` 与 `Clear` 都是 no-op
 
-当前用于 `eval`。
+`Progress` 当前用于 `eval`。
 
 ## Markdown / JSON / Spinner
+
+三个渲染入口分别处理 Markdown、JSON 与临时等待状态。
 
 ```go
 ui.Markdown(markdown) // TTY 下经 glamour 渲染，管道保持原文
@@ -192,12 +194,16 @@ ui.Spinner("Refreshing catalog", fn)
 
 组件选择按输出形态区分：
 
-- 行列数据用 `Table`。
-- key/value 用 `Properties`。
-- 文件列表用 `FileTree`。
-- 下一步命令用 `Steps`。
-- 动作或结果的结论用 `StatusLine`。
-- 运行期间的临时状态用 `Progress`。
+| 输出形态 | 组件 |
+|---|---|
+| 行列数据 | `Table` |
+| key/value | `Properties` |
+| 文件列表 | `FileTree` |
+| 下一步命令 | `Steps` |
+| 动作或结果的结论 | `StatusLine` |
+| 运行期间的临时状态 | `Progress` |
+
+组件只负责渲染，颜色与符号由 `ui.Init` 与状态类型决定。命令中不直接拼装 ANSI 转义序列，非 TTY 输出因此保持一致。
 
 <Callout title="输出纪律">
   结论统一放到底部。状态不在 CLI 中用 `ui.Green` / `ui.Red` / `ui.Yellow` 拼装。非 TTY 输出保持无 ANSI、可脚本消费。

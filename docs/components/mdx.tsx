@@ -4,8 +4,10 @@ import { ImageZoom } from 'fumadocs-ui/components/image-zoom';
 import { Step, Steps } from 'fumadocs-ui/components/steps';
 import { Tab, Tabs } from 'fumadocs-ui/components/tabs';
 import type { MDXComponents } from 'mdx/types';
+import { ApiKeySetup } from './api-key-setup';
 import { Mermaid } from './mermaid';
 import { Terminal } from './terminal';
+import { TuiKeymap } from './tui-keymap';
 
 export function getMDXComponents(components?: MDXComponents) {
   return {
@@ -21,6 +23,8 @@ export function getMDXComponents(components?: MDXComponents) {
     Tabs,
     Mermaid,
     Terminal,
+    ApiKeySetup,
+    TuiKeymap,
     ...components,
   } satisfies MDXComponents;
 }

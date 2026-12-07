@@ -37,7 +37,7 @@ icon: FolderTree
 | `internal/procgroup` | 跨平台进程组清理，cli driver 与 MCP stdio 复用 |
 | `internal/models` | models.dev 拉取与缓存、Model 解析 |
 | `internal/store` | run 元数据与 results 摘要索引 |
-| `internal/graders` | 六个内置评分器（含 LLM judge） |
+| `internal/graders` | 内置评分器：六个核心 ref、`contains` 与 `file_*` 别名，以及 LLM judge |
 | `internal/report` | 聚合、Markdown、HTML、JSON 与 JUnit |
 | `internal/dataset` | 本地 JSONL 与 HuggingFace 数据源 |
 | `internal/answer` | Benchmark 级最终答案抽取（boxed / answer_line / last_integer / choice / regex） |
@@ -84,16 +84,32 @@ Summary JSON 的顶层字段：
 
 ```json
 {
-  "run": { ... },
-  "generated_at": "...",
-  "metrics": [...],
+  "run": { "id": "run_...", "evaluation": "tiny-mmlu", "trials": 1 },
+  "generated_at": "2026-12-06T10:00:00Z",
+  "metrics": ["pass_rate", "mean_score", "cost_usd", "latency_ms"],
   "total": {
-    "results", "passed", "failed", "errors", "skipped",
-    "pass_rate", "pass_at_k", "pass_hat_k", "error_rate",
-    "mean_score", "cost_usd", "latency_ms"
+    "results": 100,
+    "passed": 93,
+    "failed": 7,
+    "errors": 0,
+    "skipped": 0,
+    "pass_rate": 0.93,
+    "pass_at_k": 0.93,
+    "pass_hat_k": 0.93,
+    "error_rate": 0,
+    "mean_score": 0.93,
+    "cost_usd": 0.0324,
+    "latency_ms": 610
   },
   "cells": [
-    { "cell", "label", "totals", "scorers": { "<scorer-id>": { "count", "errors", "passed", "mean", "pass_rate" } } }
+    {
+      "cell": { "agent": "agore-eval", "model": "deepseek-flash", "skill": "none", "mcp": "none", "benchmark": "tiny-mmlu" },
+      "label": "agent=agore-eval model=deepseek-flash",
+      "totals": { "results": 100, "passed": 93, "failed": 7, "errors": 0, "skipped": 0, "pass_rate": 0.93, "mean_score": 0.93 },
+      "scorers": {
+        "exact": { "count": 100, "errors": 0, "passed": 93, "mean": 0.93, "pass_rate": 0.93 }
+      }
+    }
   ]
 }
 ```

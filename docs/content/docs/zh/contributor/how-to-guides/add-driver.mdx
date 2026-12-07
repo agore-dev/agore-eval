@@ -1,5 +1,5 @@
 ---
-title: 新增 Driver
+title: 如何新增 Driver
 description: 在 internal/drivers 接入一种新的 Agent 执行方式，完成实现、注册、放行、验证与测试。
 icon: Plug
 ---
@@ -37,9 +37,9 @@ runner 在调用 driver 前已经渲染好 `rc.Command` 与 `rc.Env`，driver �
 
 - 只写 workspace 之内的文件。
 - 非零退出、超时与上游错误写入 `Outcome.Error`，只有 harness 自身的错误才作为 Go error 返回。
-- 用 `rc.Record` 或 `rc.recordPayload` 写入会话记录。
+- 需要写入会话记录时，调用 `Context` 的包内方法 `rc.record(rec)` 追加一条语义记录，或调用 `rc.recordPayload(rec, payload)` 同时保存原始正文。两者只在 `internal/drivers` 包内可见。没有会话文件时，消息转交给 `rc.Record` 回调。
 
-`Context` 的完整字段以 `internal/drivers/driver.go` 为准。子进程环境用 `MergeEnv` 叠加父进程变量，模型流量录制复用 `internal/planes/llmproxy`。记录格式见[产物与内部格式](/zh/docs/contributor/reference/run-formats)。
+`Driver` 接口只有两个方法：`Name() string` 与 `Run(ctx context.Context, rc *Context) (*core.Outcome, error)`。`Context` 的完整字段以 `internal/drivers/driver.go` 为准。子进程环境用 `MergeEnv` 叠加父进程变量，模型流量录制复用 `internal/planes/llmproxy`。记录格式见[产物与内部格式](/zh/docs/contributor/reference/run-formats)。
 
 验证编译：
 
@@ -90,14 +90,18 @@ driver:
   kind: echo
 ```
 
-未放行时，`./dx inspect` 报 `unsupported driver kind "echo" (available: builtin, cli)`。多轮评测用例目前只接受 `builtin` 与 `cli`，新 driver 只用于单轮用例，分派逻辑见[架构与生命周期](/zh/docs/contributor/explanation/architecture)。
+未放行时，`./dx inspect` 报 `unsupported driver kind "echo" (available: builtin, cli)`。多轮评测用例只接受 `builtin` 与 `cli`，新 driver 只用于单轮用例，分派逻辑见[架构与生命周期](/zh/docs/contributor/explanation/architecture)。
 
 ## 4. 用最小 Evaluation 验证
 
-在 `/tmp` 下创建验证目录，写入三份文件：
+新建一个临时验证目录，写入三份文件：
+
+```bash
+mkdir -p tmp-driver-check
+```
 
 <Files>
-  <Folder name="my-driver-check" defaultOpen>
+  <Folder name="tmp-driver-check" defaultOpen>
     <File name="agent.yaml" />
     <File name="benchmark.yaml" />
     <File name="eval.yaml" />
@@ -152,13 +156,19 @@ trials: 1
 在仓库根目录执行：
 
 ```bash
-./dx inspect /tmp/my-driver-check/eval.yaml
-./dx eval eval /tmp/my-driver-check/eval.yaml
+./dx inspect tmp-driver-check/eval.yaml
+./dx eval eval tmp-driver-check/eval.yaml
 ```
 
 <Terminal title="运行输出">...</Terminal>
 
 `inspect` 输出 10 个检查项，其中 9 项通过，`Resolve model` 因没有 model 维度取值而跳过。`eval` 输出一条 `status=passed` 的结果与 `pass_rate=1.0000` 的汇总。缺少 `drivers.New` 注册时，`eval` 报 `unsupported driver "echo"`。
+
+验证完成后删除临时目录：
+
+```bash
+rm -rf tmp-driver-check
+```
 
 ## 5. 补测试并运行全量检查
 

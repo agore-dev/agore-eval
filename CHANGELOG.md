@@ -8,11 +8,19 @@
 
 ### Changed
 
+- 用户文档与贡献者文档按 Diátaxis 四象限整体重写：教程补齐每步的观察锚点，操作指南改为目标驱动的编号步骤，参考页字段表统一为「字段 / 类型与取值 / 必填与默认值 / 说明与约束」，解释页围绕设计矛盾展开论证。
+- 操作指南页面标题统一改为「如何……」形式，步骤中的字段罗列收敛为最小必要配置，完整字段表路由到参考页。
+- 落地页文案重写，统计数字改为 4 个可组合维度与 6 个内置评分器，并清理站点文案中的分号与破折号。
+- 文档站接入生态统一品牌主题：长春花蓝 accent、合成 brand logo、夜间 hero 卡片与生态链接 footer，落地页文案按双语录感二次打磨。
 - 文档站目录由 `website/` 迁移到 `docs/`，与 Cloudflare Pages 的 root directory 设置一致。构建命令、CI 与文档引用同步更新。
 
 ### Fixed
 
+- 用户文档补充 `contains` 评分器与 `agore-eval completion` 命令的说明，修正 `benchmark sync` 漂移报错与 `add-driver` 中会话记录接口的描述。
+- 教程 `first-eval` 补全 `eval.yaml`、`agent-builtin.yaml`、`model-mock.yaml` 与 `benchmark.yaml` 的对应关系，说明通过率 `100.0%` 的来源。
+- 参考页字段类型、默认值与校验约束逐项对照 `internal/config`、`internal/cli`、`internal/graders` 与 `internal/report` 核实。
 - 文档站的旧文档重定向收窄到 `/docs/user/*` 与 `/docs/contributor/*`，不再劫持 `/docs/terminal/*`、`/docs/diagrams/*` 与 `/docs/*.png` 等静态资源。构建新增校验，断言内容引用的 `/docs/` 资源存在且不被 `_redirects` 规则匹配。
+- 文档站 fumadocs 升级为 core 16.19.10 / mdx 15.6.5，修复版本错配导致 `meta.json.js` 求值失败、生产构建中断的问题。
 
 ## [0.1.0] - 2026-12-05
 

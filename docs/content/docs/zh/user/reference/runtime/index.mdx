@@ -4,9 +4,9 @@ description: 执行期事实按 driver、评分器、模型目录与指标四类
 icon: Cog
 ---
 
-执行期的行为分四类：driver 如何驱动[受测对象（subject under test）](/zh/docs/user/reference/glossary)、[评分器（Scorer）](/zh/docs/user/reference/glossary)如何判定、Model 如何解析与计价、[指标（Metric）](/zh/docs/user/reference/glossary)如何聚合。本地网关只接管边界流量，其设计取舍见[设计](/zh/docs/user/explanation/design)，driver 与网关的协作见 [Drivers](/zh/docs/user/reference/runtime/drivers)。
+执行期的行为分四类：driver 如何驱动[受测对象（subject under test）](/zh/docs/user/reference/glossary)、[评分器（Scorer）](/zh/docs/user/reference/glossary)如何判定、Model 如何解析与计价、[指标（Metric）](/zh/docs/user/reference/glossary)如何聚合。本地网关只接管边界流量，其设计取舍见[设计](/zh/docs/user/explanation/design)。
 
-- [Drivers](/zh/docs/user/reference/runtime/drivers)
-- [Scorers](/zh/docs/user/reference/runtime/scorers)
-- [Models 与 models.dev](/zh/docs/user/reference/runtime/models)
-- [Metrics](/zh/docs/user/reference/runtime/metrics)
+- [Drivers](/zh/docs/user/reference/runtime/drivers)：`builtin` 与 `cli` 两类 Agent 执行方式，以及 Model 的三种协议。
+- [Scorers](/zh/docs/user/reference/runtime/scorers)：内置评分器的参数、判定逻辑与状态规则。
+- [Models 与 models.dev](/zh/docs/user/reference/runtime/models)：引用格式、目录缓存与解析优先级。
+- [Metrics](/zh/docs/user/reference/runtime/metrics)：八类指标的公式与展示口径。

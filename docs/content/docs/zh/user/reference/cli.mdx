@@ -10,15 +10,15 @@ icon: Terminal
 
 | 命令 | 用途 | 子命令 |
 |---|---|---|
-| `init` | 生成可直接运行的初始 Evaluation 骨架。 | — |
-| `inspect <evaluation.yaml>` | 只读检查 Evaluation 与当前环境。 | — |
-| `eval <evaluation.yaml>` | 运行评测并保存结果。 | — |
-| `report <run-id\|run-dir\|latest>` | 查看历史评测运行，或导出报告。 | — |
+| `init` | 生成可直接运行的初始 Evaluation 骨架。 | 无 |
+| `inspect <evaluation.yaml>` | 只读检查 Evaluation 与当前环境。 | 无 |
+| `eval <evaluation.yaml>` | 运行评测并保存结果。 | 无 |
+| `report <run-id\|run-dir\|latest>` | 查看历史评测运行，或导出报告。 | 无 |
 | `ci` | 把评测结果上报到 GitHub，并按 policy 判定合并是否放行。 | `gate`、`comment` |
 | `benchmark` | 固定数据集与上游评分器版本，或检查数据漂移。 | `sync` |
 | `models` | 查询可用模型、上下文与价格，或刷新本地目录缓存。 | `show`、`refresh` |
-| `completion` | 生成 shell 补全脚本。 | — |
-| `version` | 打印版本与构建信息。 | — |
+| `completion` | 生成 shell 补全脚本。 | 无 |
+| `version` | 打印版本与构建信息。 | 无 |
 
 ## 全局参数
 
@@ -70,7 +70,7 @@ agore-eval eval <evaluation.yaml> [flags]
 | `--keep-workspace` | `false` | 保留[评测用例（Case）](/zh/docs/user/reference/glossary)的[工作目录（Workspace）](/zh/docs/user/reference/glossary)。 |
 | `--quiet` | `false` | 不打印逐条进度。 |
 
-行为：TTY 下 `eval` 在交互式界面中运行，主区居中显示旋转指示、进度条与已用时间，结果实时写入[测评组合（Cell）](/zh/docs/user/reference/glossary)矩阵。完成后自动切到报告屏，按 `q` 退出并打印终态摘要。非 TTY 环境（管道、CI）下 stdout 保持静默，逐条进度与汇总以结构化日志写入 stderr。脚本使用 `report --format json` 取数。
+行为：TTY 下 `eval` 在交互式界面中运行，主区居中显示旋转指示、进度条与已用时间，右侧信息栏实时累加通过、失败、错误与跳过计数，结果同时写入 `Explorer`。全部任务完成后显示 `✓ Evaluation complete`，随即自动切到报告屏并默认打开 `Overview`，按 `q` 退出并打印终态摘要。非 TTY 环境（管道、CI）下 stdout 保持静默，逐条进度与汇总以结构化日志写入 stderr。脚本使用 `report --format json` 取数。
 
 退出码：`0` 运行完成，failed 或 error 结果也返回 0。`1` 执行层错误。`2` 参数或配置错误。
 
@@ -115,13 +115,16 @@ agore-eval report <run-id|run-dir|latest> [flags]
 | `--format` | `md` | `md`、`html`、`json` 或 `junit`，也接受 `markdown` 与 `xml` 别名。 |
 | `--output`, `-o` | stdout | 写入文件。目标是目录时自动加文件名。Markdown 文件是完整报告。 |
 
-行为：`md` 输出到 stdout 时是摘要报告，包含 Overview、Summary、Scorers、Case Matrix 与 Failures。TTY 下经 glamour 渲染，管道输出保持原文。TTY 且格式为 `md` 且未指定 `-o` 时打开交互式报告屏：
+行为：`md` 输出到 stdout 时是摘要报告，包含 Overview、Summary、Scorers、Case Matrix 与 Failures。TTY 下经 glamour 渲染，管道输出保持原文。TTY 且格式为 `md` 且未指定 `-o` 时打开交互式报告屏，默认定位在 `Explorer` 结果明细视图：
 
-- Overview 显示得分条形图与每个测评组合的对比。
-- Explorer 列出全部结果，维度列包含 AGENT、MODEL、SKILL 与 MCP。
+- Overview 显示得分条形图与每个测评组合的对比，按 `1` 切换。
+- Explorer 列出全部结果，维度列包含 AGENT、MODEL、SKILL 与 MCP，按 `2` 切换。
+- Failures 集中展示未通过与错误项，按 `3` 切换。
 - `/` 打开过滤器，可按关键字、状态与各维度取值筛选。
 - `enter` 打开全屏评测用例详情，包含 Conversation、Trajectory、Scores、Logs 与 Files。
 - `e` 导出 HTML，`q` 退出。
+
+<TuiKeymap scope="all" />
 
 `-o` 写出的 Markdown 文件额外包含逐条 Details。
 
@@ -223,6 +226,52 @@ agore-eval models refresh
 行为：`show` 列出 provider、model、context 与价格（每 1M tokens）。`query` 命中 `provider/model` 时打印详情。`refresh` 重新拉取目录并更新磁盘缓存。
 
 退出码：`0` 查询或刷新成功，`2` 参数错误或目录不可用。
+
+## completion
+
+用途：为当前 shell 生成补全脚本。
+
+签名：
+
+```bash
+agore-eval completion [bash|zsh|fish|powershell]
+```
+
+参数：
+
+| 参数 | 默认 | 说明 |
+|---|---|---|
+| shell | 必填 | `bash`、`zsh`、`fish` 或 `powershell` 之一 |
+
+行为：把补全脚本写入 stdout，由调用方决定加载方式。安装到当前会话：
+
+```bash
+source <(agore-eval completion zsh)
+```
+
+写入固定的初始化文件：
+
+```bash
+agore-eval completion bash > ~/.local/share/bash-completion/completions/agore-eval
+```
+
+补全覆盖全部子命令、参数名与枚举取值。子命令或参数变更后重新生成即可。
+
+退出码：`0` 生成成功。未指定 shell 或名称无法识别时打印帮助并返回 `0`。
+
+## version
+
+用途：打印版本、commit 与构建日期。
+
+签名：
+
+```bash
+agore-eval version
+```
+
+行为：输出一行 `agore-eval <version> (commit <hash>, built <date>)`。三项由构建时注入，用于确认安装的二进制与预期版本一致。
+
+退出码：`0`。
 
 ## 退出码
 

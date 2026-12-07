@@ -14,7 +14,7 @@ icon: Languages
 | 维度 | axis | Evaluation 中可固定或展开的一类受测条件，即 `agent`、`model`、`skill`、`mcp` | [Evaluation 参考](/zh/docs/user/reference/config/evaluation) |
 | 评测用例 | Case | 最小评测单元：逐轮输入与判分依据 | [编写评测用例](/zh/docs/user/how-to-guides/benchmarks/cases) |
 | 轮次 | Turn | 一次发给受测对象的用户输入，单轮即只有一个轮次 | [编写评测用例](/zh/docs/user/how-to-guides/benchmarks/cases) |
-| 评分器 | Scorer | 判分规则，如 `exact`、`file`、`trajectory`、`llm_judge` | [编写评分器](/zh/docs/user/how-to-guides/benchmarks/write-scorers) |
+| 评分器 | Scorer | 判分规则，如 `exact`、`contains`、`file`、`trajectory`、`llm_judge` | [编写评分器](/zh/docs/user/how-to-guides/benchmarks/write-scorers) |
 | 外部评分器 | Grader | 以外部程序判分的评分器，脚本目录通常命名为 `grader/` | [编写评分器](/zh/docs/user/how-to-guides/benchmarks/write-scorers) |
 | 指标 | Metric | 报告的聚合口径，如 `pass_rate`、`mean_score` 或 `scorer.<id>` | [定义指标](/zh/docs/user/how-to-guides/benchmarks/metrics) |
 | 测评组合 | Cell | 固定维度与变量维度展开出的一个条件组合 | [Evaluation 参考](/zh/docs/user/reference/config/evaluation) |
@@ -42,4 +42,4 @@ icon: Languages
 | LLM Proxy | 录制 `cli` Agent 模型流量的本地回环代理 | [Drivers 参考](/zh/docs/user/reference/runtime/drivers) |
 | MCP Gateway | 统一托管 MCP Server 并录制工具调用的本地回环网关 | [使用 MCP](/zh/docs/user/how-to-guides/evaluate/use-mcp) |
 | models.dev | 公开维护的模型信息目录，评测框架缓存其数据 | [Models 参考](/zh/docs/user/reference/runtime/models) |
-| tinyMMLU | tinyBenchmarks 发布的 MMLU 100 题子集数据集 | [评测 tinyMMLU 数据集](/zh/docs/user/tutorials/tiny-mmlu) |
+| tinyMMLU | tinyBenchmarks 发布的 MMLU 100 题子集数据集 | [运行真实评测数据集](/zh/docs/user/tutorials/tiny-mmlu) |

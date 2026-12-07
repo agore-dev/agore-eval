@@ -6,6 +6,8 @@ icon: Package
 
 `.github/workflows/release.yml` 在 `v*` tag 上产出的文件在此逐项列出。操作步骤见[发布版本](/zh/docs/contributor/how-to-guides/release)。
 
+发布成功后，GitHub Release 页面列出全部归档、`checksums.txt` 与两份 cosign 产物。下载归档后先验证校验和，再验证签名，两步都通过才表示文件完整且来自本项目的工作流。
+
 ## 触发与作业
 
 工作流监听 `v*` tag，包含两个作业：

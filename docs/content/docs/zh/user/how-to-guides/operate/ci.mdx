@@ -1,6 +1,6 @@
 ---
-title: 为 PR 加评测门禁
-description: 在 GitHub Actions 中运行评测，并用 policy 决定 PR 是否通过。
+title: 如何为 PR 加评测门禁
+description: 在 GitHub Actions 中运行评测，用 gate policy 决定 PR 是否通过，并自动发布报告评论。
 icon: GitBranch
 ---
 
@@ -40,7 +40,7 @@ rules:
     level: warning
 ```
 
-`metric` 取[评测运行（Run）](/zh/docs/user/reference/glossary)的聚合摘要，包括 `pass_rate`、`mean_score`、`cost_usd`、`latency_ms` 与 `scorer.<id>`。`cell` 可选，按[测评组合（Cell）](/zh/docs/user/reference/glossary)标签过滤。`mean_score` 与 `scorer.<id>` 的阈值同时接受 `[0,1]` 与 100 分制。可用[指标（Metric）](/zh/docs/user/reference/glossary)见[Metrics 参考](/zh/docs/user/reference/runtime/metrics)。
+`metric` 取[评测运行（Run）](/zh/docs/user/reference/glossary)的聚合摘要，包括 `pass_rate`、`mean_score`、`cost_usd`、`latency_ms` 与 `scorer.<id>`。`cell` 可选，按[测评组合（Cell）](/zh/docs/user/reference/glossary)标签过滤。`mean_score` 与 `scorer.<id>` 的阈值同时接受 `[0,1]` 与 100 分制。可用[指标（Metric）](/zh/docs/user/reference/glossary)见 [Metrics 参考](/zh/docs/user/reference/runtime/metrics)。
 
 ## 第 2 步：放评测工作流
 
@@ -86,7 +86,7 @@ jobs:
 
 ```mermaid
 flowchart TD
-  EW["eval workflow<br/>pull_request<br/>产出 artifact"] -- 上传 --> A["artifact<br/>--out 产物目录"]
+  EW["eval workflow<br/>pull_request · 产出 artifact"] -- 上传 --> A["artifact<br/>--out 产物目录"]
   A -- workflow_run --> RW["report workflow<br/>workflow_run completed"]
   P["默认分支 policy<br/>.agore/gate.yaml"] -- 读取 policy --> RW
   RW --> CR["Check Run<br/>上报检查结果"]
@@ -138,19 +138,21 @@ jobs:
 
 `workflow_run` 在默认分支上运行，因此 fork PR 也无法修改判分逻辑。`permissions` 中的 `checks: write` 与 `pull-requests: write` 是上报 Check Run 与评论所必需。
 
-## 第 4 步：验证门禁
+## 第 4 步：本地验证门禁
 
-先在本地用一次已有运行验证 policy：
+先用一次已有运行验证 policy：
 
 ```bash
 agore-eval ci gate --out eval-out --policy .agore/gate.yaml
 agore-eval ci comment --out eval-out
 ```
 
-本地模式下两条命令只输出文本，不调用 GitHub API。`ci gate` 退出码为 0 表示全部规则通过，1 表示存在 error 级违规，2 表示运行、policy 或 API 配置错误。推送分支并打开 PR 后，检查列表中出现 policy 的 `check.name`，PR 中出现一条汇总评论。再次推送时评论原地更新，不会重复创建。
+本地模式下两条命令只输出文本，不调用 GitHub API。`ci gate` 退出码为 0 表示全部规则通过，1 表示存在 error 级违规，2 表示运行、policy 或 API 配置错误。
+
+推送分支并打开 PR 后，检查列表中出现 policy 的 `check.name`，PR 中出现一条汇总评论。再次推送时评论原地更新，不会重复创建。
 
 ## 其它 CI 系统
 
 GitLab CI、Jenkins、CircleCI、Buildkite、Azure Pipelines 与 Travis CI 由各自的变量自动识别，仓库、修订与 PR 编号无需额外参数。非 GitHub 环境只输出文本或 JSON，退出码与 JSON 是稳定的集成接口。需要上报到 GitHub 时显式传入 `--repo owner/name` 并提供 token。
 
-`ci comment` 在其它环境中把评论正文写到标准输出，可用 `--output comment.md` 写入文件，由流水线发布到合并请求或构建摘要。`--format json` 输出机器可读的门禁结果。
+`ci comment` 在其它环境中把评论正文写到标准输出，可用 `--output comment.md` 写入文件，由流水线发布到合并请求或构建摘要。`ci gate --format json` 输出机器可读的门禁结果。

@@ -1,6 +1,6 @@
 ---
 title: 环境变量与模板
-description: 框架向 Agent 注入一组环境变量，driver 与评分器的配置字段借模板上下文取用运行信息。
+description: 查询框架注入的环境变量、driver 与评分器可用的五个模板上下文，以及渲染失败时的行为。
 icon: Braces
 ---
 
@@ -8,7 +8,7 @@ icon: Braces
 
 ## 注入的环境变量
 
-Agent 启动时继承父进程环境，再叠加以下变量。变量按运行、[评测用例（Case）](/zh/docs/user/reference/glossary)、[测评组合（Cell）](/zh/docs/user/reference/glossary)、Model、Skill 与 MCP 分组。`driver.env` 最后应用，可以覆盖同名变量。
+Agent 启动时继承父进程环境，再叠加下表变量。应用顺序为：框架变量，Agent 声明的自定义变量（`skills.env` 与 `mcp.env`），`driver.env` 最后覆盖。同名变量以更晚写入的值为准。
 
 ### 运行、评测用例与测评组合
 
@@ -46,11 +46,11 @@ Agent 启动时继承父进程环境，再叠加以下变量。变量按运行�
 | `AGORE_EVAL_MCP_URL` | 本地 MCP Gateway 端点。 |
 | `AGORE_EVAL_MCP_CONFIG` | 生成的 MCP 客户端配置绝对路径。 |
 
-未配置 Model 维度时 `AGORE_EVAL_MODEL*` 不注入。Skill 或 MCP 为 `none` 时，对应的变量与 Agent 声明的自定义变量同样不注入。
+未配置 Model 维度时 `AGORE_EVAL_MODEL*` 不注入。Skill 或 MCP 为 `none` 时，对应的框架变量与 Agent 声明的自定义变量同样不注入。
 
 ## 模板上下文
 
-`driver.command`、`driver.env` 的值，以及[评分器（Scorer）](/zh/docs/user/reference/glossary) `args` 的字符串，都使用 Go `text/template`，取值缺失会使渲染失败。模板键按命名空间分组：
+`driver.command`、`driver.env` 的值，以及[评分器（Scorer）](/zh/docs/user/reference/glossary) `args` 的字符串，都使用 Go `text/template`。取值缺失会使渲染失败，该条结果标记为 `error`。
 
 <Tabs items={['评测用例与工作目录', '测评组合', 'Model', 'Skill', 'MCP']}>
 <Tab>
@@ -65,7 +65,7 @@ Agent 启动时继承父进程环境，再叠加以下变量。变量按运行�
 | `.Case.Metadata.<key>` | `metadata` 中指定键的值。 |
 | `.Workspace` | 当前[工作目录（Workspace）](/zh/docs/user/reference/glossary)的绝对路径。 |
 | `.Turn` | 当前[轮次（Turn）](/zh/docs/user/reference/glossary)，从 1 开始。 |
-| `.SessionID` | 当前评测用例、测评组合与重复次数的[会话记录（Session）](/zh/docs/user/reference/glossary) ID。 |
+| `.SessionID` | 当前评测用例、组合与重复次数的[会话记录（Session）](/zh/docs/user/reference/glossary) ID。 |
 | `.Input` | 当前轮次的输入。 |
 | `.Run.ID` | 当前[评测运行（Run）](/zh/docs/user/reference/glossary) ID。 |
 | `.Agent.Name` | 当前 Agent 名称。 |
@@ -118,22 +118,26 @@ Agent 启动时继承父进程环境，再叠加以下变量。变量按运行�
 </Tab>
 </Tabs>
 
-[轮次（Turn）](/zh/docs/user/reference/glossary)从 1 开始，`SessionID` 是当前评测用例、测评组合与[重复次数（Trial）](/zh/docs/user/reference/glossary)的[会话记录（Session）](/zh/docs/user/reference/glossary) ID。`cli` Agent 的 `driver.command` 与 `driver.env` 在每个轮次重新渲染，因此可以直接把当前输入放进命令行参数。
+[轮次（Turn）](/zh/docs/user/reference/glossary)从 1 开始。`cli` Agent 的 `driver.command` 与 `driver.env` 在每个轮次重新渲染，因此可以把当前输入直接放进命令行参数。`builtin` Agent 的 `driver.instruction` 不参与模板渲染。
 
 ## 模板函数
 
 | 函数 | 输入 | 输出 |
 |---|---|---|
-| `letter` | 0–25 的整数或数字字符串 | A–Z，非数字或越界时原样返回 |
+| `letter` | 0 到 25 的整数或数字字符串 | A 到 Z，非数字或越界时原样返回 |
 
 ```yaml
+# benchmark.yaml 局部配置
 expected:
   answer: "{{ letter .Row.answer }}"   # 3 -> D
 ```
 
 ## 示例
 
+下面的两个片段分别演示 driver 模板与评分器参数模板的写法。
+
 ```yaml
+# agent.yaml 局部配置
 driver:
   kind: cli
   command:
@@ -149,6 +153,7 @@ driver:
 ```
 
 ```yaml
+# benchmark.yaml 局部配置
 scorers:
   - ref: exact
     args:
@@ -161,7 +166,8 @@ scorers:
 ## 注意
 
 - 模板在执行或评分前渲染，渲染失败会把该结果标记为 `error`。
-- `driver.env` 的 key 不渲染，只有 value 渲染。
+- `driver.env` 的键不渲染，只有值渲染。
+- 未配置的命名空间取值为空，模板引用其字段会失败。需要可选值时在命令或环境中使用默认值，或为评测补齐对应维度。
 
 <Callout title="密钥安全" type="warn">
   `.Model.APIKey` 是明文密钥。不要把它放进会被日志记录的命令参数。

@@ -1,12 +1,12 @@
 ---
 title: Agore Eval 文档
-description: Agore Eval 的用户文档与贡献者文档。
+description: 用户文档与贡献者文档的共同入口，按目标选择安装评测或参与开发。
 icon: House
 ---
 
 import { BookOpen, Code } from 'lucide-react';
 
-Agore Eval 是一个黑盒评测框架，回答一个具体的问题：Agent、Model、Skill 与 MCP 在真实任务中的表现如何。
+Agore Eval 用黑盒方式评测 Agent、Model、Skill 与 MCP 在真实任务中的表现。
 
 <ImageZoom
   src="/docs/diagrams/workflow.svg"
@@ -16,7 +16,7 @@ Agore Eval 是一个黑盒评测框架，回答一个具体的问题：Agent、M
   caption="两份配置，一次执行，一份报告"
 />
 
-Benchmark 与 Evaluation 职责分明：更换受测对象时，Benchmark 无需修改。
+Benchmark 声明评测内容与判分规则，Evaluation 声明[受测对象（subject under test）](/zh/docs/user/reference/glossary)与比较条件。更换受测对象时，Benchmark 无需修改。
 
 <Cards>
   <Card title="用户文档" href="/zh/docs/user" icon={<BookOpen />}>
@@ -33,12 +33,12 @@ Benchmark 与 Evaluation 职责分明：更换受测对象时，Benchmark 无需
 |---|---|
 | 第一次完整执行评测 | [用户教程](/zh/docs/user/tutorials) |
 | 查询命令与配置字段 | [参考](/zh/docs/user/reference)，概念对照[术语表](/zh/docs/user/reference/glossary) |
-| 判断是否适合当前场景 | [解释](/zh/docs/user/explanation) |
+| 判断框架是否适合当前场景 | [解释](/zh/docs/user/explanation) |
 | 修改或扩展框架 | [贡献者文档](/zh/docs/contributor) |
 
 ## 两套文档的边界
 
-- **用户文档**面向使用 `agore-eval` 做评测的读者，从安装工具、编写评测，到运行与分发报告，覆盖完整使用流程。
-- **贡献者文档**面向参与框架开发的读者，覆盖开发环境、代码结构、测试与发布的全过程。
+- 用户文档面向使用 `agore-eval` 做评测的读者，从安装工具、编写评测，到运行与分发报告，覆盖完整使用流程。
+- 贡献者文档面向参与框架开发的读者，覆盖开发环境、代码结构、测试与发布的全过程。
 
-不修改框架、只做评测时，读用户文档即可。
+不修改框架、只做评测时，读用户文档即可。用户文档只描述安装后的二进制接口，不涉及仓库路径与内部存储格式。

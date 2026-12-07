@@ -1,6 +1,6 @@
 ---
 title: 编写 Benchmark
-description: 用一个 YAML 文件声明题目数据、评测用例、评分规则与报告口径。
+description: 用一个 YAML 文件声明题目数据、评测用例、判分规则与报告口径，并按子任务继续深入。
 icon: FlaskConical
 ---
 
@@ -35,21 +35,22 @@ metrics:                   # 报告表格展示哪些列
 
 ```mermaid
 flowchart LR
-  D["data<br/>题目数据来源<br/>JSONL · HuggingFace"] --> C["cases<br/>渲染评测用例<br/>prompt · answer"]
-  C --> E["受测对象执行<br/>Agent 或 Model<br/>prompt → answer"]
+  D["data 数据源<br/>JSONL · HuggingFace"] --> C["cases<br/>渲染评测用例"]
+  C --> E["受测对象执行<br/>Agent 或 Model"]
   E --> S["评分器<br/>四态判分"]
   S --> M["指标<br/>聚合为报告列"]
 ```
 
-每条结果对应一个评测用例、测评组合与重复次数。
+每条结果对应一个评测用例、测评组合与重复次数。[评测用例（Case）](/zh/docs/user/reference/glossary)执行完成后，[评分器（Scorer）](/zh/docs/user/reference/glossary)按声明顺序判分。driver 返回非空 `error` 时不会继续评分，结果直接为 `error`。状态判定与聚合口径见 [Metrics 参考](/zh/docs/user/reference/runtime/metrics)。
 
-[评测用例（Case）](/zh/docs/user/reference/glossary)执行完成后，[评分器（Scorer）](/zh/docs/user/reference/glossary)按声明顺序判分。driver 返回非空 `error` 时不会继续评分，结果直接为 `error`。状态判定与聚合口径见 [Metrics 参考](/zh/docs/user/reference/runtime/metrics)。
+## 按子任务继续
 
-## 下一步
+| 任务 | 页面 |
+|---|---|
+| 题目来自 JSONL 文件或 HuggingFace 数据集 | [如何编写数据集](/zh/docs/user/how-to-guides/benchmarks/datasets) |
+| 编写单轮、多轮或带初始文件的工作目录用例 | [如何编写评测用例](/zh/docs/user/how-to-guides/benchmarks/cases) |
+| 选择并组合内置评分器，或接入外部判分 | [如何编写评分器](/zh/docs/user/how-to-guides/benchmarks/write-scorers) |
+| 把主观质量交给评审模型 | [如何配置 LLM 评审](/zh/docs/user/how-to-guides/benchmarks/llm-judge) |
+| 选择报告指标与自定义评分器指标 | [如何定义指标](/zh/docs/user/how-to-guides/benchmarks/metrics) |
 
-- 题目来自 JSONL 文件或 HuggingFace 数据集：[编写数据集](/zh/docs/user/how-to-guides/benchmarks/datasets)
-- 编写单轮或多轮评测用例：[编写评测用例](/zh/docs/user/how-to-guides/benchmarks/cases)
-- 组合内置评分器，或接入外部判分：[编写评分器](/zh/docs/user/how-to-guides/benchmarks/write-scorers)
-- 主观质量维度交给[评审模型（Judge model）](/zh/docs/user/reference/glossary)：[配置 LLM 评审](/zh/docs/user/how-to-guides/benchmarks/llm-judge)
-- 选择报告[指标（Metric）](/zh/docs/user/reference/glossary)与自定义评分器指标：[定义指标](/zh/docs/user/how-to-guides/benchmarks/metrics)
-- 字段与约束的完整清单：[Benchmark 参考](/zh/docs/user/reference/config/benchmark)
+字段、默认值与约束的完整清单见 [Benchmark 参考](/zh/docs/user/reference/config/benchmark)。

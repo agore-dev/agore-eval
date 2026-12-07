@@ -6,7 +6,11 @@ icon: Box
 
 评测产物的文件格式面向工具与脚本作者。用户视角的运行与分发见[运行与报告](/zh/docs/user/how-to-guides/operate/run-and-report)与[录制与回放](/zh/docs/user/how-to-guides/operate/record-replay)。字段语义以 `internal/core`、`internal/store` 与 `internal/report` 的实现为准。
 
+所有 JSON 文件在写入时保持稳定字段顺序，时间使用 UTC。评测运行目录一经写入不再修改，重新评分只追加新的运行目录。
+
 ## 评测运行目录布局
+
+每次评测在产物目录下生成一个独立的运行目录，结构固定如下。
 
 ```files
 runs/<run-id>/
@@ -86,6 +90,8 @@ runs/<run-id>/sessions/<session-id>/
 ```
 
 ### manifest.json
+
+`manifest.json` 记录会话目录的组成与文件清单。
 
 ```json
 {
@@ -197,7 +203,7 @@ LLM Proxy 写入 `model`、`tool.call`、`tool.result` 与 `usage`，MCP Gateway
 
 ## benchmark.lock.json
 
-与 `benchmark.yaml` 同目录，文件名固定，schema 为 `agore-eval.benchmark-lock/v1`：
+锁定文件与 `benchmark.yaml` 同目录，文件名固定，schema 为 `agore-eval.benchmark-lock/v1`：
 
 ```json
 {

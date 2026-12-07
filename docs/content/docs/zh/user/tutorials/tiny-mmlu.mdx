@@ -1,12 +1,18 @@
 ---
-title: 评测 tinyMMLU 数据集
-description: 用 tinyMMLU 的 100 道题完成 inspect、eval 与 report。
+title: 运行真实评测数据集
+description: 用 tinyMMLU 的 100 道题完成 inspect、eval 与 report，得到一份含通过率、成本与延迟的真实模型报告。
 icon: Play
 ---
 
-本教程用真实的 tinyMMLU 数据集完成一次 Model 评测：校验、运行 100 题、生成报告。全程约 1–2 分钟，单次成本约 **$0.03（off-peak，peak 时段约 $0.06）**。
+本教程以公开的 100 题 tinyMMLU 数据集为例，完成一次真实的 Model 评测：准备示例、设置密钥、校验数据、运行 100 题并查看报告。tinyMMLU 是 tinyBenchmarks 从 MMLU 中抽取的 100 题子集，题目与答案公开可下载。全程约 1 至 2 分钟，单次成本约 **$0.03**（off-peak 单价，peak 时段约 $0.06）。
 
-开始前需要：已安装并位于 `PATH` 中的 `agore-eval`，一个 DeepSeek API Key，以及可以访问 HuggingFace 的网络。完成后应当得到一份含 100 条结果、0 个执行错误的报告，通过率与成本可直接阅读。分数会因模型采样略有波动，这属于正常现象。
+开始前需要：
+
+- 已安装并位于 `PATH` 中的 `agore-eval`。
+- 一个 DeepSeek API Key。
+- 可以访问 HuggingFace 的网络。
+
+完成后应当得到一份含 100 条结果、0 个执行错误的报告。通过率会因模型采样略有波动，这属于正常现象。
 
 <Steps>
 
@@ -23,7 +29,7 @@ icon: Play
   <File name="model-deepseek-flash.yaml" />
 </Files>
 
-这四个文件分别是 Evaluation、Benchmark、Agent 与 Model 定义。示例随附[版本锁定（Benchmark lock）](/zh/docs/user/reference/glossary)信息，运行时会校验数据集与本地文件，保证每次运行的题目完全一致。
+四个文件分别是 Evaluation、Benchmark、Agent 与 Model 定义。示例随附[版本锁定（Benchmark lock）](/zh/docs/user/reference/glossary)，运行时校验数据集与本地文件，保证每次运行的题目完全一致。
 
 </Step>
 
@@ -31,29 +37,23 @@ icon: Play
 
 ## 设置 API Key
 
-```zsh
-read -rs "DEEPSEEK_API_KEY?DeepSeek API key: "; export DEEPSEEK_API_KEY
-```
+示例中的 Model 通过 `DEEPSEEK_API_KEY` 读取凭据。下面的命令把密钥读入当前 shell，不回显输入，也不写入终端历史：
 
-确认变量已设置但不要打印值：
-
-```bash
-[ -n "$DEEPSEEK_API_KEY" ] && echo "key is set"
-```
-
-tinyMMLU 使用 HuggingFace 公开数据集，首次运行需要网络，不需要 `HF_TOKEN`。
+<ApiKeySetup env="DEEPSEEK_API_KEY" provider="DeepSeek" note="tinyMMLU 使用 HuggingFace 公开数据集，首次运行需要网络，无需设置 HF_TOKEN。" />
 
 </Step>
 
 <Step>
 
-## 校验
+## 校验数据与配置
+
+用 `inspect` 拉取数据并核对版本锁定，不执行模型。
 
 ```bash
 agore-eval inspect eval.yaml
 ```
 
-实际运行如下（真实拉取数据并校验版本锁定）：
+`inspect` 实际拉取数据并校验版本锁定，输出如下：
 
 <ImageZoom
   src="/docs/terminal/tiny-inspect.gif"
@@ -63,7 +63,12 @@ agore-eval inspect eval.yaml
   caption="inspect 的实际输出：100 个评测用例展开且与锁定内容匹配"
 />
 
-看到 `100 cases` 且结果行为 `✓ valid`，表示 100 个[评测用例（Case）](/zh/docs/user/reference/glossary)已展开且与锁定内容匹配。
+观察两处即可确认数据可用：
+
+- `cases` 为 `100`，说明 100 个[评测用例（Case）](/zh/docs/user/reference/glossary)已展开。
+- 结果行为 `✓ valid`，说明数据哈希与锁定内容一致。
+
+数据下载完成后会进入本地缓存，后续运行不再重复拉取。
 
 </Step>
 
@@ -71,51 +76,61 @@ agore-eval inspect eval.yaml
 
 ## 运行 100 题
 
+下面的命令在终端启动 100 题评测。
+
 ```bash
 agore-eval eval eval.yaml
 ```
 
-TTY 下运行期间会显示交互式进度界面。完成后打印摘要，分数随采样波动：
+命令启动后，界面首先进入实时进度屏。屏幕中央显示旋转指示器、进度条、已完成与总任务数以及已用时间，右侧信息栏同步累加通过、失败、错误与跳过的计数。100 道题依次完成时，进度与计数持续更新。
+
+全部任务执行完毕后，界面显示 `✓ Evaluation complete` 并停留片刻，随后无缝切入交互式报告屏，默认打开 `Overview` 总览视图。总览把这次运行作为一组测评组合呈现，可以看到整体通过率、成本与延迟。此时无需退出，按 `2` 即可切到 `Explorer`，逐条浏览 100 个结果。按 `q` 退出报告屏后，终端打印矩阵摘要与运行目录：
 
 <Terminal title="运行摘要">...</Terminal>
 
-摘要包含结果数、通过率、平均分、成本与延迟。判断运行是否正常，看两处：
+判断运行是否正常，看两处即可：
 
 - 结果数为 100，所有题目都已执行，没有中途遗漏。
-- 底部没有 `error`，模型、数据、答案抽取与判分的整个流程均正常。
+- 底部没有 `error`，模型调用、数据映射、答案抽取与判分的整个流程均正常。
 
-成本按 Model 配置的 off-peak 单价计算。运行在 peak 时段时，实际账单约为两倍。
+成本按 Model 配置的 off-peak 单价计算。运行在 peak 时段时，实际账单约为两倍。按 `q` 退出报告屏后，终端才打印矩阵汇总与运行目录。
 
 </Step>
 
 <Step>
 
-## 查看报告
+## 回看历史报告、筛选与导出
+
+退出 `eval` 之后，结果与会话录制已经持久化落盘，随时可以重新打开报告屏：
 
 ```bash
 agore-eval report latest
 ```
 
-<ImageZoom
-  src="/docs/tui-explorer.png"
-  width={1150}
-  height={680}
-  alt="Agore Eval Explorer"
-  caption="Explorer：逐条结果、维度与过滤。截图为 3 题冒烟，正式运行 100 题"
-/>
+`report latest` 引用最近一次运行。这次进入 TUI 时默认直接定位在 `Explorer` 结果明细视图，100 条结果按表格排列，方便立刻开始排查。面对 100 道题，TUI 提供三项进阶能力。
 
-报告屏有三个视图：Overview 汇总运行[指标（Metric）](/zh/docs/user/reference/glossary)，Explorer 逐条浏览结果，Failures 集中失败项。需要把完整报告交给他人时，写到文件再打开：
+第一项是多维筛选。在 `Explorer` 视图按 `/` 打开筛选弹窗，既可以在 `Keyword` 输入框中做跨列子串搜索，也可以用方向键把焦点移到 `Status` 并切换为 `failed`，快速从 100 道题中筛出答错的题目。应用筛选后，右上角状态栏显示匹配计数，例如 `7/100`。
+
+第二项是下钻查看证据。选中任意一道题按 `Enter`，详情页用五个子视图还原这次执行的全过程：
+
+- `Conversation` 展示题目与模型的完整往返。
+- `Trajectory` 展示期望工具轨迹与实际调用步骤。
+- `Scores` 列出 `exact` 的判定结果，按 `Enter` 展开可以查看判分依据。
+- `Logs` 按类别记录完整会话，按 `t` 循环切换日志类别。
+- `Files` 展示工作目录快照与保留产物。
+
+第三项是导出。在 TUI 内按 `e` 直接在当前目录生成 `report.html`，也可以改用命令行导出其他格式：
 
 ```bash
-agore-eval report latest -o report.md
+agore-eval report latest --format md -o report.md
+agore-eval report latest --format html -o report.html
+agore-eval report latest --format json -o report.json
+agore-eval report latest --format junit -o report.xml
 ```
 
-完整报告的 Details 中可以看到：
+HTML 适合分享，JSON 适合脚本消费，JUnit 适合接入 CI。四种格式与终端报告使用同一份聚合结果。
 
-- `Input`：数据集提供的格式化题目文本。
-- `Final`：模型的原始输出。
-- `Answer`：按 Benchmark 的 `answer` 规则从响应中抽取的最终答案。这里用 `choice` 取选项字母，抽取规则详见 [Benchmark 参考](/zh/docs/user/reference/config/benchmark#answer)。
-- `Scores`：`exact` 的判定结果。
+<TuiKeymap scope="all" />
 
 </Step>
 
@@ -123,19 +138,12 @@ agore-eval report latest -o report.md
 
 ## 如果失败
 
-- `inspect` 报 `data hash ... does not match`，说明本地数据与锁定版本不一致。先执行 `agore-eval benchmark sync ./` 查看差异，确认后再决定是否封存。
-- 摘要中出现 `error`，依次检查 Key 是否有效、网络是否可达、数据集是否拉取成功，以及 `answer` 抽取规则是否匹配模型输出。
-
-## 可选：导出报告
-
-需要分享或供脚本消费时，导出 HTML 或 JSON：
-
-```bash
-agore-eval report latest --format html -o report.html
-agore-eval report latest --format json -o report.json
-```
-
-HTML 适合分享，JSON 适合脚本消费。两种格式与终端报告使用同一份聚合结果。
+| 现象 | 原因与处理 |
+|---|---|
+| `data hash ... does not match` | 本地数据与锁定版本不一致。先执行 `agore-eval benchmark sync ./` 查看差异，确认后再决定是否封存。 |
+| 摘要中出现 `error` | 依次检查 Key 是否有效、网络是否可达、数据集是否拉取成功，以及 `answer` 抽取规则是否匹配模型输出。 |
+| `401 Unauthorized` | `DEEPSEEK_API_KEY` 未设置或无效。重新执行第 2 步。 |
+| `402 Payment Required` | DeepSeek 账户余额不足。充值后重新运行。 |
 
 ## 下一步
 

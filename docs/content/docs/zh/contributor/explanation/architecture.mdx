@@ -18,24 +18,23 @@ icon: Workflow
 4. 校验各维度取值、Skill 与 MCP 契约、driver 字段、评分器参数与指标。
 5. 计算 config hash，覆盖定义文件、Skill 目录、MCP 定义与本地数据文件。
 
-模型网关字段内联在 Model 中。独立 Provider 文件仅用于兼容旧配置。
+模型网关字段内联在 Model 中。
 
 计划阶段不读取数据源。`Loaded.Plan` 是纯函数，数据源展开由 `BenchmarkCases` 单独承担。`BenchmarkCases` 可能访问网络，并在存在版本锁定时使用锁定记录中的 config、split 与行 hash。加载、计划、数据展开三层分开，让 `inspect` 能在离线模式下完成定义校验，也让 runner 在真正需要执行时才触发数据下载。
 
 定义文件与哈希字段见[配置参考](/zh/docs/user/reference/config/definitions)，锁文件格式见[产物与内部格式](/zh/docs/contributor/reference/run-formats)。
 
-## 执行路径为什么在计划阶段推导
+## 从加载到报告为什么分段
 
-执行路径由展开后的测评组合决定。
+一次评测从配置走到报告，依次经过解析、计划、数据展开、执行与聚合五个阶段。
 
 ```mermaid
-flowchart TD
-  S["展开后的测评组合"] --> A{"有 Agent 维度？"}
-  A -- 是 --> E["由 Agent 执行<br/>builtin / cli"]
-  A -- 否 --> M{"有 Model 维度？"}
-  M -- 是 --> D["直连 Model 协议<br/>openai / anthropic / google"]
-  M -- 否 --> F["校验失败"]
-  N["Skill ≠ none 时<br/>必须有 Agent 维度"] -.-> A
+flowchart LR
+  L["config.Load<br/>解析与校验"] --> P["Loaded.Plan<br/>维度展开"]
+  P --> C["BenchmarkCases<br/>数据展开"]
+  C --> R["runner.Run<br/>并发执行"]
+  R --> S["results 与 session<br/>写入运行目录"]
+  S --> Z["report<br/>聚合与渲染"]
 ```
 
 `Loaded.Plan` 把四个维度组合成测评组合：
@@ -50,7 +49,7 @@ cells   = agents × models × skills × mcps
 
 Skill 与 MCP 非 `none` 时必须有 Agent 维度，否则计划阶段返回错误。
 
-测评组合是结果身份、并发调度与报告聚合的共同单位。把推导放在执行前，runner 只消费确定的测评组合列表，不需要在 worker 内部再判断维度组合。图中的两条执行路径由此固定：有 Agent 维度时由 Agent 执行，只有 Model 维度时直接调用 Model 协议。
+测评组合是结果身份、并发调度与报告聚合的共同单位。把推导放在执行前，runner 只消费确定的测评组合列表，不需要在 worker 内部再判断维度组合。有 Agent 维度时由 Agent 执行，只有 Model 维度时直接调用 Model 协议，这一分支在计划阶段固定下来，后续阶段不再重复判断。
 
 ## 双网关为什么按流量分工
 
@@ -125,7 +124,7 @@ Benchmark 的 `prompt` 在 `runOne` 开头拼到首轮用户输入前，作为�
 
 `report.Build` 按测评组合聚合 pass rate、pass@k、pass^k、mean score、cost、latency 与 error rate，并汇总每个 `scorer.<id>` 的均值与通过率。`report` 命令输出 Markdown、HTML、JSON 与 JUnit，JSON 契约见[仓库结构](/zh/docs/contributor/reference/repository#报告输出)。
 
-终端输出按 TTY 分流。TTY 下 `eval` 与 `report` 共用一个交互式 TUI，运行屏完成后按 enter 进入报告屏。非 TTY 下 `eval` 向 stderr 输出结构化日志，`report` 保持 stdout 摘要与 `-o` 导出。
+终端输出按 TTY 分流。TTY 下 `eval` 与 `report` 共用一个交互式 TUI。`eval` 先显示运行屏，全部任务完成后显示 `✓ Evaluation complete` 并停留 600ms，随后自动切入报告屏并默认打开 `Overview`。`report` 直接进入报告屏并默认定位在 `Explorer`。非 TTY 下 `eval` 向 stderr 输出结构化日志，`report` 保持 stdout 摘要与 `-o` 导出。
 
 并发与取消的约定：
 

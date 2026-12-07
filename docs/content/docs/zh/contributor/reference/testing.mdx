@@ -28,7 +28,7 @@ icon: FlaskConical
 | `internal/runner` | 端到端矩阵、Skill 安装、MCP 生命周期、错误状态、过滤与 trials。 |
 | `internal/store` | run 与 results 生命周期、`latest` 解析。 |
 | `internal/report` | 聚合、100 分制、Markdown、HTML、JUnit 与 JSON。 |
-| `internal/graders` | 六个内置评分器（含 LLM judge）。 |
+| `internal/graders` | 六个核心评分器、`contains` 与 `file_*` 别名，以及 LLM judge。 |
 | `internal/dataset` | JSONL、HuggingFace 分页与限制。 |
 | `internal/planes/sandbox` | workspace 与 Skill 复制。 |
 | `internal/procgroup` | 进程组清理。 |
@@ -41,6 +41,8 @@ icon: FlaskConical
 - 本地文件数据源不写缓存，测试之间不会互相影响。
 
 ## 常用命令
+
+日常改动使用以下命令，全部经 `./dx` 执行。
 
 ```bash
 ./dx test
