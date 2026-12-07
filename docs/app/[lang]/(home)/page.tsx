@@ -128,7 +128,7 @@ export default async function HomePage({ params }: PageProps<'/[lang]'>) {
         </div>
 
         {/* Stats row */}
-        <div className="mx-auto grid max-w-6xl grid-cols-2 border-b border-white/5 md:grid-cols-4">
+        <div className="mx-auto grid max-w-6xl grid-cols-2 border-b md:grid-cols-4">
           {[
             { value: 4, label: isZh ? '个可组合维度' : 'composable axes', hint: 'agent × model × skill × mcp' },
             { value: 6, label: isZh ? '个内置评分器' : 'built-in scorers', hint: 'deterministic + LLM' },
@@ -139,8 +139,8 @@ export default async function HomePage({ params }: PageProps<'/[lang]'>) {
               key={stat.label}
               className={cn(
                 'px-4 py-7 md:px-6',
-                index % 2 === 1 && 'border-l border-white/5',
-                index >= 2 && 'border-t border-white/5 md:border-t-0',
+                index % 2 === 1 && 'border-l',
+                index >= 2 && 'border-t md:border-t-0',
                 index >= 2 && 'md:border-l',
               )}
             >
@@ -156,7 +156,7 @@ export default async function HomePage({ params }: PageProps<'/[lang]'>) {
         </div>
       </section>
 
-      <section className="border-t border-white/5">
+      <section className="border-t">
         <div className="mx-auto w-full max-w-6xl px-6 py-20">
           <div className="mb-10 max-w-2xl">
             {eyebrow(isZh ? '现状困境' : 'The problem')}
@@ -193,7 +193,7 @@ export default async function HomePage({ params }: PageProps<'/[lang]'>) {
                   : 'Comparing many subject combinations depends on manual bookkeeping that breaks easily.',
               },
             ].map((item) => (
-              <div key={item.title} className="rounded-2xl border border-white/8 bg-card p-6">
+              <div key={item.title} className="rounded-2xl border bg-card p-6">
                 <item.icon className="size-5 text-primary" />
                 <h3 className="mt-4 font-semibold">{item.title}</h3>
                 <p className="mt-2 text-sm leading-6 text-muted-foreground">{item.body}</p>
@@ -203,7 +203,7 @@ export default async function HomePage({ params }: PageProps<'/[lang]'>) {
         </div>
       </section>
 
-      <section className="border-t border-white/5">
+      <section className="border-t">
         <div className="mx-auto w-full max-w-6xl px-6 py-20">
           <div className="mb-10 max-w-2xl">
             {eyebrow(isZh ? '工作方式' : 'How it works')}
@@ -228,7 +228,7 @@ export default async function HomePage({ params }: PageProps<'/[lang]'>) {
               <Link
                 key={chip.href}
                 href={href(chip.href)}
-                className="rounded-full border border-white/10 bg-card px-4 py-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground"
+                className="rounded-full border bg-card px-4 py-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground"
               >
                 {chip.label}
               </Link>
@@ -237,7 +237,7 @@ export default async function HomePage({ params }: PageProps<'/[lang]'>) {
         </div>
       </section>
 
-      <section className="border-t border-white/5">
+      <section className="border-t">
         <div className="mx-auto grid w-full max-w-6xl gap-12 px-6 py-20 md:grid-cols-2 md:items-center">
           <div>
             {eyebrow(isZh ? '证据链' : 'Evidence')}
@@ -263,13 +263,13 @@ export default async function HomePage({ params }: PageProps<'/[lang]'>) {
               ))}
             </ul>
           </div>
-          <div className="rounded-2xl border border-white/8 bg-card p-6">
+          <div className="rounded-2xl border bg-card p-6">
             <BoundaryAnimation lang={isZh ? 'zh' : 'en'} />
           </div>
         </div>
       </section>
 
-      <section className="border-t border-white/5">
+      <section className="border-t">
         <div className="mx-auto w-full max-w-6xl px-6 py-20">
           <div className="mb-10 max-w-2xl">
             {eyebrow(isZh ? '工程特性' : 'Engineering')}
@@ -299,7 +299,7 @@ export default async function HomePage({ params }: PageProps<'/[lang]'>) {
                   : 'Stable exit codes and JUnit output. Whether a failure blocks the merge is your call.',
               },
             ].map((item) => (
-              <div key={item.title} className="rounded-2xl border border-white/8 bg-card p-6">
+              <div key={item.title} className="rounded-2xl border bg-card p-6">
                 <item.icon className="size-5 text-primary" />
                 <h3 className="mt-4 font-semibold">{item.title}</h3>
                 <p className="mt-2 text-sm leading-6 text-muted-foreground">{item.body}</p>
@@ -309,7 +309,7 @@ export default async function HomePage({ params }: PageProps<'/[lang]'>) {
         </div>
       </section>
 
-      <section className="border-t border-white/5 py-20">
+      <section className="border-t py-20">
         <div className="mx-auto flex w-full max-w-4xl flex-col items-center px-6 text-center">
           <h2 className="text-3xl tracking-tight">
             {isZh ? '开始第一次评测' : 'Ready to run your first eval?'}
@@ -334,7 +334,7 @@ export default async function HomePage({ params }: PageProps<'/[lang]'>) {
       </section>
 
       {/* Unified simple footer */}
-      <footer className="border-t border-white/5 py-8">
+      <footer className="border-t py-8">
         <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-6 text-sm text-muted-foreground md:flex-row md:items-center md:justify-between">
           <div className="flex items-center gap-2.5">
             <BrandLogo />

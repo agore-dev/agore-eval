@@ -238,19 +238,3 @@ html > body[data-scroll-locked] {
   --sidebar-primary: var(--brand-periwinkle);
   --sidebar-ring: var(--brand-periwinkle);
 }
-/* Landing pages are always brand-night, regardless of the site theme:
-   the scope below forces the dark palettes onto the fumadocs and shadcn
-   tokens so the homepage stays immersive under the live-terminal hero. */
-.landing-night {
-  --color-fd-background: #0a0f17;
-  --color-fd-card: #0e141d;
-  --color-fd-popover: #0e141d;
-  --color-fd-secondary: #131b26;
-  --color-fd-muted: #101823;
-  --background: #0a0f17;
-  --card: #0e141d;
-  --popover: #0e141d;
-  --secondary: #131b26;
-  --muted: #101823;
-  background: var(--background);
-}
