@@ -6,5 +6,9 @@ export default async function Layout({
   children,
 }: LayoutProps<'/[lang]'>) {
   const { lang } = await params;
-  return <HomeLayout {...baseOptions(lang)}>{children}</HomeLayout>;
+  return (
+    <div className="dark landing-night flex flex-1 flex-col">
+      <HomeLayout {...baseOptions(lang)}>{children}</HomeLayout>
+    </div>
+  );
 }
