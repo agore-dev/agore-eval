@@ -1,0 +1,44 @@
+name: 缺陷报告
+description: 报告 agore-eval 的问题
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: 感谢反馈！安全漏洞请走[私密报告](https://github.com/agore-dev/agore-eval/security/advisories/new)，不要在此公开。
+  - type: input
+    id: version
+    attributes:
+      label: 版本
+      description: `./bin/agore-eval version` 的输出
+      placeholder: agore-eval v0.1.0 (commit …)
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: 环境
+      description: 操作系统 / 终端 / docker 版本（如涉及）
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      description: 包含 suite YAML（先脱敏 API Key）与执行命令
+      placeholder: |
+        1. ./dx suite …
+        2. …
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期望与实际
+      description: 期望发生什么，实际发生了什么
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: 日志 / 相关文件
+      description: summary.json、report.md 片段或 stderr 输出

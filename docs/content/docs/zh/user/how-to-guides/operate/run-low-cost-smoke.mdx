@@ -1,0 +1,61 @@
+---
+title: 如何做低成本冒烟评测
+description: 用 tinyMMLU 的前 3 道题验证 API Key、数据、答案抽取与判分是否正常，成本低于一美分。
+icon: Zap
+---
+
+正式运行 100 题之前，先用 3 道题确认模型凭据、数据与判分流程可用。开始前需要：
+
+- tinyMMLU 示例目录，包含 `eval.yaml`、模型定义与数据锁定，可从 [tinyMMLU 示例](https://github.com/agore-dev/agore-eval/tree/main/examples/tiny-mmlu) 获取。
+- DeepSeek API Key，示例模型 `deepseek-flash` 通过 `DEEPSEEK_API_KEY` 读取。
+- 已安装的 `agore-eval` 命令。
+
+## 第 1 步：设置 API Key
+
+示例模型 `deepseek-flash` 通过 `DEEPSEEK_API_KEY` 读取凭据。下面的命令把密钥读入当前 shell 会话，不回显输入，也不写入终端历史。
+
+<ApiKeySetup env="DEEPSEEK_API_KEY" provider="DeepSeek" note="变量只对当前 shell 会话生效，关闭终端后需要重新设置。" />
+
+## 第 2 步：只运行 3 题
+
+在 tinyMMLU 示例目录中执行：
+
+```bash
+agore-eval eval eval.yaml \
+  --limit 3 \
+  --concurrency 1
+```
+
+`--limit 3` 在过滤后只取前 3 个[评测用例（Case）](/zh/docs/user/reference/glossary)。它只用于冒烟验证，不要用来生成正式结果。`--concurrency 1` 让请求串行发出，错误信息与顺序更容易对应。
+
+## 第 3 步：查看结果
+
+运行结束后打开报告，核对结果与错误计数。
+
+```bash
+agore-eval report latest
+```
+
+报告摘要包含结果数、通过率、平均分、成本与延迟。终端输出以实际运行环境为准：
+
+<Terminal title="报告摘要">...</Terminal>
+
+判断标准只有一条：结果中没有 `error`。单题是否通过不是重点，抽取失败与判分异常都会体现为 `error`。
+
+## 如果失败
+
+| 现象 | 原因与处理 |
+|---|---|
+| `401 Unauthorized` | `DEEPSEEK_API_KEY` 未设置或无效。重新设置后重试。 |
+| `402 Payment Required` | DeepSeek 余额不足。充值后重试。 |
+| 报错指出数据行数或哈希不一致 | 本地数据与版本锁定不符。执行 `agore-eval benchmark sync ./` 查看差异，确认后按需封存。 |
+| 报错列出被修改或缺失的本地文件 | Benchmark 文件或 `grader/` 脚本与锁定内容不一致。执行 `agore-eval benchmark sync ./` 查看差异，确认后按需用 `--apply` 封存。 |
+| `response output did not contain text or tool content` | reasoning 占满输出上限，提高 Model 的 `limits.output` 后重试。 |
+
+[版本锁定（Benchmark lock）](/zh/docs/user/reference/glossary)的维护流程见[如何编写数据集](/zh/docs/user/how-to-guides/benchmarks/datasets)。
+
+## 下一步
+
+- 运行完整的 100 题：[运行真实评测数据集](/zh/docs/user/tutorials/tiny-mmlu)
+- 修改判分规则：[如何编写评分器](/zh/docs/user/how-to-guides/benchmarks/write-scorers)
+- 把冒烟评测接入合并门禁：[如何为 PR 加评测门禁](/zh/docs/user/how-to-guides/operate/ci)

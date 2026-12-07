@@ -1,0 +1,13 @@
+apiVersion: agore-eval/v2
+kind: Benchmark
+metadata:
+  name: skill-install
+  description: The harness installs a skill and exposes its path to the agent.
+cases:
+  - id: install-pdf
+    input: install the pdf skill
+scorers:
+  - ref: file
+    args:
+      path: .agore-eval/skills/pdf/SKILL.md
+metrics: [pass_rate, mean_score, latency_ms]

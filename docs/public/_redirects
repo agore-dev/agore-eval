@@ -1,0 +1,15 @@
+# Cloudflare Pages redirects for the static documentation export.
+# The bare root defaults to the English locale; the zh content stays under /zh.
+#
+# Only the legacy page prefixes are redirected. A catch-all `/docs/*` rule
+# would also match static assets such as /docs/terminal/*.gif and
+# /docs/diagrams/*.svg (Cloudflare follows redirects even when an asset
+# exists), so those assets would 404. Keep the rules scoped to the old page
+# namespaces; scripts/check-doc-assets.mjs enforces this.
+/ /en 302
+/zh/docs /zh/docs/user 302
+/docs /zh/docs 302
+/docs/user /zh/docs/user 302
+/docs/user/* /zh/docs/user/:splat 302
+/docs/contributor /zh/docs/contributor 302
+/docs/contributor/* /zh/docs/contributor/:splat 302

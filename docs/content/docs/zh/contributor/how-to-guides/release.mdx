@@ -1,0 +1,58 @@
+---
+title: 如何发布版本
+description: 完成发布前检查与打 tag，触发 goreleaser 的自动发布流程。
+icon: Rocket
+---
+
+发布动作由人类维护者执行，自动化与 AI 代理止步于本地提交。完整流程分三段：发布前预检、打 tag、goreleaser 自动发布。
+
+## 发布前
+
+1. 更新 `CHANGELOG.md`：把 `[Unreleased]` 改为版本号与日期。
+2. 提交全部变更。
+3. 运行发布预检：
+
+   ```bash
+   ./dx release-check
+   ```
+
+   预检按以下顺序执行：
+
+   1. `check`（vet + test + build）。
+   2. `docs-types`。
+   3. `docs-build`。
+   4. `git diff --check`。
+   5. `goreleaser check`。未安装 goreleaser 时跳过该项。
+   6. `go mod tidy`，随后确认 `go.mod` 与 `go.sum` 没有改动。
+   7. 重新构建二进制，遍历 `examples/*/eval.yaml` 执行 `inspect`。
+   8. 对 `examples/tiny-mmlu` 与 `examples/matharena-apex` 执行 `benchmark sync --offline`。
+   9. 校验 `skills-lock.json` 存在，并运行 `npx -y skills list`。
+   10. 确认工作区干净。
+
+4. 确认 `main` 分支的 CI 全绿。
+
+## 打 tag
+
+发布预检通过后，由维护者创建并推送 tag。
+
+```bash
+git tag -a vX.Y.Z -m "vX.Y.Z"
+git push origin vX.Y.Z
+```
+
+tag 必须由维护者推送。
+
+## 自动发布
+
+`.github/workflows/release.yml` 监听 `v*` tag，依次运行两个 job：
+
+1. `check` 运行 `./dx release-check`。
+2. `goreleaser` 在 `check` 通过后执行 `goreleaser release --clean`，构建 darwin/linux/windows × amd64/arm64，生成归档、`checksums.txt` 与 cosign keyless 签名，并创建 GitHub Release。
+
+产物与校验方式见[发布产物](/zh/docs/contributor/reference/release-artifacts)。预检中的测试与文档构建细节见[测试](/zh/docs/contributor/reference/testing)。
+
+## 发布后
+
+- 下载任一平台的归档，运行 `agore-eval version` 核对版本、commit 与日期。
+- 用 `checksums.txt` 与 cosign 验证签名。
+- 在 Release notes 中记录不兼容变更与迁移步骤。

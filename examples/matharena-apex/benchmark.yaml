@@ -1,0 +1,28 @@
+apiVersion: agore-eval/v2
+kind: Benchmark
+metadata:
+  name: matharena-apex-2025
+  version: "1.0.1"
+  description: MathArena Apex 2025, 12 extremely hard final-answer problems
+data:
+  source: huggingface
+  repo: MathArena/apex_2025
+prompt: |
+  Put your final answer within \boxed{}.
+answer:
+  extract: boxed
+  fallback: last_integer
+cases:
+  - id: "apex-{{ .Row.problem_idx }}"
+    input: |
+      {{ .Row.problem }}
+    expected:
+      answer: "{{ .Row.answer }}"
+    metadata:
+      source: "{{ .Row.source }}"
+      problem_idx: "{{ .Row.problem_idx }}"
+scorers:
+  - ref: command
+    args:
+      command: ["uv", "run", "--project", "grader", "python", "grader/apex_grader.py"]
+metrics: [pass_rate, mean_score, cost_usd, latency_ms]

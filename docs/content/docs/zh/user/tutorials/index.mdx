@@ -1,0 +1,40 @@
+---
+title: 教程
+description: 按两条递进路径安装 agore-eval，并完成从零 Key 示例到真实模型评测的第一份报告。
+icon: GraduationCap
+---
+
+教程按顺序执行，每一步都给出可观察的结果。首次使用建议依次完成两篇：先用零 Key 的示例走通完整流程，再用真实的 tinyMMLU 数据集评测一个模型。
+
+## 安装 agore-eval
+
+两种方式任选其一：
+
+- 归档：从 [GitHub Releases](https://github.com/agore-dev/agore-eval/releases) 下载对应操作系统与架构的归档，解压后把 `agore-eval` 放入 `PATH`。
+- Go 1.26.10 或更高版本：执行 `go install github.com/agore-dev/agore-eval/cmd/agore-eval@latest`。
+
+安装完成后验证：
+
+```bash
+agore-eval version
+```
+
+命令打印版本、commit 与构建日期，即表示可执行文件已就绪。
+
+<Cards>
+  <Card title="运行内置示例评测" href="/zh/docs/user/tutorials/first-eval">
+    约 1 分钟。用 init 生成零 Key 的示例评测，依次执行 inspect、eval 与 report，得到一份通过率 100% 的报告。
+  </Card>
+  <Card title="运行真实评测数据集" href="/zh/docs/user/tutorials/tiny-mmlu">
+    约 2 分钟。用真实的 100 题 tinyMMLU 完整执行一次 DeepSeek 评测，得到一份含成本与延迟的报告，费用约 $0.03。
+  </Card>
+</Cards>
+
+## 两篇教程的差异
+
+第一篇验证工具链与评测流程，不需要 API Key，也不访问网络。第二篇引入真实模型与 HuggingFace 数据集，需要 `DEEPSEEK_API_KEY` 与网络，用于观察真实采样下的通过率、成本与延迟。
+
+| 教程 | 受测对象 | 凭据 | 网络 | 耗时 |
+|---|---|---|---|---|
+| 运行内置示例评测 | 内置 Agent + [脚本化模型（Mock）](/zh/docs/user/reference/glossary) | 无 | 不需要 | 约 1 分钟 |
+| 运行真实评测数据集 | Agent + DeepSeek 模型 | `DEEPSEEK_API_KEY` | 需要 | 约 1 至 2 分钟 |

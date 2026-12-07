@@ -1,0 +1,14 @@
+apiVersion: agore-eval/v2
+kind: Evaluation
+metadata:
+  name: workspace
+  description: Mock case with a file workspace — zero cost, no API key.
+definitions:
+  agents: {agore-eval: ./agent.yaml}
+  models: {mock: ./model.yaml}
+  benchmarks: {workspace: ./benchmark.yaml}
+base:
+  benchmark: workspace
+  agent: agore-eval
+  model: mock
+trials: 1

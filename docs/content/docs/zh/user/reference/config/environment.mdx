@@ -1,0 +1,174 @@
+---
+title: 环境变量与模板
+description: 查询框架注入的环境变量、driver 与评分器可用的五个模板上下文，以及渲染失败时的行为。
+icon: Braces
+---
+
+运行信息沿两条路径到达配置：框架向 Agent 进程注入环境变量，配置字段中的模板在渲染时读取评测用例、Model 与测评组合的细节。前者影响[受测对象（subject under test）](/zh/docs/user/reference/glossary)的运行时，后者影响 `driver.command`、`driver.env` 与评分器 `args` 的生成结果。
+
+## 注入的环境变量
+
+Agent 启动时继承父进程环境，再叠加下表变量。应用顺序为：框架变量，Agent 声明的自定义变量（`skills.env` 与 `mcp.env`），`driver.env` 最后覆盖。同名变量以更晚写入的值为准。
+
+### 运行、评测用例与测评组合
+
+| 变量 | 内容 |
+|---|---|
+| `AGORE_EVAL_RUN_ID` | 当前[评测运行（Run）](/zh/docs/user/reference/glossary) ID。 |
+| `AGORE_EVAL_CASE_ID` | 当前[评测用例（Case）](/zh/docs/user/reference/glossary) ID。 |
+| `AGORE_EVAL_CELL` | [测评组合（Cell）](/zh/docs/user/reference/glossary)标签，如 `agent=solver model=mini mcp=memory`。 |
+| `AGORE_EVAL_WORKSPACE` | 当前[工作目录（Workspace）](/zh/docs/user/reference/glossary)的绝对路径。 |
+
+### Model
+
+| 变量 | 内容 |
+|---|---|
+| `AGORE_EVAL_MODEL` | 模型在 Evaluation 中的维度取值，即 `definitions.models` 的键名或直接写入的引用。 |
+| `AGORE_EVAL_MODEL_PROVIDER` | provider ID。 |
+| `AGORE_EVAL_MODEL_ID` | 模型 ID。 |
+| `AGORE_EVAL_MODEL_PROTOCOL` | `openai`、`anthropic`、`google` 或 `mock`。 |
+| `AGORE_EVAL_MODEL_BASE_URL` | 模型上游地址。 |
+| `AGORE_EVAL_MODEL_API_KEY_ENV` | 密钥环境变量名。 |
+| `AGORE_EVAL_MODEL_API_KEY` | 密钥值，仅在能解析到时注入。 |
+
+### Skill
+
+| 变量 | 内容 |
+|---|---|
+| `AGORE_EVAL_SKILL` | 当前 Skill 名。 |
+| `AGORE_EVAL_SKILL_DIR` | 安装后的 Skill 目录。 |
+
+### MCP
+
+| 变量 | 内容 |
+|---|---|
+| `AGORE_EVAL_MCP` | 当前 MCP 名。 |
+| `AGORE_EVAL_MCP_URL` | 本地 MCP Gateway 端点。 |
+| `AGORE_EVAL_MCP_CONFIG` | 生成的 MCP 客户端配置绝对路径。 |
+
+未配置 Model 维度时 `AGORE_EVAL_MODEL*` 不注入。Skill 或 MCP 为 `none` 时，对应的框架变量与 Agent 声明的自定义变量同样不注入。
+
+## 模板上下文
+
+`driver.command`、`driver.env` 的值，以及[评分器（Scorer）](/zh/docs/user/reference/glossary) `args` 的字符串，都使用 Go `text/template`。取值缺失会使渲染失败，该条结果标记为 `error`。
+
+<Tabs items={['评测用例与工作目录', '测评组合', 'Model', 'Skill', 'MCP']}>
+<Tab>
+
+| 键 | 含义 |
+|---|---|
+| `.Case.ID` | 当前[评测用例（Case）](/zh/docs/user/reference/glossary) ID。 |
+| `.Case.Input` | 评测用例输入。 |
+| `.Case.Workspace` | 评测用例指定的 fixture 目录。 |
+| `.Case.Expected.<key>` | `expected` 中指定键的值。 |
+| `.Case.Tags` | 评测用例标签列表。 |
+| `.Case.Metadata.<key>` | `metadata` 中指定键的值。 |
+| `.Workspace` | 当前[工作目录（Workspace）](/zh/docs/user/reference/glossary)的绝对路径。 |
+| `.Turn` | 当前[轮次（Turn）](/zh/docs/user/reference/glossary)，从 1 开始。 |
+| `.SessionID` | 当前评测用例、组合与重复次数的[会话记录（Session）](/zh/docs/user/reference/glossary) ID。 |
+| `.Input` | 当前轮次的输入。 |
+| `.Run.ID` | 当前[评测运行（Run）](/zh/docs/user/reference/glossary) ID。 |
+| `.Agent.Name` | 当前 Agent 名称。 |
+| `.Benchmark.Name` | 当前 Benchmark 名称。 |
+| `.Env.NAME` | 进程环境变量 `NAME` 的值。 |
+
+</Tab>
+<Tab>
+
+| 键 | 含义 |
+|---|---|
+| `.Cell.Agent` | agent 维度取值。 |
+| `.Cell.Model` | model 维度取值。 |
+| `.Cell.Skill` | skill 维度取值，未配置时为 `none`。 |
+| `.Cell.MCP` | mcp 维度取值，未配置时为 `none`。 |
+| `.Cell.Benchmark` | benchmark 维度取值。 |
+
+</Tab>
+<Tab>
+
+| 键 | 含义 |
+|---|---|
+| `.Model.Provider` | provider ID。 |
+| `.Model.ID` | 模型 ID。 |
+| `.Model.Ref` | 模型在 Evaluation 中的维度取值，即 `definitions.models` 的键名。 |
+| `.Model.Protocol` | `openai`、`anthropic`、`google` 或 `mock`。 |
+| `.Model.BaseURL` | 模型上游地址。 |
+| `.Model.APIKey` | 解析后的密钥值，谨慎使用。 |
+| `.Model.APIKeyEnv` | 密钥环境变量名。 |
+| `.Model.Context` | 上下文窗口，取 `limits.context`。 |
+| `.Model.Output` | 输出窗口，取 `limits.output`。 |
+
+</Tab>
+<Tab>
+
+| 键 | 含义 |
+|---|---|
+| `.Skill.Name` | 当前 Skill 名。 |
+| `.Skill.Dir` | 安装后的 Skill 目录。 |
+
+</Tab>
+<Tab>
+
+| 键 | 含义 |
+|---|---|
+| `.MCP.Name` | 当前 MCP 名。 |
+| `.MCP.URL` | 本地 MCP Gateway 端点。 |
+| `.MCP.ConfigPath` | 生成的 MCP 客户端配置绝对路径。 |
+
+</Tab>
+</Tabs>
+
+[轮次（Turn）](/zh/docs/user/reference/glossary)从 1 开始。`cli` Agent 的 `driver.command` 与 `driver.env` 在每个轮次重新渲染，因此可以把当前输入直接放进命令行参数。`builtin` Agent 的 `driver.instruction` 不参与模板渲染。
+
+## 模板函数
+
+| 函数 | 输入 | 输出 |
+|---|---|---|
+| `letter` | 0 到 25 的整数或数字字符串 | A 到 Z，非数字或越界时原样返回 |
+
+```yaml
+# benchmark.yaml 局部配置
+expected:
+  answer: "{{ letter .Row.answer }}"   # 3 -> D
+```
+
+## 示例
+
+下面的两个片段分别演示 driver 模板与评分器参数模板的写法。
+
+```yaml
+# agent.yaml 局部配置
+driver:
+  kind: cli
+  command:
+    - my-agent
+    - --prompt
+    - "{{ .Input }}"
+    - --model
+    - "{{ .Model.ID }}"
+  env:
+    WORKSPACE: "{{ .Workspace }}"
+    SKILL_DIR: "{{ .Skill.Dir }}"
+    MCP_CONFIG: "{{ .MCP.ConfigPath }}"
+```
+
+```yaml
+# benchmark.yaml 局部配置
+scorers:
+  - ref: exact
+    args:
+      value: "{{ .Case.Expected.answer }}"
+  - ref: file
+    args:
+      path: "{{ .Case.Expected.output_file }}"
+```
+
+## 注意
+
+- 模板在执行或评分前渲染，渲染失败会把该结果标记为 `error`。
+- `driver.env` 的键不渲染，只有值渲染。
+- 未配置的命名空间取值为空，模板引用其字段会失败。需要可选值时在命令或环境中使用默认值，或为评测补齐对应维度。
+
+<Callout title="密钥安全" type="warn">
+  `.Model.APIKey` 是明文密钥。不要把它放进会被日志记录的命令参数。
+</Callout>

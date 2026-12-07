@@ -1,0 +1,20 @@
+---
+title: 教程
+description: 从干净克隆走到第一次提交，构建、测试与文档站开发一次备齐。
+icon: GraduationCap
+---
+
+贡献者教程是一条完整路径，从克隆仓库走到提交第一个改动。按顺序执行，每一步都有可见结果。只想查阅命令与包结构时，直接使用[参考](/zh/docs/contributor/reference)。
+
+<Cards>
+  <Card title="开发环境" href="/zh/docs/contributor/tutorials/dev-setup">
+    安装工具链并构建二进制。完成后可以运行示例与测试、启动文档站，并提交一处真实改动。
+  </Card>
+</Cards>
+
+教程结束时应当具备四项能力：
+
+- 用 `./dx build` 产出可执行的 `bin/agore-eval`。
+- 用 `./dx test` 与 `./dx check` 验证改动。
+- 用 `./dx docs-dev` 预览文档，用 `./dx docs-build` 与 `./dx docs-types` 校验文档站。
+- 按提交规范完成一次本地提交，不推送远端。

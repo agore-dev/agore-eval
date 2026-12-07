@@ -1,0 +1,97 @@
+---
+title: 如何使用 Skill
+description: 把含 SKILL.md 的目录安装进 Agent 工作目录，并在矩阵中对比启用与不启用 Skill 的结果。
+icon: Puzzle
+---
+
+Skill 是 Agent 的可复用能力包，通常是一个包含 `SKILL.md` 的目录。框架完成复制与注入两步：把 Skill 目录复制进[工作目录（Workspace）](/zh/docs/user/reference/glossary)，再通过环境变量把安装路径交给 Agent。如何读取与使用则由 Agent 自身决定。开始前需要：
+
+- 一个 Skill 目录，通常包含 `SKILL.md`。
+- 一个 `builtin` 或 `cli` Agent 文件，用来声明安装契约。
+- 一个 Benchmark 与至少一个[评分器（Scorer）](/zh/docs/user/reference/glossary)。
+
+## 第 1 步：在 definitions.skills 指向 Skill 目录
+
+Skill 直接指向目录，不需要包装 YAML。在 Evaluation 的 `definitions.skills` 下登记键名与路径：
+
+```yaml
+# eval.yaml 局部配置
+definitions:
+  skills:
+    pdf: ./skills/pdf
+```
+
+存在 `SKILL.md` 时，其 frontmatter 的 `name` 必须与 `definitions` 中的键名一致。校验失败的原文会指出不一致的字段。
+
+## 第 2 步：在 Agent 中声明安装位置
+
+框架需要一个安装目录与一个环境变量名，二者都写在 Agent 文件中：
+
+```yaml
+# agent.yaml 局部配置
+skills:
+  install: .agore-eval/skills
+  env: SKILL_DIR
+```
+
+`install` 必须是相对路径，不能逃出工作目录。运行时框架把 Skill 目录复制到 `<workspace>/<install>/<skill 名>`，把该绝对路径写入 `skills.env` 指定的变量，并同时注入 `AGORE_EVAL_SKILL` 与 `AGORE_EVAL_SKILL_DIR`。
+
+`cli` Agent 在命令中读取 `skills.env` 或 `AGORE_EVAL_SKILL_DIR`，即可定位能力包。`builtin` Agent 通过内置的 Skill 工具集读取同一目录。
+
+## 第 3 步：声明 Skill 维度
+
+`none` 与目标 Skill 都放进变量维度后，即可比较安装前后的差异。下面的 Evaluation 组合了 Agent、Model、Skill 与 Benchmark 四类定义：
+
+```yaml
+apiVersion: agore-eval/v2
+kind: Evaluation
+metadata:
+  name: skill-compare
+definitions:
+  agents:
+    solver: ./agent.yaml
+  models:
+    mini: models.dev:openai/gpt-4o-mini
+  skills:
+    pdf: ./skills/pdf
+  benchmarks:
+    pdf-tasks: ./benchmark.yaml
+base:
+  benchmark: pdf-tasks
+  agent: solver
+  model: mini
+matrix:
+  skill:
+    - none
+    - pdf
+```
+
+`builtin` Agent 必须有 Model 维度，因此 `base.model` 与 `base.agent` 同时出现。在变量维度中填入 `none` 可生成一组不安装 Skill 的空白对照，报告只展示各组的指标，不会自动计算差值。Skill 需要 Agent 维度，且每个参与评测的 Agent 都必须声明 `skills.install`。
+
+## 第 4 步：验证安装结果
+
+用 `file` 评分器检查安装后的文件，把判分规则写进 Benchmark：
+
+```yaml
+# benchmark.yaml 局部配置
+scorers:
+  - ref: file
+    args:
+      path: .agore-eval/skills/pdf/SKILL.md
+```
+
+随后依次执行校验与运行：
+
+```bash
+agore-eval inspect eval.yaml
+agore-eval eval eval.yaml
+agore-eval report latest
+```
+
+`inspect` 通过即表示 Skill 目录存在且 frontmatter 合法。`eval` 结束后，报告详情的 Files 一栏展示 `SKILL.md` 的判定理由。`SKILL.md` 的格式与内容质量由 Skill 开发者负责，框架只验证安装结果。
+
+## 下一步
+
+- 让 Agent 调用工具：[如何评测 MCP](/zh/docs/user/how-to-guides/evaluate/use-mcp)
+- 编写带工作目录的评测用例：[如何编写评测用例](/zh/docs/user/how-to-guides/benchmarks/cases)
+- 可运行示例：[Skill 示例](https://github.com/agore-dev/agore-eval/tree/main/examples/skill)

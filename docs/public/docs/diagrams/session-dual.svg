@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 708 368" width="708" height="368" font-family='-apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif'>
+<rect x="0" y="0" width="708" height="368" fill="#ffffff"/>
+<rect x="24" y="24" width="280" height="60" rx="12" fill="#a5d8ff" stroke="#1e1e1e" stroke-width="2"/>
+<text font-size="14" fill="#1e1e1e"><tspan x="99" y="48.84">protocol 记录</tspan><tspan x="99" y="68.44">原始协议消息</tspan></text>
+<rect x="404" y="24" width="280" height="60" rx="12" fill="#b2f2bb" stroke="#1e1e1e" stroke-width="2"/>
+<text font-size="14" fill="#1e1e1e"><tspan x="445" y="48.84">语义记录</tspan><tspan x="445" y="68.44">message · tool.call · usage …</tspan></text>
+<rect x="114" y="154" width="480" height="55" rx="12" fill="#e9ecef" stroke="#1e1e1e" stroke-width="2"/>
+<text font-size="14" fill="#1e1e1e"><tspan x="223" y="186.84">session.jsonl：逐条记录，seq 单调递增</tspan></text>
+<path d="M 164 84 L 219 154" fill="none" stroke="#495057" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><polygon points="219,154 207.88,148.75 216.53,141.95" fill="#495057"/>
+<path d="M 544 84 L 489 154" fill="none" stroke="#495057" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><polygon points="489,154 491.47,141.95 500.12,148.75" fill="#495057"/>
+<text font-size="13" fill="#495057"><tspan x="203" y="251.13">两种记录共享同一份正文，payload 按 sha256 去重</tspan></text>
+<rect x="54" y="284" width="250" height="60" rx="12" fill="#ffec99" stroke="#1e1e1e" stroke-width="2"/>
+<text font-size="14" fill="#1e1e1e"><tspan x="130" y="308.84">payloads/</tspan><tspan x="130" y="328.44">&lt;sha256&gt; 正文</tspan></text>
+<rect x="404" y="284" width="260" height="60" rx="12" fill="#ffec99" stroke="#1e1e1e" stroke-width="2"/>
+<text font-size="14" fill="#1e1e1e"><tspan x="489" y="308.84">workspace/</tspan><tspan x="489" y="328.44">trees · blobs</tspan></text>
+<path d="M 219 209 L 179 284" fill="none" stroke="#495057" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><polygon points="179,284 179.32,271.71 189.03,276.88" fill="#495057"/>
+<path d="M 464 209 L 534 284" fill="none" stroke="#495057" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><polygon points="534,284 522.47,279.71 530.52,272.21" fill="#495057"/>
+</svg>

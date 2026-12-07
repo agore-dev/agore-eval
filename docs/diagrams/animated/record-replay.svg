@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 300" width="900" height="300" font-family='-apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif' role="img" aria-labelledby="rr-title rr-desc">
+<title id="rr-title">正式运行与回放的差异</title>
+<desc id="rr-desc">两条泳道先展开同一份评测配置与用例矩阵，在第三段分岔：正式运行执行受测对象，回放读取既有录制并从工作目录快照恢复后重新评分，最后都汇入新运行。</desc>
+<style>
+  .pulse { animation: laneGlow 8s linear infinite; }
+  .flow { animation: dashFlow 8s linear infinite; }
+  @keyframes laneGlow {
+    0%, 17%, 100% { opacity: 0; }
+    5% { opacity: 0.5; }
+    12% { opacity: 0.3; }
+  }
+  @keyframes dashFlow {
+    from { stroke-dashoffset: 0; }
+    to { stroke-dashoffset: -48; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .pulse, .flow { animation: none !important; }
+    .pulse { opacity: 0; }
+  }
+</style>
+<rect x="0" y="0" width="900" height="300" fill="#ffffff"/>
+<rect x="254" y="52" width="630" height="108" rx="14" fill="#f8f9fa"/>
+<rect x="254" y="172" width="630" height="108" rx="14" fill="#f8f9fa"/>
+<text x="264" y="66" font-size="11.5" font-weight="600" fill="#1e1e1e">正式运行</text>
+<text x="320" y="66" font-size="9" fill="#868e96">执行受测对象并录制现场</text>
+<text x="264" y="198" font-size="11.5" font-weight="600" fill="#1e1e1e">回放（Replay）</text>
+<text x="360" y="198" font-size="9" fill="#868e96">跳过受测对象，从快照恢复后重评</text>
+<path class="flow" d="M 104 150 L 119 150" fill="none" stroke="#adb5bd" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="5 7"/><polygon points="124,150 117,146.6 117,153.4" fill="#adb5bd"/>
+<path class="flow" d="M 244 150 L 254 150 L 254 100 L 259 100" fill="none" stroke="#adb5bd" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="5 7"/><polygon points="264,100 257,96.6 257,103.4" fill="#adb5bd"/>
+<path class="flow" d="M 244 150 L 254 150 L 254 236 L 259 236" fill="none" stroke="#adb5bd" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="5 7"/><polygon points="264,236 257,232.6 257,239.4" fill="#adb5bd"/>
+<path class="flow" d="M 394 100 L 409 100" fill="none" stroke="#adb5bd" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="5 7"/><polygon points="414,100 407,96.6 407,103.4" fill="#adb5bd"/>
+<path class="flow" d="M 394 236 L 409 236" fill="none" stroke="#adb5bd" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="5 7"/><polygon points="414,236 407,232.6 407,239.4" fill="#adb5bd"/>
+<path class="flow" d="M 544 100 L 620 100 L 620 150 L 709 150" fill="none" stroke="#adb5bd" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="5 7"/><polygon points="714,150 707,146.6 707,153.4" fill="#adb5bd"/>
+<path class="flow" d="M 544 236 L 559 236" fill="none" stroke="#adb5bd" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="5 7"/><polygon points="564,236 557,232.6 557,239.4" fill="#adb5bd"/>
+<path class="flow" d="M 694 236 L 704 236 L 704 150 L 709 150" fill="none" stroke="#adb5bd" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="5 7"/><polygon points="714,150 707,146.6 707,153.4" fill="#adb5bd"/>
+<rect x="24" y="120" width="80" height="60" rx="10" fill="#e7f5ff" stroke="#1e1e1e" stroke-width="1.5"/>
+<text font-size="11" text-anchor="middle" fill="#1e1e1e"><tspan x="64" y="146">评测</tspan></text>
+<text font-size="8.5" text-anchor="middle" fill="#495057"><tspan x="64" y="161">配置</tspan></text>
+<rect class="pulse" x="26" y="122" width="76" height="56" rx="9" fill="#ffe066" stroke="#e8590c" stroke-width="2.5" style="animation-delay:0s" opacity="0"/>
+<rect x="124" y="120" width="120" height="60" rx="10" fill="#e7f5ff" stroke="#1e1e1e" stroke-width="1.5"/>
+<text font-size="11" text-anchor="middle" fill="#1e1e1e"><tspan x="184" y="146">展开</tspan></text>
+<text font-size="8.5" text-anchor="middle" fill="#495057"><tspan x="184" y="161">用例与矩阵</tspan></text>
+<rect class="pulse" x="126" y="122" width="116" height="56" rx="9" fill="#ffe066" stroke="#e8590c" stroke-width="2.5" style="animation-delay:回放按 ID 对齐s" opacity="0"/>
+<rect x="264" y="72" width="130" height="56" rx="10" fill="#e7f5ff" stroke="#1e1e1e" stroke-width="1.5"/>
+<text font-size="11" text-anchor="middle" fill="#1e1e1e"><tspan x="329" y="96">执行受测对象</tspan></text>
+<text font-size="8.5" text-anchor="middle" fill="#495057"><tspan x="329" y="111">录制消息与快照</tspan></text>
+<rect class="pulse" x="266" y="74" width="126" height="52" rx="9" fill="#ffe066" stroke="#e8590c" stroke-width="2.5" style="animation-delay:2.6s" opacity="0"/>
+<rect x="414" y="72" width="130" height="56" rx="10" fill="#e7f5ff" stroke="#1e1e1e" stroke-width="1.5"/>
+<text font-size="11" text-anchor="middle" fill="#1e1e1e"><tspan x="479" y="96">评分器</tspan></text>
+<text font-size="8.5" text-anchor="middle" fill="#495057"><tspan x="479" y="111">读取结果与会话记录</tspan></text>
+<rect class="pulse" x="416" y="74" width="126" height="52" rx="9" fill="#ffe066" stroke="#e8590c" stroke-width="2.5" style="animation-delay:3.9s" opacity="0"/>
+<rect x="264" y="208" width="130" height="56" rx="10" fill="#e7f5ff" stroke="#1e1e1e" stroke-width="1.5"/>
+<text font-size="11" text-anchor="middle" fill="#1e1e1e"><tspan x="329" y="232">读取既有录制</tspan></text>
+<text font-size="8.5" text-anchor="middle" fill="#495057"><tspan x="329" y="247">跳过受测对象</tspan></text>
+<rect class="pulse" x="266" y="210" width="126" height="52" rx="9" fill="#ffe066" stroke="#e8590c" stroke-width="2.5" style="animation-delay:2.6s" opacity="0"/>
+<rect x="414" y="208" width="130" height="56" rx="10" fill="#e7f5ff" stroke="#1e1e1e" stroke-width="1.5"/>
+<text font-size="11" text-anchor="middle" fill="#1e1e1e"><tspan x="479" y="232">恢复工作目录</tspan></text>
+<text font-size="8.5" text-anchor="middle" fill="#495057"><tspan x="479" y="247">取最近一次快照</tspan></text>
+<rect class="pulse" x="416" y="210" width="126" height="52" rx="9" fill="#ffe066" stroke="#e8590c" stroke-width="2.5" style="animation-delay:3.9s" opacity="0"/>
+<rect x="564" y="208" width="130" height="56" rx="10" fill="#ffd8a8" stroke="#1e1e1e" stroke-width="1.5"/>
+<text font-size="11" text-anchor="middle" fill="#1e1e1e"><tspan x="629" y="232">重跑评分器</tspan></text>
+<text font-size="8.5" text-anchor="middle" fill="#495057"><tspan x="629" y="247">按当前指标</tspan></text>
+<rect class="pulse" x="566" y="210" width="126" height="52" rx="9" fill="#ffe066" stroke="#e8590c" stroke-width="2.5" style="animation-delay:5.2s" opacity="0"/>
+<rect x="714" y="120" width="140" height="60" rx="10" fill="#b2f2bb" stroke="#1e1e1e" stroke-width="1.5"/>
+<text font-size="11" text-anchor="middle" fill="#1e1e1e"><tspan x="784" y="146">新运行</tspan></text>
+<text font-size="8.5" text-anchor="middle" fill="#495057"><tspan x="784" y="161">同一套报告</tspan></text>
+<rect class="pulse" x="716" y="122" width="136" height="56" rx="9" fill="#ffe066" stroke="#e8590c" stroke-width="2.5" style="animation-delay:6.5s" opacity="0"/>
+</svg>

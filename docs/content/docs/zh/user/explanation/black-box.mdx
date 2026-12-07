@@ -1,0 +1,69 @@
+---
+title: 黑盒边界
+description: Driver 只能观察受测对象在边界上留下的证据，内部实现始终不可见，分数与成本都由此解读。
+icon: Eye
+---
+
+黑盒评测的价值与限制来自同一条原则：框架只观察[受测对象（subject under test）](/zh/docs/user/reference/glossary)的交付物与边界流量，不进入其内部。
+
+<ImageZoom
+  src="/docs/diagrams/blackbox-boundary.svg"
+  width={848}
+  height={448}
+  alt="黑盒边界：四条可观察通道与不可观察的内部"
+  caption="框架通过四条通道观察 Agent，内部推理始终在边界之外"
+/>
+
+## 四条证据通道
+
+框架能观察到什么，取决于 Agent 与外部世界的接触面。
+
+| 通道 | 证据 | 用途 |
+|---|---|---|
+| 进程行为 | 退出码、stdout、stderr、耗时 | 判断执行是否完成，保留失败现场 |
+| LLM Proxy | 模型请求、响应、token 用量、成本 | 计算用量与预算，识别模型侧异常 |
+| MCP Gateway | MCP 工具的调用参数、返回结果、耗时 | 校验工具轨迹，定位环境问题 |
+| 文件系统 | [工作目录（Workspace）](/zh/docs/user/reference/glossary)中的文件 | 供 `file` 与 `command` 评分器检查产物 |
+
+四条通道覆盖了交付物、外部调用与执行结果。评分器读取同一组证据，报告只聚合评分结果。
+
+## 不可观察的三类事实
+
+边界之外有三类事实无法获得：
+
+- Agent 的内部推理链与私有工具调用，除非它通过模型请求、MCP 调用或文件主动暴露。
+- 不经过本地代理的网络请求细节，例如 Agent 直接访问自建服务。
+- Agent 内部自行维护、未上报的状态，例如跨会话缓存的中间结果。
+
+这不是实现缺口，而是选型的直接结果。要让这些事实进入报告，只能要求 Agent 配合，而那会改变受测对象的行为。
+
+## 为什么不做侵入式埋点
+
+埋点式观测能拿到更细的轨迹，代价是受测对象失真。三条界线由此确立：
+
+- 不要求 Agent 接入 SDK。
+- 不修改 Agent 运行时。
+- 评测 Model 时不接管其直连路径。
+
+接入 SDK 意味着测的是「接入 SDK 之后的 Agent」，而不是产品本身。修改运行时则让不同受测对象之间失去可比性。直连路径上的代理会改变延迟与错误分布，Model 评测因此保持直连协议。
+
+黑盒边界不排斥结构化记录。[会话记录（Session）](/zh/docs/user/reference/glossary)照常保存：`builtin` Agent 把 function call 与 result 映射为语义记录，`cli` Agent 的代理流量被解析为模型、工具与用量记录。`trajectory` 评分器基于这些记录匹配期望轨迹。记录发生在边界上，不要求 Agent 感知记录器的存在。
+
+## 为什么要隔离执行环境
+
+观测之外，框架保证每个组合互不干扰：
+
+- 每个[评测用例（Case）](/zh/docs/user/reference/glossary)、[测评组合（Cell）](/zh/docs/user/reference/glossary)与[重复次数（Trial）](/zh/docs/user/reference/glossary)使用独立的临时工作目录。
+- Skill 只复制进工作目录，不污染源目录。
+- MCP Server 的 `session` 生命周期为每个组合独立启动，`run` 生命周期在[评测运行（Run）](/zh/docs/user/reference/glossary)内共享。
+- 临时工作目录默认在运行结束后清理，需要保留时在 `eval` 上加 `--keep-workspace`。
+
+共享工作目录会让前一条结果的文件残留成为后一条的初始状态，重复次数之间也不再独立。隔离的代价是复制开销与磁盘占用，换来的是结果之间可比较。
+
+## 边界如何影响解读
+
+- 分数只反映边界证据能判定的部分。内部推理正确但最终输出错误的 Agent 会被判失败，这是黑盒口径的预期行为。
+- 成本只统计经过 Proxy 的模型调用。Agent 绕过代理时，报告成本低于真实账单。
+- 工具轨迹只包含 Proxy 与 Gateway 记录的调用。Agent 自行执行的本地命令不会出现在 `trajectory` 中，除非它写出文件或输出到 stdout。
+
+这三条限制共同决定了报告分数的解读边界，其重要性不低于分数本身。

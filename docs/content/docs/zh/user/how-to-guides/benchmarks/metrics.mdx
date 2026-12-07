@@ -1,0 +1,92 @@
+---
+title: 如何定义指标
+description: 选择报告列，配置 trials 配合 pass@k 与 pass^k 观察稳定性，并把自定义评分器纳入报告。
+icon: Gauge
+---
+
+`metrics` 决定报告表格展示哪些列，省略时使用默认四个指标：`pass_rate`、`mean_score`、`cost_usd` 与 `latency_ms`。开始前需要一个已定义[评分器（Scorer）](/zh/docs/user/reference/glossary)的 Benchmark，评分器编写见[如何编写评分器](/zh/docs/user/how-to-guides/benchmarks/write-scorers)。
+
+## 第 1 步：选择指标列
+
+`metrics` 列表列出要展示的[指标（Metric）](/zh/docs/user/reference/glossary)名：
+
+```yaml
+# benchmark.yaml 局部配置
+metrics:
+  - pass_rate
+  - pass@k
+  - pass^k
+  - mean_score
+  - cost_usd
+  - latency_ms
+```
+
+指标名、算法与展示口径见 [Metrics 参考](/zh/docs/user/reference/runtime/metrics)。`cost_usd` 与 `latency_ms` 也适合作为 `ci gate` 的阈值指标，用法见[如何为 PR 加评测门禁](/zh/docs/user/how-to-guides/operate/ci)。
+
+## 第 2 步：用 trials 观察稳定性
+
+需要观察采样波动时，设置[重复次数（Trial）](/zh/docs/user/reference/glossary)并同时取 `pass@k` 与 `pass^k`。`trials` 是 Evaluation 的字段，写在 `eval.yaml`：
+
+```yaml
+# eval.yaml 局部配置
+trials: 5
+```
+
+指标列仍然属于 Benchmark，写在 `benchmark.yaml`：
+
+```yaml
+# benchmark.yaml 局部配置
+metrics:
+  - pass_rate
+  - pass@k
+  - pass^k
+  - mean_score
+```
+
+`pass@k` 表示每个[评测用例（Case）](/zh/docs/user/reference/glossary)至少一次通过的比例，`pass^k` 表示 k 次重复全部通过的比例，后者对采样波动更敏感。
+
+两者只在重复次数大于 1 时有区分意义。`k` 取全部结果中实际出现的最大重复序号。简化定义不等同于业界无偏 pass@k 估计，跨项目比较分数时需要说明这一点。
+
+## 第 3 步：把自定义评分器纳入报告列
+
+`scorer.<id>` 把任意评分器的均值增加为一个指标列：
+
+```yaml
+# benchmark.yaml 局部配置
+scorers:
+  - id: unit-test
+    ref: command
+    args:
+      command:
+        - ./run-tests.sh
+  - id: format
+    ref: regex
+    args:
+      pattern: "^\\d+$"
+
+metrics:
+  - pass_rate
+  - mean_score
+  - scorer.unit-test
+  - scorer.format
+```
+
+`<id>` 必须是同一 Benchmark 中已定义的评分器 `id`。省略 `id` 时使用 `ref`。指标名必须在支持列表内且不能重复，未知或拼写错误的值会在加载时报错。
+
+## 第 4 步：确认列已生效
+
+校验通过后运行一次评测，报告矩阵表会按声明的顺序展示指标列。
+
+```bash
+agore-eval inspect eval.yaml
+agore-eval eval eval.yaml
+agore-eval report latest
+```
+
+`inspect` 通过说明指标名与评分器引用都合法。报告矩阵表的列顺序与 `metrics` 一致，`scorer.<id>` 显示该评分器的平均分，范围 0 到 100。
+
+## 下一步
+
+- 修改评分规则：[如何编写评分器](/zh/docs/user/how-to-guides/benchmarks/write-scorers)
+- 加入主观质量评分：[如何配置 LLM 评审](/zh/docs/user/how-to-guides/benchmarks/llm-judge)
+- 导出报告：[如何运行并分发报告](/zh/docs/user/how-to-guides/operate/run-and-report)

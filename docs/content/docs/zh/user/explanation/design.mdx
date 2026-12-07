@@ -1,0 +1,96 @@
+---
+title: 设计
+description: 从配置拆分、执行路径推导、组合矩阵到双网关与 CI 门禁，说明框架在矛盾处做出的取舍。
+icon: Compass
+---
+
+框架的设计围绕一个核心问题：评测内容与[受测对象（subject under test）](/zh/docs/user/reference/glossary)如何互不牵制。
+
+## 为什么拆成两份配置
+
+评测方法与被评测对象的变化频率不同。题目、判分规则与报告口径由评测设计者维护，受测对象由实验执行者选择。二者写进同一个文件时，更换模型必须复制整份题目，题目修订又会波及所有实验记录。
+
+代价最直接的备选方案是单文件：一份 YAML 同时声明题目、评分器与执行主体。它省去一次引用，却让同一道题在不同实验之间产生多份副本，比较时无法确认两边的判分规则是否一致。
+
+框架把两者拆开，各自成为独立文件。
+
+<ImageZoom
+  src="/docs/diagrams/eval-benchmark.svg"
+  width={868}
+  height={398}
+  alt="Evaluation 与 Benchmark 的分工"
+  caption="Evaluation 声明受测对象，Benchmark 声明评测方法"
+/>
+
+Benchmark 只描述评测方法：题目、[评分器（Scorer）](/zh/docs/user/reference/glossary)与[指标（Metric）](/zh/docs/user/reference/glossary)。Evaluation 只描述受测对象：引用哪些定义、固定哪些[维度（axis）](/zh/docs/user/reference/glossary)、展开哪些维度。同一份 Benchmark 既能用于 Agent 评测，也能用于 Model 评测，不需要任何改动。
+
+## 为什么执行主体由维度推导
+
+Benchmark 不声明执行主体。执行路径完全由 Evaluation 的维度推导：Agent 维度按 driver 走内置循环或命令行 Agent，只有 Model 维度时直接调用模型协议。规则见 [Evaluation 参考](/zh/docs/user/reference/config/evaluation#维度与执行路径)。
+
+让 Benchmark 再声明一次执行主体，会带来两个具体问题：
+
+- 与维度推导的结论冲突时，两处声明可能相互矛盾，加载阶段无法判断以哪一处为准。
+- 一旦 Benchmark 声明受测对象是 Model，这份题目就无法直接用于 Agent 评测。
+
+执行主体交给维度推导后，这类矛盾在结构上不可能出现。代价是 Benchmark 不能针对某类执行主体做特殊优化，题目与判分必须保持主体中立。
+
+## 为什么用组合矩阵
+
+评测的典型需求是比较，而不是单次运行：
+
+- 同一 Agent 在不同模型下的表现。
+- 有无 Skill 的差异。
+- 不同 MCP Server 提供的工具是否改变任务完成率。
+- 多个 Agent 的稳定性。
+
+手工为每组条件复制一份配置，会让实验数量随维度取值相乘而膨胀，且难以保证除变量之外的条件完全一致。框架用 `base` 固定不变量、`matrix` 展开变量。
+
+```mermaid
+flowchart LR
+  B["base 固定不变量<br/>Benchmark、Agent 与判分规则"]
+  M["matrix 展开变量<br/>只放要比较的维度"]
+  C["测评组合<br/>每组只改变一个条件"]
+  R["并排指标<br/>差异归因到变量"]
+  B --> C
+  M --> C
+  C --> R
+```
+
+展开出的每一组条件都是一个[测评组合（Cell）](/zh/docs/user/reference/glossary)。报告按测评组合聚合，比较成为默认视图，不依赖事后手工整理。代价是维度取值必须能互相独立组合，存在依赖关系时只能拆成多次评测。
+
+## 为什么定义收敛为五类
+
+定义实体收敛为 Evaluation、Benchmark、Agent、Model 与 MCP 五种。Skill 直接指向目录，Model 的网关参数内联在 Model 中。
+
+实体数量直接决定引用关系与校验路径的长度。每增加一种独立实体，`definitions` 就多一层映射，`inspect` 就多一组检查项，报告元数据也多一处需要对齐的位置。Prompt 定义文件、独立的网关 Provider 文件与运行时镜像都属于这类可被现有结构吸收的概念，因此不单独立项。
+
+代价是部分复用只能通过文件复制完成，例如两个 Model 共用同一组网关请求头时，需要在两个文件中各写一次。框架选择用更短的引用链换取更少的配置层次。
+
+## 为什么有双网关
+
+黑盒 Agent 不暴露内部实现，框架仍需要可观测性与预算控制。埋点式方案要求 Agent 接入 SDK 或修改运行时，受测对象因此失真，测得的分数无法再代表产品行为。
+
+两个本地回环网关解决这对矛盾：
+
+- LLM Proxy 接管 `cli` Agent 的模型请求，录制请求、响应、工具调用与 token 用量，并实时执行 `max_steps` 与 `max_usd`。
+- MCP Gateway 托管 stdio 与 HTTP MCP Server，统一暴露本地 HTTP 端点，并录制 `tools/call` 与 `tools/result`。
+
+两者都不要求 Agent 修改代码。观测发生在进程边界与协议边界上，内部推理仍不可见。代价是只有经过这两个边界的流量才可被记录，Agent 绕开代理直连上游时，成本与工具调用会从记录中消失。
+
+## 为什么 CI 判定独立于执行
+
+评测执行只记录结果，不因[评测用例（Case）](/zh/docs/user/reference/glossary)失败而改变退出码。是否阻塞合并由 CI 门禁的 policy 决定。
+
+阈值一旦写进 `eval`，评测记录就会带上门禁立场：同一份结果在不同仓库、不同阶段需要不同阈值，执行层无法预知。将两者分开后，评测记录保持客观，流水线阈值属于仓库策略，可以独立演进。代价是需要多一条 `ci gate` 调用，且 policy 与评测配置必须分别维护。
+
+## 能力边界
+
+功能面保持收敛，边界来自上面的取舍：
+
+- 五种定义与四个维度：实体少，引用链短，代价是部分横向复用需要复制文件。
+- 两种 Agent 执行路径：`builtin` 与 `cli`，覆盖自建循环与既有程序，代价是不支持进程内嵌 SDK 的 Agent。
+- 四种 Model 后端：OpenAI、Anthropic、Google 与 mock，覆盖主流协议，代价是冷门协议需要外部网关转换。
+- 两个本地网关：LLM Proxy 与 MCP Gateway，提供边界观测，代价是边界之外的流量不可见。
+
+OTLP 导出、人工复核与 Prompt 定义文件不在范围内。框架的职责止于矩阵执行与判分，其余集成留给外部脚本与工作区。

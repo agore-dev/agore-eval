@@ -1,0 +1,41 @@
+---
+title: 用户文档
+description: 按目标进入教程、操作指南、参考与解释，覆盖从安装到分发的完整评测流程。
+icon: BookOpen
+---
+
+import { BookOpen, GraduationCap, Lightbulb, ListChecks } from 'lucide-react';
+
+Agore Eval 用黑盒方式评测 Agent 与 Model 在真实任务中的表现。
+
+<ImageZoom
+  src="/docs/diagrams/workflow.svg"
+  width={848}
+  height={278}
+  alt="一次评测的两个步骤"
+  caption="两份配置，一次执行，一份报告"
+/>
+
+[受测对象（subject under test）](/zh/docs/user/reference/glossary)由 Agent、Model、Skill 与 MCP 四个[维度（axis）](/zh/docs/user/reference/glossary)组合声明。同一个 Benchmark 可以配合任意组合使用，更换受测对象时题目与判分规则保持不变。
+
+四个维度各有分工：
+
+- `agent` 与 `model` 决定由谁执行任务。二者可以同时出现，也可以只声明 Model 直连协议。
+- `skill` 与 `mcp` 为 Agent 增加能力与工具，使用时必须有 Agent 维度。
+
+首次使用从教程开始，安装步骤与第一份报告都在其中。已经明确目标时，按下面的四类文档进入。
+
+<Cards>
+  <Card title="教程" href="/zh/docs/user/tutorials" icon={<GraduationCap />}>
+    从安装到生成第一份报告，一条可重复的路径。
+  </Card>
+  <Card title="操作指南" href="/zh/docs/user/how-to-guides" icon={<ListChecks />}>
+    已明确目标时，直接查阅评测对象、编写 Benchmark 与运行分发的做法。
+  </Card>
+  <Card title="参考" href="/zh/docs/user/reference" icon={<BookOpen />}>
+    每个命令、配置字段与默认值的完整清单。
+  </Card>
+  <Card title="解释" href="/zh/docs/user/explanation" icon={<Lightbulb />}>
+    为什么这样设计，边界在哪里。
+  </Card>
+</Cards>

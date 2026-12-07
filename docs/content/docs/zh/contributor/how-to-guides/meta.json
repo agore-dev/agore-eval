@@ -1,0 +1,9 @@
+{
+  "title": "操作指南",
+  "pages": [
+    "add-driver",
+    "add-scorer",
+    "change-docs",
+    "release"
+  ]
+}

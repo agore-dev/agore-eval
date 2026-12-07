@@ -1,0 +1,19 @@
+---
+title: 参考
+description: 仓库结构、工程命令、测试、产物格式、文档风格与发布规则按页逐项查询。
+icon: BookOpen
+---
+
+贡献者参考只陈述仓库内部事实。需要理解设计取舍时转[解释](/zh/docs/contributor/explanation)，需要按步骤完成任务时转[操作指南](/zh/docs/contributor/how-to-guides)。
+
+| 页面 | 内容 |
+|---|---|
+| [仓库结构](/zh/docs/contributor/reference/repository) | 顶层目录、internal 各包职责、依赖方向与 Summary JSON |
+| [dx 命令](/zh/docs/contributor/reference/dx) | 工程入口、原子子命令与参数 |
+| [测试](/zh/docs/contributor/reference/testing) | 测试分层、网络隔离、常用命令与 CI 各 job 的覆盖范围 |
+| [终端 UI 组件](/zh/docs/contributor/reference/ui-components) | `internal/ui` 的公共组件与使用约定 |
+| [产物与内部格式](/zh/docs/contributor/reference/run-formats) | run 目录、session 记录、workspace 快照与版本锁定文件 |
+| [文档风格指南](/zh/docs/contributor/reference/docs-style) | 语域、结构、事实基线规则与逐页自查清单 |
+| [发布产物](/zh/docs/contributor/reference/release-artifacts) | goreleaser 构建的平台、归档、校验和与签名 |
+
+内部存储布局只出现在本组页面。用户文档只描述工具接口层面的运行 ID、`report latest` 与 `--out` 产物目录。

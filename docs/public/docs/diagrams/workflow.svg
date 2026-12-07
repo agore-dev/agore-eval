@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 848 278" width="848" height="278" font-family='-apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif'>
+<rect x="0" y="0" width="848" height="278" fill="#ffffff"/>
+<rect x="24" y="24" width="300" height="90" rx="12" fill="#a5d8ff" stroke="#1e1e1e" stroke-width="2"/>
+<text font-size="15" fill="#1e1e1e"><tspan x="107" y="63.9">写 Benchmark</tspan><tspan x="107" y="84.9">评测内容与判分规则</tspan></text>
+<rect x="24" y="164" width="300" height="90" rx="12" fill="#b2f2bb" stroke="#1e1e1e" stroke-width="2"/>
+<text font-size="15" fill="#1e1e1e"><tspan x="51" y="203.9">写 Evaluation</tspan><tspan x="51" y="224.9">受测对象（Agent、Model、Skill、MCP）</tspan></text>
+<path d="M 324 69 L 364 69 L 364 114 L 404 114" fill="none" stroke="#495057" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><polygon points="404,114 393,119.5 393,108.5" fill="#495057"/>
+<path d="M 324 209 L 364 209 L 364 144 L 404 144" fill="none" stroke="#495057" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><polygon points="404,144 393,149.5 393,138.5" fill="#495057"/>
+<rect x="404" y="94" width="180" height="90" rx="12" fill="#ffec99" stroke="#1e1e1e" stroke-width="2"/>
+<text font-size="15" fill="#1e1e1e"><tspan x="464" y="144.9">执行评测</tspan></text>
+<path d="M 584 139 L 644 139" fill="none" stroke="#495057" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><polygon points="644,139 633,144.5 633,133.5" fill="#495057"/>
+<rect x="644" y="94" width="180" height="90" rx="12" fill="#e9ecef" stroke="#1e1e1e" stroke-width="2"/>
+<text font-size="15" fill="#1e1e1e"><tspan x="681" y="133.9">报告</tspan><tspan x="681" y="154.9">可复查 · 可导出</tspan></text>
+</svg>

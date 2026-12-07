@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 848 448" width="848" height="448" font-family='-apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif'>
+<rect x="0" y="0" width="848" height="448" fill="#ffffff"/>
+<rect x="24" y="24" width="800" height="300" rx="12" fill="none" stroke="#495057" stroke-width="2" stroke-dasharray="9 6"/>
+<text font-size="15" fill="#495057"><tspan x="364" y="54.15">框架可观察的边界</tspan></text>
+<rect x="324" y="149" width="200" height="80" rx="12" fill="#343a40" stroke="#343a40" stroke-width="2"/>
+<text font-size="17" fill="#ffffff"><tspan x="390" y="183.02">Agent</tspan><tspan x="390" y="206.82">（黑盒）</tspan></text>
+<rect x="54" y="69" width="230" height="60" rx="12" fill="#e9ecef" stroke="#1e1e1e" stroke-width="2"/>
+<text font-size="13" fill="#1e1e1e"><tspan x="79" y="94.78">进程行为</tspan><tspan x="79" y="112.98">退出码 · stdout/stderr · 耗时</tspan></text>
+<rect x="564" y="69" width="230" height="60" rx="12" fill="#e9ecef" stroke="#1e1e1e" stroke-width="2"/>
+<text font-size="13" fill="#1e1e1e"><tspan x="595" y="94.78">LLM Proxy</tspan><tspan x="595" y="112.98">请求 · 工具 · 用量</tspan></text>
+<rect x="54" y="244" width="230" height="60" rx="12" fill="#e9ecef" stroke="#1e1e1e" stroke-width="2"/>
+<text font-size="13" fill="#1e1e1e"><tspan x="117" y="269.78">文件系统</tspan><tspan x="117" y="287.98">工作目录中的文件</tspan></text>
+<rect x="564" y="244" width="230" height="60" rx="12" fill="#e9ecef" stroke="#1e1e1e" stroke-width="2"/>
+<text font-size="13" fill="#1e1e1e"><tspan x="622" y="269.78">MCP Gateway</tspan><tspan x="622" y="287.98">工具 · 结果 · 耗时</tspan></text>
+<path d="M 284 99 L 336 164" fill="none" stroke="#495057" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><polygon points="336,164 324.83,158.85 333.42,151.97" fill="#495057"/><polygon points="284,99 295.17,104.15 286.58,111.03" fill="#495057"/>
+<path d="M 564 99 L 512 164" fill="none" stroke="#495057" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><polygon points="512,164 514.58,151.97 523.17,158.85" fill="#495057"/><polygon points="564,99 561.42,111.03 552.83,104.15" fill="#495057"/>
+<path d="M 284 274 L 336 212" fill="none" stroke="#495057" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><polygon points="336,212 333.15,223.96 324.72,216.89" fill="#495057"/><polygon points="284,274 286.85,262.04 295.28,269.11" fill="#495057"/>
+<path d="M 564 274 L 512 212" fill="none" stroke="#495057" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><polygon points="512,212 523.28,216.89 514.85,223.96" fill="#495057"/><polygon points="564,274 552.72,269.11 561.15,262.04" fill="#495057"/>
+<rect x="224" y="369" width="400" height="55" rx="12" fill="#ffe3e3" stroke="#e03131" stroke-width="2" stroke-dasharray="9 6"/>
+<text font-size="13" fill="#1e1e1e"><tspan x="291" y="400.78">不可观察：内部推理 · 未上报的 token 与成本</tspan></text>
+</svg>
