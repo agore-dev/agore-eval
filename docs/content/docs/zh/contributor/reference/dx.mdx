@@ -50,7 +50,7 @@ icon: Terminal
 | 命令 | 行为 |
 |---|---|
 | `./dx demo` | 用 vhs 录制 `demo/demo.gif` 并同步到 `docs/public/demo.gif`。需要 vhs、ffmpeg、ttyd 与 `DEEPSEEK_API_KEY`，运行 tinyMMLU 3 题 smoke。 |
-| `./dx docs-snapshots` | 录制文档终端快照，把 `demo/docs/*.tape` 的输出写到 `docs/public/docs/terminal/`。需要 vhs、ffmpeg 与 ttyd。`tiny-eval` 与 `smoke-eval` 另需 `DEEPSEEK_API_KEY`，密钥缺失时跳过并提示补录。 |
+| `./dx docs-snapshots` | 录制文档终端快照：先用 `demo/docs/split.py` 把主磁带 `demo/docs/workflow.tape` 按 `# @segment` 标记切成每个命令一段（workflow-init/inspect/eval/report），再渲染 `tiny-*`/`smoke-*` 磁带，输出到 `docs/public/docs/terminal/`。需要 vhs、ffmpeg 与 ttyd。`tiny-eval` 与 `smoke-eval` 另需 `DEEPSEEK_API_KEY`，密钥缺失时跳过并提示补录。 |
 
 快照脚本按 tape 名准备目录：`first-init` 在空目录执行，其余 `first-*` 在已 `init` 的目录执行，`tiny-*` 与 `smoke-*` 在 tinyMMLU 示例副本中执行。
 

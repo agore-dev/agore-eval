@@ -1,0 +1,74 @@
+# demo/docs/workflow.tape — the full zero-key workflow end to end:
+# init → inspect → eval → report (mock model, no API key).
+#
+# This is the MASTER tape. demo/docs/split.py cuts it into one recording per
+# command (workflow-init, workflow-inspect, …) at the `# @segment <name>`
+# markers; each generated tape re-runs the previous commands hidden, so every
+# clip starts at a clean `$ ` prompt with the workspace in the right state.
+# The first-eval tutorial embeds the per-command clips. The tape is
+# self-contained: the hidden section builds a deterministic /tmp workspace,
+# so it renders from the repository root with no external directory
+# preparation (unlike the tiny-*/smoke-* tapes, which need the tinyMMLU
+# example copied in by ./dx docs-snapshots).
+#
+# Render all segments from the repository root:
+#
+#   ./dx build   # produces bin/agore-eval
+#   python3 demo/docs/split.py demo/docs/workflow.tape \
+#       --out docs/public/docs/terminal/workflow --render
+#
+# (./dx docs-snapshots does exactly this, plus the tiny-*/smoke-* tapes.)
+# Rendering the master by hand (vhs demo/docs/workflow.tape) produces
+# workflow-full.gif — the whole flow in one take.
+#
+# Note: with vhs 0.12 + ffmpeg 9, named themes trigger the fillborders
+# empty-color bug; this uses an inline palette (same as demo.tape).
+
+Output "docs/public/docs/terminal/workflow-full.gif"
+
+Set FontSize 14
+Set Width 860
+Set Height 620
+Set Theme { "background": "#16161e", "foreground": "#c0caf5", "black": "#15161e", "red": "#f7768e", "green": "#9ece6a", "yellow": "#e0af68", "blue": "#7aa2f7", "magenta": "#bb9af7", "cyan": "#7dcfff", "white": "#a9b1d6", "brightBlack": "#414868", "brightRed": "#f7768e", "brightGreen": "#9ece6a", "brightYellow": "#e0af68", "brightBlue": "#7aa2f7", "brightMagenta": "#bb9af7", "brightCyan": "#7dcfff", "brightWhite": "#c0caf5" }
+Set WindowBar Colorful
+Set Padding 20
+Set Shell bash
+Set TypingSpeed 18ms
+
+# --- Hidden setup -----------------------------------------------------------
+# Deterministic temp workspace, wiped first so re-renders start clean.
+# `init` is a visible segment here, so setup stops at an empty directory.
+
+Hide
+Type `export PATH="$PWD/bin:$PATH"` Enter
+Type "rm -rf /tmp/agore-eval-vhs-workflow && mkdir -p /tmp/agore-eval-vhs-workflow" Enter
+Type "cd /tmp/agore-eval-vhs-workflow" Enter
+Type "export PS1='$ '" Enter
+Type "clear" Enter
+Show
+
+# --- The workflow -------------------------------------------------------------
+# One `# @segment <name>` marker per command; split.py cuts here.
+
+# @segment init
+Type "agore-eval init" Enter
+Sleep 2500ms
+
+# @segment inspect
+Type "agore-eval inspect eval.yaml" Enter
+Sleep 3s
+
+# @segment eval
+Type "agore-eval eval eval.yaml" Enter
+# The completed TUI stays on screen; press q to exit and print the stdout
+# final summary (the tutorial quotes this summary).
+Sleep 8s
+Type "q"
+Sleep 2500ms
+
+# @segment report
+Type "agore-eval report latest" Enter
+# report latest opens the report TUI on the Explorer view; q exits.
+Sleep 3s
+Type "q"
+Sleep 1500ms

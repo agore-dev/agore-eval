@@ -8,6 +8,8 @@
 
 ### Changed
 
+- 文档终端快照改为一次录全再按命令切分：新增自包含主磁带 `demo/docs/workflow.tape`（init → inspect → eval → report，mock 模型零 Key），`demo/docs/split.py` 按 `# @segment` 标记切成每个命令一段，各片段离屏重跑前置命令后从干净提示符开录。教程 `first-eval` 的每个命令步骤嵌入对应片段，「回看历史报告」一节的静态截图替换为 `report latest` 实录。原 `first-*` 三盘磁带退役。录制产物按消费场景只保留 GIF，不再冗余存储未引用的 MP4。
+
 - 文档站根路径的 Cloudflare Pages `_redirects` 默认跳转改为 `/en`，非 Cloudflare 环境的 meta refresh 兜底页同步指向英文版。
 
 - 用户文档与贡献者文档按 Diátaxis 四象限整体重写：教程补齐每步的观察锚点，操作指南改为目标驱动的编号步骤，参考页字段表统一为「字段 / 类型与取值 / 必填与默认值 / 说明与约束」，解释页围绕设计矛盾展开论证。

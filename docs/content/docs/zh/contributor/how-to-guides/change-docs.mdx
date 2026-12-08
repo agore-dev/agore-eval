@@ -53,7 +53,7 @@ icon: FileText
 ./dx docs-snapshots
 ```
 
-脚本读取 `demo/docs/*.tape`，把 GIF 写到 `docs/public/docs/terminal/`。依赖 `ffmpeg` 与 `ttyd`。`tiny-eval` 与 `smoke-eval` 需要 `DEEPSEEK_API_KEY`，密钥缺失时脚本跳过这两项并提示补录。
+脚本先用 `demo/docs/split.py` 把主磁带 `demo/docs/workflow.tape` 按 `# @segment` 标记切成每个命令一段（workflow-init/inspect/eval/report，各片段离屏重跑前置命令，从干净提示符开始录制），再渲染 `tiny-*`/`smoke-*` 磁带，把 GIF 写到 `docs/public/docs/terminal/`。依赖 `ffmpeg` 与 `ttyd`。`tiny-eval` 与 `smoke-eval` 需要 `DEEPSEEK_API_KEY`，密钥缺失时脚本跳过这两项并提示补录。
 
 录制不可得时，终端窗口只保留省略号，不预写输出内容：
 
