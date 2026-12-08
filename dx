@@ -148,8 +148,10 @@ cmd_demo() {
 # ---------- Documentation snapshots ----------
 
 # docs-snapshots: record the tutorials' terminal output as real vhs snapshots (docs/public/docs/terminal/*.gif).
-# Each tape runs in a prepared directory: first-* in a freshly initialized dir, tiny-*/smoke-* in a copy of the tinyMMLU example.
-# tiny-eval and smoke-eval need a real model (DEEPSEEK_API_KEY); without a key they are skipped with a reminder.
+# workflow.tape is the self-contained master tape of the zero-key flow; split.py cuts it into one
+# clip per command (workflow-init/inspect/eval/report) and renders them from the repository root.
+# tiny-*/smoke-* tapes run in a copy of the tinyMMLU example; tiny-eval and smoke-eval need a real
+# model (DEEPSEEK_API_KEY); without a key they are skipped with a reminder.
 cmd_snapshots() {
   for dep in ffmpeg ttyd; do
     if ! need "$dep"; then
@@ -162,14 +164,16 @@ cmd_snapshots() {
   out=docs/public/docs/terminal
   tmp=$(mktemp -d)
   trap "rm -rf '$tmp'" EXIT
-  mkdir -p "$out" "$tmp/first-fresh" "$tmp/first" "$tmp/tiny"
-  (cd "$tmp/first" && "$root/bin/agore-eval" init >/dev/null)
+  mkdir -p "$out" "$tmp/tiny"
   cp -R "$root/examples/tiny-mmlu/." "$tmp/tiny/"
+  if [ -f "$root/demo/docs/workflow.tape" ]; then
+    echo "dx: recording workflow segments from demo/docs/workflow.tape" >&2
+    (cd "$root" && PATH="$root/bin:$PATH" python3 demo/docs/split.py demo/docs/workflow.tape --out "$out/workflow" --render)
+  fi
   for t in "$root"/demo/docs/*.tape; do
     base=$(basename "$t" .tape)
     case "$base" in
-      first-init) d="$tmp/first-fresh" ;;
-      first-*) d="$tmp/first" ;;
+      workflow) continue ;; # rendered via split.py above
       tiny-*|smoke-*) d="$tmp/tiny" ;;
       *) d="$tmp" ;;
     esac

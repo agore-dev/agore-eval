@@ -31,9 +31,9 @@ agore-eval init
 ```
 
 <ImageZoom
-  src="/docs/terminal/first-init.gif"
-  width={760}
-  height={280}
+  src="/docs/terminal/workflow-init.gif"
+  width={860}
+  height={620}
   alt="agore-eval init 的实际输出"
   caption="init 的实际输出：生成四个文件并打印后续步骤"
 />
@@ -161,9 +161,9 @@ agore-eval inspect eval.yaml
 `inspect` 只读取配置，不运行 Agent。输出列出 Benchmark、维度、组合数与[评测用例（Case）](/zh/docs/user/reference/glossary)数，并完成模型解析。
 
 <ImageZoom
-  src="/docs/terminal/first-inspect.gif"
-  width={760}
-  height={380}
+  src="/docs/terminal/workflow-inspect.gif"
+  width={860}
+  height={620}
   alt="agore-eval inspect 的实际输出"
   caption="inspect 的实际输出：属性表与展开后的组合"
 />
@@ -205,7 +205,7 @@ agore-eval eval eval.yaml
 - 底部状态行为 `1 passed`，没有 `failed` 或 `error`。
 
 <ImageZoom
-  src="/docs/terminal/first-eval.gif"
+  src="/docs/terminal/workflow-eval.gif"
   width={860}
   height={620}
   alt="agore-eval eval 的实际运行录屏"
@@ -229,11 +229,11 @@ agore-eval report latest
 `report latest` 引用最近一次运行，也可以换成具体的运行 ID 或产物目录。这次进入 TUI 时默认直接定位在 `Explorer` 结果明细视图，方便立刻开始排查与筛选，而不是先看总览。
 
 <ImageZoom
-  src="/docs/tui-explorer.png"
-  width={1150}
-  height={680}
-  alt="Agore Eval Explorer 视图"
-  caption="Explorer：结果明细与维度列，report latest 默认停留在此视图"
+  src="/docs/terminal/workflow-report.gif"
+  width={860}
+  height={620}
+  alt="agore-eval report latest 的实际运行录屏"
+  caption="report latest 的实际运行：默认进入 Explorer 结果明细视图，按 q 退出"
 />
 
 需要把报告交给他人时，用 `-o` 写出文件：
