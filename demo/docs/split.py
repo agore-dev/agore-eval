@@ -60,15 +60,17 @@ def parse_tape(lines):
     return settings, setup, segments
 
 
-def emit(out_prefix, gen_dir, settings, setup, segments):
+def emit(out_prefix, gen_dir, settings, setup, segments, mp4=False):
     gen_dir.mkdir(parents=True, exist_ok=True)
     written = []
     for i, (name, body) in enumerate(segments):
         prior = [line for _, prior_body in segments[:i] for line in prior_body]
+        outputs = [f'Output "{out_prefix}-{name}.gif"'] + (
+            [f'Output "{out_prefix}-{name}.mp4"'] if mp4 else []
+        )
         tape = [
             *settings,
-            f'Output "{out_prefix}-{name}.gif"',
-            f'Output "{out_prefix}-{name}.mp4"',
+            *outputs,
             "",
             "Hide",
             *setup,
@@ -100,12 +102,17 @@ def main():
         help="where to write generated tapes (default: <tape dir>/.generated)",
     )
     ap.add_argument("--render", action="store_true", help="run vhs on each segment")
+    ap.add_argument(
+        "--mp4",
+        action="store_true",
+        help="also emit MP4 twins (only for demos embedded as landing-page <video>)",
+    )
     args = ap.parse_args()
 
     lines = args.tape.read_text(encoding="utf-8").splitlines()
     settings, setup, segments = parse_tape(lines)
     gen_dir = args.gen_dir or args.tape.parent / ".generated"
-    written = emit(args.out, gen_dir, settings, setup, segments)
+    written = emit(args.out, gen_dir, settings, setup, segments, mp4=args.mp4)
     names = ", ".join(name for name, _ in segments)
     print(f"split.py: {args.tape} -> {len(written)} segment tapes ({names}) in {gen_dir}")
 
