@@ -3,10 +3,14 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "build": "next build && node scripts/check-static-assets.mjs && node scripts/check-doc-assets.mjs",
+    "build": "next build && node scripts/postbuild-markdown.mjs && node scripts/check-static-assets.mjs && node scripts/check-doc-assets.mjs",
     "dev": "next dev",
     "preview": "npx --yes serve out",
-    "types:check": "next typegen && tsc --noEmit"
+    "types:check": "next typegen && tsc --noEmit",
+    "typecheck": "next typegen && tsc --noEmit",
+    "verify": "node scripts/verify-site.mjs",
+    "registry:check": "node scripts/registry-check.mjs --lock registry.lock.json --root .",
+    "registry:install": "node scripts/registry-install.mjs --lock registry.lock.json --root ."
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
@@ -30,6 +34,7 @@
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.5",
+    "@types/mdast": "^4.0.4",
     "@types/mdx": "^2.0.14",
     "@types/node": "^26.6.6",
     "@types/react": "^19.3.0",
@@ -38,5 +43,6 @@
     "shadcn": "^4.23.0",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.0.2"
-  }
+  },
+  "packageManager": "pnpm@10.32.1"
 }

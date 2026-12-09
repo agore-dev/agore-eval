@@ -1,0 +1,160 @@
+/*! Agore tokens v2 — immutable static CSS. Do not edit a vendored copy. */
+
+/* Core semantic tokens for the Agore hub palette.
+ *
+ * Kept separate from `app/global.css` so the same values can be published as
+ * the immutable `/tokens/v2.css` artifact. Everything here is a consumer-owned
+ * core token; the registry only ships `--agore-*` namespaced defaults. */
+
+:root {
+  --background: #fbfcff;
+  --foreground: #152d4f;
+  --card: #ffffff;
+  --card-foreground: #152d4f;
+  --popover: #ffffff;
+  --popover-foreground: #152d4f;
+  --primary: #152d4f;
+  --primary-foreground: #fbfcff;
+  --secondary: #eef2f8;
+  --secondary-foreground: #152d4f;
+  --muted: #f1f4f9;
+  --muted-foreground: #5c7191;
+  --accent: #e7fbf3;
+  --accent-foreground: #0b3d2c;
+  --destructive: #c43d4b;
+  --destructive-foreground: #ffffff;
+  --border: #e2eaf4;
+  --input: #dbe5f2;
+  --ring: #8a8ff0;
+  --radius: 0.75rem;
+
+  --chart-1: #68e0b4;
+  --chart-2: #8a8ff0;
+  --chart-3: #1677ff;
+  --chart-4: #4cc3ff;
+  --chart-5: #f2b36b;
+
+  --sidebar: #f4f7fc;
+  --sidebar-foreground: #334a6b;
+  --sidebar-primary: #152d4f;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #e7fbf3;
+  --sidebar-accent-foreground: #0b3d2c;
+  --sidebar-border: #e2eaf4;
+  --sidebar-ring: #8a8ff0;
+}
+
+.dark {
+  --background: #0b1017;
+  --foreground: #eef3fa;
+  --card: #111925;
+  --card-foreground: #eef3fa;
+  --popover: #111925;
+  --popover-foreground: #eef3fa;
+  --primary: #68e0b4;
+  --primary-foreground: #06251a;
+  --secondary: #1a2534;
+  --secondary-foreground: #eef3fa;
+  --muted: #151f2c;
+  --muted-foreground: #9cafc7;
+  --accent: #16342c;
+  --accent-foreground: #d6fff0;
+  --destructive: #e45b69;
+  --destructive-foreground: #1a0509;
+  --border: #223047;
+  --input: #2a3b55;
+  --ring: #8a8ff0;
+
+  --chart-1: #68e0b4;
+  --chart-2: #8a8ff0;
+  --chart-3: #4da3ff;
+  --chart-4: #4cc3ff;
+  --chart-5: #f2b36b;
+
+  --sidebar: #0d141e;
+  --sidebar-foreground: #c4d2e6;
+  --sidebar-primary: #68e0b4;
+  --sidebar-primary-foreground: #06251a;
+  --sidebar-accent: #16232f;
+  --sidebar-accent-foreground: #d6fff0;
+  --sidebar-border: #1d2a3c;
+  --sidebar-ring: #8a8ff0;
+}
+
+/* Agore brand kit — source of truth for every Agore site.
+ * Vendor this file (and typography.css) into each project; override the
+ * project accent locally. Do not edit vendored copies: changes land here
+ * first and are re-vendored.
+ *
+ * Accent assignment:
+ *   agore hub    — mint + periwinkle (both)
+ *   agore-skill  — mint      #68e0b4
+ *   agore-eval   — periwinkle #8a8ff0
+ */
+
+:root {
+  --brand-ink: #152d4f;
+  --brand-sand: #fbfcff;
+  --brand-mint: #68e0b4;
+  --brand-periwinkle: #8a8ff0;
+  --brand-gray: #7187a7;
+  --brand-night: #0b1017;
+  --brand-mint-soft: #e7fbf3;
+  --brand-periwinkle-soft: #eef0ff;
+
+  /* Accent-safe variants for light surfaces (pass contrast on white) */
+  --brand-mint-ink: #0b6b4b;
+  --brand-periwinkle-ink: #5146b8;
+
+  /* Typography: serif bold headings (宋体加粗), sans body (黑体),
+   * monospace code. Headings use Noto Serif for Latin and Noto Serif SC
+   * for CJK (same design family); body text is Inter-first for both
+   * languages, with CJK falling back to system heihei fonts.
+   * Noto Serif faces are shipped as webfonts because serif CJK is not
+   * reliably available on every platform. */
+  --brand-font-display:
+    'Noto Serif', 'Noto Serif SC', 'Songti SC', 'STSong', 'SimSun', Georgia,
+    'Times New Roman', serif;
+  --brand-font-sans:
+    'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI',
+    'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC',
+    sans-serif;
+  --brand-font-mono:
+    'JetBrains Mono Variable', ui-monospace, SFMono-Regular, Menlo,
+    'PingFang SC', 'Microsoft YaHei', monospace;
+}
+
+/* Namespaced defaults. Core tokens above remain owned by the consumer. */
+:root {
+  --agore-mint: #68e0b4;
+  --agore-mint-ink: #0b6b4b;
+  --agore-mint-foreground: #06251a;
+  --agore-periwinkle: #8a8ff0;
+  --agore-periwinkle-ink: #5146b8;
+  --agore-ink: #152d4f;
+  --agore-surface: #fbfcff;
+  --agore-primary-soft: #e7fbf3;
+}
+
+.dark {
+  --agore-surface: #0b1017;
+  --agore-primary-soft: #16342c;
+}
+
+/* Agore brand kit typography — vendored into each project together with
+ * tokens.css. Headings use the serif display face in bold (英文 Noto
+ * Serif，中文宋体加粗); body text stays on the Inter-first sans stack
+ * (黑体). Fumadocs prose headings are covered by the bare element
+ * selectors. */
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  font-family: var(--brand-font-display);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}

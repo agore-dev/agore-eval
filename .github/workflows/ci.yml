@@ -20,8 +20,6 @@ jobs:
       - run: ./dx vet
       - run: ./dx test -race ./...
       - run: ./dx build
-      - run: ./dx docs-types
-      - run: ./dx docs-build
 
   examples:
     runs-on: ubuntu-latest
@@ -72,3 +70,30 @@ jobs:
           test -n "$sess"
           grep -q '"type":"tool.call"' "$sess"
           grep -q '"gen_ai.tool.name":"list_dir"' "$sess"
+
+  docs:
+    name: Docs site
+    runs-on: ubuntu-latest
+    env:
+      # Keep this in sync with docs/.nvmrc and the Cloudflare Pages project's
+      # NODE_VERSION, so CI and production build on the same Node major.
+      NODE_VERSION: '24'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          lfs: true
+          persist-credentials: false
+      - uses: jdx/mise-action@c37c93293d6b742fc901e1406b8f764f6fb19dac # v2.4.4
+      - name: Show toolchain
+        run: node --version && pnpm --version
+      - run: ./dx docs-types
+      - run: ./dx docs-build
+      - name: Full-site check
+        # Every sitemap URL, every `{url}.md`, canonical uniqueness,
+        # en/zh/x-default hreflang and every internal link.
+        run: node docs/scripts/verify-site.mjs
+      - name: Registry drift
+        # Compares the installed agore-mark/footer/header and the vendored
+        # /tokens/v2.css against registry.lock.json and the published v2
+        # channel. Fails when a file is edited locally or upstream moves.
+        run: node docs/scripts/registry-check.mjs --lock docs/registry.lock.json --root docs

@@ -3,8 +3,7 @@
 @import 'fumadocs-ui/css/preset.css';
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
-@import '../brand/tokens.css';
-@import '../brand/typography.css';
+@import '../brand/agore-tokens-v2.css';
 
 @custom-variant dark (&:is(.dark *));
 
@@ -121,6 +120,11 @@ html > body[data-scroll-locked] {
     transform: translateZ(0) rotate(360deg);
     }
   }
+  --color-agore-primary-soft: var(--agore-primary-soft);
+  --color-agore-surface: var(--agore-surface);
+  --color-agore-ink: var(--agore-ink);
+  --color-agore-periwinkle: var(--agore-periwinkle);
+  --color-agore-mint: var(--agore-mint);
 }
 
 :root {
@@ -237,4 +241,27 @@ html > body[data-scroll-locked] {
   --accent-foreground: #e0e2ff;
   --sidebar-primary: var(--brand-periwinkle);
   --sidebar-ring: var(--brand-periwinkle);
+}
+
+/* Shared shell utilities used by registry v2 components (`agore-header`).
+   Layout belongs to the consuming site, so these stay here, not in the
+   registry. */
+@layer components {
+  .container-page {
+    width: 100%;
+    max-width: 1240px;
+    margin-inline: auto;
+    padding-inline: 1.25rem;
+  }
+
+  @media (min-width: 768px) {
+    .container-page {
+      padding-inline: 2rem;
+    }
+  }
+
+  .sticky-nav {
+    backdrop-filter: blur(14px) saturate(1.4);
+    background: color-mix(in oklab, var(--background) 78%, transparent);
+  }
 }

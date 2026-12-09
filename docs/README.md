@@ -15,26 +15,28 @@ The documentation site for [Agore Eval](../README.md).
 From the repo root, prefer the unified `dx` entry (`./dx docs-dev`, `./dx docs-build`, `./dx docs-types`) — tasks are defined in `mise.toml`. The npm commands below remain valid inside `docs/`.
 
 ```bash
-npm install
-npm run dev
+pnpm install
+pnpm dev
 ```
 
-Open `http://localhost:3000`. `/zh` is Chinese; `/en` is English.
+Open `http://localhost:3000`. `/zh` is Chinese; `/en` is English; `/`
+redirects to `/en`.
 
 ## Build
 
-The site is a static export (`output: 'export'`), not a Node.js server. `npm run build` writes the complete site to `out/`, checks that directory for Git LFS pointer files, and verifies that every `/docs/` static asset referenced by the content exists in `public/` and `out/` and is not shadowed by a `_redirects` rule.
+The site is a static export (`output: 'export'`), not a Node.js server. `pnpm build` writes the complete site to `out/`, checks that directory for Git LFS pointer files, and verifies that every `/docs/` static asset referenced by the content exists in `public/` and `out/` and is not shadowed by a `_redirects` rule.
 
 ```bash
-npm run build
-npm run preview
+pnpm build
+pnpm preview
+pnpm verify   # full-site check against out/
 ```
 
-`npm run preview` serves `out/` with `npx serve`. `/` redirects to `/zh`; page URLs use `/zh/...` and `/en/...`. Search is static: the build writes `out/api/search.json`, and the browser downloads it and queries the index locally.
+`pnpm preview` serves `out/` with `npx serve`. `/` redirects to `/en`; page URLs use `/zh/...` and `/en/...`. Search is static: the build writes `out/api/search.json`, and the browser downloads it and queries the index locally.
 
-Cloudflare Pages settings: root directory `docs`, build command `npm ci && npm run build`, build output directory `out`. `public/_redirects` handles the `/` redirect, legacy unprefixed `/docs` URLs, and the `/zh/docs` entry; `public/index.html` is the equivalent redirect for static servers that do not read `_redirects`. Set `NEXT_PUBLIC_SITE_URL` to the production origin when using a custom domain; absolute OG metadata defaults to `https://agore-eval.pages.dev`.
+Cloudflare Pages settings: root directory `docs`, build command `pnpm install --frozen-lockfile && pnpm build`, build output directory `out`, production branch `main`, `NODE_VERSION=24` (also pinned in `docs/.nvmrc`) and `PNPM_VERSION=10.32.1`. `public/_redirects` handles the `/` redirect, legacy unprefixed `/docs` URLs, and the `/zh/docs` entry; `public/index.html` is the equivalent redirect for static servers that do not read `_redirects`. `metadataBase` and `siteUrl` read `NEXT_PUBLIC_SITE_URL` and default to `https://eval.agore.dev`.
 
-Pages installs dependencies with npm because `package-lock.json` is the only lockfile, so the build command must not depend on a pnpm-managed store. A `pnpm build` command still works after that install: it runs `next` from the local `node_modules/.bin`, which `npm ci` populated. Moving to a pnpm lockfile would require changing the install command as well.
+pnpm is the only package manager: `pnpm-lock.yaml` is the lockfile and `package-lock.json` has been removed, so Pages installs with pnpm.
 
 The build checks `out/` for Git LFS pointer files and warns when image assets were checked out without LFS. Set `STATIC_EXPORT_STRICT=1` to turn that warning into a build failure.
 
@@ -57,7 +59,44 @@ content/docs/zh/
 
 The structure follows Diátaxis: tutorials, how-to guides, reference, explanation. Keep each type in its own directory; do not mix procedure into reference or theory into tutorials.
 
-Chinese is the default locale and hides the `/zh` prefix. English pages fall back to Chinese until translated.
+Chinese is the default locale, but every URL carries an explicit prefix (`/zh/...`, `/en/...`). English pages fall back to Chinese until translated.
+
+## Shared UI registry (v2)
+
+The header, footer and brand mark come from the Agore shadcn registry; the
+tokens come from its published CSS artifact. The registry copies source into
+this repository, so the lock and CI are the only version control.
+
+| Item           | v2 URL                                     | Local file                     |
+| -------------- | ------------------------------------------ | ------------------------------ |
+| `agore-header` | `https://agore.dev/r/v2/agore-header.json` | `components/agore-header.tsx`  |
+| `agore-footer` | `https://agore.dev/r/v2/agore-footer.json` | `components/agore-footer.tsx`  |
+| `agore-mark`   | `https://agore.dev/r/v2/agore-mark.json`   | `components/ui/agore-mark.tsx` |
+| tokens         | `https://agore.dev/tokens/v2.css`          | `brand/agore-tokens-v2.css`    |
+
+`components/site-header.tsx` binds the props-driven header to this site: nav
+items, the GitHub link, and the Fumadocs language and theme controls.
+
+`registry.lock.json` records item URLs, every installed file's SHA-256 and the
+token CSS hash. `scripts/registry-install.mjs` and
+`scripts/registry-check.mjs` are vendored from `agore.dev` and never contact
+`ui.shadcn.com`:
+
+```bash
+pnpm registry:install   # rewrite files from the locked URLs
+pnpm registry:check     # CI: upstream, lock and local must agree
+```
+
+`brand/agore-tokens-v2.css` is imported first in `app/globals.css`. It ships
+the `--agore-*` namespace plus the hub's core palette; the site's own `:root`
+and `.dark` rules follow the import, so core tokens stay owned by this site.
+`--primary` resolves to `var(--brand-periwinkle-ink)` (#5146b8).
+
+`app/sitemap.ts` and `app/robots.ts` are static metadata routes driven by the
+source loader. Docs pages and both landing pages carry canonical plus
+`en`/`zh`/`x-default` hreflang. `scripts/verify-site.mjs` checks every sitemap
+URL, its `.md` twin (`/zh/docs/.../page.md`), canonical uniqueness, hreflang and
+every internal link, against `out/` or `--base https://eval.agore.dev`.
 
 ## Add a page
 

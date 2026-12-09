@@ -195,16 +195,16 @@ cmd_snapshots() {
 # ---------- Docs site ----------
 
 ensure_docs_deps() {
-  if [ ! -e node_modules/.package-lock.json ] || [ package-lock.json -nt node_modules/.package-lock.json ]; then
-    echo "dx: npm ci (dependencies missing or package-lock.json changed)" >&2
-    npm ci
+  if [ ! -e node_modules/.modules.yaml ] || [ pnpm-lock.yaml -nt node_modules/.modules.yaml ]; then
+    echo "dx: pnpm install --frozen-lockfile (dependencies missing or pnpm-lock.yaml changed)" >&2
+    pnpm install --frozen-lockfile
   fi
 }
 
-cmd_docs_install() { (cd docs && npm ci); }
-cmd_docs_dev()     { (cd docs && ensure_docs_deps && npm run dev); }
-cmd_docs_build()   { (cd docs && ensure_docs_deps && npm run build); }
-cmd_docs_types()   { (cd docs && ensure_docs_deps && npm run types:check); }
+cmd_docs_install() { (cd docs && pnpm install --frozen-lockfile); }
+cmd_docs_dev()     { (cd docs && ensure_docs_deps && pnpm run dev); }
+cmd_docs_build()   { (cd docs && ensure_docs_deps && pnpm run build); }
+cmd_docs_types()   { (cd docs && ensure_docs_deps && pnpm run typecheck); }
 
 cmd_diagrams() {
   node docs/scripts/render-diagrams.mjs
@@ -241,7 +241,7 @@ Demo
 
 Docs site
   dx diagrams        render excalidraw diagrams and copy docs/diagrams/animated/*.svg -> docs/public/docs/diagrams/
-  dx docs-install    install dependencies (npm ci)
+  dx docs-install    install dependencies (pnpm install --frozen-lockfile)
   dx docs-dev        dev server at http://localhost:3000
   dx docs-build      production static export (writes docs/out)
   dx docs-types      type check (next typegen + tsc --noEmit)

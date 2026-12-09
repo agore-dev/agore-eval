@@ -1,5 +1,4 @@
-import { HomeLayout } from 'fumadocs-ui/layouts/home';
-import { baseOptions } from '@/lib/layout.shared';
+import { SiteHeader } from '@/components/site-header';
 
 export default async function Layout({
   params,
@@ -8,7 +7,8 @@ export default async function Layout({
   const { lang } = await params;
   return (
     <div className="flex flex-1 flex-col">
-      <HomeLayout {...baseOptions(lang)}>{children}</HomeLayout>
+      <SiteHeader lang={lang} />
+      <div className="flex flex-1 flex-col">{children}</div>
     </div>
   );
 }

@@ -1,0 +1,59 @@
+{
+  "registry": "https://agore.dev/r/v2",
+  "origin": "https://agore.dev",
+  "installedAt": "2026-12-09",
+  "source": "https://agore.dev/r/v2 (registry v2 channel: header, footer, mark and the static /tokens/v2.css artifact)",
+  "tokens": {
+    "url": "https://agore.dev/tokens/v2.css",
+    "sha256": "5068d8e70b78940e06de9cad1af5e19a24aa6b8e8d20520512cb66b9583dd41e",
+    "path": "brand/agore-tokens-v2.css",
+    "note": "Vendored verbatim from /tokens/v2.css and imported first in app/globals.css. It ships the --agore-* namespace plus the hub's core palette; this site's own :root/.dark rules follow the import, so --primary, --background and every other core token stay owned by this site."
+  },
+  "items": [
+    {
+      "name": "agore-mark",
+      "url": "https://agore.dev/r/v2/agore-mark.json",
+      "files": [
+        {
+          "path": "components/ui/agore-mark.tsx",
+          "sha256": "a39d0951e7ddbc4c6f2794b01a6ffc43affd6f81872f5bc5f9246b3a289eeee9"
+        }
+      ]
+    },
+    {
+      "name": "agore-tokens",
+      "url": "https://agore.dev/r/v2/agore-tokens.json",
+      "files": [],
+      "cssVars": [
+        "--agore-mint",
+        "--agore-mint-ink",
+        "--agore-mint-foreground",
+        "--agore-periwinkle",
+        "--agore-periwinkle-ink",
+        "--agore-ink",
+        "--agore-surface",
+        "--agore-primary-soft"
+      ]
+    },
+    {
+      "name": "agore-footer",
+      "url": "https://agore.dev/r/v2/agore-footer.json",
+      "files": [
+        {
+          "path": "components/agore-footer.tsx",
+          "sha256": "33dd48f0cd81ca92240434b4d8027491b6d8daf86cac441a35fe545cc2e9af7f"
+        }
+      ]
+    },
+    {
+      "name": "agore-header",
+      "url": "https://agore.dev/r/v2/agore-header.json",
+      "files": [
+        {
+          "path": "components/agore-header.tsx",
+          "sha256": "ed75534ed2b0f26a5c243afedd2619193f5e466e6ff4b536887752dbad719083"
+        }
+      ]
+    }
+  ]
+}

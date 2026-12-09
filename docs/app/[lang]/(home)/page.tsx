@@ -18,7 +18,32 @@ import { cn } from '@/lib/utils';
 import { FlowAnimation } from '@/components/landing/flow-animation';
 import { BoundaryAnimation } from '@/components/landing/boundary-animation';
 import { LiveTerminal } from '@/components/live-terminal';
-import { BrandLogo } from '@/components/brand-logo';
+import { AgoreFooter } from '@/components/agore-footer';
+import type { Metadata } from 'next';
+
+export async function generateMetadata(props: {
+  params: Promise<{ lang: string }>;
+}): Promise<Metadata> {
+  const { lang } = await props.params;
+  return {
+    title:
+      lang === 'zh'
+        ? 'agore-eval — 无侵入 Agent 评测框架'
+        : 'agore-eval — non-intrusive agent evaluation',
+    description:
+      lang === 'zh'
+        ? '用可复用 Benchmark 把 Agent、Model、Skill 与 MCP 组成矩阵逐格运行，产出可复现、可比较的评测报告。'
+        : 'Run agents, models, skills and MCP servers as a matrix over reusable benchmarks and get reproducible, comparable reports.',
+    alternates: {
+      canonical: `/${lang}`,
+      languages: {
+        en: '/en',
+        zh: '/zh',
+        'x-default': '/en',
+      },
+    },
+  };
+}
 
 export default async function HomePage({ params }: PageProps<'/[lang]'>) {
   const { lang } = await params;
@@ -334,46 +359,44 @@ export default async function HomePage({ params }: PageProps<'/[lang]'>) {
       </section>
 
       {/* Unified simple footer */}
-      <footer className="border-t py-8">
-        <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-6 text-sm text-muted-foreground md:flex-row md:items-center md:justify-between">
-          <div className="flex items-center gap-2.5">
-            <BrandLogo />
-            <span className="text-xs">MIT</span>
-          </div>
-          <nav className="flex flex-wrap items-center gap-5">
-            <Link href={href('/docs/user')} className="hover:text-foreground">
-              {isZh ? '用户文档' : 'User docs'}
-            </Link>
-            <Link href={href('/docs/contributor')} className="hover:text-foreground">
-              {isZh ? '贡献者文档' : 'Contributor docs'}
-            </Link>
-            <a
-              href="https://github.com/agore-dev/agore-eval"
-              target="_blank"
-              rel="noreferrer"
-              className="hover:text-foreground"
-            >
-              GitHub
-            </a>
-            <a
-              href="https://agore.dev"
-              target="_blank"
-              rel="noreferrer"
-              className="hover:text-foreground"
-            >
-              agore.dev
-            </a>
-            <a
-              href="https://skill.agore.dev"
-              target="_blank"
-              rel="noreferrer"
-              className="hover:text-foreground"
-            >
-              agore-skill
-            </a>
-          </nav>
-        </div>
-      </footer>
+      {/* Shared registry footer; every colour comes from this site's tokens. */}
+      <AgoreFooter
+        productName="agore-eval"
+        tagline={
+          isZh
+            ? '无侵入、黑盒的 Agent 评测框架'
+            : 'Non-intrusive, black-box agent evaluation'
+        }
+        note="MIT"
+        columns={[
+          {
+            title: isZh ? '文档' : 'Docs',
+            links: [
+              { label: isZh ? '用户文档' : 'User docs', href: href('/docs/user') },
+              {
+                label: isZh ? '贡献者文档' : 'Contributor docs',
+                href: href('/docs/contributor'),
+              },
+            ],
+          },
+          {
+            title: isZh ? '生态' : 'Ecosystem',
+            links: [
+              {
+                label: 'GitHub',
+                href: 'https://github.com/agore-dev/agore-eval',
+                external: true,
+              },
+              { label: 'agore.dev', href: 'https://agore.dev', external: true },
+              {
+                label: 'agore-skill',
+                href: 'https://skill.agore.dev',
+                external: true,
+              },
+            ],
+          },
+        ]}
+      />
     </main>
   );
 }
