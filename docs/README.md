@@ -29,7 +29,8 @@ The site is a static export (`output: 'export'`), not a Node.js server. `pnpm bu
 ```bash
 pnpm build
 pnpm preview
-pnpm verify   # full-site check against out/
+pnpm verify   # full local check against out/ (no network)
+pnpm verify:live  # 15-URL live sample after a deploy
 ```
 
 `pnpm preview` serves `out/` with `npx serve`. `/` redirects to `/en`; page URLs use `/zh/...` and `/en/...`. Search is static: the build writes `out/api/search.json`, and the browser downloads it and queries the index locally.
@@ -94,9 +95,20 @@ and `.dark` rules follow the import, so core tokens stay owned by this site.
 
 `app/sitemap.ts` and `app/robots.ts` are static metadata routes driven by the
 source loader. Docs pages and both landing pages carry canonical plus
-`en`/`zh`/`x-default` hreflang. `scripts/verify-site.mjs` checks every sitemap
-URL, its `.md` twin (`/zh/docs/.../page.md`), canonical uniqueness, hreflang and
-every internal link, against `out/` or `--base https://eval.agore.dev`.
+`en`/`zh`/`x-default` hreflang. The bare root is left out of the sitemap on
+purpose: it redirects to `/en`, and a sitemap must only list URLs that answer
+200.
+
+`scripts/verify-site.mjs` has three modes:
+
+- **local full** (default, the merge gate): every sitemap URL, its `.md` twin
+  (`/zh/docs/.../page.md`), canonical uniqueness, hreflang, every internal link
+  and every `llms.txt` link, read from `out/` with no network;
+- **live sample** (`--base https://eval.agore.dev`): 15 fixed URLs, two at a
+  time, 8s timeout, one retry — the only check that runs after a deploy;
+- **live full** (`--base ... --full`): the whole site with an explicit
+  `agore-health/1.0` User-Agent, kept for the hub's weekly health workflow and
+  never used as a deploy gate.
 
 ## Add a page
 
