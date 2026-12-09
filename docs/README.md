@@ -29,8 +29,7 @@ The site is a static export (`output: 'export'`), not a Node.js server. `pnpm bu
 ```bash
 pnpm build
 pnpm preview
-pnpm verify   # full local check against out/ (no network)
-pnpm verify:live  # 15-URL live sample after a deploy
+pnpm verify   # full local check against out/ (no network; the only gate)
 ```
 
 `pnpm preview` serves `out/` with `npx serve`. `/` redirects to `/en`; page URLs use `/zh/...` and `/en/...`. Search is static: the build writes `out/api/search.json`, and the browser downloads it and queries the index locally.
@@ -99,16 +98,14 @@ source loader. Docs pages and both landing pages carry canonical plus
 purpose: it redirects to `/en`, and a sitemap must only list URLs that answer
 200.
 
-`scripts/verify-site.mjs` has three modes:
-
-- **local full** (default, the merge gate): every sitemap URL, its `.md` twin
-  (`/zh/docs/.../page.md`), canonical uniqueness, hreflang, every internal link
-  and every `llms.txt` link, read from `out/` with no network;
-- **live sample** (`--base https://eval.agore.dev`): 15 fixed URLs, two at a
-  time, 8s timeout, one retry — the only check that runs after a deploy;
-- **live full** (`--base ... --full`): the whole site with an explicit
-  `agore-health/1.0` User-Agent, kept for the hub's weekly health workflow and
-  never used as a deploy gate.
+`scripts/verify-site.mjs` is the merge gate and runs only against `out/`,
+with no network: every sitemap URL, its `.md` twin (`/zh/docs/.../page.md`),
+canonical uniqueness, hreflang, every internal link and every `llms.txt` link.
+There is no live sampling mode; live coverage belongs to the hub's scheduled
+health workflow, which asserts language roots, sitemap sizes, sampled `.md`
+responses, registry endpoints and a full crawl of all three sites. The
+script's `--full` mode (explicit `agore-health/1.0` User-Agent, concurrency 2)
+exists only as that health crawl and is never a deploy or merge gate.
 
 ## Add a page
 

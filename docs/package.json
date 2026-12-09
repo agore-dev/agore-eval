@@ -10,8 +10,7 @@
     "typecheck": "next typegen && tsc --noEmit",
     "verify": "node scripts/verify-site.mjs",
     "registry:check": "node scripts/registry-check.mjs --lock registry.lock.json --root .",
-    "registry:install": "node scripts/registry-install.mjs --lock registry.lock.json --root .",
-    "verify:live": "node scripts/verify-site.mjs --base https://eval.agore.dev"
+    "registry:install": "node scripts/registry-install.mjs --lock registry.lock.json --root ."
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

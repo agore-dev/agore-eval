@@ -2,16 +2,12 @@
 /**
  * Site acceptance check for the static documentation export.
  *
- * Three modes, chosen by the flags:
- *
- *   node scripts/verify-site.mjs                 # local full check (default)
+ *   node scripts/verify-site.mjs                 # local full check (the gate)
  *   node scripts/verify-site.mjs --local out     # local full check, other dir
- *   node scripts/verify-site.mjs --base https://skill.agore.dev
- *                                                # live sample (deploy gate)
- *   node scripts/verify-site.mjs --base ... --full
+ *   node scripts/verify-site.mjs --base https://skill.agore.dev --full
  *                                                # full live crawl (health only)
  *
- * Local full check (no network, the merge gate)
+ * Local full check (no network, the only gate)
  *
  * 1. every URL in `out/sitemap.xml` resolves to an exported page;
  * 2. every page also has its Markdown twin at `{page-url}.md` (`/index.md`
@@ -23,19 +19,13 @@
  * 5. no internal `href`/`src` is broken, including links in `llms.txt` which
  *    must be absolute and point at `.md`/`.txt`.
  *
- * Live sample (deploy gate)
+ * There is no live sampling mode. Live coverage belongs to the hub's
+ * scheduled health workflow (key assertions plus a full crawl of all three
+ * sites); `--full` exists only as the health crawl implementation and is
+ * never a deploy or merge gate.
  *
- * Fifteen fixed URLs per site: both landing pages, the docs roots, the
- * deepest page, its `.md` twin and OG image, a second deep page, `llms.txt`,
- * `llms-full.txt`, `sitemap.xml` and `robots.txt`. Two requests at a time, an
- * 8s timeout and one retry, so a deploy check stays short and does not look
- * like a crawl from a single IP.
- *
- * Live full crawl (health only, never a deploy gate)
- *
- * Every sitemap URL, `.md` and internal link, at concurrency 2 with an
- * explicit `agore-health/1.0` User-Agent and one retry. The hub's weekly
- * health workflow runs it; feature branches and deploys do not.
+ * `--full` fetches every sitemap URL, `.md` and internal link at concurrency
+ * 2 with an explicit `agore-health/1.0` User-Agent and one retry.
  */
 import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
@@ -73,7 +63,6 @@ const checks = {
   internalLinks: 0,
   llmsLinks: 0,
   redirectStubs: 0,
-  sample: 0,
 };
 
 function fail(kind, message) {
@@ -384,96 +373,8 @@ async function runLocal() {
 }
 
 // ---------------------------------------------------------------------------
-// Live sample / full
+// Live full crawl (health only)
 // ---------------------------------------------------------------------------
-
-function deepestPages(sitemapUrls, count) {
-  return [...sitemapUrls]
-    .sort((a, b) => new URL(b).pathname.split('/').length - new URL(a).pathname.split('/').length)
-    .slice(0, count);
-}
-
-function ogPath(originUrl) {
-  // /en/docs/a/b -> /og/docs/en/a/b/image.png; /zh/docs -> /og/docs/zh/image.png
-  const match = new URL(originUrl).pathname.match(/^\/(en|zh)\/docs(.*)$/);
-  if (!match) return '';
-  const [, lang, rest] = match;
-  return `/og/docs/${lang}${rest.replace(/\/$/, '')}/image.png`;
-}
-
-function sampleUrls(sitemapUrls) {
-  const originUrl = sitemapUrls[0];
-  const deep = deepestPages(sitemapUrls, 3);
-  const [first, second] = deep;
-
-  return [
-    '/en',
-    '/zh',
-    '/en/docs',
-    '/en/docs/user',
-    '/zh/docs/user',
-    '/en/docs/contributor',
-    '/zh/docs/contributor',
-    first ? new URL(first).pathname : '',
-    first ? `${canonicalForm(new URL(first).pathname)}.md` : '',
-    first ? ogPath(first) : '',
-    second ? new URL(second).pathname : '',
-    '/llms.txt',
-    '/llms-full.txt',
-    '/sitemap.xml',
-    '/robots.txt',
-  ].filter(Boolean);
-}
-
-async function runLiveSample() {
-  let sitemapXml;
-  try {
-    const response = await request(`${origin}/sitemap.xml`);
-    if (!response.ok) throw new Error(`${response.status}`);
-    sitemapXml = await response.text();
-  } catch (error) {
-    console.error(`verify-site: cannot read ${origin}/sitemap.xml: ${error.message}`);
-    process.exit(1);
-  }
-
-  const sitemapUrls = [...sitemapXml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => match[1]);
-  checks.sitemapUrls = sitemapUrls.length;
-  const urls = [...new Set(sampleUrls(sitemapUrls))];
-  for (const urlPath of urls) {
-    checks.sample += 1;
-    try {
-      const response = await request(`${origin}${urlPath}`);
-      if (response.status !== 200) {
-        fail('sample', `${urlPath} -> ${response.status}`);
-        continue;
-      }
-
-      const type = response.headers.get('content-type') ?? '';
-      if (type.includes('text/html')) {
-        const html = await response.text();
-        const { isRefresh, canonicals, alternates } = inspectHtml(html, `${origin}${urlPath}`);
-        if (isRefresh) {
-          checks.redirectStubs += 1;
-        } else {
-          if (canonicals.length !== 1) {
-            fail('sample', `${urlPath} has ${canonicals.length} canonical links`);
-          }
-          const languages = new Set(
-            alternates.map((alternate) => alternate.hreflang?.toLowerCase()),
-          );
-          for (const language of ['en', 'zh', 'x-default']) {
-            if (!languages.has(language)) fail('sample', `${urlPath} lacks ${language} hreflang`);
-          }
-        }
-      } else if (urlPath.endsWith('.md')) {
-        const body = await response.text();
-        if (body.trim().length === 0) fail('sample', `${urlPath} is empty`);
-      }
-    } catch (error) {
-      fail('sample', `${urlPath} -> ${error.message}`);
-    }
-  }
-}
 
 async function runLiveFull() {
   let sitemapXml;
@@ -603,7 +504,11 @@ if (local) {
 } else if (full) {
   await runLiveFull();
 } else {
-  await runLiveSample();
+  console.error(
+    'verify-site: live sampling was removed; live coverage is the hub health workflow.\n' +
+      'Use --full with --base only for the scheduled health crawl.',
+  );
+  process.exit(2);
 }
 
 const counts = failures.reduce((accumulator, failure) => {
@@ -611,7 +516,7 @@ const counts = failures.reduce((accumulator, failure) => {
   return accumulator;
 }, {});
 
-const mode = local ? `local ${path.relative(rootDir, outDir) || '.'}` : full ? 'live full' : 'live sample';
+const mode = local ? `local ${path.relative(rootDir, outDir) || '.'}` : 'live full';
 console.log(`verify-site: ${mode}${local ? '' : ` (${origin})`}`);
 console.log(`  sitemap URLs      ${checks.sitemapUrls}`);
 console.log(`  pages 200         ${checks.pages}`);
@@ -621,7 +526,6 @@ console.log(`  hreflang en/zh/x  ${checks.hreflang}`);
 console.log(`  internal links    ${checks.internalLinks}`);
 console.log(`  llms.txt links    ${checks.llmsLinks}`);
 console.log(`  redirect stubs    ${checks.redirectStubs}`);
-if (!local && !full) console.log(`  sampled URLs      ${checks.sample}`);
 console.log(
   `  failures          ${failures.length}` +
     (failures.length > 0
