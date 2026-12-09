@@ -59,12 +59,12 @@ icon: Terminal
 | 命令 | 行为 |
 |---|---|
 | `./dx diagrams` | 调用 `docs/scripts/render-diagrams.mjs`，把 `docs/diagrams/*.excalidraw` 渲染为 `docs/public/docs/diagrams/*.svg`，并校验、复制 `docs/diagrams/animated/*.svg`。脚本零依赖，输出确定。 |
-| `./dx docs-install` | 在 `docs` 目录执行 `npm ci`。 |
+| `./dx docs-install` | 在 `docs` 目录执行 `pnpm install --frozen-lockfile`。 |
 | `./dx docs-dev` | 启动开发服务器，地址为 http://localhost:3000。 |
 | `./dx docs-build` | 执行静态导出的生产构建，产出 `docs/out/`，并检查其中是否混入 Git LFS 指针文件。 |
 | `./dx docs-types` | 执行 `next typegen` 与 `tsc --noEmit`。 |
 
-`docs-dev`、`docs-build` 与 `docs-types` 在依赖缺失或 `package-lock.json` 更新时先执行 `npm ci`。
+`docs-dev`、`docs-build` 与 `docs-types` 在依赖缺失或 `pnpm-lock.yaml` 更新时先执行 `pnpm install --frozen-lockfile`。
 
 ## 清理与帮助
 
