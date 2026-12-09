@@ -1,32 +1,31 @@
 #!/usr/bin/env node
 /**
- * Full-site acceptance check for a static documentation export.
+ * Site acceptance check for the static documentation export.
  *
- * Runs against the build output (`out/`) by default, or against the deployed
- * origin with `--base https://skill.agore.dev`. It is exhaustive, not a
- * sample: every URL in `sitemap.xml` is visited, and every internal link on
- * every exported page is resolved.
+ *   node scripts/verify-site.mjs                 # local full check (the gate)
+ *   node scripts/verify-site.mjs --local out     # local full check, other dir
+ *   node scripts/verify-site.mjs --base https://skill.agore.dev --full
+ *                                                # full live crawl (health only)
  *
- * What it asserts
+ * Local full check (no network, the only gate)
  *
- * 1. every sitemap URL serves a page (200);
- * 2. every page also serves its Markdown twin at `{page-url}.md` (200);
- * 3. every page has exactly one absolute `rel="canonical"` that points at
+ * 1. every URL in `out/sitemap.xml` resolves to an exported page;
+ * 2. every page also has its Markdown twin at `{page-url}.md` (`/index.md`
+ *    for `/`);
+ * 3. every page has exactly one absolute `rel="canonical"` pointing at
  *    itself, and no two pages claim the same canonical URL;
  * 4. every page declares the three hreflang alternates (`en`, `zh`,
  *    `x-default`) as absolute same-origin URLs;
- * 5. no internal `href`/`src` is broken: every same-origin link resolves to a
- *    file in the export (or to a `_redirects` rule the host applies).
+ * 5. no internal `href`/`src` is broken, including links in `llms.txt` which
+ *    must be absolute and point at `.md`/`.txt`.
  *
- * Redirect stubs (the `/zh/docs` entry and the evaluator's `/`) carry a
- * `http-equiv="refresh"` instead of Next metadata; they are checked for being
- * served, but exempt from 3 and 4 because they are not indexable pages.
+ * There is no live sampling mode. Live coverage belongs to the hub's
+ * scheduled health workflow (key assertions plus a full crawl of all three
+ * sites); `--full` exists only as the health crawl implementation and is
+ * never a deploy or merge gate.
  *
- * Usage:
- *
- *   node scripts/verify-site.mjs                 # check ./out
- *   node scripts/verify-site.mjs --base https://skill.agore.dev
- *   node scripts/verify-site.mjs --out dist
+ * `--full` fetches every sitemap URL, `.md` and internal link at concurrency
+ * 2 with an explicit `agore-health/1.0` User-Agent and one retry.
  */
 import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
@@ -43,10 +42,16 @@ function arg(name, fallback) {
 }
 
 const base = arg('base', '');
-const outDir = path.resolve(rootDir, arg('out', 'out'));
-const CONCURRENCY = Number(arg('concurrency', '10'));
+const outDir = path.resolve(rootDir, arg('local', 'out'));
 const local = base === '';
+const full = process.argv.includes('--full');
 const origin = local ? null : base.replace(/\/$/, '');
+
+// Deploy gate: a deployment must never be a crawl.
+const CONCURRENCY = local ? 8 : 2;
+const TIMEOUT_MS = local ? 0 : full ? 15_000 : 8_000;
+const RETRIES = local ? 0 : full ? 1 : 1;
+const USER_AGENT = 'agore-health/1.0 (+https://agore.dev)';
 
 const failures = [];
 const checks = {
@@ -56,15 +61,22 @@ const checks = {
   canonicals: 0,
   hreflang: 0,
   internalLinks: 0,
-  redirectStubs: 0,
   llmsLinks: 0,
+  redirectStubs: 0,
 };
 
 function fail(kind, message) {
   failures.push({ kind, message });
 }
 
-/** Run `worker` over `items` with a fixed number of in-flight tasks. */
+async function exists(file) {
+  try {
+    return (await stat(file)).isFile();
+  } catch {
+    return false;
+  }
+}
+
 async function mapLimit(items, limit, worker) {
   const results = new Array(items.length);
   let next = 0;
@@ -79,12 +91,40 @@ async function mapLimit(items, limit, worker) {
   return results;
 }
 
-async function exists(file) {
+// ---------------------------------------------------------------------------
+// Network (live modes only)
+// ---------------------------------------------------------------------------
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function request(url, { redirect = 'follow' } = {}) {
+  let lastError;
+  for (let attempt = 0; attempt <= RETRIES; attempt += 1) {
+    try {
+      return await fetch(url, {
+        redirect,
+        headers: { 'User-Agent': USER_AGENT, Accept: '*/*' },
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      });
+    } catch (error) {
+      lastError = error;
+      if (attempt < RETRIES) await sleep(500);
+    }
+  }
+  throw lastError;
+}
+
+/** HTTP status for a path, or 0 when the host is unreachable. */
+async function statusOf(urlPath) {
+  if (local) {
+    const file = await resolveLocalFile(urlPath);
+    if (file) return 200;
+    return matchesRedirect(urlPath) ? 302 : 404;
+  }
   try {
-    const info = await stat(file);
-    return info.isFile();
+    return (await request(`${origin}${urlPath}`, { redirect: 'manual' })).status;
   } catch {
-    return false;
+    return 0;
   }
 }
 
@@ -123,7 +163,6 @@ function matchesRedirect(urlPath) {
   });
 }
 
-/** Resolve an exported URL path to a file, the way a static host would. */
 async function resolveLocalFile(urlPath) {
   const clean = urlPath.split(/[?#]/)[0];
   const relative = clean.replace(/^\//, '');
@@ -137,79 +176,6 @@ async function resolveLocalFile(urlPath) {
     if (await exists(file)) return candidate;
   }
   return null;
-}
-
-async function resolveTarget(urlPath) {
-  if (local) {
-    const file = await resolveLocalFile(urlPath);
-    if (file) return { ok: true, file };
-    return { ok: matchesRedirect(urlPath), redirect: true };
-  }
-  try {
-    const response = await request(`${origin}${urlPath}`, { redirect: 'manual' });
-    return {
-      ok: response.status >= 200 && response.status < 400,
-      status: response.status,
-    };
-  } catch {
-    return { ok: false, status: 0 };
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Remote helpers
-// ---------------------------------------------------------------------------
-
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
-/**
- * Fetch with retries: the deployed check runs over the public internet, where
- * a single connect timeout must not crash the run or count as a 404.
- */
-async function request(url, options = {}, attempts = 5) {
-  let lastError;
-  for (let attempt = 0; attempt < attempts; attempt += 1) {
-    try {
-      return await fetch(url, { ...options, signal: AbortSignal.timeout(30_000) });
-    } catch (error) {
-      lastError = error;
-      if (attempt < attempts - 1) await sleep(750 * (attempt + 1));
-    }
-  }
-  throw lastError;
-}
-
-async function fetchText(url) {
-  const response = await request(url, { redirect: 'follow' });
-  if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
-  return response.text();
-}
-
-async function readPage(urlPath) {
-  if (local) {
-    const file = await resolveLocalFile(urlPath);
-    if (!file) return null;
-    return readFile(path.join(outDir, file), 'utf8');
-  }
-  try {
-    return await fetchText(`${origin}${urlPath}`);
-  } catch {
-    return null;
-  }
-}
-
-async function statusOf(urlPath) {
-  if (local) {
-    const file = await resolveLocalFile(urlPath);
-    if (file) return 200;
-    return matchesRedirect(urlPath) ? 302 : 404;
-  }
-  try {
-    const response = await request(`${origin}${urlPath}`, { redirect: 'manual' });
-    return response.status;
-  } catch {
-    return 0;
-  }
 }
 
 // ---------------------------------------------------------------------------
@@ -238,9 +204,14 @@ function canonicalForm(url) {
 
 function inspectHtml(html, pageUrl) {
   const isRefresh = /http-equiv=["']refresh["']/i.test(html);
-  const canonicals = [...html.matchAll(/<link[^>]*rel=["']canonical["'][^>]*>/gi)].map((match) => attr(match[0], 'href'));
+  const canonicals = [...html.matchAll(/<link[^>]*rel=["']canonical["'][^>]*>/gi)].map(
+    (match) => attr(match[0], 'href'),
+  );
   const alternates = [...html.matchAll(/<link[^>]*rel=["']alternate["'][^>]*>/gi)]
-    .map((match) => ({ hreflang: attr(match[0], 'hreflang') ?? attr(match[0], 'hrefLang'), href: attr(match[0], 'href') }))
+    .map((match) => ({
+      hreflang: attr(match[0], 'hreflang') ?? attr(match[0], 'hrefLang'),
+      href: attr(match[0], 'href'),
+    }))
     .filter((item) => item.hreflang);
 
   const links = new Set();
@@ -251,6 +222,7 @@ function inspectHtml(html, pageUrl) {
     // Cloudflare rewrites exposed e-mail addresses into /cdn-cgi/l/email-protection
     // links; that path only works through the edge, never as a static file.
     if (value.startsWith('/cdn-cgi/')) continue;
+
     let resolved;
     try {
       resolved = new URL(value, pageUrl);
@@ -266,166 +238,290 @@ function inspectHtml(html, pageUrl) {
 }
 
 // ---------------------------------------------------------------------------
+// Local full check
+// ---------------------------------------------------------------------------
+
+async function runLocal() {
+  let sitemapXml;
+  try {
+    sitemapXml = await readFile(path.join(outDir, 'sitemap.xml'), 'utf8');
+  } catch {
+    console.error(`verify-site: ${outDir}/sitemap.xml does not exist; did the build run?`);
+    process.exit(1);
+  }
+
+  const sitemapUrls = [...sitemapXml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => match[1]);
+  if (sitemapUrls.length === 0) {
+    console.error('verify-site: sitemap.xml lists no URLs');
+    process.exit(1);
+  }
+
+  const siteOrigin = new URL(sitemapUrls[0]).origin;
+  checks.sitemapUrls = sitemapUrls.length;
+  await loadRedirects();
+
+  const canonicalOwners = new Map();
+  const internalLinks = new Set();
+
+  function checkPage(url, html) {
+    const { isRefresh, canonicals, alternates, links } = inspectHtml(html, url);
+    if (isRefresh) {
+      checks.redirectStubs += 1;
+    } else {
+      if (canonicals.length !== 1) {
+        fail('canonical', `${url} has ${canonicals.length} canonical links`);
+      } else {
+        const canonical = normalizeUrl(canonicals[0], url);
+        if (!canonical) {
+          fail('canonical', `${url} canonical is not a URL: ${canonicals[0]}`);
+        } else if (new URL(canonical).origin !== siteOrigin) {
+          fail('canonical', `${url} canonical points off-site: ${canonical}`);
+        } else if (canonicalForm(canonical) !== canonicalForm(url)) {
+          fail('canonical', `${url} canonical points elsewhere: ${canonical}`);
+        } else {
+          checks.canonicals += 1;
+          const key = canonicalForm(canonical);
+          const owners = canonicalOwners.get(key) ?? [];
+          owners.push(url);
+          canonicalOwners.set(key, owners);
+        }
+      }
+
+      const byLanguage = new Map();
+      for (const alternate of alternates) {
+        const href = normalizeUrl(alternate.href, url);
+        if (!href || new URL(href).origin !== siteOrigin) {
+          fail('hreflang', `${url} hreflang ${alternate.hreflang} is not a same-origin URL: ${alternate.href}`);
+          continue;
+        }
+        const language = alternate.hreflang.toLowerCase();
+        const values = byLanguage.get(language) ?? [];
+        values.push(href);
+        byLanguage.set(language, values);
+      }
+      for (const language of ['en', 'zh', 'x-default']) {
+        if ((byLanguage.get(language) ?? []).length !== 1) {
+          fail('hreflang', `${url} has ${(byLanguage.get(language) ?? []).length} ${language} alternates`);
+        }
+      }
+      if (['en', 'zh', 'x-default'].every((language) => (byLanguage.get(language) ?? []).length === 1)) {
+        checks.hreflang += 1;
+      }
+    }
+
+    for (const link of links) internalLinks.add(link);
+  }
+
+  await mapLimit(sitemapUrls, CONCURRENCY, async (url) => {
+    const parsed = new URL(url);
+    const file = await resolveLocalFile(parsed.pathname);
+    if (!file) {
+      fail('page', `${url} -> 404`);
+      return;
+    }
+    checks.pages += 1;
+    checkPage(url, await readFile(path.join(outDir, file), 'utf8'));
+  });
+
+  // Every page has a Markdown twin. `/` is published as `/index.md`.
+  await mapLimit(sitemapUrls, CONCURRENCY, async (url) => {
+    const target = new URL(url);
+    const pagePath = canonicalForm(target.pathname);
+    const mdPath = pagePath === '' ? '/index.md' : `${pagePath}.md`;
+    if (await resolveLocalFile(mdPath)) checks.markdown += 1;
+    else fail('markdown', `${url}.md -> 404`);
+  });
+
+  for (const [, owners] of canonicalOwners) {
+    if (owners.length > 1) {
+      fail('canonical', `${owners[0]} and ${owners.slice(1).join(', ')} share a canonical`);
+    }
+  }
+
+  await mapLimit([...internalLinks], CONCURRENCY, async (link) => {
+    checks.internalLinks += 1;
+    if (!(await resolveLocalFile(link)) && !matchesRedirect(link)) {
+      fail('link', `${link} -> 404`);
+    }
+  });
+
+  let llmsText = '';
+  try {
+    llmsText = await readFile(path.join(outDir, 'llms.txt'), 'utf8');
+  } catch (error) {
+    fail('llms', `llms.txt is not readable: ${error.message}`);
+  }
+
+  const llmsLinks = [...llmsText.matchAll(/\]\(([^)\s]+)\)/g)].map((match) => match[1]);
+  checks.llmsLinks = llmsLinks.length;
+  for (const link of llmsLinks) {
+    if (!/^https?:\/\//i.test(link)) {
+      fail('llms', `relative link in llms.txt: ${link}`);
+      continue;
+    }
+    const parsed = new URL(link);
+    if (parsed.origin !== siteOrigin) continue;
+    if (!parsed.pathname.endsWith('.md') && !parsed.pathname.endsWith('.txt')) {
+      fail('llms', `llms.txt link does not point at Markdown: ${link}`);
+    }
+    if (!(await resolveLocalFile(parsed.pathname))) {
+      fail('llms', `${link} -> 404`);
+    }
+  }
+  if (!(await resolveLocalFile('/llms-full.txt'))) fail('llms', '/llms-full.txt -> 404');
+  if (!(await resolveLocalFile('/robots.txt'))) fail('llms', '/robots.txt -> 404');
+}
+
+// ---------------------------------------------------------------------------
+// Live full crawl (health only)
+// ---------------------------------------------------------------------------
+
+async function runLiveFull() {
+  let sitemapXml;
+  try {
+    const response = await request(`${origin}/sitemap.xml`);
+    if (!response.ok) throw new Error(`${response.status}`);
+    sitemapXml = await response.text();
+  } catch (error) {
+    console.error(`verify-site: cannot read ${origin}/sitemap.xml: ${error.message}`);
+    process.exit(1);
+  }
+
+  const sitemapUrls = [...sitemapXml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => match[1]);
+  checks.sitemapUrls = sitemapUrls.length;
+  const siteOrigin = new URL(sitemapUrls[0]).origin;
+  const canonicalOwners = new Map();
+  const internalLinks = new Set();
+
+  function checkPage(url, html) {
+    const { isRefresh, canonicals, alternates, links } = inspectHtml(html, url);
+    if (isRefresh) {
+      checks.redirectStubs += 1;
+    } else {
+      if (canonicals.length !== 1) {
+        fail('canonical', `${url} has ${canonicals.length} canonical links`);
+      } else {
+        const canonical = normalizeUrl(canonicals[0], url);
+        if (!canonical || canonicalForm(canonical) !== canonicalForm(url)) {
+          fail('canonical', `${url} canonical points elsewhere: ${canonical}`);
+        } else {
+          checks.canonicals += 1;
+          const key = canonicalForm(canonical);
+          const owners = canonicalOwners.get(key) ?? [];
+          owners.push(url);
+          canonicalOwners.set(key, owners);
+        }
+      }
+      const languages = new Set(
+        alternates.map((alternate) => alternate.hreflang?.toLowerCase()),
+      );
+      for (const language of ['en', 'zh', 'x-default']) {
+        if (!languages.has(language)) fail('hreflang', `${url} lacks ${language} hreflang`);
+      }
+      if (['en', 'zh', 'x-default'].every((language) => languages.has(language))) {
+        checks.hreflang += 1;
+      }
+    }
+    for (const link of links) internalLinks.add(link);
+  }
+
+  const pages = await mapLimit(sitemapUrls, CONCURRENCY, async (url) => {
+    try {
+      const response = await request(`${origin}${new URL(url).pathname}`, { redirect: 'manual' });
+      if (response.status !== 200) {
+        fail('page', `${url} -> ${response.status}`);
+        return null;
+      }
+      return { url, html: await response.text() };
+    } catch (error) {
+      fail('page', `${url} -> ${error.message}`);
+      return null;
+    }
+  });
+
+  for (const page of pages) {
+    if (!page) continue;
+    checks.pages += 1;
+    checkPage(page.url, page.html);
+  }
+
+  await mapLimit(sitemapUrls, CONCURRENCY, async (url) => {
+    const pagePath = canonicalForm(new URL(url).pathname);
+    const mdPath = pagePath === '' ? '/index.md' : `${pagePath}.md`;
+    const status = await statusOf(mdPath);
+    if (status !== 200) fail('markdown', `${url}.md -> ${status}`);
+    else checks.markdown += 1;
+  });
+
+  for (const [, owners] of canonicalOwners) {
+    if (owners.length > 1) {
+      fail('canonical', `${owners[0]} and ${owners.slice(1).join(', ')} share a canonical`);
+    }
+  }
+
+  await mapLimit([...internalLinks], CONCURRENCY, async (link) => {
+    checks.internalLinks += 1;
+    const status = await statusOf(link);
+    if (status !== 200 && status !== 302) fail('link', `${link} -> ${status}`);
+  });
+
+  try {
+    const response = await request(`${origin}/llms.txt`);
+    const text = await response.text();
+    const llmsLinks = [...text.matchAll(/\]\(([^)\s]+)\)/g)].map((match) => match[1]);
+    checks.llmsLinks = llmsLinks.length;
+    for (const link of llmsLinks) {
+      if (!/^https?:\/\//i.test(link)) {
+        fail('llms', `relative link in llms.txt: ${link}`);
+        continue;
+      }
+      const parsed = new URL(link);
+      if (parsed.origin !== siteOrigin) continue;
+      if (!parsed.pathname.endsWith('.md') && !parsed.pathname.endsWith('.txt')) {
+        fail('llms', `llms.txt link does not point at Markdown: ${link}`);
+      }
+    }
+    await mapLimit(llmsLinks, CONCURRENCY, async (link) => {
+      if (!/^https?:\/\//i.test(link)) return;
+      const parsed = new URL(link);
+      if (parsed.origin !== siteOrigin) return;
+      const status = await statusOf(parsed.pathname);
+      if (status !== 200) fail('llms', `${link} -> ${status}`);
+    });
+    const fullStatus = await statusOf('/llms-full.txt');
+    if (fullStatus !== 200) fail('llms', `/llms-full.txt -> ${fullStatus}`);
+  } catch (error) {
+    fail('llms', `llms.txt is not readable: ${error.message}`);
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Main
 // ---------------------------------------------------------------------------
 
-let sitemapXml;
-try {
-  sitemapXml = local
-    ? await readFile(path.join(outDir, 'sitemap.xml'), 'utf8')
-    : await fetchText(`${origin}/sitemap.xml`);
-} catch (error) {
-  console.error(`verify-site: cannot read sitemap.xml: ${error.message}`);
-  process.exit(1);
+if (local) {
+  await runLocal();
+} else if (full) {
+  await runLiveFull();
+} else {
+  console.error(
+    'verify-site: live sampling was removed; live coverage is the hub health workflow.\n' +
+      'Use --full with --base only for the scheduled health crawl.',
+  );
+  process.exit(2);
 }
-const sitemapUrls = [...sitemapXml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => match[1]);
-const siteOrigin = new URL(sitemapUrls[0]).origin;
-
-await loadRedirects();
-
-if (sitemapUrls.length === 0) {
-  console.error('verify-site: sitemap.xml lists no URLs; did the build run?');
-  process.exit(1);
-}
-
-checks.sitemapUrls = sitemapUrls.length;
-
-// 1. Every sitemap URL is served.
-await mapLimit(sitemapUrls, CONCURRENCY, async (url) => {
-  const status = await statusOf(new URL(url).pathname);
-  if (status !== 200) fail('page', `${url} -> ${status}`);
-  else checks.pages += 1;
-});
-
-// 2. Every page has a Markdown twin. `/` is published as `/index.md`, the way
-// fumadocs writes it for the site index.
-await mapLimit(sitemapUrls, CONCURRENCY, async (url) => {
-  const target = new URL(url);
-  const pagePath = canonicalForm(target.pathname);
-  const mdPath = pagePath === '' ? '/index.md' : `${pagePath}.md`;
-  const status = await statusOf(mdPath);
-  if (status !== 200) fail('markdown', `${url}.md -> ${status}`);
-  else checks.markdown += 1;
-});
-
-// 3 + 4. Canonical and hreflang per page.
-const canonicalOwners = new Map();
-const internalLinks = new Set();
-await mapLimit(sitemapUrls, CONCURRENCY, async (url) => {
-  const parsed = new URL(url);
-  const html = await readPage(parsed.pathname);
-  if (html === null) {
-    fail('page', `${url} has no exported HTML`);
-    return;
-  }
-
-  const { isRefresh, canonicals, alternates, links } = inspectHtml(html, url);
-  if (isRefresh) {
-    checks.redirectStubs += 1;
-  } else {
-    if (canonicals.length !== 1) {
-      fail('canonical', `${url} has ${canonicals.length} canonical links`);
-    } else {
-      const canonical = normalizeUrl(canonicals[0], url);
-      if (!canonical) {
-        fail('canonical', `${url} canonical is not a URL: ${canonicals[0]}`);
-      } else if (new URL(canonical).origin !== siteOrigin) {
-        fail('canonical', `${url} canonical points off-site: ${canonical}`);
-      } else if (canonicalForm(canonical) !== canonicalForm(url)) {
-        fail('canonical', `${url} canonical points elsewhere: ${canonical}`);
-      } else {
-        checks.canonicals += 1;
-        const key = canonicalForm(canonical);
-        const owners = canonicalOwners.get(key) ?? [];
-        owners.push(url);
-        canonicalOwners.set(key, owners);
-      }
-    }
-
-    const byLanguage = new Map();
-    for (const alternate of alternates) {
-      const href = normalizeUrl(alternate.href, url);
-      if (!href || new URL(href).origin !== siteOrigin) {
-        fail('hreflang', `${url} hreflang ${alternate.hreflang} is not a same-origin URL: ${alternate.href}`);
-        continue;
-      }
-      const language = alternate.hreflang.toLowerCase();
-      const values = byLanguage.get(language) ?? [];
-      values.push(href);
-      byLanguage.set(language, values);
-    }
-    for (const language of ['en', 'zh', 'x-default']) {
-      const values = byLanguage.get(language) ?? [];
-      if (values.length !== 1) {
-        fail('hreflang', `${url} has ${values.length} ${language} alternates`);
-      }
-    }
-    if (['en', 'zh', 'x-default'].every((language) => (byLanguage.get(language) ?? []).length === 1)) {
-      checks.hreflang += 1;
-    }
-  }
-
-  // 5. Collect internal links (checked once, globally, below).
-  for (const link of links) internalLinks.add(link);
-});
-
-for (const [, owners] of canonicalOwners) {
-  if (owners.length > 1) fail('canonical', `${owners[0]} and ${owners.slice(1).join(', ')} share a canonical`);
-}
-
-await mapLimit([...internalLinks], CONCURRENCY, async (link) => {
-  const target = await resolveTarget(link);
-  checks.internalLinks += 1;
-  if (!target.ok) fail('link', `${link} -> ${target.status ?? 'missing'}`);
-});
-
-// 6. llms.txt: every link is absolute and served, and llms-full.txt exists.
-let llmsText = '';
-try {
-  llmsText = local
-    ? await readFile(path.join(outDir, 'llms.txt'), 'utf8')
-    : await fetchText(`${origin}/llms.txt`);
-} catch (error) {
-  fail('llms', `llms.txt is not readable: ${error.message}`);
-}
-
-const llmsLinks = [...llmsText.matchAll(/\]\(([^)\s]+)\)/g)].map((match) => match[1]);
-checks.llmsLinks = llmsLinks.length;
-for (const link of llmsLinks) {
-  if (!/^https?:\/\//i.test(link)) {
-    fail('llms', `relative link in llms.txt: ${link}`);
-    continue;
-  }
-  const parsed = new URL(link);
-  if (parsed.origin !== siteOrigin) continue;
-  if (!parsed.pathname.endsWith('.md') && !parsed.pathname.endsWith('.txt')) {
-    fail('llms', `llms.txt link does not point at Markdown: ${link}`);
-  }
-}
-await mapLimit(llmsLinks, CONCURRENCY, async (link) => {
-  if (!/^https?:\/\//i.test(link)) return;
-  const parsed = new URL(link);
-  if (parsed.origin !== siteOrigin) return;
-  const status = await statusOf(parsed.pathname);
-  if (status !== 200) fail('llms', `${link} -> ${status}`);
-});
-const fullStatus = await statusOf('/llms-full.txt');
-if (fullStatus !== 200) fail('llms', `/llms-full.txt -> ${fullStatus}`);
-
-// ---------------------------------------------------------------------------
-// Report
-// ---------------------------------------------------------------------------
 
 const counts = failures.reduce((accumulator, failure) => {
   accumulator[failure.kind] = (accumulator[failure.kind] ?? 0) + 1;
   return accumulator;
 }, {});
 
-console.log(`verify-site: ${local ? 'local export' : origin}`);
+const mode = local ? `local ${path.relative(rootDir, outDir) || '.'}` : 'live full';
+console.log(`verify-site: ${mode}${local ? '' : ` (${origin})`}`);
 console.log(`  sitemap URLs      ${checks.sitemapUrls}`);
 console.log(`  pages 200         ${checks.pages}`);
 console.log(`  .md twins 200     ${checks.markdown}`);
-console.log(`  canonical unique  ${checks.canonicals} (${canonicalOwners.size} distinct)`);
+console.log(`  canonical unique  ${checks.canonicals}`);
 console.log(`  hreflang en/zh/x  ${checks.hreflang}`);
 console.log(`  internal links    ${checks.internalLinks}`);
 console.log(`  llms.txt links    ${checks.llmsLinks}`);
