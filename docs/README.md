@@ -29,11 +29,12 @@ The site is a static export (`output: 'export'`), not a Node.js server. `pnpm bu
 ```bash
 pnpm build
 pnpm preview
+pnpm verify   # full-site check against out/
 ```
 
 `pnpm preview` serves `out/` with `npx serve`. `/` redirects to `/en`; page URLs use `/zh/...` and `/en/...`. Search is static: the build writes `out/api/search.json`, and the browser downloads it and queries the index locally.
 
-Cloudflare Pages settings: root directory `docs`, build command `pnpm install --frozen-lockfile && pnpm build`, build output directory `out`, production branch `main`. `public/_redirects` handles the `/` redirect, legacy unprefixed `/docs` URLs, and the `/zh/docs` entry; `public/index.html` is the equivalent redirect for static servers that do not read `_redirects`. `metadataBase` and `siteUrl` read `NEXT_PUBLIC_SITE_URL` and default to `https://eval.agore.dev`.
+Cloudflare Pages settings: root directory `docs`, build command `pnpm install --frozen-lockfile && pnpm build`, build output directory `out`, production branch `main`, `NODE_VERSION=24` (also pinned in `docs/.nvmrc`) and `PNPM_VERSION=10.32.1`. `public/_redirects` handles the `/` redirect, legacy unprefixed `/docs` URLs, and the `/zh/docs` entry; `public/index.html` is the equivalent redirect for static servers that do not read `_redirects`. `metadataBase` and `siteUrl` read `NEXT_PUBLIC_SITE_URL` and default to `https://eval.agore.dev`.
 
 pnpm is the only package manager: `pnpm-lock.yaml` is the lockfile and `package-lock.json` has been removed, so Pages installs with pnpm.
 
@@ -60,33 +61,42 @@ The structure follows Diátaxis: tutorials, how-to guides, reference, explanatio
 
 Chinese is the default locale, but every URL carries an explicit prefix (`/zh/...`, `/en/...`). English pages fall back to Chinese until translated.
 
-## Shared UI registry
+## Shared UI registry (v2)
 
-The brand mark and footer come from the Agore shadcn registry:
+The header, footer and brand mark come from the Agore shadcn registry; the
+tokens come from its published CSS artifact. The registry copies source into
+this repository, so the lock and CI are the only version control.
 
-| Item           | v1 URL                                      | Local file                     |
-| -------------- | ------------------------------------------- | ------------------------------ |
-| `agore-mark`   | `https://agore.dev/r/v1/agore-mark.json`     | `components/ui/agore-mark.tsx` |
-| `agore-footer` | `https://agore.dev/r/v1/agore-footer.json`   | `components/agore-footer.tsx`  |
-| `agore-tokens` | `https://agore.dev/r/v1/agore-tokens.json`   | CSS only (`app/globals.css`)   |
+| Item           | v2 URL                                     | Local file                     |
+| -------------- | ------------------------------------------ | ------------------------------ |
+| `agore-header` | `https://agore.dev/r/v2/agore-header.json` | `components/agore-header.tsx`  |
+| `agore-footer` | `https://agore.dev/r/v2/agore-footer.json` | `components/agore-footer.tsx`  |
+| `agore-mark`   | `https://agore.dev/r/v2/agore-mark.json`   | `components/ui/agore-mark.tsx` |
+| tokens         | `https://agore.dev/tokens/v2.css`          | `brand/agore-tokens-v2.css`    |
 
-`registry.lock.json` records item names, URLs and file SHA-256. Upgrade by
-re-adding an item, then diff against the lock and the local wrapper:
+`components/site-header.tsx` binds the props-driven header to this site: nav
+items, the GitHub link, and the Fumadocs language and theme controls.
+
+`registry.lock.json` records item URLs, every installed file's SHA-256 and the
+token CSS hash. `scripts/registry-install.mjs` and
+`scripts/registry-check.mjs` are vendored from `agore.dev` and never contact
+`ui.shadcn.com`:
 
 ```bash
-npx shadcn@latest add https://agore.dev/r/v1/agore-footer.json
-shasum -a 256 components/agore-footer.tsx
+pnpm registry:install   # rewrite files from the locked URLs
+pnpm registry:check     # CI: upstream, lock and local must agree
 ```
 
-`shadcn add` also contacts `ui.shadcn.com` for the base colour, so it needs
-network access even for a local registry URL.
-
-The shared components read semantic and `--brand-*` tokens only. This site
-keeps `--primary: var(--brand-periwinkle-ink)` (#5146b8); `agore-tokens`
-adds `--agore-*` namespace defaults and never writes core tokens.
+`brand/agore-tokens-v2.css` is imported first in `app/globals.css`. It ships
+the `--agore-*` namespace plus the hub's core palette; the site's own `:root`
+and `.dark` rules follow the import, so core tokens stay owned by this site.
+`--primary` resolves to `var(--brand-periwinkle-ink)` (#5146b8).
 
 `app/sitemap.ts` and `app/robots.ts` are static metadata routes driven by the
-source loader, and docs pages now carry canonical plus `en`/`zh` hreflang.
+source loader. Docs pages and both landing pages carry canonical plus
+`en`/`zh`/`x-default` hreflang. `scripts/verify-site.mjs` checks every sitemap
+URL, its `.md` twin (`/zh/docs/.../page.md`), canonical uniqueness, hreflang and
+every internal link, against `out/` or `--base https://eval.agore.dev`.
 
 ## Add a page
 

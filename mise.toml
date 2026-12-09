@@ -3,7 +3,8 @@
 
 [tools]
 go = "1.26.10" # ADK Go v2.8 requires Go 1.26.10+
-node = "20"  # docs site requires Node.js 20+
+node = "24.14.0" # docs site requires Node.js 24 (same major as Cloudflare Pages)
+pnpm = "10.32.1" # docs site package manager (same version as Cloudflare Pages)
 vhs = "0.12" # terminal demo recording (demo/demo.tape -> README GIF)
 
 # ---------- Build and quality ----------

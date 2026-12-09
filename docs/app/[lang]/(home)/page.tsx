@@ -19,6 +19,31 @@ import { FlowAnimation } from '@/components/landing/flow-animation';
 import { BoundaryAnimation } from '@/components/landing/boundary-animation';
 import { LiveTerminal } from '@/components/live-terminal';
 import { AgoreFooter } from '@/components/agore-footer';
+import type { Metadata } from 'next';
+
+export async function generateMetadata(props: {
+  params: Promise<{ lang: string }>;
+}): Promise<Metadata> {
+  const { lang } = await props.params;
+  return {
+    title:
+      lang === 'zh'
+        ? 'agore-eval — 无侵入 Agent 评测框架'
+        : 'agore-eval — non-intrusive agent evaluation',
+    description:
+      lang === 'zh'
+        ? '用可复用 Benchmark 把 Agent、Model、Skill 与 MCP 组成矩阵逐格运行，产出可复现、可比较的评测报告。'
+        : 'Run agents, models, skills and MCP servers as a matrix over reusable benchmarks and get reproducible, comparable reports.',
+    alternates: {
+      canonical: `/${lang}`,
+      languages: {
+        en: '/en',
+        zh: '/zh',
+        'x-default': '/en',
+      },
+    },
+  };
+}
 
 export default async function HomePage({ params }: PageProps<'/[lang]'>) {
   const { lang } = await params;
