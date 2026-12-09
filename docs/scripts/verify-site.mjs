@@ -440,9 +440,9 @@ async function runLiveSample() {
   checks.sitemapUrls = sitemapUrls.length;
   const urls = [...new Set(sampleUrls(sitemapUrls))];
   for (const urlPath of urls) {
+    checks.sample += 1;
     try {
       const response = await request(`${origin}${urlPath}`);
-      checks.sample += 1;
       if (response.status !== 200) {
         fail('sample', `${urlPath} -> ${response.status}`);
         continue;
