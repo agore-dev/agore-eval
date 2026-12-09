@@ -1,0 +1,40 @@
+{
+  "registry": "https://agore.dev/r/v1",
+  "installedAt": "2026-12-09",
+  "source": "https://agore.dev (artifact-publishing build; /r/v1/ was not yet live at install time)",
+  "items": [
+    {
+      "name": "agore-mark",
+      "url": "https://agore.dev/r/v1/agore-mark.json",
+      "files": [
+        {
+          "path": "components/ui/agore-mark.tsx",
+          "sha256": "a39d0951e7ddbc4c6f2794b01a6ffc43affd6f81872f5bc5f9246b3a289eeee9"
+        }
+      ]
+    },
+    {
+      "name": "agore-footer",
+      "url": "https://agore.dev/r/v1/agore-footer.json",
+      "files": [
+        {
+          "path": "components/agore-footer.tsx",
+          "sha256": "33dd48f0cd81ca92240434b4d8027491b6d8daf86cac441a35fe545cc2e9af7f"
+        }
+      ]
+    },
+    {
+      "name": "agore-tokens",
+      "url": "https://agore.dev/r/v1/agore-tokens.json",
+      "files": [],
+      "cssVars": [
+        "--agore-mint",
+        "--agore-periwinkle",
+        "--agore-ink",
+        "--agore-surface",
+        "--agore-primary-soft"
+      ],
+      "note": "Namespace defaults only. Core tokens (--primary, --background, --foreground, --border, --muted) are owned by this site and were not changed."
+    }
+  ]
+}

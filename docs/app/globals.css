@@ -121,6 +121,14 @@ html > body[data-scroll-locked] {
     transform: translateZ(0) rotate(360deg);
     }
   }
+  --agore-mint: #68e0b4;
+  --agore-periwinkle: #8a8ff0;
+  --agore-ink: #152d4f;
+  --color-agore-primary-soft: var(--agore-primary-soft);
+  --color-agore-surface: var(--agore-surface);
+  --color-agore-ink: var(--agore-ink);
+  --color-agore-periwinkle: var(--agore-periwinkle);
+  --color-agore-mint: var(--agore-mint);
 }
 
 :root {
@@ -156,6 +164,8 @@ html > body[data-scroll-locked] {
   --sidebar-accent-foreground: oklch(0.205 0 0);
   --sidebar-border: oklch(0.922 0 0);
   --sidebar-ring: oklch(0.708 0 0);
+  --agore-surface: #fbfcff;
+  --agore-primary-soft: #e7fbf3;
 }
 
 .dark {
@@ -190,6 +200,8 @@ html > body[data-scroll-locked] {
   --sidebar-accent-foreground: oklch(0.985 0 0);
   --sidebar-border: oklch(1 0 0 / 10%);
   --sidebar-ring: oklch(0.556 0 0);
+  --agore-surface: #0b1017;
+  --agore-primary-soft: #16342c;
 }
 
 @layer base {
@@ -238,3 +250,6 @@ html > body[data-scroll-locked] {
   --sidebar-primary: var(--brand-periwinkle);
   --sidebar-ring: var(--brand-periwinkle);
 }
+  [data-agore-footer] {
+    text-rendering: optimizeLegibility;
+  }
