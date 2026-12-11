@@ -28,7 +28,7 @@ icon: FlaskConical
 | `internal/runner` | 端到端矩阵、Skill 安装、MCP 生命周期、错误状态、过滤与 trials。 |
 | `internal/store` | run 与 results 生命周期、`latest` 解析。 |
 | `internal/report` | 聚合、100 分制、Markdown、HTML、JUnit 与 JSON。 |
-| `internal/graders` | 六个核心评分器、`contains` 与 `file_*` 别名，以及 LLM judge。 |
+| `internal/graders` | 六个核心评分器（含 LLM judge），`contains` 与 `file_*` 兼容别名。 |
 | `internal/dataset` | JSONL、HuggingFace 分页与限制。 |
 | `internal/planes/sandbox` | workspace 与 Skill 复制。 |
 | `internal/procgroup` | 进程组清理。 |
@@ -63,4 +63,4 @@ icon: FlaskConical
 | `examples` | 遍历 `examples/*/eval.yaml` 执行 `./dx inspect`，对 tinyMMLU 与 matharena-apex 执行 `benchmark sync --offline`，运行 `npx -y skills list` 校验 skills lock |
 | `first-run` | 在临时目录执行 `init`、`inspect`、`eval` 与 `report latest --format json`，断言运行输出、结果数量与 session 中的工具记录 |
 
-`first-run` 覆盖首次使用路径，安装、脚手架或输出的腐化会先在这里暴露。发布前的完整预检（`./dx release-check`）见[发布版本](/zh/docs/contributor/how-to-guides/release)。在用户项目中接入 CI gate 的做法见[为 PR 加评测门禁](/zh/docs/user/how-to-guides/operate/ci)。
+`first-run` 覆盖首次使用路径，安装、脚手架或输出的腐化会先在这里暴露。发布前的完整预检（`./dx release-check`）见[发布版本](/zh/docs/contributor/how-to-guides/release)。在用户项目中接入 CI gate 的做法见[如何为 PR 加评测门禁](/zh/docs/user/how-to-guides/operate/ci)。

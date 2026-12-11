@@ -13,15 +13,13 @@ export default async function Layout({
       tree={source.getPageTree(lang)}
       tabs={[
         {
-          title: lang === 'zh' ? '用户文档' : 'User guide',
-          description:
-            lang === 'zh' ? '安装、配置与运行评测' : 'Install, configure, and run evaluations',
+          title: '用户文档',
+          description: '安装、配置与运行评测',
           url: `${base}/docs/user`,
         },
         {
-          title: lang === 'zh' ? '贡献者文档' : 'Contributor guide',
-          description:
-            lang === 'zh' ? '从源码开发、扩展与发布' : 'Develop, extend, and release from source',
+          title: '贡献者文档',
+          description: '从源码开发、扩展与发布',
           url: `${base}/docs/contributor`,
         },
       ]}

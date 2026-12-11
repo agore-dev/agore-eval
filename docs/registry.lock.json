@@ -54,6 +54,16 @@
           "sha256": "ed75534ed2b0f26a5c243afedd2619193f5e466e6ff4b536887752dbad719083"
         }
       ]
+    },
+    {
+      "name": "agore-diagram-renderer",
+      "url": "https://agore.dev/r/v2/agore-diagram-renderer.json",
+      "files": [
+        {
+          "path": "scripts/lib/diagram-renderer.mjs",
+          "sha256": "f36cda3f491b026a5124dbd0aef5cd34bbae0501d3eb7b774e4be44a985d468b"
+        }
+      ]
     }
   ]
 }

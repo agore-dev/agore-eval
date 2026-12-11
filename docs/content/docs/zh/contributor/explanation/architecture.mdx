@@ -18,8 +18,6 @@ icon: Workflow
 4. 校验各维度取值、Skill 与 MCP 契约、driver 字段、评分器参数与指标。
 5. 计算 config hash，覆盖定义文件、Skill 目录、MCP 定义与本地数据文件。
 
-模型网关字段内联在 Model 中。
-
 计划阶段不读取数据源。`Loaded.Plan` 是纯函数，数据源展开由 `BenchmarkCases` 单独承担。`BenchmarkCases` 可能访问网络，并在存在版本锁定时使用锁定记录中的 config、split 与行 hash。加载、计划、数据展开三层分开，让 `inspect` 能在离线模式下完成定义校验，也让 runner 在真正需要执行时才触发数据下载。
 
 定义文件与哈希字段见[配置参考](/zh/docs/user/reference/config/definitions)，锁文件格式见[产物与内部格式](/zh/docs/contributor/reference/run-formats)。

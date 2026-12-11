@@ -11,35 +11,31 @@ export const translations = i18n
     zh: {
       displayName: '中文',
     },
-    en: {
-      displayName: 'English',
-    },
   });
 
 /**
  * Ecosystem menu shared by nav and footer. Each project carries its unique
  * accent: hub keeps the dual colors, skill is mint, eval is periwinkle.
  */
-function ecosystemItems(locale: string) {
-  const zh = locale === 'zh';
+function ecosystemItems() {
   const projects = [
     {
       text: 'agore.dev',
       url: 'https://agore.dev',
       strokes: ['#68E0B4', '#8A8FF0'] as [string, string],
-      description: zh ? '生态门户与博客' : 'Ecosystem hub and blog',
+      description: '生态门户与博客',
     },
     {
       text: 'agore-skill',
       url: 'https://skill.agore.dev',
       strokes: ['#68E0B4', '#68E0B4'] as [string, string],
-      description: zh ? 'Skill 生产端 CLI' : 'The skill production-side CLI',
+      description: 'Skill 生产端 CLI',
     },
     {
       text: 'agore-eval',
       url: 'https://eval.agore.dev',
       strokes: ['#8A8FF0', '#8A8FF0'] as [string, string],
-      description: zh ? '无侵入 Agent 评测框架' : 'Non-intrusive agent evaluation',
+      description: '无侵入 Agent 评测框架',
     },
   ];
   return projects.map((p) => ({
@@ -72,19 +68,19 @@ export function baseOptions(
       ? {
           links: [
             {
-              text: locale === 'zh' ? '用户文档' : 'User docs',
+              text: '用户文档',
               url: `/${locale}/docs/user`,
               active: 'nested-url' as const,
             },
             {
-              text: locale === 'zh' ? '贡献者文档' : 'Contributor docs',
+              text: '贡献者文档',
               url: `/${locale}/docs/contributor`,
               active: 'nested-url' as const,
             },
             {
               type: 'menu' as const,
-              text: locale === 'zh' ? '生态' : 'Ecosystem',
-              items: ecosystemItems(locale),
+              text: '生态',
+              items: ecosystemItems(),
             },
           ],
         }

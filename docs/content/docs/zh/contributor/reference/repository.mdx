@@ -37,7 +37,7 @@ icon: FolderTree
 | `internal/procgroup` | 跨平台进程组清理，cli driver 与 MCP stdio 复用 |
 | `internal/models` | models.dev 拉取与缓存、Model 解析 |
 | `internal/store` | run 元数据与 results 摘要索引 |
-| `internal/graders` | 内置评分器：六个核心 ref、`contains` 与 `file_*` 别名，以及 LLM judge |
+| `internal/graders` | 内置评分器：六个核心 ref（含 `llm_judge`），`contains` 与 `file_*` 兼容别名 |
 | `internal/report` | 聚合、Markdown、HTML、JSON 与 JUnit |
 | `internal/dataset` | 本地 JSONL 与 HuggingFace 数据源 |
 | `internal/answer` | Benchmark 级最终答案抽取（boxed / answer_line / last_integer / choice / regex） |
@@ -116,4 +116,4 @@ Summary JSON 的顶层字段：
 
 `run` 保存运行元数据，关键字段包括 `id`、`evaluation`、`config_hash`、`started_at`、`finished_at`、`cells`、`trials` 与 `results_file`。`total` 是全部结果的聚合，`cells[].totals` 保持同一组字段。`results` 与 `sessions` 不进入 JSON 契约，逐条结果从 `results.jsonl` 读取。
 
-运行目录与记录格式见[产物与内部格式](/zh/docs/contributor/reference/run-formats)，报告的用户侧用法见[运行与报告](/zh/docs/user/how-to-guides/operate/run-and-report)。
+运行目录与记录格式见[产物与内部格式](/zh/docs/contributor/reference/run-formats)，报告的用户侧用法见[如何运行并分发报告](/zh/docs/user/how-to-guides/operate/run-and-report)。

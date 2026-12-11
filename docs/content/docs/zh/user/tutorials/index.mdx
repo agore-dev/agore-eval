@@ -10,8 +10,8 @@ icon: GraduationCap
 
 两种方式任选其一：
 
+- Homebrew：执行 `brew install agore-dev/tap/agore-eval`。
 - 归档：从 [GitHub Releases](https://github.com/agore-dev/agore-eval/releases) 下载对应操作系统与架构的归档，解压后把 `agore-eval` 放入 `PATH`。
-- Go 1.26.10 或更高版本：执行 `go install github.com/agore-dev/agore-eval/cmd/agore-eval@latest`。
 
 安装完成后验证：
 
@@ -32,7 +32,7 @@ agore-eval version
 
 ## 两篇教程的差异
 
-第一篇验证工具链与评测流程，不需要 API Key，也不访问网络。第二篇引入真实模型与 HuggingFace 数据集，需要 `DEEPSEEK_API_KEY` 与网络，用于观察真实采样下的通过率、成本与延迟。
+第一篇验证工具链与评测流程本身，第二篇用于观察真实采样下的通过率、成本与延迟。
 
 | 教程 | 受测对象 | 凭据 | 网络 | 耗时 |
 |---|---|---|---|---|

@@ -11,23 +11,6 @@ const PATH_BENCHMARK = 'M 270 76 L 340 76 L 340 140 L 396 140';
 const PATH_EVALUATION = 'M 270 226 L 340 226 L 340 182 L 396 182';
 const PATH_REPORT = 'M 564 161 L 634 161';
 
-const copy = {
-  en: {
-    benchmark: ['Write Benchmark', 'what to ask, how to grade'],
-    evaluation: ['Write Evaluation', 'subjects (Agent, Model, Skill, MCP)'],
-    run: 'Run evaluation',
-    report: ['Report', 'reviewable · exportable'],
-    aria: 'Animation: two configs feed a matrix run and results flow into the report',
-  },
-  zh: {
-    benchmark: ['写 Benchmark', '评测内容与判分规则'],
-    evaluation: ['写 Evaluation', '受测对象（Agent、Model、Skill、MCP）'],
-    run: '执行评测',
-    report: ['报告', '可复查 · 可导出'],
-    aria: '两份配置汇入矩阵执行并生成报告的动画示意图',
-  },
-} as const;
-
 function Box({
   x,
   y,
@@ -59,8 +42,7 @@ function Box({
 }
 
 /** Core idea animation: two configs feed a matrix run, cells light up one by one, results flow into the report. */
-export function FlowAnimation({ lang = 'en' }: { lang?: 'en' | 'zh' }) {
-  const t = copy[lang];
+export function FlowAnimation() {
   return (
     <div className="text-foreground">
       <style>{`
@@ -98,10 +80,10 @@ export function FlowAnimation({ lang = 'en' }: { lang?: 'en' | 'zh' }) {
           .landing-flow-cell { animation: none; fill-opacity: 0.85; stroke-opacity: 1; }
         }
       `}</style>
-      <svg viewBox="0 0 860 300" className="mx-auto w-full max-w-3xl" role="img" aria-label={t.aria}>
+      <svg viewBox="0 0 860 300" className="mx-auto w-full max-w-3xl" role="img" aria-label="两份配置汇入矩阵执行并生成报告的动画示意图">
         {/* Config boxes */}
-        <Box x={30} y={40} w={240} h={72} title={t.benchmark[0]} note={t.benchmark[1]} accent="stroke-brand-periwinkle" />
-        <Box x={30} y={190} w={240} h={72} title={t.evaluation[0]} note={t.evaluation[1]} accent="stroke-violet-300" />
+        <Box x={30} y={40} w={240} h={72} title="写 Benchmark" note="评测内容与判分规则" accent="stroke-brand-periwinkle" />
+        <Box x={30} y={190} w={240} h={72} title="写 Evaluation" note="受测对象（Agent、Model、Skill、MCP）" accent="stroke-violet-300" />
 
         {/* Merge lines */}
         <path d={PATH_BENCHMARK} fill="none" className="landing-flow-line stroke-gray-500" strokeWidth={1.5} />
@@ -114,7 +96,7 @@ export function FlowAnimation({ lang = 'en' }: { lang?: 'en' | 'zh' }) {
         {/* Run evaluation: matrix cells */}
         <rect x={396} y={106} width={168} height={110} rx={10} className="stroke-amber-400" fillOpacity={0.08} strokeWidth={1.5} />
         <text x={480} y={98} textAnchor="middle" className="fill-current text-[15px] font-medium">
-          {t.run}
+          执行评测
         </text>
         {CELLS.map((cell) => (
           <rect
@@ -130,7 +112,7 @@ export function FlowAnimation({ lang = 'en' }: { lang?: 'en' | 'zh' }) {
         ))}
 
         {/* Report box */}
-        <Box x={634} y={126} w={190} h={70} title={t.report[0]} note={t.report[1]} accent="stroke-gray-400" />
+        <Box x={634} y={126} w={190} h={70} title="报告" note="可复查 · 可导出" accent="stroke-gray-400" />
       </svg>
     </div>
   );

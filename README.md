@@ -59,8 +59,8 @@ trials: 1
 ## Quick start
 
 ```bash
-# Install (requires Go 1.26.10+)
-go install github.com/agore-dev/agore-eval/cmd/agore-eval@latest
+# Install
+brew install agore-dev/tap/agore-eval
 
 # Scaffold a runnable starter Evaluation and complete inspect → run → report
 agore-eval init

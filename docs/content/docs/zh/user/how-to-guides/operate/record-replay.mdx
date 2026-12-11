@@ -29,7 +29,7 @@ icon: RotateCcw
 agore-eval eval eval.yaml
 ```
 
-正式运行默认录制每条结果的会话与工作目录快照。工作目录在结束后清理，只保留快照。
+工作目录在结束后清理，只保留快照。
 
 ## 第 2 步：修改评分器或指标
 
@@ -43,7 +43,7 @@ agore-eval eval eval.yaml
 agore-eval eval eval.yaml --replay latest
 ```
 
-`--replay` 加载指定运行（运行 ID、目录或 `latest`），恢复每条结果最近一次工作目录快照，然后重跑当前 Benchmark 的评分器。
+`--replay` 接受运行 ID、目录或 `latest`。
 
 回放按评测用例、[测评组合（Cell）](/zh/docs/user/reference/glossary)与[重复次数（Trial）](/zh/docs/user/reference/glossary)逐条对齐。当前配置展开出的每一条结果都必须能在指定运行中找到，任意一条缺失都会导致回放失败。修改过评测用例或矩阵时，先切回对应的配置再回放。
 

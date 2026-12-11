@@ -61,7 +61,7 @@ args:
 | `AGORE_EVAL_JUDGE_MODEL` | `gpt-4o-mini` |
 | `AGORE_EVAL_JUDGE_API_KEY` | 缺省使用 `OPENAI_API_KEY` |
 
-评审默认沿用 `OPENAI_API_KEY`。配置密钥时把值写入当前 shell：
+配置密钥时把值写入当前 shell：
 
 <ApiKeySetup env="OPENAI_API_KEY" provider="OpenAI" note="也可以改用 AGORE_EVAL_JUDGE_API_KEY，或通过 AGORE_EVAL_JUDGE_BASE_URL 指向兼容 OpenAI 协议的端点。" />
 
@@ -81,7 +81,7 @@ args:
 
 ## 第 4 步：确认评分生效
 
-运行评测并打开报告，即可核对评审结果是否写入。
+运行评测并打开报告，核对评审结果是否写入。
 
 ```bash
 agore-eval eval eval.yaml

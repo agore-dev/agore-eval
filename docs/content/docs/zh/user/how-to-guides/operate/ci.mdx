@@ -60,11 +60,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-go@v5
-        with:
-          go-version: "1.26.10"
-
-      - run: go install github.com/agore-dev/agore-eval/cmd/agore-eval@latest
+      - run: brew install agore-dev/tap/agore-eval
 
       - run: agore-eval eval eval.yaml --out eval-out --quiet
         env:
@@ -125,11 +121,7 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: eval-out
 
-      - uses: actions/setup-go@v5
-        with:
-          go-version: "1.26.10"
-
-      - run: go install github.com/agore-dev/agore-eval/cmd/agore-eval@latest
+      - run: brew install agore-dev/tap/agore-eval
 
       - run: agore-eval ci gate --out eval-out --policy .agore/gate.yaml
 

@@ -194,7 +194,7 @@ agore-eval benchmark sync <ref>
 | `--offline` | 只校验本地文件与锁定记录，不访问 HuggingFace 或 GitHub。 |
 | `--apply` | 重算 hash、写入锁定记录，并把 `metadata.version` 改成目标版本。 |
 
-行为：`ref` 取本地路径，可带 `@version`。本地路径必须以 `./`、`../`、`/`、`~/` 或盘符开头。以 `org/repo@version` 形式书写的远端 benchmark repo 当前返回“不支持”错误。`--apply` 必须带 `@version`，且只接受本地路径。它不会自动推进锁定记录中已有的 revision 或 ref，只在当前 pin 指向的版本上重算 hash 并写入。
+行为：`ref` 取本地路径，可带 `@version`。本地路径必须以 `./`、`../`、`/`、`~/` 或盘符开头。以 `org/repo@version` 形式书写的远端 benchmark repo 当前返回「不支持」错误。`--apply` 必须带 `@version`，且只接受本地路径。它不会自动推进锁定记录中已有的 revision 或 ref，只在当前 pin 指向的版本上重算 hash 并写入。
 
 ```bash
 agore-eval benchmark sync ./my-benchmark

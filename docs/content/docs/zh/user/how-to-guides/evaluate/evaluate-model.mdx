@@ -4,7 +4,7 @@ description: 不接 Agent，直接用 models.dev 引用或自定义网关评测�
 icon: Cpu
 ---
 
-评测 Model 不需要 Agent。Evaluation 只声明 Model 维度时，框架直接调用模型协议。开始前需要：
+Evaluation 只声明 Model 维度时，框架直接调用模型协议，不需要 Agent。开始前需要：
 
 - 一个能加载的 Benchmark 文件，编写方式见[如何编写 Benchmark](/zh/docs/user/how-to-guides/benchmarks)。
 - 一个可解析的 Model：models.dev 目录中的 `provider/model`，或字段完整的自定义 Model 文件。
@@ -91,14 +91,14 @@ matrix:
 
 ## 第 5 步：运行并读取报告
 
-评测结束后，报告按模型并排展示指标。
+运行评测并打开最近一次报告：
 
 ```bash
 agore-eval eval eval.yaml
 agore-eval report latest
 ```
 
-`report latest` 的矩阵表按模型并排展示[指标（Metric）](/zh/docs/user/reference/glossary)。Model 的成本按价格计算并写入结果的 `cost_usd`，[评审模型（Judge model）](/zh/docs/user/reference/glossary)的成本累加到同一结果，报告总计是矩阵内全部结果之和。口径见 [Metrics 参考](/zh/docs/user/reference/runtime/metrics)。
+报告的矩阵表按模型并排展示[指标（Metric）](/zh/docs/user/reference/glossary)。Model 的成本按价格计算并写入结果的 `cost_usd`，[评审模型（Judge model）](/zh/docs/user/reference/glossary)的成本累加到同一结果，报告总计是矩阵内全部结果之和。口径见 [Metrics 参考](/zh/docs/user/reference/runtime/metrics)。
 
 ## 下一步
 

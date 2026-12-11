@@ -4,9 +4,9 @@ description: 把含 SKILL.md 的目录安装进 Agent 工作目录，并在矩�
 icon: Puzzle
 ---
 
-Skill 是 Agent 的可复用能力包，通常是一个包含 `SKILL.md` 的目录。框架完成复制与注入两步：把 Skill 目录复制进[工作目录（Workspace）](/zh/docs/user/reference/glossary)，再通过环境变量把安装路径交给 Agent。如何读取与使用则由 Agent 自身决定。开始前需要：
+Skill 是 Agent 的可复用能力包，通常是一个包含 `SKILL.md` 的目录。框架完成复制与注入两步：把 Skill 目录复制进[工作目录（Workspace）](/zh/docs/user/reference/glossary)，再通过环境变量把安装路径交给 Agent，读取与使用由 Agent 自行决定。开始前需要：
 
-- 一个 Skill 目录，通常包含 `SKILL.md`。
+- 一个含 `SKILL.md` 的 Skill 目录。
 - 一个 `builtin` 或 `cli` Agent 文件，用来声明安装契约。
 - 一个 Benchmark 与至少一个[评分器（Scorer）](/zh/docs/user/reference/glossary)。
 
@@ -21,7 +21,7 @@ definitions:
     pdf: ./skills/pdf
 ```
 
-存在 `SKILL.md` 时，其 frontmatter 的 `name` 必须与 `definitions` 中的键名一致。校验失败的原文会指出不一致的字段。
+存在 `SKILL.md` 时，其 frontmatter 的 `name` 必须与 `definitions` 中的键名一致，校验失败会指出不一致的字段。
 
 ## 第 2 步：在 Agent 中声明安装位置
 

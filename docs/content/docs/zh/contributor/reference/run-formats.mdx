@@ -4,7 +4,7 @@ description: 评测运行目录、会话记录与版本锁定文件的存储格�
 icon: Box
 ---
 
-评测产物的文件格式面向工具与脚本作者。用户视角的运行与分发见[运行与报告](/zh/docs/user/how-to-guides/operate/run-and-report)与[录制与回放](/zh/docs/user/how-to-guides/operate/record-replay)。字段语义以 `internal/core`、`internal/store` 与 `internal/report` 的实现为准。
+评测产物的文件格式面向工具与脚本作者。用户视角的运行与分发见[如何运行并分发报告](/zh/docs/user/how-to-guides/operate/run-and-report)与[如何复用录制重评](/zh/docs/user/how-to-guides/operate/record-replay)。字段语义以 `internal/core`、`internal/store` 与 `internal/report` 的实现为准。
 
 所有 JSON 文件在写入时保持稳定字段顺序，时间使用 UTC。评测运行目录一经写入不再修改，重新评分只追加新的运行目录。
 
@@ -199,7 +199,7 @@ LLM Proxy 写入 `model`、`tool.call`、`tool.result` 与 `usage`，MCP Gateway
 
 `Session.StateAt(seq)` 返回该 seq 对应的消息、工具调用与工作目录树。它不会重新执行 Agent，只重建录制时的状态。工作目录由最近一次快照加上其后的变更组成。
 
-回放的命令用法见用户文档[录制与回放](/zh/docs/user/how-to-guides/operate/record-replay)。
+回放的命令用法见用户文档[如何复用录制重评](/zh/docs/user/how-to-guides/operate/record-replay)。
 
 ## benchmark.lock.json
 

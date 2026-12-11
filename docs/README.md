@@ -8,7 +8,7 @@ The documentation site for [Agore Eval](../README.md).
 - [Fumadocs](https://fumadocs.dev) (framework mode, Base UI)
 - [shadcn/ui](https://ui.shadcn.com) + [Magic UI](https://magicui.design)
 - Tailwind CSS v4
-- i18n via Fumadocs (`zh` default, `en` fallback)
+- i18n via Fumadocs (`zh` only, explicit `/zh` prefix)
 
 ## Develop
 
@@ -19,8 +19,7 @@ pnpm install
 pnpm dev
 ```
 
-Open `http://localhost:3000`. `/zh` is Chinese; `/en` is English; `/`
-redirects to `/en`.
+Open `http://localhost:3000`. `/zh` is the only locale; `/` redirects to `/zh`.
 
 ## Build
 
@@ -32,9 +31,9 @@ pnpm preview
 pnpm verify   # full local check against out/ (no network; the only gate)
 ```
 
-`pnpm preview` serves `out/` with `npx serve`. `/` redirects to `/en`; page URLs use `/zh/...` and `/en/...`. Search is static: the build writes `out/api/search.json`, and the browser downloads it and queries the index locally.
+`pnpm preview` serves `out/` with `npx serve`. `/` redirects to `/zh`; page URLs use `/zh/...`. Search is static: the build writes `out/api/search.json`, and the browser downloads it and queries the index locally.
 
-Cloudflare Pages settings: root directory `docs`, build command `pnpm install --frozen-lockfile && pnpm build`, build output directory `out`, production branch `main`, `NODE_VERSION=24` (also pinned in `docs/.nvmrc`) and `PNPM_VERSION=10.32.1`. `public/_redirects` handles the `/` redirect, legacy unprefixed `/docs` URLs, and the `/zh/docs` entry; `public/index.html` is the equivalent redirect for static servers that do not read `_redirects`. `metadataBase` and `siteUrl` read `NEXT_PUBLIC_SITE_URL` and default to `https://eval.agore.dev`.
+Cloudflare Pages settings: root directory `docs`, build command `pnpm install --frozen-lockfile && pnpm build`, build output directory `out`, production branch `main`, `NODE_VERSION=24` (also pinned in `docs/.nvmrc`) and `PNPM_VERSION=10.32.1`. `public/_redirects` handles the `/` redirect, the retired `/en` prefix (forwarded to its `/zh` mirror), legacy unprefixed `/docs` URLs, and the `/zh/docs` entry; `public/index.html` is the equivalent redirect for static servers that do not read `_redirects`. `metadataBase` and `siteUrl` read `NEXT_PUBLIC_SITE_URL` and default to `https://eval.agore.dev`.
 
 pnpm is the only package manager: `pnpm-lock.yaml` is the lockfile and `package-lock.json` has been removed, so Pages installs with pnpm.
 
@@ -59,7 +58,7 @@ content/docs/zh/
 
 The structure follows Diátaxis: tutorials, how-to guides, reference, explanation. Keep each type in its own directory; do not mix procedure into reference or theory into tutorials.
 
-Chinese is the default locale, but every URL carries an explicit prefix (`/zh/...`, `/en/...`). English pages fall back to Chinese until translated.
+Chinese is the only locale, and every URL carries the explicit `/zh` prefix. The retired `/en` prefix redirects to its `/zh` mirror.
 
 ## Shared UI registry (v2)
 
@@ -67,12 +66,13 @@ The header, footer and brand mark come from the Agore shadcn registry; the
 tokens come from its published CSS artifact. The registry copies source into
 this repository, so the lock and CI are the only version control.
 
-| Item           | v2 URL                                     | Local file                     |
-| -------------- | ------------------------------------------ | ------------------------------ |
-| `agore-header` | `https://agore.dev/r/v2/agore-header.json` | `components/agore-header.tsx`  |
-| `agore-footer` | `https://agore.dev/r/v2/agore-footer.json` | `components/agore-footer.tsx`  |
-| `agore-mark`   | `https://agore.dev/r/v2/agore-mark.json`   | `components/ui/agore-mark.tsx` |
-| tokens         | `https://agore.dev/tokens/v2.css`          | `brand/agore-tokens-v2.css`    |
+| Item                     | v2 URL                                             | Local file                        |
+| ------------------------ | -------------------------------------------------- | --------------------------------- |
+| `agore-header`           | `https://agore.dev/r/v2/agore-header.json`         | `components/agore-header.tsx`     |
+| `agore-footer`           | `https://agore.dev/r/v2/agore-footer.json`         | `components/agore-footer.tsx`     |
+| `agore-mark`             | `https://agore.dev/r/v2/agore-mark.json`           | `components/ui/agore-mark.tsx`    |
+| `agore-diagram-renderer` | `https://agore.dev/r/v2/agore-diagram-renderer.json` | `scripts/lib/diagram-renderer.mjs` |
+| tokens                   | `https://agore.dev/tokens/v2.css`                  | `brand/agore-tokens-v2.css`       |
 
 `components/site-header.tsx` binds the props-driven header to this site: nav
 items, the GitHub link, and the Fumadocs language and theme controls.
@@ -93,9 +93,9 @@ and `.dark` rules follow the import, so core tokens stay owned by this site.
 `--primary` resolves to `var(--brand-periwinkle-ink)` (#5146b8).
 
 `app/sitemap.ts` and `app/robots.ts` are static metadata routes driven by the
-source loader. Docs pages and both landing pages carry canonical plus
-`en`/`zh`/`x-default` hreflang. The bare root is left out of the sitemap on
-purpose: it redirects to `/en`, and a sitemap must only list URLs that answer
+source loader. Docs pages and the landing page carry canonical plus
+`zh`/`x-default` hreflang. The bare root is left out of the sitemap on
+purpose: it redirects to `/zh`, and a sitemap must only list URLs that answer
 200.
 
 `scripts/verify-site.mjs` is the merge gate and runs only against `out/`,

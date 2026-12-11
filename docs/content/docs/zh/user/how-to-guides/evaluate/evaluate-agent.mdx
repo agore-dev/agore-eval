@@ -42,7 +42,7 @@ limits:
   max_steps: 30
 ```
 
-随后在 Evaluation 中引用该文件，并为它选择模型。`builtin` Agent 必须有 Model 维度，模型由 `base.model` 或 `matrix.model` 指定：
+随后在 Evaluation 中引用该文件。`builtin` Agent 必须有 Model 维度，由 `base.model` 或 `matrix.model` 指定：
 
 ```yaml
 apiVersion: agore-eval/v2
@@ -104,7 +104,7 @@ limits:
   max_usd: 1.0
 ```
 
-在当前目录能直接运行 `my-agent` 时，命令本身不需要额外路径。`driver.command` 的每个元素与 `driver.env` 的值都是 Go template，每个[轮次（Turn）](/zh/docs/user/reference/glossary)重新渲染。可用字段见[环境变量与模板](/zh/docs/user/reference/config/environment#模板上下文)。
+`driver.command` 的每个元素与 `driver.env` 的值都是 Go template，每个[轮次（Turn）](/zh/docs/user/reference/glossary)重新渲染。可用字段见[环境变量与模板](/zh/docs/user/reference/config/environment#模板上下文)。
 
 :::warn
 `.Model.APIKey` 是真实密钥。不要把它渲染进会被日志记录的命令参数。

@@ -6,12 +6,10 @@ export const revalidate = false;
 export const dynamic = 'force-static';
 
 /**
- * Bilingual `llms.txt`.
+ * Chinese `llms.txt`.
  *
- * Both locales get their own section: English pages are served from the same
- * content as Chinese through `fallbackLanguage: 'zh'`, and the loader resolves
- * `/en/...` URLs for them, so a flat walk over `source.getPages(lang)` lists
- * every page an agent can fetch.
+ * A flat walk over `source.getPages(lang)` lists every page an agent can
+ * fetch.
  *
  * Every link is absolute (`https://eval.agore.dev/...`) and points at the
  * Markdown twin (`{page-url}.md`), which `scripts/postbuild-markdown.mjs`
@@ -21,8 +19,7 @@ export const dynamic = 'force-static';
  */
 
 const languageLabels: Record<string, string> = {
-  en: 'English',
-  zh: '中文（默认）',
+  zh: '中文',
 };
 
 function escapeLabel(value: string): string {

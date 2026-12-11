@@ -59,8 +59,8 @@ trials: 1
 ## 快速开始
 
 ```bash
-# 安装（需要 Go 1.26.10+）
-go install github.com/agore-dev/agore-eval/cmd/agore-eval@latest
+# 安装
+brew install agore-dev/tap/agore-eval
 
 # 生成可运行的初始 Evaluation，并跑通校验 → 运行 → 报告
 agore-eval init
