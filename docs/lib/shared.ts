@@ -27,8 +27,8 @@ function localeSegments(page: { slugs: string[]; locale?: string }): string[] {
 
 /**
  * Split a locale prefix from a route's catch-all segments. Generated URLs for
- * per-page assets/content always start with the locale (`/zh/...`), while the
- * route itself is mounted at the root.
+ * per-page assets/content always start with the locale (`/zh/...` or `/en/...`),
+ * while the route itself is mounted at the root.
  */
 export function splitLocaleSegment(segments: string[]): {
   locale: string;

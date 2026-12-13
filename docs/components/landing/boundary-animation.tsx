@@ -1,12 +1,33 @@
-const CHANNELS = [
-  { title: '进程行为', note: '退出码 · 输出 · 耗时', x: 40, y: 70, path: 'M 210 105 L 258 158' },
-  { title: 'LLM Proxy', note: '请求 · 工具 · 用量', x: 470, y: 70, path: 'M 470 105 L 422 158' },
-  { title: '文件系统', note: '工作目录中的文件', x: 40, y: 268, path: 'M 210 268 L 258 215' },
-  { title: 'MCP Gateway', note: '工具 · 结果 · 耗时', x: 470, y: 268, path: 'M 470 268 L 422 215' },
-];
+const copy = {
+  en: {
+    channels: [
+      { title: 'Process behavior', note: 'exit code · output · latency', x: 40, y: 70, path: 'M 210 105 L 258 158' },
+      { title: 'LLM Proxy', note: 'requests · tools · usage', x: 470, y: 70, path: 'M 470 105 L 422 158' },
+      { title: 'File system', note: 'files in the workspace', x: 40, y: 268, path: 'M 210 268 L 258 215' },
+      { title: 'MCP Gateway', note: 'tools · results · latency', x: 470, y: 268, path: 'M 470 268 L 422 215' },
+    ],
+    boundary: 'Observable boundary of the framework',
+    agentNote: 'internal reasoning stays invisible',
+    beyond: 'Beyond the boundary: internal chains of thought, unreported tokens and cost',
+    aria: 'Black-box boundary animation: four observation channels and an unobservable interior',
+  },
+  zh: {
+    channels: [
+      { title: '进程行为', note: '退出码 · 输出 · 耗时', x: 40, y: 70, path: 'M 210 105 L 258 158' },
+      { title: 'LLM Proxy', note: '请求 · 工具 · 用量', x: 470, y: 70, path: 'M 470 105 L 422 158' },
+      { title: '文件系统', note: '工作目录中的文件', x: 40, y: 268, path: 'M 210 268 L 258 215' },
+      { title: 'MCP Gateway', note: '工具 · 结果 · 耗时', x: 470, y: 268, path: 'M 470 268 L 422 215' },
+    ],
+    boundary: '评测框架可观察的边界',
+    agentNote: '内部推理不可见',
+    beyond: '边界之外：内部推理链、未上报的 token 与成本',
+    aria: '黑盒边界动画示意图：四条观测通道与不可观察的内部',
+  },
+} as const;
 
 /** Differentiator animation: a black-box agent with four observation channels; pulses show evidence collected only at the boundary. */
-export function BoundaryAnimation() {
+export function BoundaryAnimation({ lang = 'en' }: { lang?: 'en' | 'zh' }) {
+  const t = copy[lang];
   return (
     <div className="text-foreground">
       <style>{`
@@ -25,11 +46,11 @@ export function BoundaryAnimation() {
           .landing-boundary-dot { display: none; }
         }
       `}</style>
-      <svg viewBox="0 0 700 430" className="mx-auto w-full max-w-md" role="img" aria-label="黑盒边界动画示意图：四条观测通道与不可观察的内部">
+      <svg viewBox="0 0 700 430" className="mx-auto w-full max-w-md" role="img" aria-label={t.aria}>
         {/* Observable boundary */}
         <rect x={14} y={16} width={672} height={330} rx={14} className="stroke-gray-500" fill="none" strokeWidth={1.5} strokeDasharray="8 6" />
         <text x={350} y={44} textAnchor="middle" className="fill-current text-[13px] opacity-60">
-          评测框架可观察的边界
+          {t.boundary}
         </text>
 
         {/* Agent black box */}
@@ -38,11 +59,11 @@ export function BoundaryAnimation() {
           Agent
         </text>
         <text x={350} y={214} textAnchor="middle" className="fill-current text-[12px] opacity-60">
-          内部推理不可见
+          {t.agentNote}
         </text>
 
         {/* Four observation channels */}
-        {CHANNELS.map((channel, index) => (
+        {t.channels.map((channel, index) => (
           <g key={channel.title}>
             <rect
               x={channel.x}
@@ -87,7 +108,7 @@ export function BoundaryAnimation() {
           strokeDasharray="6 5"
         />
         <text x={350} y={407} textAnchor="middle" className="fill-current text-[13px] opacity-70">
-          边界之外：内部推理链、未上报的 token 与成本
+          {t.beyond}
         </text>
       </svg>
     </div>

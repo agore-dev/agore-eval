@@ -69,16 +69,22 @@ export async function generateMetadata(
   const page = source.getPage(params.slug, params.lang);
   if (!page) notFound();
 
-  // The site is zh-only; the canonical URL and the hreflang pair both stay
-  // under the explicit `/zh` prefix.
+  // `/zh/...` and `/en/...` mirror each other structurally; English pages
+  // that fall back to Chinese content still resolve to `/en/...` (see
+  // `source.getPage`), so the alternates only swap the locale prefix.
+  const docPath = page.url.replace(/^\/(en|zh)/, '');
+  const enUrl = `/en${docPath}`;
+  const zhUrl = `/zh${docPath}`;
+
   return {
     title: page.data.title,
     description: page.data.description,
     alternates: {
       canonical: page.url,
       languages: {
-        zh: page.url,
-        'x-default': page.url,
+        en: enUrl,
+        zh: zhUrl,
+        'x-default': enUrl,
       },
     },
     openGraph: {

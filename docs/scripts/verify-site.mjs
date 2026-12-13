@@ -14,8 +14,8 @@
  *    for `/`);
  * 3. every page has exactly one absolute `rel="canonical"` pointing at
  *    itself, and no two pages claim the same canonical URL;
- * 4. every page declares the hreflang alternates (`zh`, `x-default`) as
- *    absolute same-origin URLs;
+ * 4. every page declares the three hreflang alternates (`en`, `zh`,
+ *    `x-default`) as absolute same-origin URLs;
  * 5. no internal `href`/`src` is broken, including links in `llms.txt` which
  *    must be absolute and point at `.md`/`.txt`.
  *
@@ -299,12 +299,12 @@ async function runLocal() {
         values.push(href);
         byLanguage.set(language, values);
       }
-      for (const language of ['zh', 'x-default']) {
+      for (const language of ['en', 'zh', 'x-default']) {
         if ((byLanguage.get(language) ?? []).length !== 1) {
           fail('hreflang', `${url} has ${(byLanguage.get(language) ?? []).length} ${language} alternates`);
         }
       }
-      if (['zh', 'x-default'].every((language) => (byLanguage.get(language) ?? []).length === 1)) {
+      if (['en', 'zh', 'x-default'].every((language) => (byLanguage.get(language) ?? []).length === 1)) {
         checks.hreflang += 1;
       }
     }
@@ -415,10 +415,10 @@ async function runLiveFull() {
       const languages = new Set(
         alternates.map((alternate) => alternate.hreflang?.toLowerCase()),
       );
-      for (const language of ['zh', 'x-default']) {
+      for (const language of ['en', 'zh', 'x-default']) {
         if (!languages.has(language)) fail('hreflang', `${url} lacks ${language} hreflang`);
       }
-      if (['zh', 'x-default'].every((language) => languages.has(language))) {
+      if (['en', 'zh', 'x-default'].every((language) => languages.has(language))) {
         checks.hreflang += 1;
       }
     }
@@ -522,7 +522,7 @@ console.log(`  sitemap URLs      ${checks.sitemapUrls}`);
 console.log(`  pages 200         ${checks.pages}`);
 console.log(`  .md twins 200     ${checks.markdown}`);
 console.log(`  canonical unique  ${checks.canonicals}`);
-console.log(`  hreflang zh/x-def ${checks.hreflang}`);
+console.log(`  hreflang en/zh/x  ${checks.hreflang}`);
 console.log(`  internal links    ${checks.internalLinks}`);
 console.log(`  llms.txt links    ${checks.llmsLinks}`);
 console.log(`  redirect stubs    ${checks.redirectStubs}`);
