@@ -22,6 +22,10 @@ export interface AgoreHeaderProps {
   homeHref?: string;
   /** Wordmark text. Defaults to the ecosystem name. */
   brandName?: string;
+  /** Product name rendered after the wordmark, e.g. `SKILL`. */
+  brandProduct?: string;
+  /** Class for the product label, typically the project accent colour. */
+  brandProductClassName?: string;
   /** Accessible label for the home link. */
   brandLabel?: string;
   /** Accessible label for the primary navigation. */
@@ -50,6 +54,8 @@ export interface AgoreHeaderProps {
 export function AgoreHeader({
   homeHref = '/',
   brandName = 'agore',
+  brandProduct,
+  brandProductClassName,
   brandLabel = 'Agore home',
   navLabel = 'Main',
   navItems = [],
@@ -90,6 +96,19 @@ export function AgoreHeader({
       <span className="text-[1.42rem] leading-none font-semibold tracking-[-0.055em]">
         {brandName}
       </span>
+      {brandProduct ? (
+        <>
+          <span aria-hidden className="h-4 w-px bg-foreground/25" />
+          <span
+            className={[
+              'text-[0.72rem] leading-none font-bold tracking-[0.22em]',
+              brandProductClassName ?? 'text-muted-foreground',
+            ].join(' ')}
+          >
+            {brandProduct}
+          </span>
+        </>
+      ) : null}
     </span>
   );
 

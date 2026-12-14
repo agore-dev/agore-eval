@@ -1,37 +1,10 @@
-import type { CSSProperties } from 'react';
 import { AgoreMark } from '@/components/ui/agore-mark';
 
 /**
- * Agore brand mark. The registry `AgoreMark` reads the host brand tokens
- * (`--brand-mint`, `--brand-periwinkle`) and `foreground`, so the same source
- * renders in each site's accent. `strokes` tints the mark with one project
- * accent, which the ecosystem menu uses for single-colour entries.
+ * Navbar lockup: the standard Agore mark + agore + separator + project name
+ * in its accent. The mark is never recoloured; projects are told apart by
+ * the text alone.
  */
-export function BrandSymbol({
-  className,
-  strokes,
-}: {
-  className?: string;
-  strokes?: [string, string];
-}) {
-  if (!strokes) return <AgoreMark className={className} />;
-
-  return (
-    <span
-      className={className}
-      style={
-        {
-          '--brand-mint': strokes[0],
-          '--brand-periwinkle': strokes[1],
-        } as CSSProperties
-      }
-    >
-      <AgoreMark className="size-full" />
-    </span>
-  );
-}
-
-/** Navbar lockup: registry mark + agore + separator + project name in its accent. */
 export function BrandLogo() {
   return (
     <span className="inline-flex items-center gap-2">

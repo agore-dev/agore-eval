@@ -47,7 +47,8 @@ export function SiteHeader({ lang }: { lang: string }) {
   return (
     <AgoreHeader
       homeHref={`/${lang}`}
-      brandName="agore-eval"
+      brandProduct="EVAL"
+      brandProductClassName="text-brand-periwinkle"
       navLabel={zh ? '主导航' : 'Main'}
       menuLabel={zh ? '打开菜单' : 'Open menu'}
       navItems={navItems}
