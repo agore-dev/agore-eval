@@ -26,6 +26,7 @@
 
 ### Fixed
 
+- `TuiKeymap` 与 `ApiKeySetup` 组件改为按页面语言渲染文案，英文文档页不再出现硬编码中文。
 - 用户文档补充 `contains` 评分器与 `agore-eval completion` 命令的说明，修正 `benchmark sync` 漂移报错与 `add-driver` 中会话记录接口的描述。
 - 教程 `first-eval` 补全 `eval.yaml`、`agent-builtin.yaml`、`model-mock.yaml` 与 `benchmark.yaml` 的对应关系，说明通过率 `100.0%` 的来源。
 - 参考页字段类型、默认值与校验约束逐项对照 `internal/config`、`internal/cli`、`internal/graders` 与 `internal/report` 核实。

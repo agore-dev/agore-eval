@@ -1,3 +1,7 @@
+'use client';
+
+import { useI18n } from 'fumadocs-ui/contexts/i18n';
+
 export interface ApiKeySetupProps {
   /** Environment variable name, e.g. DEEPSEEK_API_KEY. */
   env: string;
@@ -13,6 +17,7 @@ export interface ApiKeySetupProps {
  * commands differ in read flags, so both are shown instead of one broken line.
  */
 export function ApiKeySetup({ env, provider, note }: ApiKeySetupProps) {
+  const { locale } = useI18n();
   const label = provider ?? env;
   const zsh = `read -rs "${env}?${label} API key: " && export ${env} && echo "✓ ${env} is set"`;
   const bash = `read -rsp "${label} API key: " ${env} && export ${env} && echo -e "\\n✓ ${env} is set"`;
@@ -28,7 +33,9 @@ export function ApiKeySetup({ env, provider, note }: ApiKeySetupProps) {
           {env}
         </code>
         <span className="text-xs text-muted-foreground">
-          安全写入环境变量（不回显、不留存历史记录）
+          {locale === 'en'
+            ? 'Write the environment variable securely (no echo, no shell history)'
+            : '安全写入环境变量（不回显、不留存历史记录）'}
         </span>
       </div>
       <div className="divide-y">
