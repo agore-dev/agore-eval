@@ -8,10 +8,14 @@ import { AgoreMark } from '@/components/ui/agore-mark';
 export function BrandLogo() {
   return (
     <span className="inline-flex items-center gap-2">
-      <AgoreMark className="size-5" />
-      <span className="text-[15px] font-semibold tracking-tight">agore</span>
-      <span className="h-3.5 w-px bg-foreground/25" />
-      <span className="text-[11px] font-bold tracking-[0.22em] text-brand-periwinkle">EVAL</span>
+      <AgoreMark className="size-5 translate-y-px" />
+      <span className="inline-flex items-baseline gap-2">
+        <span className="text-[15px] leading-none font-semibold tracking-tight">agore</span>
+        <span aria-hidden className="h-3 w-px self-center translate-y-px bg-foreground/25" />
+        <span className="text-[11px] leading-none font-bold tracking-[0.22em] text-brand-periwinkle">
+          EVAL
+        </span>
+      </span>
     </span>
   );
 }

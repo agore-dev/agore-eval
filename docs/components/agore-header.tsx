@@ -92,23 +92,28 @@ export function AgoreHeader({
 
   const brand = (
     <span className="inline-flex items-center gap-2.5">
-      <AgoreMark className="size-7" />
-      <span className="text-[1.42rem] leading-none font-semibold tracking-[-0.055em]">
-        {brandName}
+      <AgoreMark className="size-7 translate-y-1" />
+      <span className="inline-flex items-baseline gap-2.5">
+        <span className="text-[1.42rem] leading-none font-semibold tracking-[-0.055em]">
+          {brandName}
+        </span>
+        {brandProduct ? (
+          <>
+            <span
+              aria-hidden
+              className="h-3 w-px self-center translate-y-1 bg-foreground/25"
+            />
+            <span
+              className={[
+                'text-[0.72rem] leading-none font-bold tracking-[0.22em]',
+                brandProductClassName ?? 'text-muted-foreground',
+              ].join(' ')}
+            >
+              {brandProduct}
+            </span>
+          </>
+        ) : null}
       </span>
-      {brandProduct ? (
-        <>
-          <span aria-hidden className="h-4 w-px bg-foreground/25" />
-          <span
-            className={[
-              'text-[0.72rem] leading-none font-bold tracking-[0.22em]',
-              brandProductClassName ?? 'text-muted-foreground',
-            ].join(' ')}
-          >
-            {brandProduct}
-          </span>
-        </>
-      ) : null}
     </span>
   );
 
