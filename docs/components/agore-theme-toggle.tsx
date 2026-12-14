@@ -42,8 +42,8 @@ export function AgoreThemeToggle({ labels, className }: AgoreThemeToggleProps) {
     <button
       type="button"
       onClick={() => setTheme(next)}
-      aria-label={`${labels.toggle}: ${names[current]}`}
-      title={`${labels.toggle}: ${names[current]}`}
+      aria-label={`${labels.toggle}: ${mounted ? names[current] : names.system}`}
+      title={`${labels.toggle}: ${mounted ? names[current] : names.system}`}
       className={[
         'inline-flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground',
         className,
