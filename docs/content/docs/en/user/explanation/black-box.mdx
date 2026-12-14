@@ -1,0 +1,69 @@
+---
+title: The black-box boundary
+description: Drivers can only observe the evidence a subject leaves at its boundary; internals stay invisible, and scores and costs are interpreted accordingly.
+icon: Eye
+---
+
+The value and the limits of black-box evaluation come from the same principle: the framework observes only the deliverables and boundary traffic of the [subject under test](/en/docs/user/reference/glossary), never its internals.
+
+<ImageZoom
+  src="/docs/diagrams/blackbox-boundary.svg"
+  width={848}
+  height={448}
+  alt="The black-box boundary: four observable channels and the unobservable interior"
+  caption="The framework observes Agents through four channels; internal reasoning stays outside the boundary"
+/>
+
+## Four evidence channels
+
+What the framework can observe depends on where the Agent touches the outside world.
+
+| Channel | Evidence | Purpose |
+|---|---|---|
+| Process behavior | Exit code, stdout, stderr, duration | Tells whether execution completed and preserves the failure scene |
+| LLM Proxy | Model requests, responses, token usage, cost | Computes usage and budgets and spots model-side anomalies |
+| MCP Gateway | MCP tool call arguments, results, duration | Verifies tool trajectories and locates environment problems |
+| File system | Files in the [Workspace](/en/docs/user/reference/glossary) | Supplies artifacts for the `file` and `command` scorers |
+
+The four channels cover deliverables, external calls, and execution results. Scorers read the same body of evidence; reports only aggregate scoring outcomes.
+
+## Three kinds of unobservable facts
+
+Beyond the boundary, three kinds of facts are out of reach:
+
+- The Agent's internal reasoning chain and private tool calls, unless it actively exposes them through model requests, MCP calls, or files.
+- Network request details that bypass the local proxies, such as an Agent calling a self-hosted service directly.
+- State the Agent maintains internally without reporting it, such as intermediate results cached across sessions.
+
+This is not an implementation gap but a direct consequence of the design. Bringing these facts into reports would require cooperation from the Agent, and that would change the behavior of the subject.
+
+## Why no invasive instrumentation
+
+Instrumented observation yields finer trajectories at the cost of distorting the subject. Three ground rules follow:
+
+- The Agent is not required to integrate an SDK.
+- The Agent runtime is not modified.
+- Model evaluation does not take over the direct connection path.
+
+Integrating an SDK means measuring "the Agent after SDK integration" rather than the product itself. Modifying the runtime destroys comparability across subjects. A proxy on the direct path would shift latency and error distributions, so Model evaluation keeps the direct protocol.
+
+The black-box boundary does not preclude structured records. [Sessions](/en/docs/user/reference/glossary) are saved as usual: a `builtin` Agent maps function calls and results into semantic records, and a `cli` Agent's proxy traffic is parsed into model, tool, and usage records. The `trajectory` scorer matches expected trajectories against these records. Recording happens at the boundary and never requires the Agent to be aware of the recorder.
+
+## Why isolate execution environments
+
+Beyond observation, the framework keeps every combination free of interference:
+
+- Every [Case](/en/docs/user/reference/glossary), [Cell](/en/docs/user/reference/glossary), and [Trial](/en/docs/user/reference/glossary) uses an independent temporary workspace.
+- Skills are copied into the workspace only; the source directory is never polluted.
+- An MCP server with the `session` lifecycle starts independently per combination; the `run` lifecycle shares one instance across the [Run](/en/docs/user/reference/glossary).
+- Temporary workspaces are cleaned up after the run by default; pass `--keep-workspace` to `eval` to preserve them.
+
+A shared workspace would let leftover files from one result become the initial state of the next, and trials would no longer be independent. Isolation costs copying overhead and disk usage, and buys comparability between results.
+
+## How the boundary shapes interpretation
+
+- Scores reflect only what boundary evidence can decide. An Agent whose internal reasoning is right but final output is wrong fails; that is expected behavior under the black-box convention.
+- Cost counts only model calls that pass through the Proxy. When an Agent bypasses the proxy, reported cost is lower than the real bill.
+- Tool trajectories contain only calls recorded by the Proxy and the Gateway. Local commands an Agent runs by itself do not appear in `trajectory` unless they write files or print to stdout.
+
+These three limits jointly define the interpretive boundary of reported scores, and they matter no less than the scores themselves.

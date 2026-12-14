@@ -1,0 +1,52 @@
+---
+title: Docs information architecture
+description: Why the docs site splits into user and contributor sets organized by four quadrants, and how to judge where a page belongs.
+icon: FolderTree
+---
+
+The contributor docs and the user docs share one site but split into two trees by reader and use case. This page explains the split boundary and the rationale for the four quadrants. For writing rules see the [Docs style guide](/en/docs/contributor/reference/docs-style); for page creation and registration steps see [Changing the docs](/en/docs/contributor/how-to-guides/change-docs).
+
+<Callout title="What is Diátaxis" type="info">
+  Diátaxis is a documentation organization method that divides docs into four kinds by reader need: tutorials, how-to guides, reference, and explanation, each serving exactly one responsibility.
+</Callout>
+
+## Why two sets
+
+The two doc sets correspond to different readers and use cases, not different topics.
+
+- `/zh/docs/user` and `/en/docs/user` target the installed `agore-eval`, covering installation, authoring, running, and distribution.
+- `/zh/docs/contributor` and `/en/docs/contributor` target source development in the repository, covering building, extending, testing, and releasing.
+
+After the split, the user docs never mention `./dx`, `./bin`, or repository paths, keeping only the tool interfaces visible after installation. Contributor docs may reference internal directories, build commands, and storage layouts, because these belong to the source development scenario.
+
+The site serves Chinese and English content from parallel trees at `docs/content/docs/zh` and `docs/content/docs/en`, with the URL prefixes `/zh` and `/en`. New pages are added to both trees together.
+
+## Why four quadrants
+
+Within one doc set, pages split by what the reader is trying to do, not by feature module. Modules change; reader needs are comparatively stable.
+
+| Quadrant | Reader need | Page responsibility |
+|---|---|---|
+| `tutorials/` | Learn | Takes the reader through a complete path from zero |
+| `how-to-guides/` | Get work done | Gives executable steps toward a concrete goal |
+| `reference/` | Look up | Describes fields, commands, formats, and defaults accurately |
+| `explanation/` | Understand | Explains design trade-offs, boundaries, and background |
+
+The quadrant separation is not a directory formality; its cost shows directly in reading. A tutorial mixed with field tables forces beginners to stop midway and look up arguments. Reference mixed with operating steps forces lookup readers through unneeded context. Only with separated responsibilities can each kind of page serve its need at its own pace.
+
+## How to judge where a page belongs
+
+A page belongs where the reader's current task points:
+
+- Executing a complete path from zero for the first time → tutorial.
+- Finishing a concrete task with existing basics → how-to guide.
+- Looking up a field, command, format, or default → reference.
+- Understanding why something is designed this way → explanation.
+
+When one page serves two responsibilities, split it into two pages and link them to each other. Content whose home cannot be decided usually means the target reader or use case is not yet clearly stated.
+
+## Writing rules and checks
+
+Writing rules follow the [Docs style guide](/en/docs/contributor/reference/docs-style); for adding pages, registering `meta.json`, and recording terminal snapshots see [Changing the docs](/en/docs/contributor/how-to-guides/change-docs).
+
+Before delivering a change, pass the `docs-types` type check and the `docs-build` production build in order; both commands are authoritative at exit code 0.

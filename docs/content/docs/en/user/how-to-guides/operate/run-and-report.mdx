@@ -1,0 +1,75 @@
+---
+title: How to run and distribute reports
+description: Run evaluations, tune concurrency and subsets, locate artifacts, and export four report formats.
+icon: Play
+---
+
+Once your evaluation config is ready, run it with `eval`, then read and distribute results with `report`. Before you start, you need:
+
+- A loadable Evaluation; confirm it with `inspect` first.
+- Model keys written into environment variables.
+- For distribution, a chosen report format and recipient.
+
+## Step 1: Run the evaluation
+
+Start a full run with one command.
+
+```bash
+agore-eval eval eval.yaml
+```
+
+- In a TTY, a live progress screen shows during the run, with a progress bar and pass/fail counts updating continuously. When all Jobs finish, it switches automatically to the interactive report screen on the `Overview` view; quitting with `q` prints a summary and next-step hints.
+- Outside a TTY (pipes, CI), stdout stays silent, and progress plus summaries go to stderr as structured logs.
+- An interrupted [Run](/en/docs/user/reference/glossary) keeps its completed results.
+
+<TuiKeymap scope="all" />
+
+## Step 2: Tune concurrency, trials, and filtering
+
+Run parameters are overridden on the command line, with no config file changes.
+
+```bash
+agore-eval eval eval.yaml --concurrency 4 --trials 3 --filter smoke
+```
+
+- `--concurrency` sets the number of parallel results; it defaults to the CPU count, capped at 8.
+- `--trials` overrides the [Trial](/en/docs/user/reference/glossary) count.
+- `--filter` is a regular expression matched against [Case](/en/docs/user/reference/glossary) IDs or tags, and `--limit N` takes the first N after filtering.
+
+`--filter` and `--limit` are for trial runs on a subset, not for producing official results. See the [CLI reference](/en/docs/user/reference/cli#eval) for all arguments.
+
+## Step 3: Locate the artifacts
+
+- `--out` sets the artifact directory; a default location is used when omitted.
+- Reports reference an existing run by run ID, artifact directory, or `latest`. `report latest` reopens the interactive report screen in a TTY, landing on the `Explorer` result table by default for immediate filtering and triage.
+- For scripts, use `agore-eval report latest --format json`.
+
+## Step 4: Export reports
+
+Reports can stay in the terminal or be written to files for distribution.
+
+```bash
+agore-eval report latest
+agore-eval report <run-id> --format html -o report.html
+agore-eval report latest --format json
+```
+
+| Format | Contents | Best for |
+|---|---|---|
+| `md` | Summary, or a full report with per-result Details when `-o` is used | Archiving and sharing |
+| `html` | Self-contained summary page | Reading in a browser |
+| `json` | Complete aggregated results | Script consumption |
+| `junit` | One testsuite per Cell | CI |
+
+The Details of a full Markdown report include Input, Final, Answer, Scores, Rationales, Session, Turns, Trajectory, and Artifacts. For formats and the full behavior of the interactive report screen, see the [CLI reference](/en/docs/user/reference/cli#report).
+
+## Step 5: Reuse recorded results
+
+Every result is automatically recorded with its [Session](/en/docs/user/reference/glossary), tool calls, and [Workspace](/en/docs/user/reference/glossary) snapshot. After changing a [Scorer](/en/docs/user/reference/glossary) or a [Metric](/en/docs/user/reference/glossary), use `--replay latest` to re-score from the existing recordings without executing the [subject under test](/en/docs/user/reference/glossary) again. See [How to re-score from recordings](/en/docs/user/how-to-guides/operate/record-replay) for when replay applies.
+
+## Next steps
+
+- Keep workspaces to inspect file changes: [How to re-score from recordings](/en/docs/user/how-to-guides/operate/record-replay)
+- Wire evaluation into a merge gate: [How to add an evaluation gate to PRs](/en/docs/user/how-to-guides/operate/ci)
+- Adjust report columns: [How to define Metrics](/en/docs/user/how-to-guides/benchmarks/metrics)
+- Validate the flow cheaply first: [How to run a low-cost smoke evaluation](/en/docs/user/how-to-guides/operate/run-low-cost-smoke)

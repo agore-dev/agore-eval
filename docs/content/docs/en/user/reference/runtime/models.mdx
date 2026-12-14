@@ -1,0 +1,136 @@
+---
+title: Models and models.dev
+description: The three ways to write a Model, catalog caching, resolution precedence, private gateway fields, and cost accounting.
+icon: Cloud
+---
+
+This page is authoritative for Model fields, reference formats, and resolution precedence.
+
+<Callout title="What is models.dev" type="info">
+  [models.dev](https://models.dev) is a publicly maintained catalog of model information. The framework resolves prices, context limits, and interface details from it and caches the catalog locally.
+</Callout>
+
+## Three forms
+
+| Form | Meaning |
+|---|---|
+| `models.dev:openai/gpt-4o-mini` | Model reference; fields are filled from the catalog. |
+| `openai/gpt-4o-mini` (on the Model axis) | Model shorthand, equivalent to `models.dev:openai/gpt-4o-mini`. |
+| `kind: Model` file | Custom Model; can override catalog fields or declare a private gateway. |
+
+`definitions.models` can map names to references:
+
+```yaml
+# excerpt from eval.yaml
+definitions:
+  models:
+    fast: models.dev:openai/gpt-4o-mini
+```
+
+## Custom Models
+
+A custom Model describes protocol, endpoint, key variable, and pricing in one complete file.
+
+```yaml
+apiVersion: agore-eval/v2
+kind: Model
+metadata:
+  name: gateway-model
+provider: openai
+protocol: openai
+id: gpt-4o-mini
+base_url: https://gateway.example/v1
+api_key_env: GATEWAY_KEY
+headers:
+  X-Tenant: evals
+limits:
+  context: 128000
+  output: 16384
+cost:
+  input: 0.15
+  output: 0.60
+```
+
+`provider` is used to query models.dev. A private gateway only needs `protocol`, `base_url`, and `api_key_env` together, with no extra definition file. For field constraints see the [Definition files reference](/en/docs/user/reference/config/definitions#model).
+
+## Mock models
+
+A [Mock](/en/docs/user/reference/glossary) model with `protocol: mock` does not touch models.dev and needs no API key. It returns tool calls or final text following the `mock:` step list, and serves `init` scaffolding, framework self-tests, and zero-key rehearsals of `cli` Agents.
+
+```yaml
+apiVersion: agore-eval/v2
+kind: Model
+metadata:
+  name: mock
+protocol: mock
+mock:
+  - tool: read_file
+    args:
+      path: answer.txt
+  - final: "42"
+```
+
+```yaml
+# excerpt from eval.yaml
+definitions:
+  models:
+    mock: ./model.yaml
+  benchmarks:
+    arithmetic: ./benchmark.yaml
+base:
+  benchmark: arithmetic
+matrix:
+  model:
+    - mock
+```
+
+The two usages differ only in the execution subject:
+
+- On the Model axis, the framework records each tool step in `mock:` order and takes the last `final` as the answer. The steps feed programmatic scorers such as `trajectory` and `contains`, but the model does not actually execute tools.
+- On the Agent axis, the mock model goes through the LLM Proxy, which converts the same step list into model responses carrying tool calls for a `builtin` or `cli` Agent to consume.
+
+The step list has the same structure in both cases. A step must set exactly one of `tool` or `final`.
+
+## Catalog cache
+
+| Item | Behavior |
+|---|---|
+| Fetch address | `https://models.dev/api.json` |
+| Cache location | User cache directory |
+| Validity | 24 hours |
+| Refresh | `agore-eval models refresh` |
+| Offline | `--offline` uses the cache only |
+| Network failure | Falls back to the disk cache; custom Models still run without any cache |
+
+## Resolution precedence
+
+1. Explicit fields of the Model file: `base_url`, `protocol`, `api_key_env`, `limits`, `cost`, `headers`, `params`.
+2. models.dev: the provider's interface address and key variable, the model's context and pricing.
+3. When neither layer yields a base URL or protocol, resolution fails.
+
+`inspect` resolves every Model individually and lists the result, naming the missing item on failure.
+
+## Pricing
+
+- `cost.input` and `cost.output` are in USD / 1M tokens.
+- The Model driver computes `usage.cost_usd`.
+- When an Agent reports token counts without cost, the framework fills in the cost using the resolved Model pricing.
+- [Judge model](/en/docs/user/reference/glossary) cost is computed separately and added to the result.
+
+## Provider compatibility
+
+- DeepSeek's OpenAI-compatible interface ignores `max_completion_tokens` and defaults to a 64K output limit. For `deepseek-*` models the `builtin` Agent passes the output limit as `max_tokens`, taken from `limits.output` or `params.max_tokens`, so reasoning output cannot exhaust the window and leave no room for the final answer. The Model driver itself always sends `max_tokens`.
+- Other OpenAI-compatible providers keep using `max_completion_tokens` on the `builtin` Agent path.
+
+## Commands
+
+Catalog queries and refresh use these subcommands.
+
+```bash
+agore-eval models show
+agore-eval models show openai
+agore-eval models show openai/gpt-4o-mini
+agore-eval models refresh
+```
+
+The `show` table has columns provider, model, context, and input/output prices per 1M tokens. When the query hits a `provider/model`, it prints that model's details instead.

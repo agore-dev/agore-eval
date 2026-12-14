@@ -1,0 +1,9 @@
+{
+  "title": "Configuration",
+  "pages": [
+    "evaluation",
+    "benchmark",
+    "definitions",
+    "environment"
+  ]
+}

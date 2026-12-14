@@ -1,0 +1,27 @@
+---
+title: Examples
+description: Data, subjects, trial counts, and per-run cost for every runnable example in the repository.
+icon: FolderOpen
+---
+
+The repository ships several independently runnable Evaluation examples. Each contains an `eval.yaml` plus the definition files it references, with scenarios ranging from single-turn questions to multi-turn [Cases](/en/docs/user/reference/glossary), file [Workspaces](/en/docs/user/reference/glossary), and CI configuration.
+
+| Example | Data or task | Subject | [Trials](/en/docs/user/reference/glossary) | Credentials | Cost per run |
+|---|---|---|---:|---|---|
+| [tinyMMLU](https://github.com/agore-dev/agore-eval/tree/main/examples/tiny-mmlu) | tinyMMLU, 100 questions | agent | 1 | `DEEPSEEK_API_KEY` | ~$0.03 off-peak or ~$0.06 peak |
+| [MathArena Apex](https://github.com/agore-dev/agore-eval/tree/main/examples/matharena-apex) | MathArena Apex 2025, 12 questions | agent | 16 | `DEEPSEEK_API_KEY` | ~$0.60 peak for 1 trial, ~$13–16 peak for 16 |
+| [Data](https://github.com/agore-dev/agore-eval/tree/main/examples/data) | Local JSONL, template expansion | agent | 1 | None | $0 |
+| [Skill](https://github.com/agore-dev/agore-eval/tree/main/examples/skill) | Skill installation and directory injection | agent | 1 | None | $0 |
+| [MCP](https://github.com/agore-dev/agore-eval/tree/main/examples/mcp) | stdio MCP server, memory across [Turns](/en/docs/user/reference/glossary) | agent | 1 | None | $0 |
+| [Trajectory](https://github.com/agore-dev/agore-eval/tree/main/examples/trajectory) | Multi-turn Cases and tool trajectory matching | agent | 1 | None | $0 |
+| [Workspace](https://github.com/agore-dev/agore-eval/tree/main/examples/workspace) | File workspace and trajectory matching | agent | 1 | None | $0 |
+| [Model](https://github.com/agore-dev/agore-eval/tree/main/examples/model) | Single arithmetic question, direct OpenAI call | model | 1 | `OPENAI_API_KEY` | Depends on Model pricing |
+| [GitHub Actions](https://github.com/agore-dev/agore-eval/tree/main/examples/github-actions) | PR evaluation and report workflows | Inherits the eval config | Inherits the eval config | Repository Secrets | Depends on the eval config |
+
+Cost notes:
+
+- Cost is estimated from the Model's configured `cost.input` and `cost.output`. The DeepSeek examples use off-peak pricing; the actual cost at peak is about double.
+- Cost is dominated by output tokens. tinyMMLU produces about 35,212 output tokens over its 100 questions; a single Apex question can reach tens of thousands.
+- `$0` means no remote model calls, though local CPU time is still spent.
+
+The tinyMMLU and Apex examples ship with [Benchmark lock](/en/docs/user/reference/glossary) information, and runs validate data against local files. The GitHub Actions example contains `gate.yaml` and two workflow files; see [How to add an evaluation gate to PRs](/en/docs/user/how-to-guides/operate/ci) for the setup steps.

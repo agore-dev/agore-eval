@@ -1,0 +1,194 @@
+---
+title: Benchmark
+description: Field types, defaults, loading constraints, and answer extraction strategies for Benchmark files.
+icon: FlaskConical
+---
+
+A Benchmark describes the evaluation method only; it does not declare an execution subject. For the authoring workflow see [Writing benchmarks](/en/docs/user/how-to-guides/benchmarks); this page gives the field contract.
+
+```yaml
+apiVersion: agore-eval/v2
+kind: Benchmark
+metadata:
+  name: echo
+  version: "1"
+data:
+  source: file
+  path: ./data.jsonl
+cases:
+  - id: "{{ .Row.id }}"
+    input: "{{ .Row.question }}"
+    workspace: ./fixtures/default
+    setup:
+      - "mkdir -p out"
+    expected:
+      answer: "{{ .Row.answer }}"
+    trajectory:
+      - tool: read_file
+        args:
+          path: "{{ .Row.input_path }}"
+    tags:
+      - smoke
+scorers:
+  - id: answer-exact
+    ref: exact
+    args:
+      value: "{{ .Case.Expected.answer }}"
+  - ref: trajectory
+    args:
+      match: in_order
+metrics:
+  - pass_rate
+  - mean_score
+  - cost_usd
+  - latency_ms
+  - scorer.answer-exact
+```
+
+## Top-level fields
+
+| Field | Type / values | Required / default | Notes and constraints |
+|---|---|---|---|
+| `apiVersion` | string, fixed `agore-eval/v2` | yes | Any other value fails to load |
+| `kind` | string, fixed `Benchmark` | yes | Any other value fails to load |
+| `metadata.name` | string | yes | Benchmark name; Evaluations reference it by name |
+| `metadata.version` | string | no | Compared by `benchmark sync` and shown in `inspect` output |
+| `metadata.description` | string | no | Maintainer notes; not written to run reports |
+| `data` | object | no | Row data source, paired with `cases` templates |
+| `prompt` | string | no | Preliminary instruction prepended to the first-turn input |
+| `answer` | object | no | Rules for extracting the final answer from the response |
+| `cases` | list | no | Static cases, or the template expanded from data |
+| `scorers` | list | yes | At least one [Scorer](/en/docs/user/reference/glossary) |
+| `metrics` | list | no, `pass_rate, mean_score, cost_usd, latency_ms` | Report columns; see [Metrics reference](/en/docs/user/reference/runtime/metrics) |
+
+At least one of `data` and `cases` is required. When `data` is used, at least one case template is required. Unknown fields fail to load (strict YAML).
+
+## prompt
+
+`prompt` defines how the task is presented; it does not change the Agent's own behavior. At runtime the framework prepends `prompt` to the first-turn input of every [Case](/en/docs/user/reference/glossary), joined as `prompt + "\n\n" + case.turns[0].input`.
+
+```yaml
+prompt: |
+  Put your final answer within \boxed{}.
+```
+
+| Field | Type / values | Required / default | Notes and constraints |
+|---|---|---|---|
+| `prompt` | string | no, empty | Applies to the first-turn input only; not repeated on later turns |
+
+The Agent's `driver.instruction` describes the Agent's own behavior; task formatting belongs to `prompt`.
+
+## answer
+
+`answer` declares the rules for extracting the final answer from the response, with one primary strategy and one fallback.
+
+```yaml
+answer:
+  extract: boxed
+  fallback: last_integer
+```
+
+| Field | Type / values | Required / default | Notes and constraints |
+|---|---|---|---|
+| `extract` | `boxed`, `answer_line`, `last_integer`, `choice`, `regex` | required when `answer` is set | Primary extraction strategy |
+| `pattern` | Go regular expression | required with `extract: regex` | Takes the first capture group, or the full match when there is none |
+| `fallback` | same values as `extract` | no, empty | Used when the primary strategy yields nothing; must differ from `extract` |
+
+What each strategy extracts:
+
+| Strategy | Extraction result |
+|---|---|
+| `boxed` | Content of the last non-empty `\boxed{...}` or `\fbox{...}`; braces match by nesting |
+| `answer_line` | Text of the last line matching `ANSWER: <content>`, case-insensitive |
+| `last_integer` | The last standalone integer in the text |
+| `choice` | The first standalone uppercase A through D; suits single-letter formats such as MMLU |
+| `regex` | First match of `pattern`, preferring capture group 1 |
+
+The extracted value is written to the result's `answer` field; the raw response stays in `final`. `exact`, `contains`, and `regex` compare against `answer` first and fall back to `final` when `answer` is absent. `file` reads files from the [Workspace](/en/docs/user/reference/glossary) only and does not use the `answer` field.
+
+## data
+
+`data` declares a row data source that, paired with `cases` templates, renders each row into a case.
+
+| Field | Type / values | Required / default | Notes and constraints |
+|---|---|---|---|
+| `source` | `file` or `huggingface` | no, inferred from `path` or `repo` | Fails to load when neither is set; other values also fail |
+| `path` | string | required with `source: file` | Local JSONL, relative to the Benchmark file |
+| `repo` | string | required with `source: huggingface` | HuggingFace dataset ID |
+| `config` | string | no | Dataset config name; may be omitted when a lock exists |
+| `split` | string | no | Dataset split; may be omitted when a lock exists |
+| `limit` | int | no, 0 means all | Maximum row count; cannot be combined with locked row hashes |
+
+HuggingFace data can be pinned to a revision and row hashes with a [Benchmark lock](/en/docs/user/reference/glossary). When a lock exists:
+
+- `config` and `split` may be omitted; the runtime uses the locked values.
+- A row-count or hash mismatch fails the run instead of silently using new data.
+- Do not set `data.limit` at the same time, otherwise full-row hash verification is impossible.
+
+For the lock file format and its relationship to `benchmark sync` see the contributor doc [Run formats](/en/docs/contributor/reference/run-formats).
+
+## cases
+
+`cases` declares static cases, or the template expanded from data.
+
+| Field | Type / values | Required / default | Notes and constraints |
+|---|---|---|---|
+| `id` | string | no, auto-generated | Generated as `case-N` or `row-N` when omitted; duplicates get a `#2` suffix |
+| `input` | string | either this or `turns` | Single-turn input |
+| `turns` | list | either this or `input` | Multi-turn input; each entry has `input`, `expected`, `trajectory` |
+| `workspace` | string | no | Fixture directory copied into the temporary workspace, relative to the Benchmark file |
+| `setup` | string list | no | Shell commands run once by the runner after the workspace is ready, before execution |
+| `expected` | map | no | Arbitrary key-value pairs read by executors and scorers |
+| `trajectory` | list | no | Expected tool trajectory for a single turn; for multi-turn cases, written per turn |
+| `tags` | string list | no | Matched by `--filter` |
+| `metadata` | map | no | Arbitrary additional information |
+
+With data-driven cases, string values of `id`, `input`, `turns[].input`, `workspace`, `setup`, `expected`, `trajectory`, and `metadata` support the `.Row` and `.RowIndex` templates.
+
+Multi-turn cases:
+
+```yaml
+cases:
+  - id: two-turns
+    turns:
+      - input: "List the directory first"
+        trajectory:
+          - tool: list_dir
+            args:
+              path: "."
+      - input: "Now summarize"
+```
+
+Single-turn cases keep using `input`, which is equivalent to a `turns` list with one entry. Multi-turn cases support only `builtin` and `cli` Agents.
+
+## scorers
+
+`scorers` execute in declaration order; each scorer decides one grading dimension.
+
+```yaml
+scorers:
+  - id: answer-regex
+    ref: regex
+    args:
+      pattern: "{{ .Case.Expected.answer }}"
+```
+
+| Field | Type / values | Required / default | Notes and constraints |
+|---|---|---|---|
+| `id` | string | no, equals `ref` | Unique within the Benchmark; the [Metric](/en/docs/user/reference/glossary) name `scorer.<id>` uses this value |
+| `ref` | `exact`, `contains`, `regex`, `file`, `trajectory`, `llm_judge`, `command` | yes | `file_exists`, `file_contains`, and `file_equals` are aliases of `file` |
+| `args` | map | depends on `ref` | String values support templates |
+
+`id` must be unique within a Benchmark. For arguments and behavior see the [Scorers reference](/en/docs/user/reference/runtime/scorers).
+
+## metrics
+
+See the [Metrics reference](/en/docs/user/reference/runtime/metrics) for supported values. Unknown or duplicate metrics fail at load time; `scorer.<id>` must point to a defined scorer `id`.
+
+## Constraints
+
+- A Benchmark does not declare an execution subject; the execution path derives from the Evaluation's axes.
+- `answer.extract` and `answer.fallback` accept only the strategies listed above.
+- A scorer's `ref` must be a built-in scorer or its alias; `command` is for external grading programs.
+- The content of local data files counts toward the config hash.
+- When a version lock exists, the locked content also counts toward the config hash.

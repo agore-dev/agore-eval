@@ -1,0 +1,74 @@
+---
+title: dx commands
+description: All atomic subcommands of ./dx, their arguments, and their execution behavior.
+icon: Terminal
+---
+
+`./dx` is the repository's single engineering entry point. Tasks in `mise.toml` are thin wrappers over `./dx` subcommands, and the toolchain is provided by mise per `mise.toml`. When a required tool is missing and mise is available, `dx` re-enters itself through `mise x`.
+
+All subcommands run from the repository root; the script switches to its own directory first. Subcommands with `<args...>` pass arguments through to the underlying program unchanged.
+
+## Build and quality
+
+| Command | Behavior |
+|---|---|
+| `./dx build` | Builds `bin/agore-eval`. Injects `git describe --tags --always --dirty`, the short commit, and UTC time. Skipped when sources are unchanged. |
+| `./dx test [args...]` | Runs `go test`, defaulting to `./...`. Arguments pass through to `go test`. |
+| `./dx vet` / `./dx lint` | Runs `go vet ./...`. |
+| `./dx fmt` | Runs `gofmt -w cmd internal`. |
+| `./dx check` | Runs `vet`, `test`, and `go build ./...` in sequence. |
+| `./dx release-check` | Release precheck; steps below. |
+
+`release-check` runs in a fixed order:
+
+1. `check`
+2. `docs-types`
+3. `docs-build`
+4. `git diff --check`
+5. `goreleaser check`
+6. `go mod tidy`
+7. Ensure `bin/agore-eval` is built
+8. Run `inspect` over every `examples/*/eval.yaml`
+9. `benchmark sync --offline ./examples/tiny-mmlu`
+10. `benchmark sync --offline ./examples/matharena-apex`
+11. Check `skills-lock.json` and run `npx -y skills list`
+12. Check the working tree is clean
+
+`goreleaser check` runs only when goreleaser is installed, and prints a skip notice otherwise. The precheck fails when `go mod tidy` changes `go.mod` or `go.sum`, and when the working tree has uncommitted changes. For the release flow see [Releasing versions](/en/docs/contributor/how-to-guides/release).
+
+## Evaluation
+
+| Command | Behavior |
+|---|---|
+| `./dx eval <args...>` | Ensures the build, then passes `agore-eval` subcommands through: `init`, `eval`, `inspect`, `report`, `ci`, `benchmark`, `models`, `completion`, and `version`. |
+| `./dx inspect <file>` | Ensures the build, then runs `inspect` to check the Evaluation environment and validation results. |
+| `./dx report <run>` | Ensures the build, then runs `report` to render the report of a saved run. |
+| `./dx models <args...>` | Ensures the build, then runs `models` to view or refresh the models.dev catalog. |
+
+## Demo and snapshots
+
+| Command | Behavior |
+|---|---|
+| `./dx demo` | Records `demo/demo.gif` with vhs and syncs it to `docs/public/demo.gif`. Requires vhs, ffmpeg, ttyd, and `DEEPSEEK_API_KEY`; runs a 3-question tinyMMLU smoke. |
+| `./dx docs-snapshots` | Records docs terminal snapshots: first uses `demo/docs/split.py` to cut the main tape `demo/docs/workflow.tape` at `# @segment` markers into one segment per command (workflow-init/inspect/eval/report), then renders the `tiny-*`/`smoke-*` tapes, writing output to `docs/public/docs/terminal/`. Requires vhs, ffmpeg, and ttyd. `tiny-eval` and `smoke-eval` also need `DEEPSEEK_API_KEY`; when the key is missing they are skipped with a re-record notice. |
+
+The snapshot script prepares a directory per tape name: `first-init` runs in an empty directory, other `first-*` tapes in an already-`init`ed directory, and `tiny-*`/`smoke-*` in a copy of the tinyMMLU example.
+
+## Docs site
+
+| Command | Behavior |
+|---|---|
+| `./dx diagrams` | Calls `docs/scripts/render-diagrams.mjs` to render `docs/diagrams/*.excalidraw` into `docs/public/docs/diagrams/*.svg`, and validates and copies `docs/diagrams/animated/*.svg`. The script is zero-dependency and deterministic. |
+| `./dx docs-install` | Runs `pnpm install --frozen-lockfile` in the `docs` directory. |
+| `./dx docs-dev` | Starts the dev server at http://localhost:3000. |
+| `./dx docs-build` | Runs the production build with static export, producing `docs/out/`, and checks it for stray Git LFS pointer files. |
+| `./dx docs-types` | Runs `next typegen` and `tsc --noEmit`. |
+
+`docs-dev`, `docs-build`, and `docs-types` run `pnpm install --frozen-lockfile` first when dependencies are missing or `pnpm-lock.yaml` has changed.
+
+## Cleanup and help
+
+| Command | Behavior |
+|---|---|
+| `./dx clean` | Deletes `bin/`, `runs/`, `docs/.next`, and `docs/out`. |
+| `./dx help` | Prints grouped help for all subcommands. |

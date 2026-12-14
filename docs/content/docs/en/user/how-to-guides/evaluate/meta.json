@@ -1,0 +1,9 @@
+{
+  "title": "Evaluating subjects",
+  "pages": [
+    "evaluate-agent",
+    "evaluate-model",
+    "use-skills",
+    "use-mcp"
+  ]
+}

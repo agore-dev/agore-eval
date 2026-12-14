@@ -1,0 +1,66 @@
+---
+title: Testing
+description: Test layering, network isolation conventions, common commands, and the coverage of each CI job.
+icon: FlaskConical
+---
+
+Before changing source code, understand the test constraints: layers are organized by package, the network is fully isolated, and all commands go through `./dx`. CI job definitions live in `.github/workflows/ci.yml`.
+
+## Layers
+
+| Package | Coverage |
+|---|---|
+| `internal/config` | Loading, validation, axis combinations, templates, data expansion. |
+| `internal/models` | Catalog construction, resolution precedence, cost. |
+| `internal/drivers` | OpenAI, Anthropic, and Google protocols; the cli driver and multi-turn rendering. |
+| `internal/planes/llmproxy` | Request and response recording, tool call extraction, budget breaking, mock upstream. |
+| `internal/planes/mcpgateway` | stdio and HTTP MCP bridging, cross-turn keep-alive, call recording. |
+| `internal/session` | manifest, JSONL, payload CAS, workspace tree, StateAt. |
+| `internal/trajectory` | Trajectory construction and matching from session records. |
+| `internal/agentruntime` | builtin Agent, mock LLM, workspace tools, MCP tools, session record mapping. |
+| `internal/answer` | boxed, answer_line, last_integer, choice, and regex answer extraction. |
+| `internal/benchref` | Benchmark ref parsing (`./path` vs `org/repo`). |
+| `internal/syncbench` | Lock checks, drift detection, and sealing (including benchlock behavior). |
+| `internal/ci` | Gate policy evaluation, CI environment detection, GitHub Check and comment output. |
+| `internal/inspect` | Read-only check reports, validation rules, and text, JSON, Markdown, SARIF output. |
+| `internal/ui` | Table, Properties, FileTree, Steps, Status, and Progress rendering. |
+| `internal/cli` | Command behavior and TUI. |
+| `internal/runner` | End-to-end matrix, Skill installation, MCP lifecycle, error statuses, filtering, and trials. |
+| `internal/store` | Run and results lifecycle, `latest` resolution. |
+| `internal/report` | Aggregation, 100-point scale, Markdown, HTML, JUnit, and JSON. |
+| `internal/graders` | Six core scorers (including LLM judge), `contains` and `file_*` compatibility aliases. |
+| `internal/dataset` | JSONL, HuggingFace pagination and limits. |
+| `internal/planes/sandbox` | Workspace and Skill copying. |
+| `internal/procgroup` | Process group cleanup. |
+
+## Network isolation
+
+- Model protocols use `httptest`.
+- Data sources use temporary JSONL or `httptest`.
+- No real API keys.
+- Local file data sources write no cache, so tests do not affect each other.
+
+## Common commands
+
+Day-to-day changes use these commands, all through `./dx`.
+
+```bash
+./dx test
+./dx test -race ./...
+./dx test -run TestRunSkillInstall ./internal/runner
+./dx check
+```
+
+Tests involving `sh` use `t.Skip` on Windows.
+
+## CI
+
+`.github/workflows/ci.yml` runs three jobs on pushes to `main` and on pull requests:
+
+| job | Steps |
+|---|---|
+| `test` | `./dx vet`, `./dx test -race ./...`, `./dx build`, `./dx docs-types`, `./dx docs-build` |
+| `examples` | Runs `./dx inspect` over every `examples/*/eval.yaml`, runs `benchmark sync --offline` for tinyMMLU and matharena-apex, and validates the skills lock with `npx -y skills list` |
+| `first-run` | Runs `init`, `inspect`, `eval`, and `report latest --format json` in a temporary directory, asserting run output, result counts, and tool records in the session |
+
+`first-run` covers the first-use path; rot in installation, scaffolding, or output surfaces here first. For the full pre-release check (`./dx release-check`) see [Releasing versions](/en/docs/contributor/how-to-guides/release). For adding a CI gate in a user project see [How to add evaluation gates to PRs](/en/docs/user/how-to-guides/operate/ci).

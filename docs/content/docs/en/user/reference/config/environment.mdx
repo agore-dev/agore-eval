@@ -1,0 +1,174 @@
+---
+title: Environment variables and templates
+description: Environment variables injected by the framework, the five template contexts available to drivers and scorers, and the behavior on render failure.
+icon: Braces
+---
+
+Run information reaches configuration along two paths: the framework injects environment variables into the Agent process, and templates in configuration fields read Case, Model, and Cell details at render time. The former affects the runtime of the [subject under test](/en/docs/user/reference/glossary); the latter shapes `driver.command`, `driver.env`, and scorer `args`.
+
+## Injected environment variables
+
+The Agent inherits the parent process environment at startup, with the variables below layered on top. Application order: framework variables, custom variables declared by the Agent (`skills.env` and `mcp.env`), then `driver.env` last. Later writes win for duplicate names.
+
+### Run, Case, and Cell
+
+| Variable | Content |
+|---|---|
+| `AGORE_EVAL_RUN_ID` | Current [Run](/en/docs/user/reference/glossary) ID. |
+| `AGORE_EVAL_CASE_ID` | Current [Case](/en/docs/user/reference/glossary) ID. |
+| `AGORE_EVAL_CELL` | [Cell](/en/docs/user/reference/glossary) label, such as `agent=solver model=mini mcp=memory`. |
+| `AGORE_EVAL_WORKSPACE` | Absolute path of the current [Workspace](/en/docs/user/reference/glossary). |
+
+### Model
+
+| Variable | Content |
+|---|---|
+| `AGORE_EVAL_MODEL` | The model's axis value in the Evaluation: the key from `definitions.models` or an inline reference. |
+| `AGORE_EVAL_MODEL_PROVIDER` | Provider ID. |
+| `AGORE_EVAL_MODEL_ID` | Model ID. |
+| `AGORE_EVAL_MODEL_PROTOCOL` | `openai`, `anthropic`, `google`, or `mock`. |
+| `AGORE_EVAL_MODEL_BASE_URL` | Model upstream address. |
+| `AGORE_EVAL_MODEL_API_KEY_ENV` | Name of the key environment variable. |
+| `AGORE_EVAL_MODEL_API_KEY` | Key value; injected only when resolvable. |
+
+### Skill
+
+| Variable | Content |
+|---|---|
+| `AGORE_EVAL_SKILL` | Current Skill name. |
+| `AGORE_EVAL_SKILL_DIR` | Installed Skill directory. |
+
+### MCP
+
+| Variable | Content |
+|---|---|
+| `AGORE_EVAL_MCP` | Current MCP name. |
+| `AGORE_EVAL_MCP_URL` | Local MCP Gateway endpoint. |
+| `AGORE_EVAL_MCP_CONFIG` | Absolute path of the generated MCP client configuration. |
+
+When no Model axis is configured, `AGORE_EVAL_MODEL*` is not injected. When Skill or MCP is `none`, the corresponding framework variables and Agent-declared custom variables are not injected either.
+
+## Template contexts
+
+Values of `driver.command` and `driver.env`, and strings in [Scorer](/en/docs/user/reference/glossary) `args`, use Go `text/template`. A missing value fails the render, and the result is marked `error`.
+
+<Tabs items={['Case and Workspace', 'Cell', 'Model', 'Skill', 'MCP']}>
+<Tab>
+
+| Key | Meaning |
+|---|---|
+| `.Case.ID` | Current [Case](/en/docs/user/reference/glossary) ID. |
+| `.Case.Input` | Case input. |
+| `.Case.Workspace` | Fixture directory named by the case. |
+| `.Case.Expected.<key>` | Value of the given key in `expected`. |
+| `.Case.Tags` | Case tag list. |
+| `.Case.Metadata.<key>` | Value of the given key in `metadata`. |
+| `.Workspace` | Absolute path of the current [Workspace](/en/docs/user/reference/glossary). |
+| `.Turn` | Current [Turn](/en/docs/user/reference/glossary), starting from 1. |
+| `.SessionID` | [Session](/en/docs/user/reference/glossary) ID for the current case, Cell, and trial. |
+| `.Input` | Input of the current turn. |
+| `.Run.ID` | Current [Run](/en/docs/user/reference/glossary) ID. |
+| `.Agent.Name` | Current Agent name. |
+| `.Benchmark.Name` | Current Benchmark name. |
+| `.Env.NAME` | Value of the process environment variable `NAME`. |
+
+</Tab>
+<Tab>
+
+| Key | Meaning |
+|---|---|
+| `.Cell.Agent` | Value of the agent axis. |
+| `.Cell.Model` | Value of the model axis. |
+| `.Cell.Skill` | Value of the skill axis; `none` when unconfigured. |
+| `.Cell.MCP` | Value of the mcp axis; `none` when unconfigured. |
+| `.Cell.Benchmark` | Value of the benchmark axis. |
+
+</Tab>
+<Tab>
+
+| Key | Meaning |
+|---|---|
+| `.Model.Provider` | Provider ID. |
+| `.Model.ID` | Model ID. |
+| `.Model.Ref` | The model's axis value in the Evaluation: the key from `definitions.models`. |
+| `.Model.Protocol` | `openai`, `anthropic`, `google`, or `mock`. |
+| `.Model.BaseURL` | Model upstream address. |
+| `.Model.APIKey` | Resolved key value; use with care. |
+| `.Model.APIKeyEnv` | Name of the key environment variable. |
+| `.Model.Context` | Context window, from `limits.context`. |
+| `.Model.Output` | Output window, from `limits.output`. |
+
+</Tab>
+<Tab>
+
+| Key | Meaning |
+|---|---|
+| `.Skill.Name` | Current Skill name. |
+| `.Skill.Dir` | Installed Skill directory. |
+
+</Tab>
+<Tab>
+
+| Key | Meaning |
+|---|---|
+| `.MCP.Name` | Current MCP name. |
+| `.MCP.URL` | Local MCP Gateway endpoint. |
+| `.MCP.ConfigPath` | Absolute path of the generated MCP client configuration. |
+
+</Tab>
+</Tabs>
+
+[Turns](/en/docs/user/reference/glossary) start from 1. A `cli` Agent's `driver.command` and `driver.env` re-render on every turn, so the current input can go directly into command-line arguments. A `builtin` Agent's `driver.instruction` does not participate in template rendering.
+
+## Template functions
+
+| Function | Input | Output |
+|---|---|---|
+| `letter` | Integer or numeric string from 0 to 25 | A through Z; non-numeric or out-of-range input is returned unchanged |
+
+```yaml
+# excerpt from benchmark.yaml
+expected:
+  answer: "{{ letter .Row.answer }}"   # 3 -> D
+```
+
+## Examples
+
+The two snippets below show a driver template and scorer argument templates.
+
+```yaml
+# excerpt from agent.yaml
+driver:
+  kind: cli
+  command:
+    - my-agent
+    - --prompt
+    - "{{ .Input }}"
+    - --model
+    - "{{ .Model.ID }}"
+  env:
+    WORKSPACE: "{{ .Workspace }}"
+    SKILL_DIR: "{{ .Skill.Dir }}"
+    MCP_CONFIG: "{{ .MCP.ConfigPath }}"
+```
+
+```yaml
+# excerpt from benchmark.yaml
+scorers:
+  - ref: exact
+    args:
+      value: "{{ .Case.Expected.answer }}"
+  - ref: file
+    args:
+      path: "{{ .Case.Expected.output_file }}"
+```
+
+## Notes
+
+- Templates render before execution or scoring; a render failure marks the result `error`.
+- Keys of `driver.env` are not rendered; only values are.
+- Unconfigured namespaces have empty values, and referencing their fields fails. For optional values, use defaults in the command or environment, or add the corresponding axis to the evaluation.
+
+<Callout title="Key security" type="warn">
+  `.Model.APIKey` is a plaintext key. Do not put it into command arguments that get logged.
+</Callout>

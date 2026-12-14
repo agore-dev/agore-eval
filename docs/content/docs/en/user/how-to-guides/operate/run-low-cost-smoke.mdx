@@ -1,0 +1,61 @@
+---
+title: How to run a low-cost smoke evaluation
+description: Validate the API key, data, answer extraction, and scoring with the first 3 tinyMMLU questions, for under a cent.
+icon: Zap
+---
+
+Before running all 100 questions for real, confirm with 3 questions that the model credentials, data, and scoring flow all work. Before you start, you need:
+
+- The tinyMMLU example directory with `eval.yaml`, the model definition, and the data lock, available from the [tinyMMLU example](https://github.com/agore-dev/agore-eval/tree/main/examples/tiny-mmlu).
+- A DeepSeek API key; the example model `deepseek-flash` reads it from `DEEPSEEK_API_KEY`.
+- The `agore-eval` command installed.
+
+## Step 1: Set the API key
+
+The example model `deepseek-flash` reads its credentials from `DEEPSEEK_API_KEY`. The following command reads the key into the current shell session without echoing input or writing to terminal history.
+
+<ApiKeySetup env="DEEPSEEK_API_KEY" provider="DeepSeek" note="The variable only applies to the current shell session; set it again after closing the terminal." />
+
+## Step 2: Run only 3 questions
+
+Run inside the tinyMMLU example directory:
+
+```bash
+agore-eval eval eval.yaml \
+  --limit 3 \
+  --concurrency 1
+```
+
+`--limit 3` takes only the first 3 [Cases](/en/docs/user/reference/glossary) after filtering. It is for smoke validation only; do not use it for official results. `--concurrency 1` sends requests serially, so error messages are easier to match with their order.
+
+## Step 3: Read the results
+
+Open the report after the run and check the result and error counts.
+
+```bash
+agore-eval report latest
+```
+
+The report summary includes result count, pass rate, mean score, cost, and latency. Terminal output depends on your actual environment:
+
+<Terminal title="Report summary">...</Terminal>
+
+There is only one acceptance criterion: no `error` in the results. Whether individual questions pass is beside the point here; extraction failures and scoring anomalies both surface as `error`.
+
+## If it fails
+
+| Symptom | Cause and remedy |
+|---|---|
+| `401 Unauthorized` | `DEEPSEEK_API_KEY` is unset or invalid. Set it again and retry. |
+| `402 Payment Required` | DeepSeek balance is insufficient. Top up and retry. |
+| Error about row counts or hash mismatch | Local data disagrees with the lock. Run `agore-eval benchmark sync ./` to inspect the diff, then seal as needed. |
+| Error listing modified or missing local files | The Benchmark file or `grader/` scripts disagree with the lock. Run `agore-eval benchmark sync ./` to inspect the diff, then seal with `--apply` as needed. |
+| `response output did not contain text or tool content` | Reasoning consumed the whole output budget. Raise the Model's `limits.output` and retry. |
+
+See [How to write datasets](/en/docs/user/how-to-guides/benchmarks/datasets) for the [Benchmark lock](/en/docs/user/reference/glossary) maintenance flow.
+
+## Next steps
+
+- Run the full 100 questions: [Run a real evaluation dataset](/en/docs/user/tutorials/tiny-mmlu)
+- Change the scoring rules: [How to write Scorers](/en/docs/user/how-to-guides/benchmarks/write-scorers)
+- Wire the smoke evaluation into a merge gate: [How to add an evaluation gate to PRs](/en/docs/user/how-to-guides/operate/ci)

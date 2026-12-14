@@ -1,0 +1,240 @@
+---
+title: Artifacts and internal formats
+description: Storage formats for run directories, session records, and benchmark lock files.
+icon: Box
+---
+
+The file formats of evaluation artifacts target tool and script authors. For the user view of running and distribution see [How to run and distribute reports](/en/docs/user/how-to-guides/operate/run-and-report) and [How to reuse recordings for re-grading](/en/docs/user/how-to-guides/operate/record-replay). Field semantics follow the implementations of `internal/core`, `internal/store`, and `internal/report`.
+
+All JSON files keep a stable field order when written, and times use UTC. A run directory is never modified once written; re-grading only appends a new run directory.
+
+## Run directory layout
+
+Every evaluation produces one independent run directory under the artifacts directory, with a fixed structure.
+
+```files
+runs/<run-id>/
+├── run.json
+├── results.jsonl
+├── cases.json
+├── sessions/
+├── summary.json
+└── report.md
+```
+
+## run.json
+
+Run metadata, from `core.Run`:
+
+| Field | Notes |
+|---|---|
+| `id` | Run ID (`run_<timestamp><random>`). |
+| `evaluation` | Evaluation name (`metadata.name`). |
+| `version` / `description` | The Evaluation's version and description; omitted when unset. |
+| `config_hash` | Config content hash, covering the configuration files of the Evaluation, Provider, Agent, Model, Skill, MCP, and Benchmark. A Benchmark's lock and local data files are covered as well. |
+| `source` | Config source; omitted when unset. |
+| `metrics` | The effective metric names. |
+| `started_at` / `finished_at` | Start and finish times. An interrupted run has no `finished_at`. |
+| `cells` | All expanded Cells (agent / model / skill / mcp / benchmark). |
+| `trials` | Trial count. |
+| `results_file` | Result file name, fixed at `results.jsonl`. |
+
+## results.jsonl
+
+One JSON object per line, corresponding to one `core.Result`, holding the result summary only:
+
+| Field | Notes |
+|---|---|
+| `id` | Result ID. |
+| `run_id` / `case_id` / `trial` | Ownership. |
+| `cell` | The Cell (agent / model / skill / mcp / benchmark). |
+| `status` | `passed` / `failed` / `error` / `skipped`. |
+| `started_at` / `finished_at` | Start and finish times. |
+| `input` / `final` / `answer` | The first turn's input, the model's raw output, and the extracted answer. |
+| `error` | Error body from the driver or a scorer. |
+| `session_id` / `session_path` | The corresponding session record directory. |
+| `usage` | `input_tokens` / `output_tokens` / `cost_usd` / `steps` / `latency_ms`. |
+| `scores` | Per-scorer details: `grader_id`, `turn`, `kind`, `dimension`, `value`, `label`, `rationale`, `evidence`, `confidence`, `cost_usd`, `status`. |
+| `artifacts` | Preserved artifacts: `path` and `kind` (such as the workspace kept by `--keep-workspace`). |
+
+## cases.json
+
+The case definitions actually executed (data source expansion persisted to disk), with the same structure as the Benchmark's `cases` field: `id`, `input`, `turns` (each turn with `input`, `expected`, `trajectory`), `workspace`, `setup`, `expected`, `trajectory`, `tags`, `metadata`. Single-turn cases use the top-level `input`; multi-turn cases use `turns`. Report details read this file and do not depend on the original Benchmark file.
+
+## summary.json
+
+The aggregated result produced by `report.Build` when the evaluation finishes:
+
+| Field | Notes |
+|---|---|
+| `run` | The complete run object (same as `run.json`). |
+| `generated_at` | Generation time. |
+| `metrics` | The effective metric names. |
+| `total` | Global aggregation: `results`, `passed`, `failed`, `errors`, `skipped`, `pass_rate`, `pass_at_k`, `pass_hat_k`, `error_rate`, `mean_score`, `cost_usd`, `latency_ms`. |
+| `cells` | Aggregation per Cell (combination, label, Totals, and per-scorer summaries). |
+
+Aggregated values stay in `[0,1]` in JSON. The 100-point scale applies only to the terminal, Markdown, and HTML presentation layers and does not change the storage contract.
+
+## `sessions/<id>/`
+
+Each combination of case, Cell, and trial corresponds to one [Session](/en/docs/user/reference/glossary) directory:
+
+```files
+runs/<run-id>/sessions/<session-id>/
+├── manifest.json
+├── session.jsonl
+├── payloads/<sha256>
+└── workspace/
+    ├── trees/<sha256>.json
+    └── blobs/<sha256>
+```
+
+### manifest.json
+
+`manifest.json` records the composition and file manifest of the session directory.
+
+```json
+{
+  "schema": "agore-eval.session/v1",
+  "session_id": "run_...-00001",
+  "trace_id": "tr_...",
+  "protocol": "cli",
+  "protocol_version": "1",
+  "semconv": "gen-ai/1.42",
+  "config_hash": "..."
+}
+```
+
+- `protocol`: `builtin`, `cli`, or `model`.
+- `semconv`: the semantic convention version the `gen_ai.*` attributes follow.
+- Session records always capture complete content; partial collection is not supported.
+
+### session.jsonl
+
+One immutable record per line:
+
+```json
+{
+  "seq": 42,
+  "ts": "2026-11-26T10:00:00Z",
+  "dur_ms": 120,
+  "turn": 2,
+  "type": "tool.call",
+  "span": "sp_...",
+  "parent": "sp_...",
+  "status": "ok",
+  "src": [39],
+  "attrs": {
+    "gen_ai.operation.name": "execute_tool",
+    "gen_ai.tool.name": "mcp:memory/get_value",
+    "gen_ai.tool.call.id": "call_1"
+  },
+  "payload": "sha256:..."
+}
+```
+
+<Callout title="OpenTelemetry and the GenAI semantic conventions" type="info">
+  OpenTelemetry is a cross-language specification for observability data, and the GenAI semantic conventions define the naming and meaning of `gen_ai.*` attributes. The span tree and attributes of `session.jsonl` follow these external conventions; `eval.*` attributes are project-internal extensions.
+</Callout>
+
+| Field | Notes |
+|---|---|
+| `seq` | Monotonically increasing sequence number, used to locate positions during replay. |
+| `ts` | Start time. |
+| `dur_ms` | Span duration; omittable for point events. |
+| `turn` | The user turn, starting from 1. |
+| `type` | Record type. |
+| `span` / `parent` | The span tree. |
+| `status` | `ok` or `error`. Records without a state omit this field. |
+| `src` | The protocol record seq referenced by a semantic record. |
+| `attrs` | `gen_ai.*` attributes and `eval.*` internal attributes. |
+| `payload` | Reference to large content in the CAS. |
+
+Record types:
+
+| Record type | Meaning | When written |
+|---|---|---|
+| `session.start` | Session start, recording Agent and Model names. | After the session is established, before the first workspace snapshot. |
+| `protocol` | Raw protocol message, for replay and audit. | When the protocol layer captures a request or response. |
+| `message` | Normalized message, identified by role and ID. | When an Agent turn produces a user, assistant, or tool message. |
+| `model` | One model call and its response. | When a model call ends. |
+| `tool.call` | Tool call request and arguments. | When a tool call is issued. |
+| `tool.result` | Tool call result or error. | When a tool call returns. |
+| `usage` | Token, cost, and duration usage. | When a model call produces usage. |
+| `workspace.change` | Writes, deletes, mkdir, and renames in the workspace. | Generated from the diff between initial and final file trees at the end of the run. |
+| `workspace.snapshot` | A checkpoint of the workspace. | At session initialization, turn boundaries, and session end. |
+| `error` | Execution layer error. | When the driver or a gateway captures an error. |
+
+<ImageZoom
+  src="/docs/diagrams/session-dual.svg"
+  width={708}
+  height={368}
+  alt="Raw records and semantic records of session.jsonl sharing payloads"
+  caption="Two kinds of records, one body: payloads and workspaces are content-addressed"
+/>
+
+The LLM Proxy writes `model`, `tool.call`, `tool.result`, and `usage`; the MCP Gateway writes tool records in the form `mcp:<server>/<tool>`. A `builtin` Agent maps function calls and results directly into semantic records. Raw protocol messages go into `protocol`, and semantic projections into the other types; the two share payloads without duplicating bodies.
+
+### workspace
+
+`workspace/trees/<hash>.json` stores the file tree:
+
+```json
+{
+  "entries": {
+    "out/report.md": {
+      "type": "file",
+      "blob": "sha256:...",
+      "mode": 420
+    }
+  }
+}
+```
+
+- File contents live in `workspace/blobs/`, deduplicated by sha256.
+- `workspace.snapshot` stores checkpoints; `workspace.change` stores writes, deletes, mkdir, and renames.
+- Initialization, turn boundaries, and session end all produce `workspace.snapshot` records.
+
+### Historical states
+
+`Session.StateAt(seq)` returns the messages, tool calls, and workspace tree at that seq. It does not re-execute the Agent; it only reconstructs the recorded state. The workspace consists of the most recent snapshot plus the changes after it.
+
+For replay command usage see the user doc [How to reuse recordings for re-grading](/en/docs/user/how-to-guides/operate/record-replay).
+
+## benchmark.lock.json
+
+The lock file sits next to `benchmark.yaml` with a fixed file name and the schema `agore-eval.benchmark-lock/v1`:
+
+```json
+{
+  "schema": "agore-eval.benchmark-lock/v1",
+  "data": {
+    "repo": "MathArena/apex_2025",
+    "revision": "ac8a641db12cc87be39e61ea89f2e04c80c5f2e7",
+    "config": "default",
+    "split": "train",
+    "rows": 12,
+    "sha256": "..."
+  },
+  "upstream": [
+    {
+      "kind": "git",
+      "repo": "https://github.com/eth-sri/matharena",
+      "ref": "d98156fa6782",
+      "files": {"src/matharena/parser.py": "..."}
+    }
+  ],
+  "local": {
+    "benchmark.yaml": "...",
+    "grader/apex_grader.py": "..."
+  }
+}
+```
+
+- `data`: the HuggingFace dataset's repo, revision, resolved config and split, row count, and row hash.
+- `upstream`: commit and file hashes of the upstream scorer repository.
+- `local`: hashes of `benchmark.yaml` (or `benchmark.yml`) and all files under `grader/`, excluding only `.git`, `.venv`, `__pycache__`, `node_modules`, and `.DS_Store`.
+
+`config` / `split` appear only in the lock and represent the values actually resolved at runtime; `benchmark.yaml` does not repeat them.
+
+With a lock present, `eval` and `inspect` validate both the `data` and `local` parts. A row-count or hash mismatch, or a locally modified file that was not re-sealed, fails the run directly. `benchmark sync --apply` re-fetches data at the revision/ref already in the lock, recomputes all hashes, writes the lock, and advances `metadata.version`. For ref syntax see the [CLI reference](/en/docs/user/reference/cli#benchmark).

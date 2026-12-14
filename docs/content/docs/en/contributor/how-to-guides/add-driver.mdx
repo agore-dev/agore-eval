@@ -1,0 +1,211 @@
+---
+title: How to add a Driver
+description: "Add a new Agent execution kind in internal/drivers: implement, register, allow, verify, and test."
+icon: Plug
+---
+
+A new execution kind goes through five steps: implementation, registration, configuration allow-listing, pipeline verification, and tests. For the layering of the execution pipeline and driver dispatch rules see [Architecture and lifecycle](/en/docs/contributor/explanation/architecture); for the built-in drivers' behavior see the [Drivers reference](/en/docs/user/reference/runtime/drivers).
+
+## 1. Implement the Driver interface
+
+Create the implementation file in `internal/drivers`. The `Echo` below just echoes the case input and serves to verify the pipeline; replace the body of `Run` for a real implementation:
+
+```go
+package drivers
+
+import (
+	"context"
+	"time"
+
+	"github.com/agore-dev/agore-eval/internal/core"
+)
+
+type Echo struct{}
+
+func (Echo) Name() string { return "echo" }
+
+func (Echo) Run(ctx context.Context, rc *Context) (*core.Outcome, error) {
+	start := time.Now()
+	return &core.Outcome{
+		Final: rc.Case.Input,
+		Usage: core.Usage{LatencyMS: time.Since(start).Milliseconds()},
+	}, nil
+}
+```
+
+The runner renders `rc.Command` and `rc.Env` before calling the driver; the driver uses these two directly to start the subprocess. Implementations observe three boundaries:
+
+- Write files only inside the workspace.
+- Non-zero exits, timeouts, and upstream errors go into `Outcome.Error`; only harness errors are returned as Go errors.
+- To write session records, call the in-package method `rc.record(rec)` to append a semantic record, or `rc.recordPayload(rec, payload)` to also save the raw body. Both are visible only inside `internal/drivers`. Without a session file, messages go to the `rc.Record` callback.
+
+The `Driver` interface has exactly two methods: `Name() string` and `Run(ctx context.Context, rc *Context) (*core.Outcome, error)`. For the full fields of `Context` see `internal/drivers/driver.go`. Use `MergeEnv` to layer subprocess environment over the parent process, and reuse `internal/planes/llmproxy` for model traffic recording. For record formats see [Run formats](/en/docs/contributor/reference/run-formats).
+
+Verify compilation:
+
+```bash
+./dx build
+```
+
+<Terminal title="Build output">...</Terminal>
+
+The build exits 0. Signature mismatches against the interface fail here.
+
+## 2. Register in drivers.New
+
+Add a branch in `drivers.New` in `internal/drivers/driver.go`:
+
+```go
+case "echo":
+	return Echo{}, nil
+```
+
+Verify:
+
+```bash
+./dx build
+```
+
+<Terminal title="Build output">...</Terminal>
+
+The build exits 0. `inspect` does not call `drivers.New`; a missing registration only surfaces at execution time, where `eval` in the next section reports `unsupported driver "echo"`.
+
+## 3. Allow the Agent configuration
+
+Add the new kind to the allow-list in `validateAgents` in `internal/config/config.go`:
+
+```go
+switch kind {
+case "builtin", "cli", "echo":
+```
+
+An Agent definition selects the new driver through `driver.kind`:
+
+```yaml
+apiVersion: agore-eval/v2
+kind: Agent
+metadata:
+  name: echo
+driver:
+  kind: echo
+```
+
+Without allow-listing, `./dx inspect` reports `unsupported driver kind "echo" (available: builtin, cli)`. Multi-turn cases accept only `builtin` and `cli`; new drivers serve single-turn cases. For dispatch logic see [Architecture and lifecycle](/en/docs/contributor/explanation/architecture).
+
+## 4. Verify with a minimal Evaluation
+
+Create a temporary verification directory with three files:
+
+```bash
+mkdir -p tmp-driver-check
+```
+
+<Files>
+  <Folder name="tmp-driver-check" defaultOpen>
+    <File name="agent.yaml" />
+    <File name="benchmark.yaml" />
+    <File name="eval.yaml" />
+  </Folder>
+</Files>
+
+`agent.yaml`:
+
+```yaml
+apiVersion: agore-eval/v2
+kind: Agent
+metadata:
+  name: echo
+driver:
+  kind: echo
+```
+
+`benchmark.yaml`:
+
+```yaml
+apiVersion: agore-eval/v2
+kind: Benchmark
+metadata:
+  name: echo
+scorers:
+  - ref: exact
+    args:
+      value: hello
+cases:
+  - id: one
+    input: hello
+```
+
+`eval.yaml`:
+
+```yaml
+apiVersion: agore-eval/v2
+kind: Evaluation
+metadata:
+  name: echo-check
+definitions:
+  agents:
+    echo: ./agent.yaml
+  benchmarks:
+    echo: ./benchmark.yaml
+base:
+  benchmark: echo
+  agent: echo
+trials: 1
+```
+
+From the repository root:
+
+```bash
+./dx inspect tmp-driver-check/eval.yaml
+./dx eval eval tmp-driver-check/eval.yaml
+```
+
+<Terminal title="Run output">...</Terminal>
+
+`inspect` prints 10 checks, 9 passing and `Resolve model` skipped for lack of a model axis value. `eval` prints one `status=passed` result and a `pass_rate=1.0000` summary. Without the `drivers.New` registration, `eval` reports `unsupported driver "echo"`.
+
+Remove the temporary directory when done:
+
+```bash
+rm -rf tmp-driver-check
+```
+
+## 5. Add tests and run the full check
+
+Add a test in `internal/drivers`:
+
+```go
+package drivers
+
+import (
+	"context"
+	"testing"
+
+	"github.com/agore-dev/agore-eval/internal/core"
+)
+
+func TestEcho(t *testing.T) {
+	got, err := (Echo{}).Run(context.Background(), &Context{
+		Case: core.CaseSpec{Input: "hello"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Final != "hello" {
+		t.Fatalf("final = %q", got.Final)
+	}
+}
+```
+
+Verify:
+
+```bash
+./dx test ./internal/drivers
+./dx check
+```
+
+<Terminal title="Check output">...</Terminal>
+
+Both commands exit 0. `check` runs vet, test, and build in sequence.
+
+For driver session, workspace, and error-mapping conventions see [Run formats](/en/docs/contributor/reference/run-formats) and [Architecture and lifecycle](/en/docs/contributor/explanation/architecture).

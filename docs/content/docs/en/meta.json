@@ -1,4 +1,4 @@
 {
   "title": "Agore Eval",
-  "pages": ["index"]
+  "pages": ["index", "user", "contributor"]
 }

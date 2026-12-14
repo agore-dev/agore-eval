@@ -1,0 +1,6 @@
+{
+  "title": "Contributor docs",
+  "description": "Develop, extend, and release from source",
+  "root": true,
+  "pages": ["index", "tutorials", "how-to-guides", "reference", "explanation"]
+}

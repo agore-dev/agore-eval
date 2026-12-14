@@ -1,0 +1,263 @@
+---
+title: Scorers
+description: The built-in scorers' refs, arguments, decision logic, and status rules, itemized against the source implementation.
+icon: CheckCheck
+---
+
+A [Scorer](/en/docs/user/reference/glossary) is selected by `ref`; strings in `args` support templates. Every scorer can declare an `id`, which the [Metric](/en/docs/user/reference/glossary) name `scorer.<id>` uses.
+
+There are seven built-in scorers, plus three fixed aliases of `file`. The aliases are stable and behave exactly like `file`.
+
+| ref | dimension | Decision target | Purpose |
+|---|---|---|---|
+| `exact` | correctness | Answer text | Exact equality after trimming |
+| `contains` | correctness | Answer text | Contains a given fragment |
+| `regex` | correctness | Answer text | Matches a regular expression |
+| `file` | correctness | Workspace files | Checks file existence and content conditions |
+| `trajectory` | trajectory | Tool call trajectory | Compares call order and arguments |
+| `llm_judge` | quality | Answer and trajectory | A judge model grades against a rubric |
+| `command` | correctness | External program output | Runs an external grading program |
+
+Aliases:
+
+| Alias | Equivalent to | Argument mapping |
+|---|---|---|
+| `file_exists` | `file` | Checks `path` only |
+| `file_contains` | `file` | `text` forwards to `contains` |
+| `file_equals` | `file` | `text` forwards to `equals` |
+
+When `exact`, `contains`, and `regex` read the answer text, they prefer the extracted answer and fall back to the model's final output when extraction is empty. For extraction rules see the [Benchmark reference](/en/docs/user/reference/config/benchmark#answer).
+
+## exact
+
+`exact` passes when the answer equals the expected value exactly.
+
+```yaml
+# excerpt from benchmark.yaml
+- ref: exact
+  args:
+    value: "42"
+```
+
+| Argument | Type / values | Required / default | Notes and constraints |
+|---|---|---|---|
+| `value` | string | no, falls back to `case.expected.output` | Expected answer; trimmed before comparison |
+
+The verdict is `pass` when the answer equals the expected value exactly, otherwise `fail`. Case and internal whitespace are significant.
+
+## contains
+
+`contains` passes when the answer contains a given fragment.
+
+```yaml
+# excerpt from benchmark.yaml
+- ref: contains
+  args:
+    text: "workspace listed"
+```
+
+| Argument | Type / values | Required / default | Notes and constraints |
+|---|---|---|---|
+| `text` | string | no, falls back to `case.expected.contains` | Expected fragment; case-sensitive |
+
+The verdict is `pass` when the answer contains the fragment. It suits tasks with a fixed conclusion but variable wording. When `text` is omitted, the scorer reads `case.expected.contains`; with neither provided there is no expected fragment and the decision fails, so at least one should be given explicitly.
+
+## regex
+
+`regex` passes when the answer matches a regular expression.
+
+```yaml
+# excerpt from benchmark.yaml
+- ref: regex
+  args:
+    pattern: "^\\d+$"
+```
+
+| Argument | Type / values | Required / default | Notes and constraints |
+|---|---|---|---|
+| `pattern` | Go regular expression | yes | A compile failure returns error from the scorer |
+
+The verdict is `pass` when the answer matches the expression. Matching is not anchored by default; write `^` and `$` for a full-string match.
+
+## file
+
+`file` checks artifact files in the workspace and can constrain existence and content at the same time.
+
+```yaml
+# excerpt from benchmark.yaml
+- ref: file
+  args:
+    path: out/result.json
+    contains: '"ok": true'
+    regex: '"score":\\s*\\d+'
+```
+
+| Argument | Type / values | Required / default | Notes and constraints |
+|---|---|---|---|
+| `path` | string | yes | Relative to the [Workspace](/en/docs/user/reference/glossary); absolute paths are used as given |
+| `contains` | string | no | File content must contain this fragment |
+| `equals` | string | no | File content must equal this exactly after trimming |
+| `regex` | Go regular expression | no | File content must match; a compile failure returns error |
+
+With only `path`, existence is checked. When multiple conditions appear, all must hold, and the rationale lists each passing check. A missing path or a path pointing at a directory is `fail`.
+
+## trajectory
+
+`trajectory` compares the expected tool trajectory against the actual call sequence.
+
+```yaml
+# excerpt from benchmark.yaml
+- ref: trajectory
+  args:
+    match: in_order
+    ignore_args: false
+    threshold: 1.0
+    forbidden:
+      - shell
+```
+
+The expected trajectory lives in the [Case](/en/docs/user/reference/glossary) `trajectory` field or in each [Turn](/en/docs/user/reference/glossary)'s `trajectory`; the scorer only decides how to match.
+
+| Argument | Type / values | Required / default | Notes and constraints |
+|---|---|---|---|
+| `match` | `exact`, `in_order`, `any_order` | yes | Match mode |
+| `ignore_args` | bool | no, `false` | Compare tool names only |
+| `threshold` | number, 0 to 1 | no, `1` | Fraction required to pass |
+| `forbidden` | string list | no, empty | Forbidden tools; any hit scores 0 immediately |
+
+| Mode | Semantics |
+|---|---|
+| `exact` | Count, order, tool names, and arguments all match exactly |
+| `in_order` | Expected calls form a subsequence of the actual calls; extra calls are allowed |
+| `any_order` | All expected calls appear in any order; extra calls are allowed |
+
+Additional rules:
+
+- When the expected trajectory names `query`, both the bare tool `query` and any server-prefixed `mcp:<server>/query` match. Writing `mcp:sqlite/query` matches only that MCP tool.
+- Arguments use subset matching by default: only keys present in the expectation are checked, and extra arguments in the actual call are ignored.
+- Argument values support the `$contains:text` and `$regex:pattern` operators.
+- Multi-turn cases match per turn, then aggregate by `threshold`. Turns without a `trajectory` do not participate in scoring; when no turn has an expected trajectory, the scorer returns `skipped`.
+- The actual trajectory comes from the [Session](/en/docs/user/reference/glossary). `builtin`, `cli`, and the MCP Gateway all produce tool call records.
+
+## llm_judge
+
+`llm_judge` hands the task and evidence to a judge model, which returns a score against a rubric.
+
+```yaml
+# excerpt from benchmark.yaml
+- ref: llm_judge
+  args:
+    rubric: |
+      The answer must be correct, complete, and follow the format requirements.
+    samples: 2
+    model: openai/gpt-4o-mini
+```
+
+| Argument | Type / values | Required / default | Notes and constraints |
+|---|---|---|---|
+| `rubric` | string | yes | Grading criteria; inline text or a readable file path |
+| `samples` | int | no, `1` | Number of samples; scores are averaged |
+| `model` | string | no | A single judge model in `provider/model` form |
+| `models` | string list | no | Multiple judge models; scores are averaged |
+
+Without a specified judge model, the scorer reads `AGORE_EVAL_JUDGE_*` and `OPENAI_API_KEY` from the environment. With no usable key it returns `skipped`, so results do not fail for a missing judge. Judge cost is estimated from model pricing and added to the result.
+
+## command
+
+`command` runs an external program that exchanges JSON over stdin/stdout. It suits reusing official benchmark grading code, such as MathArena's sympy equivalence check.
+
+```yaml
+# excerpt from benchmark.yaml
+- ref: command
+  args:
+    command:
+      - uv
+      - run
+      - --project
+      - grader
+      - python
+      - grader/grade.py
+```
+
+| Argument | Type / values | Required / default | Notes and constraints |
+|---|---|---|---|
+| `command` | string list | yes | argv array without a shell; no element may be empty |
+
+Execution conventions:
+
+| Item | Semantics |
+|---|---|
+| Working directory | Directory containing the Benchmark file |
+| Relative paths | Resolved against the Benchmark directory only when `command[0]` contains `/` or `\`; bare command names use `PATH` |
+| Timeout | Fixed at 60 seconds |
+| Environment | Inherits only `PATH`, `HOME`, `TMPDIR`, `LANG`, `LC_ALL`; model keys are not inherited |
+
+stdin uses the `agore-eval.grader/v1` schema:
+
+```json
+{
+  "schema": "agore-eval.grader/v1",
+  "case": {"id": "apex-3", "expected": {"answer": "\\frac{1980}{169}"}},
+  "final": "So the answer is \\boxed{\\frac{1980}{169}}.",
+  "answer": "\\frac{1980}{169}",
+  "workspace": "/tmp/agore-eval/case-3",
+  "trajectory": [],
+  "usage": {"input_tokens": 100, "output_tokens": 20, "cost_usd": 0.0001}
+}
+```
+
+stdout may return JSON; without JSON the exit code decides:
+
+```json
+{
+  "value": 1,
+  "label": "pass",
+  "status": "scored",
+  "dimension": "correctness",
+  "rationale": "sympy equality"
+}
+```
+
+Decision rules:
+
+- Exit code 0 with empty stdout or stdout not starting with `{` is `pass`.
+- A non-zero exit code is `fail`; the first 500 characters of `stderr` or `stdout` go into `rationale`.
+- A command that cannot start or times out is recorded as a scorer error.
+- JSON mode requires `value` in `[0,1]`; a missing `value` or invalid JSON is an error.
+
+There are no `image`, `runtime`, or `env` arguments. For isolation, write the container command into `command` itself.
+
+## Status rules
+
+A scoring result starts as `Status: scored` and changes by these rules:
+
+- A passing decision has `Value` 1 and `Label` `pass`.
+- A failing decision has `Value` 0 and `Label` `fail`.
+- When a scorer returns a Go error, the record becomes `Status: error` with `Label: error`, and the error text goes into `rationale`.
+- A judge model without a key returns `skipped`.
+
+The result-level status aggregates all scorers; for decision precedence see the [Metrics reference](/en/docs/user/reference/runtime/metrics#how-the-result-status-is-decided).
+
+## Custom ids
+
+When a Benchmark needs several scorers with the same `ref`, declare an `id` for each and add `scorer.<id>` to the metrics.
+
+```yaml
+# excerpt from benchmark.yaml
+scorers:
+  - id: answer
+    ref: exact
+    args:
+      value: "42"
+  - id: format
+    ref: regex
+    args:
+      pattern: "^\\d+$"
+
+metrics:
+  - pass_rate
+  - scorer.answer
+  - scorer.format
+```
+
+`id` defaults to `ref`. When multiple scorers in one Benchmark share a `ref`, explicit `id`s are required, otherwise loading fails.

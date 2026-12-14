@@ -1,0 +1,10 @@
+{
+  "title": "Writing benchmarks",
+  "pages": [
+    "datasets",
+    "cases",
+    "write-scorers",
+    "llm-judge",
+    "metrics"
+  ]
+}

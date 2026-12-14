@@ -1,0 +1,97 @@
+---
+title: How to use Skills
+description: Install a directory containing SKILL.md into the Agent workspace, and compare results with and without the Skill in a matrix.
+icon: Puzzle
+---
+
+A Skill is a reusable capability package for an Agent, usually a directory containing `SKILL.md`. The framework performs two steps: it copies the Skill directory into the [Workspace](/en/docs/user/reference/glossary), then hands the install path to the Agent through environment variables. Reading and using the Skill is up to the Agent. Before you start, you need:
+
+- A Skill directory containing `SKILL.md`.
+- A `builtin` or `cli` Agent file to declare the install contract.
+- A Benchmark with at least one [Scorer](/en/docs/user/reference/glossary).
+
+## Step 1: Point definitions.skills at the Skill directory
+
+Skills point at directories directly, with no wrapper YAML. Register the key and path under `definitions.skills` in the Evaluation:
+
+```yaml
+# eval.yaml, partial
+definitions:
+  skills:
+    pdf: ./skills/pdf
+```
+
+When `SKILL.md` exists, the `name` in its frontmatter must match the key in `definitions`; validation failures point out the mismatched field.
+
+## Step 2: Declare the install location in the Agent
+
+The framework needs an install directory and an environment variable name. Both live in the Agent file:
+
+```yaml
+# agent.yaml, partial
+skills:
+  install: .agore-eval/skills
+  env: SKILL_DIR
+```
+
+`install` must be a relative path and cannot escape the workspace. At run time, the framework copies the Skill directory to `<workspace>/<install>/<skill name>`, writes that absolute path into the variable named by `skills.env`, and also injects `AGORE_EVAL_SKILL` and `AGORE_EVAL_SKILL_DIR`.
+
+A `cli` Agent reads `skills.env` or `AGORE_EVAL_SKILL_DIR` in its command to locate the capability package. A `builtin` Agent reads the same directory through its built-in Skill toolset.
+
+## Step 3: Declare the Skill axis
+
+Put both `none` and the target Skill on the variable axis to compare results with and without it. The Evaluation below combines Agent, Model, Skill, and Benchmark definitions:
+
+```yaml
+apiVersion: agore-eval/v2
+kind: Evaluation
+metadata:
+  name: skill-compare
+definitions:
+  agents:
+    solver: ./agent.yaml
+  models:
+    mini: models.dev:openai/gpt-4o-mini
+  skills:
+    pdf: ./skills/pdf
+  benchmarks:
+    pdf-tasks: ./benchmark.yaml
+base:
+  benchmark: pdf-tasks
+  agent: solver
+  model: mini
+matrix:
+  skill:
+    - none
+    - pdf
+```
+
+A `builtin` Agent requires the Model axis, so `base.model` appears together with `base.agent`. Writing `none` on the variable axis creates a blank control group without the Skill; the report only shows each group's metrics and computes no deltas. Skill requires the Agent axis, and every Agent under evaluation must declare `skills.install`.
+
+## Step 4: Verify the install result
+
+Check the installed files with the `file` scorer by writing the rule into the Benchmark:
+
+```yaml
+# benchmark.yaml, partial
+scorers:
+  - ref: file
+    args:
+      path: .agore-eval/skills/pdf/SKILL.md
+```
+
+Then validate and run in sequence:
+
+```bash
+agore-eval inspect eval.yaml
+agore-eval eval eval.yaml
+agore-eval report latest
+```
+
+A passing `inspect` means the Skill directory exists and its frontmatter is valid. After `eval` finishes, the Files section of the report detail shows the verdict rationale for `SKILL.md`. The format and content quality of `SKILL.md` are the Skill developer's responsibility; the framework only verifies the install result.
+
+## Next steps
+
+- Give the Agent tools to call: [How to evaluate MCP](/en/docs/user/how-to-guides/evaluate/use-mcp)
+- Write Cases with workspaces: [How to write Cases](/en/docs/user/how-to-guides/benchmarks/cases)
+- Runnable example: [Skill example](https://github.com/agore-dev/agore-eval/tree/main/examples/skill)

@@ -1,0 +1,45 @@
+---
+title: Glossary
+description: Internal concepts are written under their English names with Chinese equivalents for reference; proper nouns and external things stay in English.
+icon: Languages
+---
+
+Wording across all pages follows this table. First-class internal concepts are written under their English names, with the Chinese equivalent given for reference. Proper nouns and external things stay in English. Identifiers (field names, file names, enum values) always stay in English.
+
+## Internal concepts
+
+| English | Chinese | Meaning | Details |
+|---|---|---|---|
+| subject under test | 受测对象 | The Agent or Model being evaluated, declared by the Evaluation's axes | [Design](/en/docs/user/explanation/design) |
+| axis | 维度 | A class of experimental condition in an Evaluation that can be fixed or expanded: `agent`, `model`, `skill`, `mcp` | [Evaluation reference](/en/docs/user/reference/config/evaluation) |
+| Case | 评测用例 | The smallest evaluation unit: per-turn inputs and the grading basis | [Writing cases](/en/docs/user/how-to-guides/benchmarks/cases) |
+| Turn | 轮次 | One user input sent to the subject; a single-turn case has exactly one turn | [Writing cases](/en/docs/user/how-to-guides/benchmarks/cases) |
+| Scorer | 评分器 | A grading rule, such as `exact`, `contains`, `file`, `trajectory`, `llm_judge` | [Writing scorers](/en/docs/user/how-to-guides/benchmarks/write-scorers) |
+| Grader | 外部评分器 | A scorer that grades through an external program; the script directory is usually named `grader/` | [Writing scorers](/en/docs/user/how-to-guides/benchmarks/write-scorers) |
+| Metric | 指标 | An aggregation convention for reports, such as `pass_rate`, `mean_score`, or `scorer.<id>` | [Defining metrics](/en/docs/user/how-to-guides/benchmarks/metrics) |
+| Cell | 测评组合 | One condition combination expanded from fixed and variable axes | [Evaluation reference](/en/docs/user/reference/config/evaluation) |
+| Job | 评测任务 | One execution of a case, Cell, and trial, corresponding to one result | [Evaluation reference](/en/docs/user/reference/config/evaluation) |
+| Trial | 重复次数 | Repetition count of the same case and Cell, used to observe sampling variance | [Evaluation reference](/en/docs/user/reference/config/evaluation) |
+| Run | 评测运行 | One execution of an evaluation with all its results and recordings | [Running and reporting](/en/docs/user/how-to-guides/operate/run-and-report) |
+| Session | 会话记录 | The complete execution recording of one result | [Recording and replay](/en/docs/user/how-to-guides/operate/record-replay) |
+| Workspace | 工作目录 | The temporary directory where the subject reads and writes files | [Writing cases](/en/docs/user/how-to-guides/benchmarks/cases) |
+| Benchmark lock | 版本锁定 | The mechanism that pins dataset and scorer versions, maintained by `benchmark sync` | [Writing datasets](/en/docs/user/how-to-guides/benchmarks/datasets) |
+| Replay | 回放 | Re-grading from a recording without executing the subject | [Recording and replay](/en/docs/user/how-to-guides/operate/record-replay) |
+| Judge model | 评审模型 | The model used for subjective quality grading, invoked by the `llm_judge` scorer | [Configuring LLM judge](/en/docs/user/how-to-guides/benchmarks/llm-judge) |
+| Mock | 脚本化模型 | A scripted model that returns results step by step, requiring no key (`protocol: mock`) | [Definition files reference](/en/docs/user/reference/config/definitions) |
+
+## Proper nouns and external things
+
+| Name | Meaning | Details |
+|---|---|---|
+| Benchmark | The definition of an evaluation method: task data, cases, scorers, and metrics, independent of the subject | [Writing benchmarks](/en/docs/user/how-to-guides/benchmarks) |
+| Evaluation | The definition of the subject: references a Benchmark and declares the four axes agent, model, skill, and mcp with their combinations | [Evaluation reference](/en/docs/user/reference/config/evaluation) |
+| Agent | The agent under test, executed by the `builtin` or `cli` driver | [Evaluating agents](/en/docs/user/how-to-guides/evaluate/evaluate-agent) |
+| Model | The model under test, called through the OpenAI, Anthropic, or Google protocol, or a Mock | [Evaluating models](/en/docs/user/how-to-guides/evaluate/evaluate-model) |
+| MCP (Model Context Protocol) | The protocol that provides tools and context to agents, supporting stdio and HTTP servers | [Using MCP](/en/docs/user/how-to-guides/evaluate/use-mcp) |
+| Skill | A reusable capability package installed into the workspace | [Using Skills](/en/docs/user/how-to-guides/evaluate/use-skills) |
+| Driver | The component that communicates with the subject; Agent values are `builtin` or `cli` | [Drivers reference](/en/docs/user/reference/runtime/drivers) |
+| LLM Proxy | The local loopback proxy that records model traffic of `cli` Agents | [Drivers reference](/en/docs/user/reference/runtime/drivers) |
+| MCP Gateway | The local loopback gateway that hosts MCP servers and records tool calls | [Using MCP](/en/docs/user/how-to-guides/evaluate/use-mcp) |
+| models.dev | A publicly maintained catalog of model information whose data the framework caches | [Models reference](/en/docs/user/reference/runtime/models) |
+| tinyMMLU | The 100-question MMLU subset published by tinyBenchmarks | [Running a real evaluation dataset](/en/docs/user/tutorials/tiny-mmlu) |

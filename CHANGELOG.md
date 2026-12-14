@@ -8,6 +8,8 @@
 
 ### Changed
 
+- 文档站英文树由占位页扩为完整英文版：user 与 contributor 两套共 48 个正文页全部对照中文源翻译，术语遵循《术语表》英文口径，frontmatter、Mermaid 图与代码块注释同步英文化。
+
 - 文档终端快照改为一次录全再按命令切分：新增自包含主磁带 `demo/docs/workflow.tape`（init → inspect → eval → report，mock 模型零 Key），`demo/docs/split.py` 按 `# @segment` 标记切成每个命令一段，各片段离屏重跑前置命令后从干净提示符开录。教程 `first-eval` 的每个命令步骤嵌入对应片段，「回看历史报告」一节的静态截图替换为 `report latest` 实录。原 `first-*` 三盘磁带退役。录制产物按消费场景只保留 GIF，不再冗余存储未引用的 MP4。
 
 - 文档站根路径的 Cloudflare Pages `_redirects` 默认跳转改为 `/en`，非 Cloudflare 环境的 meta refresh 兜底页同步指向英文版。

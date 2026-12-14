@@ -1,0 +1,105 @@
+---
+title: Metrics
+description: Formulas, display conventions, scorer.<id> computation, and the four-state result decision for the eight report metrics.
+icon: ListChecks
+---
+
+A Benchmark's `metrics` field determines the report table columns; [Metrics](/en/docs/user/reference/glossary) aggregate from result statuses, scores, trials, and usage. Unknown or duplicate metric names fail at load time.
+
+## Metrics and formulas
+
+The report supports the eight metrics below, with the denominator of each formula spelled out.
+
+| Metric | Meaning | Formula |
+|---|---|---|
+| `pass_rate` | Pass rate | `passed / (results - skipped)` |
+| `pass@k` | Fraction passing at least once | A scored case counts 1 if it passes at least once, otherwise 0; averaged over all scored cases |
+| `pass^k` | Probability that k independent samples all pass | Per case, `(passed / scored)` raised to the k-th power, then averaged over all cases |
+| `mean_score` | Mean score | Arithmetic mean of all non-skipped [Scorer](/en/docs/user/reference/glossary) values |
+| `cost_usd` | Total cost | Sum of `usage.cost_usd` over all results |
+| `latency_ms` | Mean latency | Sum of `usage.latency_ms` over all results, divided by the result count |
+| `error_rate` | Error rate | `errors / results` |
+| `scorer.<id>` | Custom scorer mean | Arithmetic mean of all non-skipped values of the named scorer |
+
+Here `results` covers the four kinds: passed, failed, error, and skipped. The `pass_rate` denominator excludes skipped; the `error_rate` and `latency_ms` denominators do not.
+
+`pass@k` and `pass^k` are only meaningfully distinct when the number of [Trials](/en/docs/user/reference/glossary) is greater than 1. `k` is the largest trial index actually present among the results.
+
+These two metrics use simplified definitions and are not the unbiased estimators that correct finite-sample bias by combinatorics. Cross-project comparisons should state the convention used.
+
+## Custom scorer metrics
+
+A scorer with a declared `id` can add its mean as a column. The Benchmark below defines two scorers and the corresponding metric columns.
+
+```yaml
+# excerpt from benchmark.yaml
+scorers:
+  - id: unit-test
+    ref: command
+    args:
+      command:
+        - ./run-tests.sh
+  - id: format
+    ref: regex
+    args:
+      pattern: "^\\d+$"
+
+metrics:
+  - pass_rate
+  - mean_score
+  - scorer.unit-test
+  - scorer.format
+```
+
+`<id>` in `scorer.<id>` must be a scorer `id` defined in the same Benchmark. Without an `id`, the `ref` is used.
+
+Totals for `scorer.<id>` are computed as follows:
+
+- Aggregation scope: all non-skipped results, merged across [Cells](/en/docs/user/reference/glossary).
+- Weighting: every scoring result has equal weight; Cells with unequal result counts are weighted by result count rather than averaged by Cell means.
+- JSON location: `total` and `cells[].totals` do not contain `scorer.<id>` fields; `cells[].scorers` holds the per-Cell scorer statistics, and the total column is computed from all results by the HTML report, Markdown report, CI comment, and `ci gate`.
+
+## Display conventions
+
+The presentation layer uses a 100-point scale throughout:
+
+| Metric | Display form | Example |
+|---|---|---|
+| `mean_score` | 0.0 to 100.0, one decimal, no percent sign | `82.5` |
+| `scorer.<id>` | 0.0 to 100.0, one decimal, no percent sign | `91.0` |
+| `pass_rate`, `pass@k`, `pass^k`, `error_rate` | Percentage, one decimal | `93.0%` |
+| `cost_usd` | Dollar amount, four decimals | `$0.0324` |
+| `latency_ms` | Integer milliseconds | `820 ms` |
+
+`report --format json` keeps the raw `[0,1]` values. Terminal, Markdown, and HTML reports convert to the 100-point scale; CI comments and `ci gate` thresholds accept both forms.
+
+## Defaults
+
+When `metrics` is omitted, the report uses these four default metrics.
+
+```yaml
+# excerpt from benchmark.yaml
+metrics:
+  - pass_rate
+  - mean_score
+  - cost_usd
+  - latency_ms
+```
+
+## How the result status is decided
+
+The result-level status is decided by precedence; the first match wins:
+
+1. The driver returns an error, or any scorer errors: the result is `error`.
+2. All scorers are skipped or pending: the result is `skipped`.
+3. Any participating scorer decides fail: the result is `failed`.
+4. Otherwise, the result is `passed`.
+
+Error takes precedence over skip and failure, so an `error` result is never miscounted as a pass. For scorer-level status rules see the [Scorers reference](/en/docs/user/reference/runtime/scorers#status-rules).
+
+## Reports and CI
+
+- The matrix tables in Markdown and HTML expand by metric column, in the order of `metrics`.
+- The JSON report's `total` and each `cells[].totals` contain the built-in metric fields. `scorer.<id>` is not among them; read per-Cell scorer statistics from `cells[].scorers` instead.
+- JUnit generates a testsuite per Cell: failed becomes `<failure>`, error becomes `<error>`, and skipped becomes `<skipped>`.
+- `ci gate` rules can use the same metric names; thresholds for `scorer.<id>` and `mean_score` accept both `[0,1]` and 100-point forms.

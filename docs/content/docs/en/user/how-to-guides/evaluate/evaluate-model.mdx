@@ -1,0 +1,107 @@
+---
+title: How to evaluate Models
+description: Evaluate model protocols directly, without an Agent, via models.dev references or a custom gateway, and compare multiple models side by side.
+icon: Cpu
+---
+
+When an Evaluation declares only the Model axis, the framework calls the model protocol directly, with no Agent involved. Before you start, you need:
+
+- A loadable Benchmark file; see [How to write Benchmarks](/en/docs/user/how-to-guides/benchmarks).
+- A resolvable Model: a `provider/model` entry from the models.dev catalog, or a complete custom Model file.
+- For a private gateway, the gateway address and the name of its key environment variable.
+
+## Step 1: Declare Models with models.dev references
+
+The Evaluation below references a model from models.dev directly and defines no Agent.
+
+```yaml
+apiVersion: agore-eval/v2
+kind: Evaluation
+metadata:
+  name: model-arithmetic
+definitions:
+  models:
+    mini: models.dev:openai/gpt-4o-mini
+  benchmarks:
+    arithmetic: ./benchmark.yaml
+base:
+  benchmark: arithmetic
+matrix:
+  model:
+    - mini
+```
+
+Each name in `matrix.model` expands into one [Cell](/en/docs/user/reference/glossary). The `provider/model` shorthand on the Model axis is equivalent to `models.dev:provider/model`; see the [Models reference](/en/docs/user/reference/runtime/models) for reference formats and resolution order.
+
+`definitions.models` can be omitted: when `matrix.model` or `base.model` contains a bare `openai/gpt-4o-mini`, the framework materializes it as a models.dev reference.
+
+With models.dev references, the framework reads the environment variable matching each provider. OpenAI models take their key from `OPENAI_API_KEY`; write the key into the current shell before evaluating:
+
+<ApiKeySetup env="OPENAI_API_KEY" provider="OpenAI" note="For other providers, substitute the key variable name that provider uses." />
+
+## Step 2: Use a custom Model when you need a private gateway
+
+A private gateway is described by a complete Model file with protocol, endpoint, and key variable.
+
+```yaml
+apiVersion: agore-eval/v2
+kind: Model
+metadata:
+  name: gateway
+protocol: openai
+id: gpt-4o-mini
+base_url: https://gateway.example/v1
+api_key_env: GATEWAY_KEY
+limits:
+  context: 128000
+  output: 16384
+cost:
+  input: 0.15
+  output: 0.60
+```
+
+Once `protocol`, `base_url`, and `api_key_env` are all present, resolution no longer depends on the models.dev catalog. See the [Drivers reference](/en/docs/user/reference/runtime/drivers#model-driver) for protocol mapping.
+
+## Step 3: Confirm the Models resolve
+
+Use `inspect` to trigger model resolution and view the result.
+
+```bash
+agore-eval inspect eval.yaml
+```
+
+`inspect` resolves each Model once, printing a `Resolve model <name>` check item with the resolved `provider/id`. A failed resolution marks that item red while the remaining checks still complete, so you can fix several configs in one pass.
+
+## Step 4: Compare multiple models
+
+Put every Model you want to compare on the Model axis:
+
+```yaml
+# eval.yaml, partial
+base:
+  benchmark: math
+matrix:
+  model:
+    - mini
+    - claude
+    - gemini
+```
+
+Each value produces an independent result set. Without the Agent axis you cannot use `skill` or `mcp`: both mount tools onto the Agent's execution environment.
+
+## Step 5: Run and read the report
+
+Run the evaluation and open the latest report:
+
+```bash
+agore-eval eval eval.yaml
+agore-eval report latest
+```
+
+The report's matrix table shows [Metrics](/en/docs/user/reference/glossary) side by side per model. Model cost is computed from pricing and written into each result's `cost_usd`; the [Judge model](/en/docs/user/reference/glossary) cost accumulates onto the same result, and the report total is the sum over all results in the matrix. See the [Metrics reference](/en/docs/user/reference/runtime/metrics) for the exact rules.
+
+## Next steps
+
+- Make an Agent the [subject under test](/en/docs/user/reference/glossary): [How to evaluate Agents](/en/docs/user/how-to-guides/evaluate/evaluate-agent)
+- Adjust the report columns: [How to define Metrics](/en/docs/user/how-to-guides/benchmarks/metrics)
+- Look up catalog caching and refresh: [Models reference](/en/docs/user/reference/runtime/models)

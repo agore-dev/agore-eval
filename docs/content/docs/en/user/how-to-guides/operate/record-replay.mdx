@@ -1,0 +1,69 @@
+---
+title: How to re-score from recordings
+description: After changing scorers or metrics, reuse existing recordings with --replay to score again without executing the subject.
+icon: RotateCcw
+---
+
+Evaluations record automatically, with no switch to turn on. Every result keeps its complete [Session](/en/docs/user/reference/glossary), tool calls, and [Workspace](/en/docs/user/reference/glossary) snapshot. [Replay](/en/docs/user/reference/glossary) builds on these recordings: it skips the [subject under test](/en/docs/user/reference/glossary), restores the workspace, and reruns the [Scorers](/en/docs/user/reference/glossary).
+
+The difference between a formal run and a replay:
+
+<ImageZoom
+  src="/docs/diagrams/record-replay.svg"
+  width={900}
+  height={300}
+  alt="Two lanes: the formal run executes the subject, while replay reads existing recordings and restores the workspace; both paths converge into a new run"
+  caption="Both lanes start from the same evaluation config. Replay skips execution and adds one workspace-restore step."
+/>
+
+Before you start, you need:
+
+- A completed [Run](/en/docs/user/reference/glossary), referenced by run ID, directory, or `latest`.
+- [Cases](/en/docs/user/reference/glossary) and a matrix consistent with the recording.
+
+## Step 1: Complete a formal run
+
+Run one full evaluation first; the recordings are generated along the way.
+
+```bash
+agore-eval eval eval.yaml
+```
+
+The workspace is cleaned up afterwards, keeping only its snapshot.
+
+## Step 2: Change scorers or metrics
+
+Adjust scorers, rubrics, or `metrics`, and save the config. Replay only reruns the current Benchmark's scorers, and the report is recomputed against the current [Metrics](/en/docs/user/reference/glossary).
+
+## Step 3: Run the replay
+
+Replay references an existing run through `--replay` and does not execute the subject again.
+
+```bash
+agore-eval eval eval.yaml --replay latest
+```
+
+`--replay` accepts a run ID, directory, or `latest`.
+
+Replay aligns results one by one across [Cases](/en/docs/user/reference/glossary), [Cells](/en/docs/user/reference/glossary), and [Trials](/en/docs/user/reference/glossary). Every result the current config expands into must be found in the referenced run; a single missing entry fails the replay. If you changed Cases or the matrix, switch back to the matching config before replaying.
+
+## Step 4: Read the report
+
+After the replay, confirm the re-scored results in the report.
+
+```bash
+agore-eval report latest
+```
+
+Replay produces the same kind of report as a normal run, with result states and scores from this re-scoring. The model call count is 0, so cost does not increase.
+
+## Where the workspace goes
+
+- `--keep-workspace` retains each Case's workspace as an artifact, so you can inspect file changes afterwards.
+- Replay restores file contents from the most recent workspace snapshot in the recording, for file-based scorers to use.
+
+## Next steps
+
+- Re-score after changing rules: [How to write Scorers](/en/docs/user/how-to-guides/benchmarks/write-scorers)
+- Report formats and artifacts: [CLI reference](/en/docs/user/reference/cli#report)
+- Reuse artifacts in CI: [How to add an evaluation gate to PRs](/en/docs/user/how-to-guides/operate/ci)

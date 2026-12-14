@@ -1,0 +1,9 @@
+{
+  "title": "Run and distribute",
+  "pages": [
+    "run-and-report",
+    "record-replay",
+    "run-low-cost-smoke",
+    "ci"
+  ]
+}
