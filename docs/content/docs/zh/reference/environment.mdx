@@ -1,0 +1,169 @@
+---
+title: 环境变量与模板
+description: 框架注入 Agent 进程的全部环境变量、五个 Go 模板上下文命名空间、内置模板函数与渲染失败语义。
+icon: Braces
+---
+
+运行时上下文沿两条路径注入：一是框架写入 Agent 子进程的环境变量，二是在 `driver.command`、`driver.env` 值与评分器 `args` 中按轮次/判分阶段渲染的 Go `text/template`。
+
+## 注入的环境变量
+
+Agent 启动时继承父进程环境，再按以下优先级叠加（后写入覆盖同名变量）：
+
+1. 框架自动注入的 `AGORE_EVAL_*` 变量
+2. Agent 声明的自定义变量（`skills.env`、`mcp.env`）
+3. `driver.env`（最高优先级）
+
+### 运行、用例与测评组合
+
+| 变量 | 内容 |
+|---|---|
+| `AGORE_EVAL_RUN_ID` | 当前运行 ID |
+| `AGORE_EVAL_CASE_ID` | 当前用例 ID |
+| `AGORE_EVAL_CELL` | 测评组合标签，例如 `agent=solver model=mini mcp=memory` |
+| `AGORE_EVAL_WORKSPACE` | 当前临时工作区的绝对路径 |
+
+### Model
+
+| 变量 | 内容 |
+|---|---|
+| `AGORE_EVAL_MODEL` | Evaluation 中的 Model 维度取值（`definitions.models` 键名或内联引用） |
+| `AGORE_EVAL_MODEL_PROVIDER` | Provider ID |
+| `AGORE_EVAL_MODEL_ID` | 上游模型 ID |
+| `AGORE_EVAL_MODEL_PROTOCOL` | `openai`、`anthropic`、`google` 或 `mock` |
+| `AGORE_EVAL_MODEL_BASE_URL` | 上游接口根地址 |
+| `AGORE_EVAL_MODEL_API_KEY_ENV` | 密钥环境变量名 |
+| `AGORE_EVAL_MODEL_API_KEY` | 解析后的明文密钥（仅在可解析时注入） |
+
+### Skill 与 MCP
+
+| 变量 | 内容 |
+|---|---|
+| `AGORE_EVAL_SKILL` | 当前 Skill 名称 |
+| `AGORE_EVAL_SKILL_DIR` | 已安装进工作区的 Skill 目录绝对路径 |
+| `AGORE_EVAL_MCP` | 当前 MCP 名称 |
+| `AGORE_EVAL_MCP_URL` | 本地 MCP Gateway HTTP 端点 |
+| `AGORE_EVAL_MCP_CONFIG` | 生成的 MCP 客户端配置绝对路径 |
+
+未配置 Model 维度时不注入 `AGORE_EVAL_MODEL*`；Skill 或 MCP 取值为 `none` 时，对应的框架变量与 Agent 自定义变量均不注入。
+
+## Go 模板上下文
+
+`driver.command`、`driver.env` 的值以及评分器 `args` 中的字符串字段均按 Go `text/template` 渲染。引用缺失字段会导致渲染失败，该条结果记为 `error`。
+
+<Tabs items={['用例与运行', '测评组合', 'Model', 'Skill', 'MCP']}>
+<Tab>
+
+| 键 | 含义 |
+|---|---|
+| `.Case.ID` | 当前用例 ID |
+| `.Case.Input` | 用例输入 |
+| `.Case.Workspace` | 用例指定的夹具目录 |
+| `.Case.Expected.<key>` | `expected` 中对应键的值 |
+| `.Case.Tags` | 用例标签列表 |
+| `.Case.Metadata.<key>` | `metadata` 中对应键的值 |
+| `.Workspace` | 当前临时工作区绝对路径 |
+| `.Turn` | 当前轮次编号（从 `1` 开始） |
+| `.SessionID` | 当前用例、组合与重复次数的会话 ID |
+| `.Input` | 当前轮次输入文本 |
+| `.Run.ID` | 当前运行 ID |
+| `.Agent.Name` | 当前 Agent 名称 |
+| `.Benchmark.Name` | 当前 Benchmark 名称 |
+| `.Env.NAME` | 进程环境变量 `NAME` 的值 |
+
+</Tab>
+<Tab>
+
+| 键 | 含义 |
+|---|---|
+| `.Cell.Agent` | `agent` 维度取值 |
+| `.Cell.Model` | `model` 维度取值 |
+| `.Cell.Skill` | `skill` 维度取值（未配置时为 `none`） |
+| `.Cell.MCP` | `mcp` 维度取值（未配置时为 `none`） |
+| `.Cell.Benchmark` | `benchmark` 维度取值 |
+
+</Tab>
+<Tab>
+
+| 键 | 含义 |
+|---|---|
+| `.Model.Provider` | Provider ID |
+| `.Model.ID` | 上游模型 ID |
+| `.Model.Ref` | Evaluation 中的 Model 维度取值 |
+| `.Model.Protocol` | `openai`、`anthropic`、`google` 或 `mock` |
+| `.Model.BaseURL` | 上游接口根地址 |
+| `.Model.APIKey` | 解析后的明文密钥（谨慎使用） |
+| `.Model.APIKeyEnv` | 密钥环境变量名 |
+| `.Model.Context` | 上下文窗口（来自 `limits.context`） |
+| `.Model.Output` | 输出窗口（来自 `limits.output`） |
+
+</Tab>
+<Tab>
+
+| 键 | 含义 |
+|---|---|
+| `.Skill.Name` | 当前 Skill 名称 |
+| `.Skill.Dir` | 安装后的 Skill 目录绝对路径 |
+
+</Tab>
+<Tab>
+
+| 键 | 含义 |
+|---|---|
+| `.MCP.Name` | 当前 MCP 名称 |
+| `.MCP.URL` | 本地 MCP Gateway 端点 |
+| `.MCP.ConfigPath` | 生成的 MCP 客户端配置绝对路径 |
+
+</Tab>
+</Tabs>
+
+- `cli` Agent 的 `driver.command` 和 `driver.env` 在每一轮（`.Turn` 从 1 起）重新渲染，因此可以直接把 `{{ .Input }}` 传进命令行参数。
+- `builtin` Agent 的 `driver.instruction` **不参与**模板渲染。
+- `driver.env` 只渲染值，不渲染键。
+
+## 内置模板函数
+
+| 函数 | 输入 | 输出 |
+|---|---|---|
+| `letter` | `0` 到 `25` 的整数或数字字符串 | 大写字母 `A` 到 `Z`（非数字或越界时原样返回） |
+
+```yaml
+# benchmark.yaml 局部配置
+expected:
+  answer: "{{ letter .Row.answer }}"   # 3 -> D
+```
+
+## 常见用法示例
+
+```yaml
+# agent.yaml 局部配置
+driver:
+  kind: cli
+  command:
+    - my-agent
+    - --prompt
+    - "{{ .Input }}"
+    - --model
+    - "{{ .Model.ID }}"
+  env:
+    WORKSPACE: "{{ .Workspace }}"
+    SKILL_DIR: "{{ .Skill.Dir }}"
+    MCP_CONFIG: "{{ .MCP.ConfigPath }}"
+```
+
+```yaml
+# benchmark.yaml 局部配置
+scorers:
+  - ref: exact
+    args:
+      value: "{{ .Case.Expected.answer }}"
+  - ref: file
+    args:
+      path: "{{ .Case.Expected.output_file }}"
+```
+
+未配置的命名空间（例如没有配 Skill 时的 `.Skill`）取值为空，直接访问子字段会报错。需要兼容可选维度时，请在配置里补齐维度或在命令/环境中处理默认值。
+
+<Callout title="密钥安全" type="warn">
+  `.Model.APIKey` 是明文密钥。不要把它拼进会被进程列表或运行日志记录的命令行参数。
+</Callout>

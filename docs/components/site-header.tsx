@@ -29,13 +29,22 @@ export function SiteHeader({ lang }: { lang: string }) {
   const pathname = usePathname() ?? '';
   const zh = lang === 'zh';
 
+  const quickstartHref = `/${lang}/docs/quickstart`;
+  const docsHref = `/${lang}/docs`;
+  const cliHref = `/${lang}/docs/reference/cli`;
+
+  const isQuickstart = pathname === quickstartHref;
+  const isCli = pathname === cliHref;
+  const isDocs =
+    (pathname === docsHref || pathname.startsWith(`${docsHref}/`)) &&
+    !isQuickstart &&
+    !isCli;
+
   const navItems = [
-    { label: zh ? '用户文档' : 'User docs', href: `/${lang}/docs/user` },
-    { label: zh ? '贡献者文档' : 'Contributor docs', href: `/${lang}/docs/contributor` },
-  ].map((item) => ({
-    ...item,
-    active: pathname === item.href || pathname.startsWith(`${item.href}/`),
-  }));
+    { label: zh ? '快速开始' : 'Quickstart', href: quickstartHref, active: isQuickstart },
+    { label: zh ? '文档' : 'Docs', href: docsHref, active: isDocs },
+    { label: zh ? 'CLI 参考' : 'CLI reference', href: cliHref, active: isCli },
+  ];
 
   const languageItems = i18n.languages.map((l) => ({
     value: l,

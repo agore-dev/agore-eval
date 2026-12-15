@@ -1,7 +1,7 @@
 import type { BaseLayoutProps } from 'fumadocs-ui/layouts/shared';
 import { uiTranslations } from 'fumadocs-ui/i18n';
 import { BrandLogo } from '@/components/brand-logo';
-import { AgoreMark } from '@/components/ui/agore-mark';
+import { AgoreIcon } from '@/components/ui/agore-mark';
 import { gitConfig } from './shared';
 import { i18n } from './i18n';
 
@@ -19,26 +19,27 @@ export const translations = i18n
  * Agore mark; projects are told apart by name and description, with each
  * site's accent living in its own theme, not in the symbol.
  */
-function ecosystemItems() {
+function ecosystemItems(locale: string) {
+  const isZh = locale === 'zh';
   const projects = [
     {
       text: 'agore.dev',
-      url: 'https://agore.dev',
-      description: '生态门户与博客',
+      url: `https://agore.dev/${locale}`,
+      description: isZh ? 'Agore 官网与博客' : 'Agore hub and blog',
     },
     {
       text: 'agore-skill',
-      url: 'https://skill.agore.dev',
-      description: 'Skill 生产端 CLI',
+      url: `https://skill.agore.dev/${locale}`,
+      description: isZh ? 'Agent Skill 生命周期 CLI' : 'Agent Skill lifecycle CLI',
     },
     {
       text: 'agore-eval',
-      url: 'https://eval.agore.dev',
-      description: '无侵入 Agent 评测框架',
+      url: `https://eval.agore.dev/${locale}`,
+      description: isZh ? '无侵入 Agent 评测框架' : 'Non-intrusive agent evaluation',
     },
   ];
   return projects.map((p) => ({
-    icon: <AgoreMark className="size-5" />,
+    icon: <AgoreIcon className="size-5" />,
     text: p.text,
     description: p.description,
     url: p.url,
@@ -50,6 +51,7 @@ export function baseOptions(
   locale: string,
   { links = true }: { links?: boolean } = {},
 ): BaseLayoutProps {
+  const isZh = locale === 'zh';
   return {
     nav: {
       title: (
@@ -67,19 +69,24 @@ export function baseOptions(
       ? {
           links: [
             {
-              text: '用户文档',
-              url: `/${locale}/docs/user`,
+              text: isZh ? '快速开始' : 'Quickstart',
+              url: `/${locale}/docs/quickstart`,
+              active: 'url' as const,
+            },
+            {
+              text: isZh ? '文档' : 'Docs',
+              url: `/${locale}/docs`,
               active: 'nested-url' as const,
             },
             {
-              text: '贡献者文档',
-              url: `/${locale}/docs/contributor`,
-              active: 'nested-url' as const,
+              text: isZh ? 'CLI 参考' : 'CLI reference',
+              url: `/${locale}/docs/reference/cli`,
+              active: 'url' as const,
             },
             {
               type: 'menu' as const,
-              text: '生态',
-              items: ecosystemItems(),
+              text: isZh ? '生态' : 'Ecosystem',
+              items: ecosystemItems(locale),
             },
           ],
         }

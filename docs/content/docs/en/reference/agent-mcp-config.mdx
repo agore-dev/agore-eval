@@ -1,0 +1,119 @@
+---
+title: Agent & MCP config
+description: Schema, defaults, install contracts, and lifecycle rules for Agent, MCP, and Skill definitions.
+icon: Blocks
+---
+
+Evaluations load Agent, MCP, and Skill definitions through `definitions` (for Model schemas, see [Evaluation & Model config](/en/docs/reference/evaluation-config)). All relative paths resolve against the Evaluation file.
+
+```yaml
+# eval.yaml excerpt
+definitions:
+  agents:
+    solver: ./agent.yaml
+  mcps:
+    memory: ./mcp.yaml
+  skills:
+    pdf: ./skills/pdf
+```
+
+## Agent
+
+An Agent definition specifies the execution driver, tools, Skill/MCP mount contracts, and runtime limits.
+
+```yaml
+# agent.yaml
+apiVersion: agore-eval/v2
+kind: Agent
+metadata:
+  name: solver
+driver:
+  kind: cli
+  command:
+    - my-agent
+    - --prompt
+    - "{{ .Input }}"
+  env:
+    OPENAI_BASE_URL: "{{ .Model.BaseURL }}"
+skills:
+  install: .agent/skills
+  env: AGENT_SKILL_DIR
+mcp:
+  config: .mcp.json
+  env: AGENT_MCP_CONFIG
+limits:
+  timeout_s: 300
+  max_steps: 50
+  max_usd: 1.0
+```
+
+| Field | Type / Values | Required / Default | Notes |
+|---|---|---|---|
+| `apiVersion` | Fixed `agore-eval/v2` | Yes | Any other value fails |
+| `kind` | Fixed `Agent` | Yes | Any other value fails |
+| `metadata.name` | string | Yes | Agent name |
+| `driver.kind` | `builtin` or `cli` | Yes | Other values fail with `unsupported driver kind` |
+| `driver.command` | string list | Required for `cli` | Subprocess argv; each element supports Go templates |
+| `driver.env` | map | No | Injected env vars; values support Go templates, keys do not |
+| `driver.instruction` | string | No | `builtin` only; system instruction (not template-rendered) |
+| `driver.tools` | `read_file`, `write_file`, `list_dir`, `shell`, `none` | No | `builtin` only; `none` cannot be combined with other tools |
+| `driver.temperature` | number, `0`–`2` | No | `builtin` only; out-of-range fails |
+| `skills.install` | string | Required when using `skill` axis | Workspace-relative install path; cannot escape workspace |
+| `skills.env` | env var name | No | Extra env var set to the installed Skill directory path |
+| `mcp.config` | string | No, `.mcp.json` | Workspace-relative generated MCP client config path |
+| `mcp.env` | env var name | No | Extra env var set to the generated MCP config path |
+| `limits.timeout_s` | int (seconds) | No, `300` | Per-case timeout including `setup` |
+| `limits.max_steps` | int | No, `0` (unlimited) | Max LLM call steps |
+| `limits.max_usd` | number | No, `0` (unlimited) | Max USD spend |
+
+- `builtin` runs the built-in tool loop and requires a `model` axis.
+- `cli` spawns an external process and records model traffic, tool calls, and usage through the local LLM Proxy while enforcing `max_steps` and `max_usd`.
+
+## MCP
+
+An MCP definition declares either a local stdio server or a remote HTTP server and its gateway lifecycle.
+
+```yaml
+# mcp.yaml (stdio)
+apiVersion: agore-eval/v2
+kind: MCP
+metadata:
+  name: memory
+command:
+  - python3
+  - "{{ .Workspace }}/mcp_server.py"
+env:
+  LOG_LEVEL: info
+lifecycle: session
+```
+
+| Field | Type / Values | Required / Default | Notes |
+|---|---|---|---|
+| `apiVersion` | Fixed `agore-eval/v2` | Yes | Any other value fails |
+| `kind` | Fixed `MCP` | Yes | Any other value fails |
+| `metadata.name` | string | Yes | Server name (`mcp:<name>/<tool>` in trajectories) |
+| `command` | string list | Exclusive with `url` | Local stdio server argv; supports Go templates; first item non-empty |
+| `env` | map | No | Extra env vars for stdio servers |
+| `url` | string | Exclusive with `command` | Remote HTTP server URL (`http://` or `https://`) |
+| `headers` | map | No | Extra HTTP headers for remote servers |
+| `lifecycle` | `session` or `run` | No, `session` | `session`: fresh per result, kept alive across turns; `run`: shared across the whole run |
+
+Setting both `command` and `url` fails validation. The MCP Gateway exposes a uniform local HTTP endpoint: `builtin` agents register tools directly, and `cli` agents read `.mcp.json` (or `mcp.config`).
+
+## Skill directories
+
+Skills require no wrapper YAML—point `definitions.skills` straight to a directory:
+
+```yaml
+# eval.yaml excerpt
+definitions:
+  skills:
+    pdf: ./skills/pdf
+```
+
+| Check | Requirement |
+|---|---|
+| Directory path | Must exist as a directory (resolved relative to the Evaluation file) |
+| `SKILL.md` frontmatter `name` | When `SKILL.md` exists, `name` must match the `definitions.skills` key |
+
+At runtime the directory is copied to `<workspace>/<skills.install>/<skill-name>`, and the absolute path is exported in `AGORE_EVAL_SKILL_DIR` and the Agent's `skills.env`.

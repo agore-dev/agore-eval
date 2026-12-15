@@ -1,0 +1,197 @@
+---
+title: Benchmarks
+description: Write single-turn, multi-turn, and workspace-based cases, load local JSONL or HuggingFace datasets, and lock versions with benchmark sync.
+icon: Database
+---
+
+A Benchmark defines how to test: where tasks come from, how inputs and workspaces are set up, and how dataset versions stay locked against drift. You can author inline `cases` directly or expand rows from local JSONL or HuggingFace datasets.
+
+## Authoring cases
+
+### Single-turn Q&A
+
+The minimal case pairs a single turn with a deterministic scorer:
+
+```yaml
+# benchmark.yaml
+apiVersion: agore-eval/v2
+kind: Benchmark
+metadata:
+  name: capitals
+cases:
+  - id: capital-france
+    turns:
+      - input: "What is the capital of France? Reply with the city name only."
+    expected:
+      answer: "Paris"
+scorers:
+  - ref: exact
+    args:
+      value: "{{ .Case.Expected.answer }}"
+```
+
+- `turns` are sent sequentially (a single turn can also use the shorthand case-level `input`).
+- `expected` follows whatever structure your scorer reads, such as `{{ .Case.Expected.answer }}`.
+- `id` and `tags` identify cases in reports and `--filter` queries. Run `agore-eval inspect eval.yaml` and confirm `cases 1`.
+
+### Multi-turn conversations & tool trajectories
+
+Append follow-up inputs to `turns` to run within the same session with conversation history preserved:
+
+```yaml
+# benchmark.yaml excerpt
+cases:
+  - id: two-turns
+    turns:
+      - input: "List the workspace first"
+        trajectory:
+          - tool: list_dir
+            args:
+              path: "."
+      - input: "Now summarize what you found"
+scorers:
+  - ref: trajectory
+    args:
+      match: in_order
+```
+
+- `trajectory` under a turn matches that turn's tool calls; case-level `trajectory` matches calls across all turns combined.
+- Multi-turn benchmarks require a `builtin` or `cli` Agent; model-only evaluations fail at load time.
+
+### Workspace fixtures & `setup`
+
+Provide starter files with `workspace` and run preparation commands with `setup`:
+
+```yaml
+# benchmark.yaml excerpt
+cases:
+  - id: fix-bug
+    workspace: ./fixtures/broken-app
+    setup:
+      - "mkdir -p out"
+    turns:
+      - input: "Fix the syntax error in config.py and write your findings to out/result.txt"
+scorers:
+  - ref: file
+    args:
+      path: "out/result.txt"
+      contains: "syntax"
+```
+
+- The runner copies `workspace` into an isolated temporary directory, runs `setup` once for every driver before invoking the agent, and resolves scorer file paths relative to that workspace.
+- Temporary workspaces are removed after the run; pass `--keep-workspace` to `eval` when debugging.
+
+### Shared prompt prefix & answer extraction
+
+`prompt` formats the input and `answer` extracts the graded answer from raw output—the two settings are independent:
+
+```yaml
+# benchmark.yaml excerpt
+prompt: |
+  Put your final answer within \boxed{}.
+answer:
+  extract: boxed
+  fallback: last_integer
+```
+
+`prompt` is prepended to each case's first turn; `answer` affects only grading and never alters what is sent to the subject. See [Benchmark config](/en/docs/reference/benchmark-config).
+
+## Loading external datasets (`data`)
+
+For larger task suites, declare a row source under `data` and render each row through `cases` templates.
+
+### Local JSONL file
+
+```yaml
+# benchmark.yaml
+apiVersion: agore-eval/v2
+kind: Benchmark
+metadata:
+  name: jsonl-echo
+data:
+  source: file
+  path: ./data.jsonl
+cases:
+  - id: "{{ .Row.id }}"
+    turns:
+      - input: "{{ .Row.question }}"
+    expected:
+      answer: "{{ .Row.answer }}"
+scorers:
+  - ref: regex
+    args:
+      pattern: "{{ .Case.Expected.answer }}"
+```
+
+`data.path` resolves relative to the Benchmark file and is always read fresh without caching.
+
+### HuggingFace dataset
+
+```yaml
+# benchmark.yaml excerpt
+data:
+  source: huggingface
+  repo: google/boolq
+  split: validation
+  limit: 100
+```
+
+- Rows are fetched from the HuggingFace datasets-server pagination API and cached locally for offline reuse.
+- Public datasets require no auth; set `HF_TOKEN` for gated repos and `HF_ENDPOINT` for custom mirrors.
+
+### Row templates & the `letter` helper
+
+Inside `cases` string fields, `.Row` holds the current row (all values stringified) and `.RowIndex` is the 0-based index. Note that scorer `args` render at grading time using `.Case` rather than `.Row` (e.g., `{{ .Case.Expected.answer }}`).
+
+Omitted `id` fields default to `case-N` or `row-N`, and duplicate IDs receive `#2`, `#3` suffixes. Generating stable unique IDs makes report triage much easier.
+
+For integer-indexed multiple-choice datasets like MMLU, use the built-in `letter` helper to convert `0..25` into `A..Z` (non-numeric or out-of-range values pass through unchanged):
+
+```yaml
+# benchmark.yaml excerpt
+expected:
+  answer: "{{ letter .Row.answer }}"   # 3 -> D
+```
+
+## Locking versions with `benchmark sync`
+
+Datasets and upstream grading scripts drift over time. Without a lockfile, score changes could come from upstream edits rather than your agent or model.
+
+```mermaid
+flowchart TD
+  U["Upstream or local change<br/>dataset · grader · files"] --> S["benchmark sync<br/>read-only check · exit 1 on drift"]
+  S -- match --> OK["Normal eval run<br/>lock verified"]
+  S -- drift --> D["Review diff manually"]
+  D --> A["sync --apply<br/>bump version · recompute hashes · write lock"]
+  A --> OK
+```
+
+A benchmark lockfile pins three things:
+
+1. HuggingFace dataset revision and content hash.
+2. Upstream grader repository version and file hashes.
+3. Local Benchmark file and `grader/` script hashes.
+
+When a lockfile is present:
+
+- Dataset `config` and `split` may be omitted; runtime uses the locked values.
+- Any mismatch between fetched data or local files and the lockfile fails `inspect` and `eval` immediately instead of silently switching data (avoid `data.limit` when verifying full locked datasets).
+
+Common commands:
+
+```bash
+agore-eval benchmark sync ./my-benchmark                # read-only check; exit 1 on drift
+agore-eval benchmark sync --offline ./my-benchmark      # verify local files only, no network
+agore-eval benchmark sync --apply ./my-benchmark@1.1.0  # seal changes into a new version
+```
+
+> [!NOTE]
+> `--apply` re-fetches at the lockfile's recorded revision, recomputes hashes, and advances `metadata.version` to your target version without automatically bumping the upstream revision.
+
+See [CLI commands & exit codes](/en/docs/reference/cli) for `ref` syntax and [Architecture, run formats & UI components](/en/docs/contributing/architecture) for the lockfile JSON schema.
+
+## Next steps
+
+- Configure scorers, LLM judges, and metrics: [Scorers, LLM judge & metrics](/en/docs/guides/scorers-and-metrics)
+- Inspect every Benchmark schema field: [Benchmark config](/en/docs/reference/benchmark-config)
+- Explore runnable dataset examples: [data](https://github.com/agore-dev/agore-eval/tree/main/examples/data), [tinyMMLU](https://github.com/agore-dev/agore-eval/tree/main/examples/tiny-mmlu), and [MathArena Apex](https://github.com/agore-dev/agore-eval/tree/main/examples/matharena-apex)

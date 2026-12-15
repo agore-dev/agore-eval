@@ -1,41 +1,49 @@
 ---
-title: Agore Eval 文档
-description: 用户文档与贡献者文档的共同入口，按目标选择安装评测或参与开发。
+title: 概览
+description: 无侵入、黑盒的 Agent 与模型评测框架：用两份 YAML 配置跑通矩阵对照评测，拿到可复现的指标与报告。
 icon: House
 ---
 
-import { BookOpen, Code } from 'lucide-react';
+import { BookOpen, Code, Compass, Play, Terminal } from 'lucide-react';
 
-Agore Eval 用黑盒方式评测 Agent、Model、Skill 与 MCP 在真实任务中的表现。
+`agore-eval` 是一个单二进制、黑盒式的 Agent 与模型评测 CLI：不改被测代码、不接 SDK，用可复用的 Benchmark 把 Agent、Model、Skill 和 MCP 组成矩阵逐格运行，产出可复现、可比较的评测报告。
 
 <ImageZoom
   src="/docs/diagrams/workflow.svg"
   width={848}
   height={278}
-  alt="一次评测的两个步骤"
-  caption="两份配置，一次执行，一份报告"
+  alt="一次评测的两个步骤：Benchmark 与 Evaluation 组合运行并产出报告"
+  caption="两份配置，一次运行，一份可复核的报告"
 />
 
-Benchmark 声明评测内容与判分规则，Evaluation 声明[受测对象（subject under test）](/zh/docs/user/reference/glossary)与比较条件。更换受测对象时，Benchmark 无需修改。
+## 怎么测 vs 测谁
+
+`agore-eval` 把评测拆成两份职责独立的配置，换模型或换 Agent 时题目与判分规则一行不用改：
+
+- **Benchmark（怎么测）**：声明题目或数据集、答案抽取规则、评分器（Scorer）与汇总指标（Metric）。
+- **Evaluation（测谁）**：声明被测对象与实验维度，用 `base` 固定基线、用 `matrix` 展开要对比的组合。
+
+四个可组合维度各有分工：
+
+- `agent` 与 `model` 决定执行主体：可以搭配使用，也可以只写 `model` 直连上游模型协议。
+- `skill` 与 `mcp` 为 Agent 挂载能力包和外部工具，配合 `none` 就能在一次运行里做干净的空白对照。
+
+## 从这里开始
 
 <Cards>
-  <Card title="用户文档" href="/zh/docs/user" icon={<BookOpen />}>
-    安装二进制，编写 Benchmark 与 Evaluation，运行评测并分发报告。
+  <Card title="快速开始" href="/zh/docs/quickstart" icon={<Play />}>
+    安装二进制，一分钟跑通零密钥示例，再用 tinyMMLU 做 3 题冒烟与全量评测。
   </Card>
-  <Card title="贡献者文档" href="/zh/docs/contributor" icon={<Code />}>
-    从源码搭建开发环境，扩展 Driver 与评分器，测试与发布。
+  <Card title="核心概念与设计边界" href="/zh/docs/concepts" icon={<Compass />}>
+    了解两份配置分工、双网关录制机制、黑盒观测边界与默认演示口径。
+  </Card>
+  <Card title="核心指南" href="/zh/docs/guides/evaluate-agents-models" icon={<BookOpen />}>
+    接入内置或外部 CLI Agent、挂载 Skill 与 MCP、编写数据集评分器与 CI PR 门禁。
+  </Card>
+  <Card title="CLI 与配置参考" href="/zh/docs/reference/cli" icon={<Terminal />}>
+    查询全部命令、退出码、YAML 字段契约、7 个内置评分器、8 类指标与 TUI 快捷键。
+  </Card>
+  <Card title="参与贡献" href="/zh/docs/contributing/dev-setup" icon={<Code />}>
+    从源码构建与测试、理解架构与会话产物格式、扩展新 Driver/Scorer 与发版。
   </Card>
 </Cards>
-
-## 按目标选择入口
-
-| 目标 | 入口 |
-|---|---|
-| 第一次完整执行评测 | [用户教程](/zh/docs/user/tutorials) |
-| 查询命令与配置字段 | [参考](/zh/docs/user/reference)，概念对照[术语表](/zh/docs/user/reference/glossary) |
-| 判断框架是否适合当前场景 | [解释](/zh/docs/user/explanation) |
-| 修改或扩展框架 | [贡献者文档](/zh/docs/contributor) |
-
-## 两套文档的边界
-
-只做评测时读用户文档即可，它只描述安装后的二进制接口，不涉及仓库路径与内部存储格式。要修改或扩展框架，再进入贡献者文档，那里覆盖开发环境、代码结构、测试与发布。

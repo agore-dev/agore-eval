@@ -1,0 +1,94 @@
+---
+title: 回放与报告
+description: 控制并发与子集运行评测，用 --replay 零成本复用录制重评，并导出 Markdown、HTML、JSON 与 JUnit 报告。
+icon: RotateCcw
+---
+
+`agore-eval eval` 运行时会自动录制每条结果的完整会话、工具调用与工作区快照，无需额外开关。你可以随时调整运行参数做快速迭代，改完评分器后直接 `--replay` 零成本重评，或者把结果导出成四种格式用于分享和自动化消费。
+
+## 控制运行：并发、重复与子集过滤
+
+不需要修改 `eval.yaml`，常用运行参数都可以直接通过命令行覆盖：
+
+```bash
+agore-eval eval eval.yaml --concurrency 4 --trials 3 --filter smoke
+```
+
+- `--concurrency`：设置并发执行数，默认等于 CPU 核心数（上限为 8）。
+- `--trials`：临时覆盖配置里的重复次数（`trials`）。
+- `--filter`：用正则匹配用例 ID 或 `tags`；`--limit N` 在过滤后再取前 N 个用例。
+- `--out`：指定运行产物根目录（未指定时写入默认目录 `.agore-eval/runs/`）。
+- `--keep-workspace`：保留每个用例的临时工作区目录，方便事后核对被测对象改动了哪些文件。
+
+> [!NOTE]
+> `--filter` 和 `--limit` 适合调试和快速冒烟，不要把子集跑出来的结果当成完整评测分数。
+
+TTY 交互终端下，`eval` 先显示实时进度屏，全部跑完后自动进入交互式报告屏（默认停在 `Overview`）；按 `q` 退出后打印静态摘要。在管道或 CI 等非 TTY 环境下，stdout 保持安静，进度和汇总以结构化日志写到 stderr。如果中途中断，已经完成的结果仍会安全落盘。
+
+## 复用录制零成本重评（`--replay`）
+
+当你调整了评分器规则、重写了 LLM 裁判的 rubric，或者增删了 `metrics` 指标列时，不需要花钱重新跑一遍模型或 Agent。直接用 `--replay` 读取已有运行的录制数据重新判分：
+
+<ImageZoom
+  src="/docs/diagrams/record-replay.svg"
+  width={900}
+  height={300}
+  alt="正式运行与回放两条泳道：正式运行执行被测对象，回放读取既有录制并恢复工作区，两条路径最后都汇入新运行"
+  caption="回放从同一份配置出发，跳过被测对象执行，恢复工作区快照后直接重跑评分器"
+/>
+
+完整回放流程只有三步：
+
+1. 先完成一次正式运行（自动产生会话录制与工作区快照）：
+
+```bash
+agore-eval eval eval.yaml
+```
+
+2. 修改 `benchmark.yaml` 里的 `scorers`、rubric 或 `metrics` 并保存。
+3. 指定已有运行 ID、产物目录或 `latest` 执行回放：
+
+```bash
+agore-eval eval eval.yaml --replay latest
+```
+
+回放结束后用 `agore-eval report latest` 查看新报告。这次重评的模型调用次数为 0，成本不会增加（除非你新增了未命中的 `llm_judge` 评分）。
+
+### 回放对齐与工作区恢复规则
+
+- 回放按 `(Case, Cell, Trial)` 严格逐条对齐。当前配置展开出的每一条结果都必须在源运行里找得到，任意一条缺失都会直接报错。如果你改过用例列表或矩阵维度，先切回与录制一致的配置再回放。
+- 对于 `file`、`command` 等依赖文件的评分器，回放会自动从录制中最近一次工作区快照恢复文件内容。
+
+## 对比多组结果与导出报告
+
+在单次评测里要横向比较多个 Agent、模型、Skill 或 MCP，直接把变量放进 `eval.yaml` 的 `matrix` 即可；每次运行完成后，`agore-eval report` 会把所有 Cell 并排聚合展示。
+
+打开最近一次运行的交互式报告屏（默认直接进入 `Explorer` 视图，方便马上筛选和排查）：
+
+```bash
+agore-eval report latest
+```
+
+也可以传入具体运行 ID 或产物目录，把报告导出给同事、浏览器或下游脚本：
+
+```bash
+agore-eval report latest -o report.md
+agore-eval report <run-id> --format html -o report.html
+agore-eval report latest --format json -o report.json
+agore-eval report latest --format junit -o report.xml
+```
+
+| 格式 | 内容说明 | 适用场景 |
+|---|---|---|
+| `md` | 输出到 stdout 为摘要；`-o` 写出包含逐条 Details 的完整报告 | 归档、文档与 PR 分享 |
+| `html` | 单文件自包含可视化报告 | 浏览器直接打开与对外发送 |
+| `json` | 完整结构化聚合数据 | 脚本消费、跨轮次指标对比与二次分析 |
+| `junit` | 按测评组合生成标准 `testsuite` | CI 测试报告面板集成 |
+
+通过 `-o` 导出的 Markdown 完整报告会逐条附带 Input、Final、Answer、Scores、Rationales、Session、Turns、Trajectory 和 Artifacts。如果需要对两次独立运行做自动化 diff 或趋势统计，推荐用 `--format json` 导出两份 JSON 报告交给脚本处理。
+
+## 下一步
+
+- 把评测产物接进 PR 门禁与自动评论：[接入 CI 与 PR 门禁](/zh/docs/guides/ci-integration)
+- 查询 `eval` 与 `report` 的全部参数与退出码：[CLI 命令与退出码](/zh/docs/reference/cli)
+- 查看交互式报告屏的全部快捷键：[内置驱动、评分器、指标与 TUI](/zh/docs/reference/drivers-and-scorers)

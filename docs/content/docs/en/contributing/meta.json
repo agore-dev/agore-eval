@@ -1,0 +1,10 @@
+{
+  "title": "Contributing",
+  "defaultOpen": false,
+  "pages": [
+    "dev-setup",
+    "architecture",
+    "extending",
+    "docs-and-release"
+  ]
+}

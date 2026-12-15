@@ -1,18 +1,19 @@
-import { AgoreMark } from '@/components/ui/agore-mark';
+import { AgoreIcon } from '@/components/ui/agore-mark';
 
 /**
- * Navbar lockup: the standard Agore mark + agore + separator + project name
- * in its accent. The mark is never recoloured; projects are told apart by
- * the text alone.
+ * Unified Icon + HTML text brand lockup for docs navigation.
+ * All elements sit on one optical center axis.
  */
 export function BrandLogo() {
   return (
     <span className="inline-flex items-center gap-2">
-      <AgoreMark className="size-5 translate-y-px" />
-      <span className="inline-flex items-baseline gap-2">
-        <span className="text-[15px] leading-none font-semibold tracking-tight">agore</span>
-        <span aria-hidden className="h-3 w-px self-center translate-y-px bg-foreground/25" />
-        <span className="text-[11px] leading-none font-bold tracking-[0.22em] text-brand-periwinkle">
+      <AgoreIcon className="size-6" />
+      <span className="inline-flex items-center gap-2">
+        <span className="text-[1.125rem] leading-none font-semibold tracking-[-0.045em] -translate-y-[0.5px]">
+          agore
+        </span>
+        <span aria-hidden className="h-3.5 w-px bg-foreground/20" />
+        <span className="text-[0.7rem] leading-none font-bold tracking-[0.2em] text-brand-periwinkle translate-y-[0.5px]">
           EVAL
         </span>
       </span>

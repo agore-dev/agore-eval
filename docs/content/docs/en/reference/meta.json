@@ -1,0 +1,13 @@
+{
+  "title": "Reference",
+  "defaultOpen": true,
+  "pages": [
+    "cli",
+    "evaluation-config",
+    "benchmark-config",
+    "agent-mcp-config",
+    "environment",
+    "drivers-and-scorers",
+    "examples-and-glossary"
+  ]
+}

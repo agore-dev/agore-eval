@@ -1,0 +1,214 @@
+---
+title: 评测 Agent 与模型
+description: 按场景接入内置 Agent、外部 CLI Agent 或裸模型协议，并在矩阵里横向对比多组配置。
+icon: Bot
+---
+
+评测什么对象，直接由 Evaluation 的维度决定：配了 `agent` 就按 driver 跑内置循环或外部命令行进程；只配 `model` 就直连模型协议。下面按三种常见接入方式展开。
+
+```mermaid
+flowchart TD
+  A{"Evaluation 维度"}
+  A -- "agent (builtin) + model" --> B["内置 Agent 循环<br/>直接驱动模型与工具"]
+  A -- "agent (cli)" --> C["外部命令行进程<br/>保持原有实现"]
+  A -- "仅 model" --> D["Model 直连协议<br/>不经过本地代理"]
+  B --> M["Model 协议"]
+  B --> T["内置工具集<br/>读写工作区"]
+  C --> P["LLM Proxy<br/>录制流量并实时管控预算"]
+  P --> M
+  C --> W["工作区<br/>子进程直接读写"]
+  D --> M
+```
+
+## 场景一：接入内置 Agent（`builtin`）
+
+如果你还没有自己的 CLI Agent，或者想用一套统一的工具循环对比不同底层模型，直接用内置 Agent。新建 `agent-builtin.yaml`，指定 `driver.kind: builtin` 和开放的工具列表：
+
+```yaml
+# agent-builtin.yaml
+apiVersion: agore-eval/v2
+kind: Agent
+metadata:
+  name: agore-eval
+driver:
+  kind: builtin
+  instruction: |
+    Work only in the workspace.
+  tools:
+    - read_file
+    - write_file
+    - list_dir
+limits:
+  timeout_s: 120
+  max_steps: 30
+```
+
+在 `eval.yaml` 中引用这个 Agent。`builtin` Agent 必须配一个 Model（写在 `base.model` 或 `matrix.model` 里）：
+
+```yaml
+# eval.yaml
+apiVersion: agore-eval/v2
+kind: Evaluation
+metadata:
+  name: agent-compare
+definitions:
+  agents:
+    agore-eval: ./agent-builtin.yaml
+  models:
+    mini: models.dev:openai/gpt-4o-mini
+  benchmarks:
+    tasks: ./benchmark.yaml
+base:
+  benchmark: tasks
+  agent: agore-eval
+  model: mini
+```
+
+跑 `agore-eval inspect eval.yaml` 确认组合展开、模型解析为 `passed`，接着运行 `agore-eval eval eval.yaml` 即可。
+
+两个实用小技巧：
+
+- **纯推理任务不需要文件工具**：写成 `tools: [none]` 关掉全部工具，配合 `max_steps: 1` 让每题只发起一次模型调用。
+- **离线调试脚手架**：先用 `protocol: mock` 的脚本化模型把整条链路跑顺，确认无误再换成真实模型。
+
+完整 Agent 字段与 `limits` 定义见 [Agent 与 MCP 配置](/zh/docs/reference/agent-mcp-config)。
+
+## 场景二：接入外部 CLI Agent（`cli`）
+
+要测现有的命令行 Agent（如 Claude Code、Codex CLI 或自研二进制），用 `driver.kind: cli` 把它作为子进程拉起，无需改被测代码：
+
+```yaml
+# agent-cli.yaml
+apiVersion: agore-eval/v2
+kind: Agent
+metadata:
+  name: my-agent
+driver:
+  kind: cli
+  command:
+    - my-agent
+    - --prompt
+    - "{{ .Input }}"
+    - --model
+    - "{{ .Model.ID }}"
+  env:
+    MY_AGENT_MODE: eval
+limits:
+  timeout_s: 300
+  max_steps: 50
+  max_usd: 1.0
+```
+
+`driver.command` 的每个参数和 `driver.env` 的值都支持 Go 模板，每个轮次（Turn）会重新渲染。完整变量列表见 [环境变量与 Go 模板上下文](/zh/docs/reference/environment)。
+
+<Callout type="warn">
+`.Model.APIKey` 是真实明文密钥。不要把它渲染进可能被打印到日志或进程列表的命令行参数里。
+</Callout>
+
+执行 `agore-eval inspect eval.yaml && agore-eval eval eval.yaml` 后，`eval` 会在每个用例的独立工作区里启动子进程：
+
+- 进程返回非零退出码时，该条结果记为 `error`，错误详情直接写入报告。
+- 模型请求默认经过本地 LLM Proxy 转发，所有请求、响应、工具调用、token 用量和成本都会被录制下来。
+- `max_steps` 和 `max_usd` 由 Proxy 实时拦截，超限时返回 HTTP 429 并终止当前用例。录制与预算规则见 [内置驱动、评分器、指标与 TUI](/zh/docs/reference/drivers-and-scorers)。
+
+## 场景三：不接 Agent，直接评测 Model
+
+如果你只想裸测模型本身，Evaluation 里不要写 `agent`，只留 `model` 维度即可。框架会直连模型协议，不经过本地代理。
+
+### 使用 `models.dev` 目录引用
+
+```yaml
+# eval.yaml
+apiVersion: agore-eval/v2
+kind: Evaluation
+metadata:
+  name: model-arithmetic
+definitions:
+  models:
+    mini: models.dev:openai/gpt-4o-mini
+  benchmarks:
+    arithmetic: ./benchmark.yaml
+base:
+  benchmark: arithmetic
+matrix:
+  model:
+    - mini
+```
+
+你甚至可以省略 `definitions.models`：直接在 `base.model` 或 `matrix.model` 里写 `openai/gpt-4o-mini`，框架会自动按 `models.dev:openai/gpt-4o-mini` 解析。
+
+框架会根据 provider 自动读取约定的密钥环境变量（例如 OpenAI 读取 `OPENAI_API_KEY`）。跑之前先把它写入当前 shell：
+
+<ApiKeySetup env="OPENAI_API_KEY" provider="OpenAI" note="切换其他 provider 时，把变量名换成对应厂商的密钥变量即可。" />
+
+### 接入私有网关或自定义模型
+
+如果走公司内部网关或自托管模型，写一份独立的 `Model` YAML，显式提供 `protocol`、`base_url` 和 `api_key_env`，解析时就不依赖 `models.dev` 目录：
+
+```yaml
+# model-gateway.yaml
+apiVersion: agore-eval/v2
+kind: Model
+metadata:
+  name: gateway
+protocol: openai
+id: gpt-4o-mini
+base_url: https://gateway.example/v1
+api_key_env: GATEWAY_KEY
+limits:
+  context: 128000
+  output: 16384
+cost:
+  input: 0.15
+  output: 0.60
+```
+
+跑 `agore-eval inspect eval.yaml` 时，框架会为每个 Model 执行解析并输出 `Resolve model <name>` 与最终的 `provider/id`。即使某个模型解析失败，其余检查也会全部跑完，方便你一次修齐。
+
+> [!NOTE]
+> 纯 Model 评测不能配 `skill` 或 `mcp` 维度，这两类能力都需要挂载到 Agent 的运行环境里。成本按 Model 配置的单价计算进 `cost_usd`，如果用了 LLM 裁判，裁判模型的费用也会累加到同一条结果中。
+
+## 在矩阵里横向对比多组条件
+
+把不变的条件放进 `base`，把要比较的变量放进 `matrix`，一次运行就能并排拿到所有组合的指标。
+
+### 对比多个模型
+
+```yaml
+# eval.yaml 片段
+base:
+  benchmark: math
+matrix:
+  model:
+    - mini
+    - claude
+    - gemini
+```
+
+### 对比 Model × Skill × MCP 组合
+
+```yaml
+# eval.yaml 片段
+base:
+  benchmark: echo
+  agent: solver
+matrix:
+  model:
+    - mini
+    - fast
+  skill:
+    - none
+    - pdf
+  mcp:
+    - none
+    - memory
+```
+
+在 `skill` 或 `mcp` 维度里放一个 `none`，就能得到不挂载该能力的空白对照组。运行 `agore-eval eval eval.yaml && agore-eval report latest` 后，报告会按每个 Cell 并排列出各项指标，方便你直接把差异归因到具体变量。完整的维度展开规则见 [Evaluation 与 Model 配置](/zh/docs/reference/evaluation-config)。
+
+## 下一步
+
+- 给 Agent 挂载能力包和工具服务：[评测 Skill 与 MCP Server](/zh/docs/guides/evaluate-skills-mcp)
+- 写带工作区文件和多轮交互的题目：[编写 Benchmark 与数据集](/zh/docs/guides/authoring-benchmarks)
+- 配置自定义报告列和指标：[评分器、LLM 裁判与指标](/zh/docs/guides/scorers-and-metrics)
+- 把矩阵评测放进 PR 流水线：[接入 CI 与 PR 门禁](/zh/docs/guides/ci-integration)

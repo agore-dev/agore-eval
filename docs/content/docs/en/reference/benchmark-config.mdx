@@ -1,0 +1,153 @@
+---
+title: Benchmark config
+description: Benchmark schema, prompt prefix, five answer extraction strategies, data sources, case templates, and scorer/metric constraints.
+icon: FlaskConical
+---
+
+A Benchmark defines only how to test (cases, datasets, answer extraction, scorers, and metrics) and never declares a subject. For walkthroughs, see [Authoring benchmarks & datasets](/en/docs/guides/authoring-benchmarks).
+
+```yaml
+# benchmark.yaml
+apiVersion: agore-eval/v2
+kind: Benchmark
+metadata:
+  name: echo
+  version: "1"
+data:
+  source: file
+  path: ./data.jsonl
+cases:
+  - id: "{{ .Row.id }}"
+    input: "{{ .Row.question }}"
+    workspace: ./fixtures/default
+    setup:
+      - "mkdir -p out"
+    expected:
+      answer: "{{ .Row.answer }}"
+    trajectory:
+      - tool: read_file
+        args:
+          path: "{{ .Row.input_path }}"
+    tags:
+      - smoke
+scorers:
+  - id: answer-exact
+    ref: exact
+    args:
+      value: "{{ .Case.Expected.answer }}"
+  - ref: trajectory
+    args:
+      match: in_order
+metrics:
+  - pass_rate
+  - mean_score
+  - cost_usd
+  - latency_ms
+  - scorer.answer-exact
+```
+
+## Top-level fields
+
+| Field | Type / Values | Required / Default | Notes |
+|---|---|---|---|
+| `apiVersion` | Fixed `agore-eval/v2` | Yes | Any other value fails |
+| `kind` | Fixed `Benchmark` | Yes | Any other value fails |
+| `metadata.name` | string | Yes | Benchmark name referenced by Evaluations |
+| `metadata.version` | string | No | Used by `benchmark sync` and shown in `inspect` |
+| `metadata.description` | string | No | Maintainer notes (not written to reports) |
+| `data` | object | No | Row source paired with `cases` templates |
+| `prompt` | string | No | Prefix prepended to the first turn |
+| `answer` | object | No | Extraction rules for grading |
+| `cases` | list | No | Static cases or dataset templates |
+| `scorers` | list | Yes | At least one scorer |
+| `metrics` | list | No, `pass_rate, mean_score, cost_usd, latency_ms` | Report columns; see [Drivers, scorers, metrics & TUI](/en/docs/reference/drivers-and-scorers) |
+
+At least one of `data` or `cases` is required; when `data` is set, `cases` must provide at least one template. Strict YAML fails on unknown fields.
+
+## `prompt`
+
+`prompt` formats the task without altering agent behavior (`driver.instruction`). It is prepended once as `prompt + "\n\n" + case.turns[0].input`:
+
+```yaml
+prompt: |
+  Put your final answer within \boxed{}.
+```
+
+## `answer`
+
+Extracts the graded answer from raw output. If `extract` yields empty text, `fallback` runs automatically:
+
+```yaml
+answer:
+  extract: boxed
+  fallback: last_integer
+```
+
+| Field | Type / Values | Required / Default | Notes |
+|---|---|---|---|
+| `extract` | `boxed`, `answer_line`, `last_integer`, `choice`, `regex` | Required when `answer` is set | Primary extraction strategy |
+| `pattern` | Go regex | Required when `extract: regex` | Uses capture group 1 if present, else full match |
+| `fallback` | Same values as `extract` | No | Runs when primary is empty; cannot equal `extract` |
+
+Built-in strategies:
+
+| Strategy | Extracted value |
+|---|---|
+| `boxed` | Last non-empty `\boxed{...}` or `\fbox{...}` (handles nested braces) |
+| `answer_line` | Last line matching `ANSWER: <text>` (case-insensitive) |
+| `last_integer` | Last standalone integer in the text |
+| `choice` | First standalone uppercase letter `A`–`D` |
+| `regex` | First match of `pattern`, preferring capture group 1 |
+
+Extracted text populates `answer` while raw text stays in `final`. `exact`, `contains`, and `regex` prefer `answer` and fall back to `final`; `file` ignores `answer` and checks workspace files.
+
+## `data`
+
+| Field | Type / Values | Required / Default | Notes |
+|---|---|---|---|
+| `source` | `file` or `huggingface` | No, inferred from `path`/`repo` | Fails if omitted and uninferable |
+| `path` | string | Required for `source: file` | Local JSONL path relative to the Benchmark file |
+| `repo` | string | Required for `source: huggingface` | HuggingFace dataset ID |
+| `config` | string | No | Dataset config name (optional when locked) |
+| `split` | string | No | Dataset split (optional when locked) |
+| `limit` | int | No, `0` (all) | Max rows; **incompatible with locked row hashes** |
+
+When a lockfile exists, `config` and `split` default to locked values, and row count or hash mismatches fail `inspect` and `eval`.
+
+## `cases`
+
+| Field | Type / Values | Required / Default | Notes |
+|---|---|---|---|
+| `id` | string | No, auto-generated | Defaults to `case-N` / `row-N`; duplicates get `#2`, `#3` |
+| `input` | string | Exclusive with `turns` | Single-turn prompt |
+| `turns` | list | Exclusive with `input` | Multi-turn items (`input`, `expected`, `trajectory`) |
+| `workspace` | string | No | Fixture directory relative to Benchmark, copied to temp workspace |
+| `setup` | string list | No | Shell commands run once after workspace copy, before agent start |
+| `expected` | map | No | Arbitrary key/value map read via `.Case.Expected` |
+| `trajectory` | list | No | Expected tool trajectory (case-level or per-turn) |
+| `tags` | string list | No | Matched by `--filter` |
+| `metadata` | map | No | Arbitrary case metadata |
+
+In data-driven mode, strings inside `id`, `input`, `turns[].input`, `workspace`, `setup`, `expected`, `trajectory`, and `metadata` support `.Row`, `.RowIndex`, and the `letter` template helper. Multi-turn cases require `builtin` or `cli` agents.
+
+## `scorers` & `metrics`
+
+```yaml
+scorers:
+  - id: answer-regex
+    ref: regex
+    args:
+      pattern: "{{ .Case.Expected.answer }}"
+```
+
+| Field | Type / Values | Required / Default | Notes |
+|---|---|---|---|
+| `id` | string | No, defaults to `ref` | Unique within the Benchmark; referenced as `scorer.<id>` in `metrics` |
+| `ref` | `exact`, `contains`, `regex`, `file`, `trajectory`, `llm_judge`, `command` | Yes | `file_exists`, `file_contains`, `file_equals` alias `file` |
+| `args` | map | Depends on `ref` | String values render Go templates at grading time |
+
+## Constraints
+
+- Benchmarks never declare execution subjects; Evaluation axes derive the execution path.
+- Unknown or duplicate metric names fail at load time, and every `scorer.<id>` must match a declared scorer.
+- Local data files and benchmark lockfiles are hashed into the run config digest.

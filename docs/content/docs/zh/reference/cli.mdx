@@ -1,0 +1,239 @@
+---
+title: CLI 命令
+description: agore-eval 全部命令、子命令、参数默认值、运行时行为与退出码参考。
+icon: Terminal
+---
+
+`agore-eval` 的帮助文本、用法说明与报错由 [fang](https://github.com/charmbracelet/fang) 渲染，全局自带 `--version`（版本号与 commit 在构建时注入）。
+
+## 命令概览
+
+| 命令 | 用途 | 子命令 |
+|---|---|---|
+| `init` | 在当前目录生成可直接运行的最小 Evaluation 骨架 | 无 |
+| `inspect <evaluation.yaml>` | 只读校验 Evaluation 配置、数据锁与环境 | 无 |
+| `eval <evaluation.yaml>` | 运行评测并落盘结果与会话录制 | 无 |
+| `report <run-id\|run-dir\|latest>` | 在 TUI 中查看历史运行，或导出报告文件 | 无 |
+| `ci` | 按策略判定 PR 门禁并发布/更新 GitHub 评论 | `gate`、`comment` |
+| `benchmark` | 检查数据集与本地文件漂移，或封存锁文件 | `sync` |
+| `models` | 查询 `models.dev` 可用模型与价格，或刷新本地缓存 | `show`、`refresh` |
+| `completion` | 生成 shell 自动补全脚本 | 无 |
+| `version` | 打印版本号、commit 与构建日期 | 无 |
+
+## 全局选项
+
+| 选项 | 默认值 | 说明 |
+|---|---|---|
+| `--out` | 默认产物目录（`.agore-eval/runs`） | 评测运行产物的根目录 |
+| `--no-color` | `false` | 禁用 ANSI 颜色输出 |
+
+## `init`
+
+在当前目录生成零密钥可运行的初始评测配置。
+
+```bash
+agore-eval init [--force]
+```
+
+| 选项 | 默认值 | 说明 |
+|---|---|---|
+| `--force` | `false` | 覆盖已存在的同名文件 |
+
+**行为**：写入 `eval.yaml`、`agent-builtin.yaml`、`model-mock.yaml` 与 `benchmark.yaml`。默认使用内置 `agore-eval` Agent 和脚本化 `mock` 模型，包含一次 `list_dir` 工具调用，无需 API Key 或网络；生成后打印 `inspect`、`eval`、`report` 引导命令。
+
+**退出码**：`0` 写入成功；`2` 参数错误、目标文件已存在或写入失败。
+
+## `eval`
+
+运行评测并保存结果、录制与工作区快照。
+
+```bash
+agore-eval eval <evaluation.yaml> [flags]
+```
+
+| 选项 | 默认值 | 说明 |
+|---|---|---|
+| `--concurrency` | CPU 核心数，上限 8 | 最大并行任务数 |
+| `--trials` | Evaluation 的 `trials` | 覆盖每个用例与组合的重复次数 |
+| `--filter` | 空 | 正则表达式，匹配用例 ID 或 `tags` |
+| `--limit` | `0` | 过滤后仅运行前 N 个用例（仅用于冒烟） |
+| `--replay` | 空 | 复用已有运行（运行 ID、目录或 `latest`）的录制重新判分，不执行被测对象 |
+| `--offline` | `false` | 仅使用本地缓存目录；无缓存时自定义 Model 仍可运行 |
+| `--keep-workspace` | `false` | 保留每个用例的临时工作区目录 |
+| `--quiet` | `false` | 不打印逐条进度 |
+
+**行为**：TTY 下先进入实时进度屏（主区显示旋转指示、进度条与已用时间，右侧信息栏累加通过、失败、错误与跳过数），全部任务结束后显示 `✓ Evaluation complete` 并自动切入交互式报告屏（默认停在 `Overview`）；按 `q` 退出后打印静态摘要。非 TTY（管道、CI）下 stdout 保持静默，逐条进度与汇总以结构化日志写到 stderr。脚本消费请使用 `report --format json`。
+
+**退出码**：`0` 运行完成（即使存在 `failed` 或 `error` 用例也返回 `0`）；`1` 执行层错误；`2` 参数或配置错误。
+
+## `inspect`
+
+只读检查 Evaluation 配置与运行环境，不执行被测对象。
+
+```bash
+agore-eval inspect <evaluation.yaml> [flags]
+```
+
+| 选项 | 默认值 | 说明 |
+|---|---|---|
+| `--format` | `text` | 输出格式：`text`、`json`、`sarif` 或 `markdown` |
+| `--output`, `-o` | stdout | 写入指定文件 |
+| `--strict` | `false` | 出现 warning 时也返回失败退出码 |
+| `--offline` | `false` | 不访问 `models.dev` 或远端数据集 |
+| `--verbose` | `false` | 在文本表格中显示稳定的检查 ID |
+
+**行为**：完整校验 `apiVersion`、`kind`、维度取值、定义引用、driver、Skill、MCP、评分器与指标，同时展开数据源、核对 Benchmark 锁文件并解析每个 Model。`json` 遵循 `inspect/v1`（包含 `environment`、`validation`、`summary` 和逐项 `checks`）；`sarif` 遵循 SARIF 2.1.0，可直接上传到 GitHub Code Scanning。
+
+**退出码**：`0` 无 error；`1` 存在 error 或 `--strict` 下存在 warning；`2` 参数、读取或渲染错误。
+
+## `report`
+
+打开交互式 TUI 查看历史运行，或将聚合结果导出为文件。
+
+```bash
+agore-eval report <run-id|run-dir|latest> [flags]
+```
+
+| 选项 | 默认值 | 说明 |
+|---|---|---|
+| `--format` | `md` | `md`、`html`、`json` 或 `junit`（同时接受 `markdown` 与 `xml` 别名） |
+| `--output`, `-o` | stdout | 写入目标文件（传入目录时自动补文件名）；Markdown 文件包含完整 Details |
+
+**行为**：`md` 输出到 stdout 时为摘要报告（含 Overview、Summary、Scorers、Case Matrix 与 Failures），TTY 下用 glamour 渲染，管道输出原文。在 TTY 下运行 `report` 且 `--format md` 未指定 `-o` 时，会直接打开交互式报告屏并默认停在 `Explorer` 结果明细视图：
+
+- `Overview`（按 `1`）：展示得分条形图与各 Cell 横向对比。
+- `Explorer`（按 `2`）：列出全部结果及 `AGENT`、`MODEL`、`SKILL`、`MCP` 维度列。
+- `Failures`（按 `3`）：集中展示未通过与报错项。
+- `/` 打开多维过滤器，`Enter` 进入全屏详情（含 `Conversation`、`Trajectory`、`Scores`、`Logs`、`Files`），`e` 导出 `report.html`，`q` 退出。
+
+<TuiKeymap scope="all" />
+
+**退出码**：`0` 报告生成成功；`2` 读取运行产物或渲染失败。
+
+## `ci`
+
+读取运行产物并按 policy 判定 PR 门禁，或在 PR 下创建/更新汇总评论。完整接入步骤见 [接入 CI 与 PR 门禁](/zh/docs/guides/ci-integration)。
+
+```bash
+agore-eval ci gate [run] [flags]
+agore-eval ci comment [run] [flags]
+```
+
+**共用选项**：
+
+| 选项 | 默认值 | 说明 |
+|---|---|---|
+| `--runs-dir` | 全局 `--out` | 运行产物目录 |
+| `--repo` | 自动识别 CI 仓库 | `owner/name`；显式指定后按 GitHub 模式上报 |
+| `--sha` | 事件或 CI 变量 | commit SHA |
+| `--pr` | 事件、CI 变量或 API 查询 | PR 编号 |
+| `--run-url` | 事件或 CI 变量 | 运行详情链接 |
+| `--event` | `GITHUB_EVENT_PATH` | GitHub 事件 JSON 路径 |
+| `--token-env` | `GITHUB_TOKEN` | 存放令牌的环境变量名 |
+| `--api-url` | `GITHUB_API_URL` | GitHub API 根地址 |
+
+**`ci gate` 专属选项**：
+
+| 选项 | 默认值 | 说明 |
+|---|---|---|
+| `--policy` | `.agore/gate.yaml` | 门禁策略文件路径 |
+| `--check-name` | policy 中的 `check.name` | GitHub Check Run 名称 |
+| `--check-run-id` | `0` | 更新已有的 Check Run |
+| `--format` | `text` | 输出格式：`text` 或 `json` |
+
+**`ci comment` 专属选项**：
+
+| 选项 | 默认值 | 说明 |
+|---|---|---|
+| `--marker` | `<!-- agore-eval-report:v1 -->` | 用于查找并原地更新既有评论的隐藏标记 |
+| `--report-url` | 空 | 完整报告外链 |
+| `--max-failures` | `5` | 评论中最多展示的失败用例数 |
+| `--dry-run` | `false` | 仅渲染评论内容，不调用 GitHub API |
+| `--output` | 空 | 将渲染后的评论写入文件 |
+
+**退出码**：
+
+- `ci gate`：`0` 全部规则通过；`1` 存在 `error` 级违规；`2` 产物、策略或 API 配置错误。
+- `ci comment`：`0` 完成；`1` GitHub API 调用失败；`2` 参数或读取错误。
+
+## `benchmark`
+
+校验数据集与本地 Benchmark 文件是否发生漂移，或封存新版本锁文件。
+
+```bash
+agore-eval benchmark sync <ref> [flags]
+```
+
+| 选项 | 说明 |
+|---|---|
+| `--offline` | 仅校验本地文件与锁记录，不访问 HuggingFace 或 GitHub |
+| `--apply` | 按当前锁定的 revision 重算哈希、写回锁文件，并将 `metadata.version` 更新为目标版本 |
+
+**行为**：`<ref>` 为本地路径，可附带 `@version`（必须以 `./`、`../`、`/`、`~/` 或盘符开头；远端 `org/repo@version` 当前返回不支持错误）。`--apply` 必须携带 `@version`，不会擅自推进上游 revision 或 ref。
+
+```bash
+agore-eval benchmark sync ./my-benchmark
+agore-eval benchmark sync --offline ./my-benchmark
+agore-eval benchmark sync ./my-benchmark@1.0.2
+agore-eval benchmark sync --apply ./my-benchmark@1.0.2
+```
+
+**退出码**：`0` 校验通过或封存成功；`1` 检测到漂移；`2` 参数、读取或写入错误。
+
+## `models`
+
+查询 `models.dev` 目录中的可用模型、上下文窗口与价格，或刷新本地缓存。
+
+```bash
+agore-eval models show [query] [--provider ID] [--limit N]
+agore-eval models refresh
+```
+
+| 选项 | 默认值 | 说明 |
+|---|---|---|
+| `--provider` | 空 | 按 provider ID 过滤 |
+| `--limit` | `50` | 表格最大行数，`0` 表示全部 |
+
+**行为**：`show` 列出 provider、model、context 与 input/output 价格（USD / 1M tokens）；当 `query` 精确命中 `provider/model` 时改为输出模型详情。`refresh` 重新拉取目录并更新本地磁盘缓存。
+
+**退出码**：`0` 成功；`2` 参数错误或目录不可用。
+
+## `completion`
+
+为当前 shell 输出自动补全脚本，覆盖全部子命令、选项与枚举取值。
+
+```bash
+agore-eval completion [bash|zsh|fish|powershell]
+```
+
+当前会话临时加载（zsh）：
+
+```bash
+source <(agore-eval completion zsh)
+```
+
+写入持久化补全目录（bash）：
+
+```bash
+agore-eval completion bash > ~/.local/share/bash-completion/completions/agore-eval
+```
+
+**退出码**：`0` 生成成功（未传 shell 或无法识别时打印帮助并返回 `0`）。
+
+## `version`
+
+打印构建时注入的版本号、commit 哈希与构建日期。
+
+```bash
+agore-eval version
+```
+
+输出格式：`agore-eval <version> (commit <hash>, built <date>)`，退出码 `0`。
+
+## 退出码汇总
+
+| 退出码 | 含义 |
+|---|---|
+| `0` | 命令成功完成（`eval` 存在 `failed` 或 `error` 用例时仍返回 `0`） |
+| `1` | 执行层错误、`inspect` 校验失败、`ci gate` 规则违规，或 `benchmark sync` 检测到漂移 |
+| `2` | CLI 参数错误、配置解析失败或文件读写错误 |

@@ -1,0 +1,258 @@
+---
+title: Scorers & metrics
+description: Choose deterministic scorers, external grading scripts, or LLM judges, and summarize runs with trials, pass@k, pass^k, and scorer.<id> columns.
+icon: PenLine
+---
+
+Scorers decide pass/fail and numeric scores per case; metrics define how reports aggregate and display them. Pick a primary scorer based on what evidence you are grading, then layer secondary checks, LLM judges, and custom metric columns as needed.
+
+```mermaid
+flowchart TD
+  Q{"What is the grading evidence?"}
+  Q --> T["Text answer"]
+  Q --> P["Artifacts & process"]
+  Q --> X["External & subjective"]
+  T --> T1["exact · exact match"]
+  T --> T2["contains · substring"]
+  T --> T3["regex · pattern"]
+  P --> P1["file · workspace artifact"]
+  P --> P2["trajectory · tool calls"]
+  X --> X1["command · external grader"]
+  X --> X2["llm_judge · rubric grading"]
+```
+
+See [Drivers, scorers, metrics & TUI](/en/docs/reference/drivers-and-scorers) for every parameter and edge case.
+
+## Deterministic scorers
+
+Prefer deterministic scorers whenever rules can capture correctness: zero extra token cost and 100% reproducibility.
+
+### Text matching: `exact`, `contains`, `regex`
+
+- **`exact`**: trims whitespace from extracted `answer` (or `final`) and compares against `value` (defaults to `case.expected.output` when omitted).
+
+```yaml
+# benchmark.yaml excerpt
+scorers:
+  - ref: exact
+    args:
+      value: "{{ .Case.Expected.answer }}"
+```
+
+- **`contains`**: checks whether `answer` or `final` contains `text` (defaults to `case.expected.contains` when omitted).
+
+```yaml
+# benchmark.yaml excerpt
+scorers:
+  - ref: contains
+    args:
+      text: "workspace listed"
+```
+
+- **`regex`**: matches `answer` (falling back to `final`) against a required Go regular expression `pattern`.
+
+```yaml
+# benchmark.yaml excerpt
+scorers:
+  - ref: regex
+    args:
+      pattern: "^\\d+$"
+```
+
+### File artifacts: `file`
+
+Inspect files written into the case workspace. Specifying only `path` verifies file existence; combining `contains`, `equals`, and `regex` requires all of them to pass (directories fail):
+
+```yaml
+# benchmark.yaml excerpt
+scorers:
+  - ref: file
+    args:
+      path: out/result.json
+      contains: '"ok": true'
+      regex: '"score":\\s*\\d+'
+```
+
+### Tool trajectories: `trajectory`
+
+Declare expected calls on the case or turn, then configure the matching mode on the scorer:
+
+```yaml
+# benchmark.yaml excerpt
+scorers:
+  - ref: trajectory
+    args:
+      match: in_order
+      forbidden:
+        - shell
+```
+
+- `in_order`: expected calls appear in order; extra calls are allowed.
+- `exact`: tool sequence must match exactly.
+- `any_order`: all expected calls must occur in any order.
+- Any call matching `forbidden` immediately scores `0`.
+
+### External graders: `command`
+
+Reuse existing test suites or official benchmark grading scripts over JSON stdin/stdout:
+
+```yaml
+# benchmark.yaml excerpt
+scorers:
+  - ref: command
+    args:
+      command:
+        - uv
+        - run
+        - --project
+        - grader
+        - python
+        - grader/grade.py
+```
+
+External programs inherit only base environment variables—**never your model API keys**. When `command[0]` contains a path separator it resolves relative to the Benchmark directory; bare command names resolve via `PATH`.
+
+### Combining scorers with custom `id`
+
+Give each scorer a unique `id` (defaults to `ref`) when combining multiple scorers in one Benchmark. A case is `passed` only when **every non-`skipped` scorer passes**:
+
+```yaml
+# benchmark.yaml excerpt
+scorers:
+  - id: answer
+    ref: exact
+    args:
+      value: "42"
+  - id: format
+    ref: regex
+    args:
+      pattern: "^\\d+$"
+
+metrics:
+  - pass_rate
+  - scorer.answer
+  - scorer.format
+```
+
+## Subjective grading: `llm_judge`
+
+When rules cannot express quality (such as summary completeness or tone), `llm_judge` sends the task, final output, tool evidence, and a rubric to a judge model and returns a score from `0` to `1`.
+
+### Write an actionable rubric
+
+Vague rubrics like "answer should be good" produce noisy scores. Include explicit task requirements, pass criteria, and fail criteria on separate lines:
+
+```yaml
+# benchmark.yaml excerpt
+scorers:
+  - ref: llm_judge
+    args:
+      rubric: |
+        Task: Summarize the three meeting bullets in under 80 words.
+        Pass criteria:
+        - Covers all three bullets
+        - Introduces no facts absent from the source
+        - Under 80 words
+        Fail criteria:
+        - Omits any bullet
+        - Invents numbers or names
+      samples: 2
+```
+
+### Configure judge model(s) and credentials
+
+Set `model` for one judge or `models` to average multiple judges and reduce single-model bias (`provider/model` across OpenAI, Anthropic, and Google protocols):
+
+```yaml
+# single judge
+args:
+  model: openai/gpt-4o-mini
+
+# multi-judge average
+args:
+  models:
+    - openai/gpt-4o-mini
+    - anthropic/claude-3-5-haiku
+```
+
+When omitted, the judge falls back to environment variables:
+
+| Variable | Default |
+|---|---|
+| `AGORE_EVAL_JUDGE_BASE_URL` | `https://api.openai.com/v1` |
+| `AGORE_EVAL_JUDGE_MODEL` | `gpt-4o-mini` |
+| `AGORE_EVAL_JUDGE_API_KEY` | Falls back to `OPENAI_API_KEY` |
+
+<ApiKeySetup env="OPENAI_API_KEY" provider="OpenAI" note="You can also set AGORE_EVAL_JUDGE_API_KEY, or point AGORE_EVAL_JUDGE_BASE_URL to any OpenAI-compatible endpoint." />
+
+> [!NOTE]
+> Without a configured key, `llm_judge` returns `skipped` instead of failing the case. Inspect `value`, `label`, and `rationale` in the report's `Scores` view; widespread `skipped` entries point to missing judge credentials or endpoint config.
+
+### Reduce variance with `samples` & caching
+
+- `args.samples` defaults to `1`; `2` or `3` samples generally stabilize subjective rankings while scaling judge cost linearly.
+- Judge token costs automatically roll into each result's `cost_usd`.
+- Identical judge prompts are cached across runs. Keep the judge model and rubric fixed when comparing versions over time.
+
+## Metrics & multi-trial stability (`trials`)
+
+`metrics` picks the columns shown in report tables (defaulting to `pass_rate`, `mean_score`, `cost_usd`, and `latency_ms`):
+
+```yaml
+# benchmark.yaml excerpt
+metrics:
+  - pass_rate
+  - pass@k
+  - pass^k
+  - mean_score
+  - cost_usd
+  - latency_ms
+```
+
+### Measuring sampling stability with `trials`
+
+Set `trials` in `eval.yaml` (e.g., `trials: 5`) and include `pass@k` and `pass^k` in `benchmark.yaml`:
+
+```yaml
+# eval.yaml excerpt
+trials: 5
+```
+
+- **`pass@k`**: share of cases passing at least once across `k` trials (capability).
+- **`pass^k`**: share of cases passing all `k` trials (reliability under sampling variance).
+
+Both diverge only when `trials > 1`, where `k` is the highest trial index observed in the run. Note that this is a direct empirical ratio rather than the unbiased pass@k estimator—call that out when comparing against external leaderboards.
+
+### Adding per-scorer columns (`scorer.<id>`)
+
+Add `scorer.<id>` to `metrics` to show any scorer's mean score (0–100 scale) as its own report column:
+
+```yaml
+# benchmark.yaml excerpt
+scorers:
+  - id: unit-test
+    ref: command
+    args:
+      command:
+        - ./run-tests.sh
+  - id: format
+    ref: regex
+    args:
+      pattern: "^\\d+$"
+
+metrics:
+  - pass_rate
+  - mean_score
+  - scorer.unit-test
+  - scorer.format
+```
+
+Every `<id>` must match a scorer in the same Benchmark, and duplicate or unknown metric names fail `agore-eval inspect eval.yaml` immediately.
+
+Want to add a new built-in scorer to the binary? See [Extending drivers & scorers](/en/docs/contributing/extending).
+
+## Next steps
+
+- Replay recorded traffic, compare runs, and export reports: [Record, replay, compare & export](/en/docs/guides/replay-and-compare)
+- Gate pull requests on `pass_rate`, `cost_usd`, or `latency_ms`: [CI integration & PR gates](/en/docs/guides/ci-integration)
+- Full scorer & metric specs: [Drivers, scorers, metrics & TUI](/en/docs/reference/drivers-and-scorers)

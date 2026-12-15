@@ -1,0 +1,181 @@
+---
+title: CI integration
+description: Split evaluation and reporting workflows in GitHub Actions, enforce metric thresholds with .agore/gate.yaml, and post auto-updating PR comments.
+icon: GitBranch
+---
+
+`agore-eval eval` records results neutrally and never exits non-zero just because cases failed. Merge decisions belong to `agore-eval ci gate` and a policy file, while `agore-eval ci comment` posts and updates PR summaries in place.
+
+Prerequisites:
+
+- A repository with GitHub Actions enabled.
+- An Evaluation that runs cleanly locally via `agore-eval eval`.
+- Model API keys stored in repository Secrets.
+
+<Steps>
+
+<Step>
+
+## Write the gate policy (`.agore/gate.yaml`)
+
+Create `.agore/gate.yaml` at the repository root. `level: error` violations fail the check; `level: warning` marks the check neutral:
+
+```yaml
+# .agore/gate.yaml
+version: 1
+
+check:
+  name: agore-eval / gate
+
+rules:
+  - metric: errors
+    op: "=="
+    value: 0
+    level: error
+
+  - metric: pass_rate
+    op: ">="
+    value: 0.9
+    level: error
+    message: Pass rate below 90%
+
+  - metric: mean_score
+    op: ">="
+    value: 65.0
+    level: warning
+```
+
+- `metric` reads aggregated run metrics: `errors`, `pass_rate`, `mean_score`, `cost_usd`, `latency_ms`, and `scorer.<id>`.
+- Optional `cell` filters a rule to specific Cell labels.
+- `mean_score` and `scorer.<id>` accept thresholds on either `[0, 1]` or the 100-point scale. See [Drivers, scorers, metrics & TUI](/en/docs/reference/drivers-and-scorers).
+
+</Step>
+
+<Step>
+
+## Add the eval workflow (read-only)
+
+Run the evaluation on `pull_request` with `contents: read` and upload the run outputs as a workflow artifact:
+
+```yaml
+# .github/workflows/agore-eval.yml
+name: agore-eval
+
+on: pull_request
+
+permissions:
+  contents: read
+
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - run: brew install agore-dev/tap/agore-eval
+
+      - run: agore-eval eval eval.yaml --out eval-out --quiet
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: agore-eval-report
+          path: eval-out/
+          retention-days: 7
+```
+
+Keep `--out` consistent between both workflows. `--quiet` keeps non-TTY logs clean; pass whichever API key variable your Model config expects.
+
+</Step>
+
+<Step>
+
+## Add the report workflow (trusted default branch)
+
+Trigger the reporting workflow via `workflow_run` on the default branch. It holds write permissions without executing untrusted PR code, so fork PRs cannot tamper with `.agore/gate.yaml`:
+
+```mermaid
+flowchart TD
+  EW["eval workflow<br/>pull_request · uploads artifact"] -- upload --> A["artifact<br/>--out run directory"]
+  A -- workflow_run --> RW["report workflow<br/>workflow_run completed"]
+  P["default-branch policy<br/>.agore/gate.yaml"] -- read policy --> RW
+  RW --> CR["Check Run<br/>reports verdict"]
+  RW --> PR["PR comment<br/>posts & updates in place"]
+  RW --> G["gate exit code<br/>0 pass · 1 violation"]
+```
+
+```yaml
+# .github/workflows/agore-eval-report.yml
+name: agore-eval report
+
+on:
+  workflow_run:
+    workflows:
+      - agore-eval
+    types:
+      - completed
+
+permissions:
+  contents: read
+  checks: write
+  pull-requests: write
+
+jobs:
+  report:
+    if: github.event.workflow_run.event == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: agore-eval-report
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: eval-out
+
+      - run: brew install agore-dev/tap/agore-eval
+
+      - run: agore-eval ci gate --out eval-out --policy .agore/gate.yaml
+
+      - run: agore-eval ci comment --out eval-out
+```
+
+`checks: write` and `pull-requests: write` are the minimum permissions needed to publish the Check Run and PR comment.
+
+</Step>
+
+<Step>
+
+## Validate locally first
+
+Test your policy against a local run directory before pushing:
+
+```bash
+agore-eval ci gate --out eval-out --policy .agore/gate.yaml
+agore-eval ci comment --out eval-out
+```
+
+Locally, both commands print text only and never touch the GitHub API:
+
+- `ci gate` exits `0` when all rules pass, `1` on any `error`-level violation, and `2` on run, policy, or API config errors.
+- On a real PR, the check appears under `check.name` and the summary comment updates in place on each push using its hidden marker.
+
+</Step>
+
+</Steps>
+
+## Other CI systems
+
+GitLab CI, Jenkins, CircleCI, Buildkite, Azure Pipelines, and Travis CI are auto-detected from standard environment variables (repository, commit SHA, and PR/MR number require no extra flags):
+
+- Outside GitHub, both commands emit text or JSON; exit codes plus JSON form the stable integration contract.
+- Run `agore-eval ci gate --format json` for machine-readable verdicts.
+- Run `agore-eval ci comment --output comment.md` to write the summary to a file and post it through your CI platform.
+- To report to GitHub from an external CI system, pass `--repo owner/name` and supply a GitHub token.
+
+See [CLI commands & exit codes](/en/docs/reference/cli) for all flags.

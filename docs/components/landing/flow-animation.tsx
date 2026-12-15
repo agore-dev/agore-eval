@@ -21,8 +21,8 @@ const copy = {
   },
   zh: {
     benchmark: ['写 Benchmark', '评测内容与判分规则'],
-    evaluation: ['写 Evaluation', '受测对象（Agent、Model、Skill、MCP）'],
-    run: '执行评测',
+    evaluation: ['写 Evaluation', '被测对象（Agent、Model、Skill、MCP）'],
+    run: '运行评测',
     report: ['报告', '可复查 · 可导出'],
     aria: '两份配置汇入矩阵执行并生成报告的动画示意图',
   },

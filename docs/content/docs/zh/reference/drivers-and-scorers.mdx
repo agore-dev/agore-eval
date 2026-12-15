@@ -1,0 +1,216 @@
+---
+title: 驱动与评分器
+description: builtin 与 cli Agent 驱动、三类直连 Model 协议、7 个内置评分器及 command JSON 协议、8 类报告指标公式与交互式 TUI 快捷键参考。
+icon: CheckCheck
+---
+
+## 内置驱动（Drivers）
+
+Driver 决定框架怎么驱动被测对象：配了 Agent 维度时走 `builtin` 或 `cli` 驱动；只配 Model 维度时直接调上游协议。
+
+| 驱动 | 执行方式 | 模型来源 | 观测与录制 |
+|---|---|---|---|
+| `builtin` | 框架内置 Agent 循环 | Model 维度 | 内置循环直接写入会话记录 |
+| `cli` | 外部命令行子进程 | 本地 LLM Proxy 转发 | Proxy 录制请求、响应、工具调用与用量 |
+| Model 直连 | 直接发 HTTP 请求到上游协议 | Model 维度 | 不经过代理，直接记录输出与用量 |
+
+### `builtin` Agent
+
+- 由框架驱动模型与工具循环；默认开放 `read_file`、`write_file`、`list_dir`，`shell` 需显式加入。
+- `tools: [none]` 关闭全部工具（不可与其他工具混写），适合纯推理任务。
+- 所有文件工具均限定在当前临时工作区内；`max_steps` 限制最大 LLM 调用轮数。
+- Skill 通过内置 Skill 工具提供，MCP 工具经 MCP Gateway 注册为内置工具。
+- 采样参数优先取 Model 的 `params.temperature` 与 `params.max_tokens`，未配置时回退到 `driver.temperature` 与 `limits.output`。
+
+### `cli` Agent 与 LLM Proxy
+
+- 在当前用例的独立工作区启动外部子进程；每个轮次重新渲染 `driver.command` 与 `driver.env`；`setup` 在首轮前统一运行一次。
+- 子进程 stdout/stderr 写入会话记录，退出码非零时该条结果记为 `error`。
+- 模型流量默认走本地 LLM Proxy 转发，Proxy 解析 `tool_calls`、`tool_use`、`functionCall` 并识别 Skill 激活，同时实时检查 `max_steps` 与 `max_usd`（超限返回 HTTP 429 并终止用例）。
+- 即使没有真实模型，也可以配 `protocol: mock` 由 Proxy 返回脚本化响应。
+
+LLM Proxy 自动向子进程注入以下代理环境变量：
+
+| 变量 | 内容 |
+|---|---|
+| `OPENAI_BASE_URL` | 本地 Proxy 的 OpenAI 兼容地址 |
+| `ANTHROPIC_BASE_URL` | 本地 Proxy 的 Anthropic 兼容地址 |
+| `GOOGLE_GEMINI_BASE_URL` | 本地 Proxy 的 Google 兼容地址 |
+| `GEMINI_NEXT_GEN_API_BASE_URL` | 与上一条相同，兼容不同 SDK |
+| `AGORE_EVAL_MODEL_BASE_URL` | 本地 Proxy 根地址 |
+
+上游密钥为空时，Proxy 会给 `OPENAI_API_KEY`、`ANTHROPIC_API_KEY`、`GOOGLE_API_KEY`、`GEMINI_API_KEY` 注入占位值以防客户端启动报错；真实密钥只在 Proxy 向上游转发时附带。
+
+### 直连 Model 协议
+
+仅配 Model 维度时直连上游，受 `--concurrency` 和超时控制；非 2xx 响应不会中断整次运行，仅将对应结果标为 `error` 并把报错写进 `result.error`。
+
+| 协议 | 请求路径 | 认证头 | 输出与用量提取 | 补充 |
+|---|---|---|---|---|
+| `openai` | `POST {base}/chat/completions`（自动处理 `/v1`） | `Authorization: Bearer <key>` | `choices[0].message.content`、`usage.prompt_tokens` / `completion_tokens` | 输出上限优先 `params.max_tokens`，回退 `limits.output` |
+| `anthropic` | `POST /v1/messages` | `x-api-key` + `anthropic-version: 2023-06-01` | Messages 文本与用量 | `system` 取 `case.expected.system` 或 `system_prompt`；输出上限回退默认 `4096` |
+| `google` | `POST /v1beta/models/{model}:generateContent` | `x-goog-api-key` | `candidates[0].content.parts[].text`、`usageMetadata` | 通用 `case.expected.system` / `system_prompt` 支持 |
+
+成本统一按 Model 的 `cost.input` / `cost.output` 计算并写入 `usage.cost_usd`。
+
+---
+
+## 内置评分器（Scorers）
+
+内置共 7 个评分器及 3 个 `file` 别名（长期支持）：
+
+| `ref` | `dimension` | 判定对象 | 作用 |
+|---|---|---|---|
+| `exact` | `correctness` | 答案文本 | 去除首尾空白后精确相等 |
+| `contains` | `correctness` | 答案文本 | 包含指定子串 |
+| `regex` | `correctness` | 答案文本 | 匹配 Go 正则 |
+| `file` | `correctness` | 工作区文件 | 检查文件存在与内容条件 |
+| `trajectory` | `trajectory` | 工具调用轨迹 | 核对工具顺序、参数与禁用项 |
+| `llm_judge` | `quality` | 答案与轨迹 | 裁判模型按 rubric 打分（`0` 到 `1`） |
+| `command` | `correctness` | 外部程序输出 | 调用外部判分脚本 |
+
+**`file` 别名**：`file_exists`（只检查 `path`）、`file_contains`（`text` 映射为 `contains`）、`file_equals`（`text` 映射为 `equals`）。
+
+`exact`、`contains`、`regex` 优先比对 `answer`（答案抽取结果），为空时回退到模型最终输出 `final`。同一 Benchmark 使用多个相同 `ref` 时必须设置唯一的 `id`（默认等于 `ref`），供 `scorer.<id>` 指标引用。
+
+### `exact` / `contains` / `regex`
+
+| `ref` | 参数 | 必填 / 默认值 | 说明 |
+|---|---|---|---|
+| `exact` | `value` | 否，回退 `case.expected.output` | 去首尾空白后严格相等，区分大小写和内部空白 |
+| `contains` | `text` | 否，回退 `case.expected.contains` | 区分大小写；两处均未提供时判定失败 |
+| `regex` | `pattern` | 是（Go 正则） | 编译失败返回 `error`；默认非整串锚定，需要整串匹配请加 `^...$` |
+
+### `file`
+
+| 参数 | 类型 | 必填 | 说明 |
+|---|---|---|---|
+| `path` | string | 是 | 相对工作区路径（绝对路径按原值）；不存在或指向目录判 `fail` |
+| `contains` | string | 否 | 文件内容必须包含该子串 |
+| `equals` | string | 否 | 去首尾空白后必须与文件内容完全相等 |
+| `regex` | Go 正则 | 否 | 文件内容必须匹配；正则编译失败返回 `error` |
+
+只写 `path` 时只查文件存在；多条件同时指定时必须全部满足。
+
+### `trajectory`
+
+期望轨迹写在用例或轮次的 `trajectory` 中，评分器参数控制匹配规则：
+
+| 参数 | 类型 / 取值 | 默认值 | 说明 |
+|---|---|---|---|
+| `match` | `exact`、`in_order`、`any_order` | 必填 | `exact` 数量顺序参数完全一致；`in_order` 子序列有序允许额外调用；`any_order` 全部出现不限顺序 |
+| `ignore_args` | bool | `false` | 为 `true` 时只比对工具名 |
+| `threshold` | number（`0` 到 `1`） | `1` | 通过所需的匹配比例 |
+| `forbidden` | string list | 空 | 命中任意禁用工具直接判 `0` 分 |
+
+补充规则：
+
+- 裸工具名 `query` 可匹配裸工具 `query` 或任意 `mcp:<server>/query`；带前缀的 `mcp:sqlite/query` 只匹配该 Server。
+- 参数默认按子集匹配，支持 `$contains:text` 和 `$regex:pattern` 算子。
+- 多轮用例按轮次分组匹配后再按 `threshold` 聚合；未声明 `trajectory` 的轮次跳过，整条用例均无期望轨迹时返回 `skipped`。
+
+### `llm_judge`
+
+| 参数 | 类型 | 默认值 | 说明 |
+|---|---|---|---|
+| `rubric` | string | 必填 | 评分标准（内联文本或可读文件路径） |
+| `samples` | int | `1` | 采样次数，取均值 |
+| `model` | string | 否 | 单个裁判模型（`provider/model`） |
+| `models` | string list | 否 | 多个裁判模型，取均值 |
+
+未指定模型时读取 `AGORE_EVAL_JUDGE_BASE_URL` / `AGORE_EVAL_JUDGE_MODEL` / `AGORE_EVAL_JUDGE_API_KEY`（回退 `OPENAI_API_KEY`）。缺少密钥时返回 `skipped`，不导致用例失败；裁判费用累加进结果 `cost_usd`。
+
+### `command`（外部判分协议）
+
+| 约束 | 说明 |
+|---|---|
+| `command` 参数 | 非空 argv 字符串数组，**不经过 shell** |
+| 工作目录与路径 | 工作目录为 Benchmark 所在目录；仅 `command[0]` 含 `/` 或 `\` 时相对 Benchmark 目录解析，否则走 `PATH` |
+| 超时与环境 | 固定超时 60 秒；仅继承 `PATH`、`HOME`、`TMPDIR`、`LANG`、`LC_ALL`，**不继承模型密钥** |
+
+标准输入传入 `agore-eval.grader/v1` JSON：
+
+```json
+{
+  "schema": "agore-eval.grader/v1",
+  "case": {"id": "apex-3", "expected": {"answer": "\\frac{1980}{169}"}},
+  "final": "So the answer is \\boxed{\\frac{1980}{169}}.",
+  "answer": "\\frac{1980}{169}",
+  "workspace": "/tmp/agore-eval/case-3",
+  "trajectory": [],
+  "usage": {"input_tokens": 100, "output_tokens": 20, "cost_usd": 0.0001}
+}
+```
+
+标准输出可返回 JSON（不返回 JSON 时按退出码判定）：
+
+```json
+{
+  "value": 1,
+  "label": "pass",
+  "status": "scored",
+  "dimension": "correctness",
+  "rationale": "sympy equality"
+}
+```
+
+- 退出码 `0` 且 stdout 为空或不以 `{` 开头：直接判 `pass`。
+- 退出码非 `0`：判 `fail`，截取 stderr/stdout 前 500 字符写入 `rationale`。
+- 进程无法启动、超时、JSON 非法或 `value` 缺失/超出 `[0, 1]`：记为评分器 `error`。
+- 不提供 `image` / `runtime` / `env` 参数；需要容器隔离时直接把容器命令写进 `command`。
+
+### 评分器状态规则
+
+单条评分从 `Status: scored` 起：通过为 `Value: 1, Label: pass`；失败为 `Value: 0, Label: fail`；执行出错为 `Status: error, Label: error`（错误正文进 `rationale`）；缺少裁判密钥或无期望轨迹时为 `skipped`。
+
+---
+
+## 报告指标（Metrics）
+
+省略 `metrics` 时默认展示：`pass_rate`、`mean_score`、`cost_usd`、`latency_ms`。
+
+### 8 类指标与公式
+
+| 指标 | 含义 | 计算公式 |
+|---|---|---|
+| `pass_rate` | 通过率 | `passed / (results - skipped)` |
+| `pass@k` | 至少一次通过比例 | 每个参与评分的用例至少通过一次计 1，否则 0，取均值 |
+| `pass^k` | k 次独立采样全通过概率 | 每个用例按 `(passed / scored)^k` 计算，取均值 |
+| `mean_score` | 平均分 | 全部非 `skipped` 评分器取值的算术平均 |
+| `cost_usd` | 总成本 | 全部结果 `usage.cost_usd` 之和 |
+| `latency_ms` | 平均延迟 | 全部结果 `usage.latency_ms` 之和除以 `results` |
+| `error_rate` | 错误率 | `errors / results` |
+| `scorer.<id>` | 指定评分器均值 | 该评分器全部非 `skipped` 取值的算术平均（跨 Cell 按结果等权汇总） |
+
+- `results` 包含 `passed`、`failed`、`error`、`skipped` 四类状态；`pass_rate` 分母排除 `skipped`，`error_rate` 与 `latency_ms` 不排除。
+- `pass@k` 与 `pass^k` 在 `trials > 1` 时有区分意义（`k` 为实际最大重复序号），采用直接经验口径而非组合数无偏估计。
+
+### 展示口径与报告格式
+
+| 指标 | 终端 / MD / HTML 展示 | 示例 |
+|---|---|---|
+| `mean_score`、`scorer.<id>` | `0.0` 到 `100.0` 一位小数（不带 `%`） | `82.5`、`91.0` |
+| `pass_rate`、`pass@k`、`pass^k`、`error_rate` | 百分数一位小数 | `93.0%` |
+| `cost_usd` | 美元四位小数 | `$0.0324` |
+| `latency_ms` | 毫秒整数 | `820 ms` |
+
+- `report --format json` 保留 `[0, 1]` 原始分；`total` 和 `cells[].totals` 存内置指标，每个组合的评分器明细位于 `cells[].scorers`。
+- `ci gate` 和 PR 评论对 `mean_score` 与 `scorer.<id>` 同时兼容 `[0, 1]` 和百分制阈值。
+- JUnit 按 Cell 生成 `testsuite`，分别映射为 `<failure>`、`<error>`、`<skipped>`。
+
+### 四态结果判定优先级
+
+单条结果的最终状态按以下顺序先命中者生效：
+
+1. Driver 返回错误或任意评分器报错 → `error`
+2. 全部评分器为 `skipped` 或 `pending` → `skipped`
+3. 任意参与评分的评分器判 `fail` → `failed`
+4. 其余情况 → `passed`
+
+---
+
+## 交互式 TUI 快捷键
+
+在交互终端运行 `agore-eval eval` 或 `agore-eval report <run>` 时，可使用以下快捷键在总览、明细、失败筛选和用例详情视图间切换：
+
+<TuiKeymap scope="all" />

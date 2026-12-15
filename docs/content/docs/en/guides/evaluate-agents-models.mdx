@@ -1,0 +1,214 @@
+---
+title: Agents & models
+description: Connect the built-in agent, an external CLI agent, or bare model protocols, and compare multiple combinations in one matrix run.
+icon: Bot
+---
+
+Your Evaluation's axes determine how `agore-eval` runs each task: add an `agent` axis to run the built-in loop or an external CLI binary, or specify only `model` to call model protocols directly.
+
+```mermaid
+flowchart TD
+  A{"Evaluation axes"}
+  A -- "agent (builtin) + model" --> B["Built-in agent loop<br/>drives model and tools"]
+  A -- "agent (cli)" --> C["External CLI process<br/>unchanged binary"]
+  A -- "model only" --> D["Direct model protocol<br/>no local proxy"]
+  B --> M["Model protocol"]
+  B --> T["Built-in tools<br/>read/write workspace"]
+  C --> P["LLM Proxy<br/>records traffic & enforces budgets"]
+  P --> M
+  C --> W["Workspace<br/>accessed by subprocess"]
+  D --> M
+```
+
+## Built-in agent (`builtin`)
+
+Use the built-in agent when you do not have a standalone CLI binary or want a uniform tool loop across models. Create `agent-builtin.yaml` with `driver.kind: builtin` and the tools you want to expose:
+
+```yaml
+# agent-builtin.yaml
+apiVersion: agore-eval/v2
+kind: Agent
+metadata:
+  name: agore-eval
+driver:
+  kind: builtin
+  instruction: |
+    Work only in the workspace.
+  tools:
+    - read_file
+    - write_file
+    - list_dir
+limits:
+  timeout_s: 120
+  max_steps: 30
+```
+
+Reference it in `eval.yaml`. A `builtin` agent always requires a `model` axis (`base.model` or `matrix.model`):
+
+```yaml
+# eval.yaml
+apiVersion: agore-eval/v2
+kind: Evaluation
+metadata:
+  name: agent-compare
+definitions:
+  agents:
+    agore-eval: ./agent-builtin.yaml
+  models:
+    mini: models.dev:openai/gpt-4o-mini
+  benchmarks:
+    tasks: ./benchmark.yaml
+base:
+  benchmark: tasks
+  agent: agore-eval
+  model: mini
+```
+
+Run `agore-eval inspect eval.yaml` to verify cell expansion and model resolution (`passed`), then execute with `agore-eval eval eval.yaml`.
+
+Two handy settings:
+
+- **Pure reasoning tasks without file tools**: set `tools: [none]` and `max_steps: 1` so each case makes a single model call.
+- **Offline harness checks**: validate your setup with `protocol: mock` before switching to OpenAI, Anthropic, or Google models.
+
+See [Agent & MCP config](/en/docs/reference/agent-mcp-config) for all Agent fields and `limits`.
+
+## External CLI agent (`cli`)
+
+To evaluate an existing CLI agent (such as Claude Code, Codex CLI, or your own binary) without modifying its source code, use `driver.kind: cli`:
+
+```yaml
+# agent-cli.yaml
+apiVersion: agore-eval/v2
+kind: Agent
+metadata:
+  name: my-agent
+driver:
+  kind: cli
+  command:
+    - my-agent
+    - --prompt
+    - "{{ .Input }}"
+    - --model
+    - "{{ .Model.ID }}"
+  env:
+    MY_AGENT_MODE: eval
+limits:
+  timeout_s: 300
+  max_steps: 50
+  max_usd: 1.0
+```
+
+Every item in `driver.command` and every value in `driver.env` is a Go template re-rendered per turn. See [Environment & template context](/en/docs/reference/environment) for available fields.
+
+<Callout type="warn">
+`.Model.APIKey` holds a real secret. Never render it into CLI arguments that may end up in logs or process listings.
+</Callout>
+
+When you run `agore-eval inspect eval.yaml && agore-eval eval eval.yaml`:
+
+- Each case runs in an isolated temporary workspace; a non-zero exit code marks the result `error` with details captured in the report.
+- Model traffic routes through the local LLM Proxy, recording requests, responses, tool calls, token usage, and cost.
+- `max_steps` and `max_usd` are enforced live by the Proxy, returning HTTP 429 and cancelling the case on breach. See [Drivers, scorers, metrics & TUI](/en/docs/reference/drivers-and-scorers).
+
+## Direct model evaluation (no Agent)
+
+Omit the `agent` axis to call model protocols directly without a local proxy.
+
+### Using `models.dev` catalog references
+
+```yaml
+# eval.yaml
+apiVersion: agore-eval/v2
+kind: Evaluation
+metadata:
+  name: model-arithmetic
+definitions:
+  models:
+    mini: models.dev:openai/gpt-4o-mini
+  benchmarks:
+    arithmetic: ./benchmark.yaml
+base:
+  benchmark: arithmetic
+matrix:
+  model:
+    - mini
+```
+
+You can even omit `definitions.models` and write `openai/gpt-4o-mini` directly in `base.model` or `matrix.model`; the loader resolves it as `models.dev:openai/gpt-4o-mini`.
+
+Export the provider's API key variable (e.g., `OPENAI_API_KEY` for OpenAI) before running:
+
+<ApiKeySetup env="OPENAI_API_KEY" provider="OpenAI" note="For other providers, substitute that provider's expected API key environment variable." />
+
+### Connecting a private gateway or custom model
+
+For an internal gateway or self-hosted endpoint, define a standalone `Model` YAML with `protocol`, `base_url`, and `api_key_env`. Resolution does not depend on the `models.dev` catalog:
+
+```yaml
+# model-gateway.yaml
+apiVersion: agore-eval/v2
+kind: Model
+metadata:
+  name: gateway
+protocol: openai
+id: gpt-4o-mini
+base_url: https://gateway.example/v1
+api_key_env: GATEWAY_KEY
+limits:
+  context: 128000
+  output: 16384
+cost:
+  input: 0.15
+  output: 0.60
+```
+
+Run `agore-eval inspect eval.yaml` to trigger resolution for every Model (`Resolve model <name>`). Even if one model fails, the rest of the checks still complete so you can fix multiple issues in one pass.
+
+> [!NOTE]
+> Direct Model runs cannot include `skill` or `mcp` axes because those require an Agent environment. Model costs accumulate into `cost_usd` alongside any LLM judge cost for the same result.
+
+## Comparing multiple conditions in a matrix
+
+Pin invariants under `base` and expand variables under `matrix` to get side-by-side metrics in one run.
+
+### Model sweep
+
+```yaml
+# eval.yaml excerpt
+base:
+  benchmark: math
+matrix:
+  model:
+    - mini
+    - claude
+    - gemini
+```
+
+### Multi-axis ablation (Model × Skill × MCP)
+
+```yaml
+# eval.yaml excerpt
+base:
+  benchmark: echo
+  agent: solver
+matrix:
+  model:
+    - mini
+    - fast
+  skill:
+    - none
+    - pdf
+  mcp:
+    - none
+    - memory
+```
+
+Include `none` in `skill` or `mcp` to create a clean control cell without that capability. Run `agore-eval eval eval.yaml && agore-eval report latest` to inspect metrics side by side. See [Evaluation & Model config](/en/docs/reference/evaluation-config) for matrix rules.
+
+## Next steps
+
+- Attach Skills and MCP servers to your agent: [Evaluate skills & MCP servers](/en/docs/guides/evaluate-skills-mcp)
+- Write workspace-aware and multi-turn tasks: [Authoring benchmarks & datasets](/en/docs/guides/authoring-benchmarks)
+- Customize scorers and report columns: [Scorers, LLM judge & metrics](/en/docs/guides/scorers-and-metrics)
+- Wire matrix runs into PR checks: [CI integration & PR gates](/en/docs/guides/ci-integration)

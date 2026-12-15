@@ -17,19 +17,6 @@ export default async function Page(
   props: PageProps<'/[lang]/docs/[[...slug]]'>,
 ) {
   const params = await props.params;
-  if (params.lang === 'zh' && !params.slug?.length) {
-    // `redirect()` is not supported by static export, so emit a static
-    // client-side redirect instead. Cloudflare also redirects this path via
-    // public/_redirects.
-    return (
-      <div>
-        <meta httpEquiv="refresh" content="0; url=/zh/docs/user" />
-        <p>
-          正在转到 <a href="/zh/docs/user">用户文档</a>。
-        </p>
-      </div>
-    );
-  }
   const page = source.getPage(params.slug, params.lang);
   if (!page) notFound();
 

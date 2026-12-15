@@ -1,0 +1,208 @@
+---
+title: Skills & MCP
+description: Install Skill directories into agent workspaces, connect stdio or HTTP MCP servers through the local Gateway, and measure lift against a none baseline.
+icon: Cable
+---
+
+Skills package reusable instructions and scripts for an agent, while MCP servers expose external tools. Both axes require an `agent` axis (direct Model runs have no agent environment) and support `none` in `matrix` as a clean control baseline.
+
+## Evaluating Skills
+
+A Skill is a directory containing `SKILL.md`. During evaluation, `agore-eval` copies that directory into each case's isolated workspace and passes its path via environment variables; how the agent reads and uses it is up to the agent.
+
+### 1. Register the directory in `definitions.skills`
+
+Skills need no wrapper YAML—point directly to the directory in `eval.yaml`:
+
+```yaml
+# eval.yaml excerpt
+definitions:
+  skills:
+    pdf: ./skills/pdf
+```
+
+When `SKILL.md` is present, its frontmatter `name` must match the key under `definitions.skills`; `inspect` fails immediately if they diverge.
+
+### 2. Declare the install contract on the Agent
+
+Specify a workspace-relative install directory and an optional env var name in `agent.yaml`:
+
+```yaml
+# agent.yaml excerpt
+skills:
+  install: .agore-eval/skills
+  env: SKILL_DIR
+```
+
+- `install` must stay relative to the workspace (no path traversal).
+- At runtime, the framework copies the Skill into `<workspace>/<install>/<skill-name>`, sets your `skills.env` variable, and always injects `AGORE_EVAL_SKILL` and `AGORE_EVAL_SKILL_DIR`.
+- `cli` agents locate the Skill through `skills.env` or `AGORE_EVAL_SKILL_DIR`; `builtin` agents read it via built-in Skill tools.
+
+### 3. Compare against `none` and verify installation
+
+Put both `none` and your Skill into `matrix.skill`:
+
+```yaml
+# eval.yaml
+apiVersion: agore-eval/v2
+kind: Evaluation
+metadata:
+  name: skill-compare
+definitions:
+  agents:
+    solver: ./agent.yaml
+  models:
+    mini: models.dev:openai/gpt-4o-mini
+  skills:
+    pdf: ./skills/pdf
+  benchmarks:
+    pdf-tasks: ./benchmark.yaml
+base:
+  benchmark: pdf-tasks
+  agent: solver
+  model: mini
+matrix:
+  skill:
+    - none
+    - pdf
+```
+
+> [!NOTE]
+> Every Agent participating in a Skill evaluation must define `skills.install`, and a `builtin` agent also requires a `model` axis.
+
+To verify the Skill landed in the workspace, add a `file` scorer in `benchmark.yaml`:
+
+```yaml
+# benchmark.yaml excerpt
+scorers:
+  - ref: file
+    args:
+      path: .agore-eval/skills/pdf/SKILL.md
+```
+
+Run `agore-eval inspect eval.yaml && agore-eval eval eval.yaml && agore-eval report latest`. `inspect` verifies directory existence and frontmatter validity, and the report's `Files` tab shows the grading reason.
+
+## Evaluating MCP servers
+
+When you attach an MCP server, `agore-eval` launches or connects to it behind a local **MCP Gateway** that exposes a uniform HTTP endpoint and records every tool call.
+
+```mermaid
+flowchart TD
+  M["MCP axis"] --> G["MCP Gateway<br/>local HTTP endpoint"]
+  G --> S["stdio Server<br/>spawned & kept alive across turns"]
+  G --> H["HTTP Server<br/>reverse-proxied by gateway"]
+  S --> B["builtin Agent<br/>tools registered into loop"]
+  S --> C["cli Agent<br/>writes .mcp.json & injects path"]
+  H --> B
+  H --> C
+```
+
+Calls from both `builtin` and `cli` agents are recorded uniformly as `mcp:<server>/<tool>`.
+
+### 1. Write an MCP definition
+
+Use `command` for a local stdio server or `url` + `headers` for a remote HTTP server (mutually exclusive):
+
+```yaml
+# mcp-memory.yaml (stdio example)
+apiVersion: agore-eval/v2
+kind: MCP
+metadata:
+  name: memory
+command:
+  - python3
+  - "{{ .Workspace }}/mcp_server.py"
+env:
+  LOG_LEVEL: info
+lifecycle: session
+```
+
+```yaml
+# mcp-remote.yaml (HTTP example)
+apiVersion: agore-eval/v2
+kind: MCP
+metadata:
+  name: remote
+url: https://mcp.example.com/mcp
+headers:
+  Authorization: "Bearer <token>"
+```
+
+- `lifecycle: session` (default): launches a dedicated server per result and keeps it alive across turns.
+- `lifecycle: run`: shares one server instance across the whole run.
+
+See [Agent & MCP config](/en/docs/reference/agent-mcp-config) for full schema and template support.
+
+### 2. Expose MCP tools to the Agent
+
+- **`builtin` agent**: works automatically—after `initialize` and `tools/list`, the Gateway registers every tool into the agent loop.
+- **`cli` agent**: the framework writes a client config pointing to the local Gateway (default `.mcp.json`) and always injects `AGORE_EVAL_MCP`, `AGORE_EVAL_MCP_URL`, and `AGORE_EVAL_MCP_CONFIG`. Override the path or env var in `agent.yaml` if needed:
+
+```yaml
+# agent.yaml excerpt
+mcp:
+  config: .agent/mcp.json
+  env: AGENT_MCP_CONFIG
+```
+
+### 3. Compare against `none` and assert tool trajectories
+
+```yaml
+# eval.yaml
+apiVersion: agore-eval/v2
+kind: Evaluation
+metadata:
+  name: mcp-compare
+definitions:
+  agents:
+    agore-eval: ./agent.yaml
+  models:
+    mock: ./model.yaml
+  mcps:
+    memory: ./mcp-memory.yaml
+  benchmarks:
+    memory: ./benchmark.yaml
+base:
+  benchmark: memory
+  agent: agore-eval
+  model: mock
+matrix:
+  mcp:
+    - none
+    - memory
+```
+
+Assert expected tool calls with the `trajectory` scorer in `benchmark.yaml`:
+
+```yaml
+# benchmark.yaml excerpt
+cases:
+  - id: remember-value
+    turns:
+      - input: "Store the value kept in memory."
+        trajectory:
+          - tool: mcp:memory/set_value
+            args:
+              value: kept
+      - input: "Read the value back."
+        trajectory:
+          - tool: mcp:memory/get_value
+scorers:
+  - ref: trajectory
+    args:
+      match: in_order
+```
+
+Matching rules:
+
+- A bare tool name like `query` matches both `query` and any `mcp:<server>/query`.
+- A qualified name like `mcp:memory/query` matches only that server's tool.
+- `args` uses subset matching; hitting any `forbidden` tool immediately scores `0`. See [Drivers, scorers, metrics & TUI](/en/docs/reference/drivers-and-scorers).
+
+Run `agore-eval inspect eval.yaml`, `agore-eval eval eval.yaml`, and `agore-eval report latest` to inspect tool order and arguments in the report's `Trajectory` view.
+
+## Next steps
+
+- Runnable repository examples: [Skill example](https://github.com/agore-dev/agore-eval/tree/main/examples/skill) and [MCP example](https://github.com/agore-dev/agore-eval/tree/main/examples/mcp)
+- Build workspace fixtures and multi-turn tasks: [Authoring benchmarks & datasets](/en/docs/guides/authoring-benchmarks)
+- Combine deterministic scorers, LLM judges, and metrics: [Scorers, LLM judge & metrics](/en/docs/guides/scorers-and-metrics)
