@@ -1,0 +1,99 @@
+---
+title: Docs & release
+description: Docs layout, bilingual Engineer-to-Engineer style checklist, terminal snapshot recording, ./dx release-check, and goreleaser artifacts.
+icon: Rocket
+---
+
+## Maintaining the docs site
+
+Documentation lives under `docs/content/docs/{zh,en}/` in a flat two-level hierarchy mirrored across both locales:
+
+```files
+docs/content/docs/{zh,en}/
+├── index.mdx
+├── quickstart.mdx
+├── concepts.mdx
+├── guides/          # Core guides
+├── reference/       # CLI & config reference
+└── contributing/    # Contributor docs
+```
+
+### Adding or editing pages
+
+1. Create or update matching `.mdx` files under both `zh/` and `en/`, and keep each folder's `meta.json` in sync (every page needs `title`, `description`, and `icon` frontmatter).
+2. To re-record terminal GIFs, run `./dx docs-snapshots` (splits the master tape via `demo/docs/split.py` into `docs/public/docs/terminal/`; requires `vhs`, `ffmpeg`, `ttyd`). If a command produces no noteworthy output, state the expected outcome in one sentence instead of leaving empty `<Terminal>...</Terminal>` boxes.
+3. After editing Excalidraw sources, run `./dx diagrams` to regenerate `docs/public/docs/diagrams/*.svg`.
+4. Always verify before committing:
+
+```bash
+./dx docs-types   # next typegen + tsc --noEmit
+./dx docs-build   # static export to docs/out + asset & _redirects checks
+./dx docs-dev     # preview locally at http://localhost:3000
+```
+
+### Writing style & bilingual rules
+
+Write in a direct Engineer-to-Engineer voice, authoring each locale natively rather than translating word-for-word:
+
+- **Use second person ("you" / "你")**: lead with the goal and runnable commands; drop meta-talk ("This page describes...", "Reference docs state facts...").
+- **Use steps only for real sequences**: present parallel options (scorers, drivers, install methods) under clear headings instead of forced Step 1..N numbering.
+- **Consistent terms & formatting**:
+  - Keep proper/technical names verbatim: `Agent`, `Benchmark`, `Evaluation`, `Skill`, `SKILL.md`, `MCP`, `Driver`, `Mock`, `CLI`, `YAML`, `JSON`, `TUI`, `CI`, `PR`, `models.dev`, `tinyMMLU`.
+  - Avoid literal translations in English (use `failure context`, `stays focused`, `the simplest alternative`).
+  - Keep complete YAML snippets valid under `agore-eval inspect` (label partial snippets with `# <filename> excerpt`); use `<ApiKeySetup>`, `<TuiKeymap>`, and `<Callout type="warn">` (never `:::warn`).
+- **Document the current release only**: keep internal paths and `./dx` in contributor docs so user docs strictly describe the installed `agore-eval` binary.
+
+---
+
+## Release process & artifacts
+
+Releases are tagged and pushed by human maintainers (automation and agents stop at local commits).
+
+### 1. Pre-release check
+
+1. Update `CHANGELOG.md` (promote `[Unreleased]` to the target version and date) and commit all changes.
+2. Run the 12-step pre-release gate (`check`, `docs-types`, `docs-build`, `git diff --check`, `goreleaser check`, `go mod tidy`, `inspect` across all examples, offline lock verification, `skills-lock.json`, and clean working tree):
+
+```bash
+./dx release-check
+```
+
+3. Confirm `main` CI is green.
+
+### 2. Tag and trigger automated release
+
+```bash
+git tag -a vX.Y.Z -m "vX.Y.Z"
+git push origin vX.Y.Z
+```
+
+`.github/workflows/release.yml` triggers on `v*` tags and runs two jobs:
+
+1. **`check`**: full checkout, mise toolchain setup, and `./dx release-check`.
+2. **`goreleaser`**: runs with `contents: write` and `id-token: write`, installs cosign, executes `goreleaser release --clean`, and publishes archives, checksums, and keyless signatures to GitHub Releases.
+
+### 3. Build matrix & archive contents
+
+| Item | Specification |
+|---|---|
+| Matrix | `darwin`, `linux`, `windows` × `amd64`, `arm64` (`CGO_ENABLED=0`) |
+| Build flags | `-trimpath`, `-s -w`; entrypoint `./cmd/agore-eval` |
+| Archives | `tar.gz` (`zip` on Windows) containing `agore-eval`, `LICENSE`, `README.md`, `CHANGELOG.md` |
+| Injected metadata | `-ldflags -X` sets `internal/cli.Version`, `Commit`, `Date` (printed by `agore-eval version`) |
+| Changelog filters | Excludes `docs:`, `test:`, `chore:`, `copy:`, and `ci:` commits |
+
+### 4. Verify archives & cosign signatures
+
+After release, download an archive, run `agore-eval version`, and verify both SHA-256 checksums and the cosign keyless signature:
+
+```bash
+# Linux (on macOS use: shasum -a 256 -c checksums.txt)
+sha256sum -c checksums.txt
+
+# Verify cosign keyless signature
+cosign verify-blob --signature checksums.txt.sig \
+  --certificate checksums.txt.pem \
+  --certificate-identity-regexp "^https://github.com/agore-dev/agore-eval" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  checksums.txt
+```

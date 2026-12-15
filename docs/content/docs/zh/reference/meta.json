@@ -1,0 +1,13 @@
+{
+  "title": "命令与配置参考",
+  "defaultOpen": true,
+  "pages": [
+    "cli",
+    "evaluation-config",
+    "benchmark-config",
+    "agent-mcp-config",
+    "environment",
+    "drivers-and-scorers",
+    "examples-and-glossary"
+  ]
+}

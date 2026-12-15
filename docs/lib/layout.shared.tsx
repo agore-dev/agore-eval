@@ -1,6 +1,7 @@
 import type { BaseLayoutProps } from 'fumadocs-ui/layouts/shared';
 import { uiTranslations } from 'fumadocs-ui/i18n';
-import { BrandLogo, BrandSymbol } from '@/components/brand-logo';
+import { BrandLogo } from '@/components/brand-logo';
+import { AgoreIcon } from '@/components/ui/agore-mark';
 import { gitConfig } from './shared';
 import { i18n } from './i18n';
 
@@ -11,39 +12,34 @@ export const translations = i18n
     zh: {
       displayName: '中文',
     },
-    en: {
-      displayName: 'English',
-    },
   });
 
 /**
- * Ecosystem menu shared by nav and footer. Each project carries its unique
- * accent: hub keeps the dual colors, skill is mint, eval is periwinkle.
+ * Ecosystem menu shared by nav and footer. Every entry uses the standard
+ * Agore mark; projects are told apart by name and description, with each
+ * site's accent living in its own theme, not in the symbol.
  */
 function ecosystemItems(locale: string) {
-  const zh = locale === 'zh';
+  const isZh = locale === 'zh';
   const projects = [
     {
       text: 'agore.dev',
-      url: 'https://agore.dev',
-      strokes: ['#68E0B4', '#8A8FF0'] as [string, string],
-      description: zh ? '生态门户与博客' : 'Ecosystem hub and blog',
+      url: `https://agore.dev/${locale}`,
+      description: isZh ? 'Agore 官网与博客' : 'Agore hub and blog',
     },
     {
       text: 'agore-skill',
-      url: 'https://skill.agore.dev',
-      strokes: ['#68E0B4', '#68E0B4'] as [string, string],
-      description: zh ? 'Skill 生产端 CLI' : 'The skill production-side CLI',
+      url: `https://skill.agore.dev/${locale}`,
+      description: isZh ? 'Agent Skill 生命周期 CLI' : 'Agent Skill lifecycle CLI',
     },
     {
       text: 'agore-eval',
-      url: 'https://eval.agore.dev',
-      strokes: ['#8A8FF0', '#8A8FF0'] as [string, string],
-      description: zh ? '无侵入 Agent 评测框架' : 'Non-intrusive agent evaluation',
+      url: `https://eval.agore.dev/${locale}`,
+      description: isZh ? '无侵入 Agent 评测框架' : 'Non-intrusive agent evaluation',
     },
   ];
   return projects.map((p) => ({
-    icon: <BrandSymbol className="size-5" strokes={p.strokes} />,
+    icon: <AgoreIcon className="size-5" />,
     text: p.text,
     description: p.description,
     url: p.url,
@@ -55,6 +51,7 @@ export function baseOptions(
   locale: string,
   { links = true }: { links?: boolean } = {},
 ): BaseLayoutProps {
+  const isZh = locale === 'zh';
   return {
     nav: {
       title: (
@@ -72,18 +69,23 @@ export function baseOptions(
       ? {
           links: [
             {
-              text: locale === 'zh' ? '用户文档' : 'User docs',
-              url: `/${locale}/docs/user`,
+              text: isZh ? '快速开始' : 'Quickstart',
+              url: `/${locale}/docs/quickstart`,
+              active: 'url' as const,
+            },
+            {
+              text: isZh ? '文档' : 'Docs',
+              url: `/${locale}/docs`,
               active: 'nested-url' as const,
             },
             {
-              text: locale === 'zh' ? '贡献者文档' : 'Contributor docs',
-              url: `/${locale}/docs/contributor`,
-              active: 'nested-url' as const,
+              text: isZh ? 'CLI 参考' : 'CLI reference',
+              url: `/${locale}/docs/reference/cli`,
+              active: 'url' as const,
             },
             {
               type: 'menu' as const,
-              text: locale === 'zh' ? '生态' : 'Ecosystem',
+              text: isZh ? '生态' : 'Ecosystem',
               items: ecosystemItems(locale),
             },
           ],

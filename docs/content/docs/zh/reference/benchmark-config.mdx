@@ -1,0 +1,153 @@
+---
+title: Benchmark 配置
+description: Benchmark 顶层字段、prompt 前缀、answer 五种抽取策略、data 数据源、cases 模板与 scorers/metrics 约束参考。
+icon: FlaskConical
+---
+
+Benchmark 只声明怎么测（题目、数据源、答案抽取、评分器与指标），不绑定执行主体。编写示例见 [编写 Benchmark 与数据集](/zh/docs/guides/authoring-benchmarks)。
+
+```yaml
+# benchmark.yaml
+apiVersion: agore-eval/v2
+kind: Benchmark
+metadata:
+  name: echo
+  version: "1"
+data:
+  source: file
+  path: ./data.jsonl
+cases:
+  - id: "{{ .Row.id }}"
+    input: "{{ .Row.question }}"
+    workspace: ./fixtures/default
+    setup:
+      - "mkdir -p out"
+    expected:
+      answer: "{{ .Row.answer }}"
+    trajectory:
+      - tool: read_file
+        args:
+          path: "{{ .Row.input_path }}"
+    tags:
+      - smoke
+scorers:
+  - id: answer-exact
+    ref: exact
+    args:
+      value: "{{ .Case.Expected.answer }}"
+  - ref: trajectory
+    args:
+      match: in_order
+metrics:
+  - pass_rate
+  - mean_score
+  - cost_usd
+  - latency_ms
+  - scorer.answer-exact
+```
+
+## 顶层字段
+
+| 字段 | 类型 / 取值 | 必填 / 默认值 | 说明与约束 |
+|---|---|---|---|
+| `apiVersion` | 固定 `agore-eval/v2` | 是 | 其他值加载失败 |
+| `kind` | 固定 `Benchmark` | 是 | 其他值加载失败 |
+| `metadata.name` | string | 是 | Benchmark 名称，Evaluation 按名引用 |
+| `metadata.version` | string | 否 | 供 `benchmark sync` 比对版本并在 `inspect` 中展示 |
+| `metadata.description` | string | 否 | 维护说明，不写入运行报告 |
+| `data` | object | 否 | 行数据源，与 `cases` 模板配合 |
+| `prompt` | string | 否 | 拼在首轮输入前的前置指令 |
+| `answer` | object | 否 | 从模型输出抽取最终答案的规则 |
+| `cases` | list | 否 | 静态用例列表，或数据展开模板 |
+| `scorers` | list | 是 | 至少一个评分器 |
+| `metrics` | list | 否，`pass_rate, mean_score, cost_usd, latency_ms` | 报告列，见 [内置驱动、评分器、指标与 TUI](/zh/docs/reference/drivers-and-scorers) |
+
+`data` 与 `cases` 至少填一个；使用 `data` 时 `cases` 中至少要有一个模板条目。严格 YAML 模式，未知字段直接报错。
+
+## `prompt`
+
+`prompt` 统一控制题目呈现格式，与 Agent 的 `driver.instruction` 职责分离。运行时按 `prompt + "\n\n" + case.turns[0].input` 拼在首轮输入之前，后续轮次不再重复拼接：
+
+```yaml
+prompt: |
+  Put your final answer within \boxed{}.
+```
+
+## `answer`
+
+从原始输出里抽取出待判分文本。主策略结果为空时自动尝试 `fallback`：
+
+```yaml
+answer:
+  extract: boxed
+  fallback: last_integer
+```
+
+| 字段 | 类型 / 取值 | 必填 / 默认值 | 说明与约束 |
+|---|---|---|---|
+| `extract` | `boxed`、`answer_line`、`last_integer`、`choice`、`regex` | 配置 `answer` 时必填 | 主抽取策略 |
+| `pattern` | Go 正则 | `extract: regex` 时必填 | 优先取第 1 个捕获组，无捕获组时取完整匹配 |
+| `fallback` | 同 `extract` | 否 | 主策略为空时启用，不能与 `extract` 相同 |
+
+五种内置抽取策略：
+
+| 策略 | 抽取规则 |
+|---|---|
+| `boxed` | 最后一个非空 `\boxed{...}` 或 `\fbox{...}` 内容（支持嵌套花括号） |
+| `answer_line` | 最后一行匹配 `ANSWER: <内容>` 的文本（大小写不敏感） |
+| `last_integer` | 文本中最后一个独立整数 |
+| `choice` | 第一个独立的大写字母 `A` 到 `D`（适合 MMLU 等单选题） |
+| `regex` | `pattern` 首个匹配，优先取第 1 个捕获组 |
+
+抽取结果写入 `answer` 字段，原始响应保留在 `final`。`exact`、`contains`、`regex` 优先比对 `answer`，为空时回退到 `final`；`file` 评分器只读工作区文件，不使用 `answer`。
+
+## `data`
+
+| 字段 | 类型 / 取值 | 必填 / 默认值 | 说明与约束 |
+|---|---|---|---|
+| `source` | `file` 或 `huggingface` | 否，按 `path` / `repo` 推断 | 都未设置或其他值时报错 |
+| `path` | string | `source: file` 时必填 | 本地 JSONL 路径，相对 Benchmark 文件解析 |
+| `repo` | string | `source: huggingface` 时必填 | HuggingFace 数据集 ID |
+| `config` | string | 否 | 数据集配置名（存在锁文件时可省略） |
+| `split` | string | 否 | 数据集切分（存在锁文件时可省略） |
+| `limit` | int | 否，`0`（全部） | 最大行数，**不可与锁定行哈希同时使用** |
+
+存在 Benchmark 锁文件时，`config` 与 `split` 可省略并按锁定值加载；行数或哈希不匹配会导致 `inspect` 和 `eval` 直接失败。
+
+## `cases`
+
+| 字段 | 类型 / 取值 | 必填 / 默认值 | 说明与约束 |
+|---|---|---|---|
+| `id` | string | 否，自动生成 | 省略时生成 `case-N` / `row-N`，重名追加 `#2` |
+| `input` | string | 与 `turns` 二选一 | 单轮输入（等价单元素 `turns`） |
+| `turns` | list | 与 `input` 二选一 | 多轮列表，每项支持 `input`、`expected`、`trajectory` |
+| `workspace` | string | 否 | 夹具目录，相对 Benchmark 文件解析并复制到临时工作区 |
+| `setup` | string list | 否 | 复制完工作区后、执行前由 runner 统一运行一次的 shell 命令 |
+| `expected` | map | 否 | 任意期望键值，供评分器通过 `.Case.Expected` 读取 |
+| `trajectory` | list | 否 | 单轮期望工具轨迹；多轮可写在每个 turn 内 |
+| `tags` | string list | 否 | 供 `--filter` 正则匹配 |
+| `metadata` | map | 否 | 任意附加元数据 |
+
+数据驱动模式下，`id`、`input`、`turns[].input`、`workspace`、`setup`、`expected`、`trajectory` 与 `metadata` 中的字符串值均支持 `.Row`、`.RowIndex` 和 `letter` 模板函数。多轮用例只支持 `builtin` 与 `cli` Agent。
+
+## `scorers` 与 `metrics`
+
+```yaml
+scorers:
+  - id: answer-regex
+    ref: regex
+    args:
+      pattern: "{{ .Case.Expected.answer }}"
+```
+
+| 字段 | 类型 / 取值 | 必填 / 默认值 | 说明与约束 |
+|---|---|---|---|
+| `id` | string | 否，等于 `ref` | 同一 Benchmark 内唯一，`metrics` 中写作 `scorer.<id>` |
+| `ref` | `exact`、`contains`、`regex`、`file`、`trajectory`、`llm_judge`、`command` | 是 | `file_exists`、`file_contains`、`file_equals` 为 `file` 别名 |
+| `args` | map | 视 `ref` 而定 | 字符串值在判分阶段渲染 Go 模板 |
+
+## 约束汇总
+
+- Benchmark 不声明执行主体，执行路径完全由 Evaluation 维度决定。
+- `metrics` 中不允许出现未知或重复指标名，`scorer.<id>` 必须指向已声明的评分器。
+- 本地数据文件及 Benchmark 锁文件内容均计入运行配置哈希。

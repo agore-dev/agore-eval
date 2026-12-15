@@ -1,4 +1,13 @@
 {
-  "title": "Agore Eval",
-  "pages": ["index"]
+  "pages": [
+    "---Get Started---",
+    "index",
+    "quickstart",
+    "concepts",
+    "---Guides---",
+    "...guides",
+    "---Reference---",
+    "...reference",
+    "contributing"
+  ]
 }

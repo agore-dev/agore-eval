@@ -1,0 +1,241 @@
+---
+title: Evaluation config
+description: Evaluation schema, matrix expansion, 13 validation rules, plus Model definitions, models.dev resolution, scripted mocks, and pricing rules.
+icon: FileText
+---
+
+An Evaluation declares what subjects and axis combinations to run; a Model declares upstream protocols, endpoints, API key env vars, and pricing. All YAML files are parsed strictly—unknown fields fail at load time.
+
+## Evaluation config
+
+### Complete example
+
+```yaml
+# eval.yaml
+apiVersion: agore-eval/v2
+kind: Evaluation
+metadata:
+  name: mcp-memory
+  version: "1"
+  description: Compare models and MCP servers on one benchmark
+definitions:
+  agents:
+    solver: ./agent.yaml
+  models:
+    mini: ./model-gpt-4o-mini.yaml
+    fast: models.dev:openai/gpt-4o-mini
+  skills:
+    pdf: ./skills/pdf
+  mcps:
+    memory: ./mcp.yaml
+  benchmarks:
+    tasks: ./benchmark.yaml
+base:
+  benchmark: tasks
+  agent: solver
+matrix:
+  model:
+    - mini
+    - fast
+  skill:
+    - none
+    - pdf
+  mcp:
+    - none
+    - memory
+trials: 2
+```
+
+### Top-level fields
+
+| Field | Type / Values | Required / Default | Notes |
+|---|---|---|---|
+| `apiVersion` | Fixed `agore-eval/v2` | Yes | Any other value fails |
+| `kind` | Fixed `Evaluation` | Yes | Any other value fails |
+| `metadata.name` | string | Yes | Evaluation name |
+| `metadata.version` | string | No | Written to run metadata |
+| `metadata.description` | string | No | Written to run metadata and report summary |
+| `definitions` | object | Yes | Must contain at least `benchmarks` |
+| `base` | object | Yes | Pinned axis values |
+| `matrix` | object | No, empty | Expanded variable axes |
+| `trials` | int, `>= 1` | No, `1` | Repetitions per case and cell |
+
+### `definitions`
+
+All relative paths resolve against the Evaluation file; map keys become axis values:
+
+| Field | Type / Values | Required / Default | Notes |
+|---|---|---|---|
+| `benchmarks` | map, name → path | Yes | At least one entry |
+| `agents` | map, name → path | No | Agent definition files |
+| `models` | map, name → path or `models.dev:` ref | No | Model files or catalog refs |
+| `skills` | map, name → dir path | No | Existing directory, optionally containing `SKILL.md` |
+| `mcps` | map, name → path | No | MCP definition files |
+| `providers` | map, name → path or `models.dev:` ref | No | Reusable provider definitions referenced by Models |
+
+### `base` and `matrix`
+
+| Axis | `base` | `matrix` | Constraints |
+|---|---|---|---|
+| `benchmark` | string (required) | Not allowed | Must exist in `definitions.benchmarks` |
+| `agent` | string (optional) | string list (optional) | Must be defined; no empty or duplicate entries |
+| `model` | string (optional) | string list (optional) | Supports `provider/model` shorthand |
+| `skill` | string (default `none`) | string list (optional) | May include `none` |
+| `mcp` | string (default `none`) | string list (optional) | May include `none` |
+
+An axis cannot appear in both `base` and `matrix`. Total cells equal the Cartesian product of axis values; total jobs equal `cells × cases × trials`:
+
+```mermaid
+flowchart LR
+  B["base: pinned axes"]
+  M["matrix: variable axes"]
+  C["Cells<br/>Cartesian product of axes"]
+  J["Jobs<br/>cells × cases × trials"]
+  B --> C
+  M --> C
+  C --> J
+```
+
+### Execution path derivation
+
+```mermaid
+flowchart TD
+  S["Expanded Cell"] --> A{"Has Agent axis?"}
+  A -- Yes --> E["Run via Agent<br/>builtin / cli"]
+  A -- No --> M{"Has Model axis?"}
+  M -- Yes --> D["Direct Model protocol<br/>openai / anthropic / google"]
+  M -- No --> F["Validation error"]
+  N["Skill / MCP ≠ none<br/>requires Agent axis"] -.-> A
+```
+
+- Any non-`none` `skill` or `mcp` requires an `agent` axis.
+- `builtin` agents require a `model` axis.
+- Multi-turn benchmarks require `builtin` or `cli` agents.
+
+### Validation rules (13 checks)
+
+Loader and `inspect` abort on any failure:
+
+1. Valid `apiVersion`, `kind`, `metadata.name`, and `base.benchmark`.
+2. No axis in both `base` and `matrix`; non-empty, unique matrix values.
+3. At least one of `agent` or `model` is set.
+4. Every axis value resolves in `definitions` (`model` accepts `provider/model` shorthand).
+5. `trials >= 1`.
+6. `builtin` agents have a `model` axis.
+7. Skills and MCP servers require an `agent` axis with matching install contracts on every participating agent.
+8. Valid agent driver; `cli` requires `driver.command`.
+9. Model `protocol`, `id`, and endpoint resolve; `protocol: mock` has at least one step.
+10. Skill path is an existing directory; if `SKILL.md` exists, frontmatter `name` matches the key.
+11. MCP `command` and `url` are mutually exclusive; `lifecycle` is `session` or `run`.
+12. Benchmark has `cases` or `data`, at least one scorer, valid metrics, and valid `scorer.<id>` targets.
+13. Multi-turn benchmarks only run with `builtin` or `cli` agents.
+
+---
+
+## Model config & `models.dev`
+
+<Callout title="What is models.dev?" type="info">
+  [models.dev](https://models.dev) is a public model metadata catalog. `agore-eval` pulls endpoints, API key env vars, context limits, and pricing from it and caches the catalog locally.
+</Callout>
+
+### Three ways to reference a Model
+
+| Form | Meaning |
+|---|---|
+| `models.dev:openai/gpt-4o-mini` | Catalog reference under `definitions.models` |
+| `openai/gpt-4o-mini` (inline on `base.model` / `matrix.model`) | Shorthand equivalent to `models.dev:openai/gpt-4o-mini` |
+| `kind: Model` YAML file | Custom Model overriding catalog metadata or pointing to a private gateway |
+
+### Custom Model fields
+
+```yaml
+# model-gateway.yaml
+apiVersion: agore-eval/v2
+kind: Model
+metadata:
+  name: flash
+provider: deepseek
+protocol: openai
+id: deepseek-flash
+base_url: https://api.deepseek.com
+api_key_env: DEEPSEEK_API_KEY
+headers:
+  X-Tenant: evals
+params:
+  temperature: 0
+  max_tokens: 8192
+limits:
+  context: 1048576
+  output: 32768
+cost:
+  input: 0.15
+  output: 0.60
+```
+
+| Field | Type / Values | Required / Default | Notes |
+|---|---|---|---|
+| `kind` | Fixed `Model` | Yes | Other values fail |
+| `provider` | string | No | `models.dev` provider ID for auto-completing endpoint, key var, and cost |
+| `protocol` | `openai`, `anthropic`, `google`, `mock` | No, derived from provider | Other values fail with `unsupported protocol` |
+| `id` | string | Yes unless `protocol: mock` | Upstream model ID |
+| `base_url` | string | No, resolved from provider | Upstream base URL |
+| `api_key_env` | env var name | No, resolved from provider | Env var holding the API key |
+| `headers` | map | No | Extra HTTP headers sent on every request |
+| `params.temperature` | number, `0`–`2` | No | Out-of-range fails |
+| `params.max_tokens` | int, `>= 0` | No | Takes precedence over `limits.output` |
+| `limits.context` | int, `>= 0` | No | Context window size |
+| `limits.output` | int, `>= 0` | No | Output token cap |
+| `cost.input` | number, `>= 0` | No, `0` | USD per 1M input tokens |
+| `cost.output` | number, `>= 0` | No, `0` | USD per 1M output tokens |
+| `mock` | list | At least 1 when `protocol: mock` | Scripted steps |
+
+Without a `models.dev:` ref or `provider`, you must specify both `protocol` and `base_url` (and `api_key_env` for private gateways).
+
+### Scripted mock models (`protocol: mock`)
+
+`protocol: mock` requires no network or API key and returns scripted tool calls or final text:
+
+```yaml
+# model-mock.yaml
+apiVersion: agore-eval/v2
+kind: Model
+metadata:
+  name: mock
+protocol: mock
+mock:
+  - tool: read_file
+    args:
+      path: answer.txt
+  - final: "42"
+```
+
+| Step field | Type | Required | Notes |
+|---|---|---|---|
+| `tool` | string | Exclusive with `final` | Tool call name |
+| `args` | map | No | Tool arguments |
+| `final` | string | Exclusive with `tool` | Final text response |
+
+- Under a Model-only run, steps are recorded in order and the last `final` becomes the response (tools are not executed).
+- Under an Agent run, the local LLM Proxy serves the script as model responses so `builtin` or `cli` agents actually execute the tool calls.
+
+### Resolution priority, catalog cache & pricing
+
+**Resolution order**:
+
+1. Explicit fields in the `Model` YAML (`base_url`, `protocol`, `api_key_env`, `limits`, `cost`, `headers`, `params`).
+2. `models.dev` metadata matched by `provider` / `id`.
+3. Fails if `base_url` or `protocol` still cannot be determined (`inspect` reports the missing field).
+
+**Catalog cache**:
+
+| Item | Behavior |
+|---|---|
+| Endpoint | `https://models.dev/api.json` |
+| Location & TTL | User cache directory, 24-hour TTL |
+| CLI | `agore-eval models show [provider/model]`, `agore-eval models refresh` |
+| Offline / network error | `--offline` uses cache only; network failures fall back to disk cache; custom Models run without cache |
+
+**Pricing & provider compatibility**:
+
+- `cost.input` and `cost.output` are in **USD / 1M tokens**. If an agent reports token counts without cost, the framework calculates cost from resolved Model pricing; LLM judge costs are added to the same result.
+- DeepSeek's OpenAI-compatible API ignores `max_completion_tokens` (defaulting to 64K). For `deepseek-*` models, the `builtin` agent sends `max_tokens` (from `params.max_tokens` or `limits.output`) instead; other OpenAI-compatible providers keep `max_completion_tokens`. The direct Model driver always sends `max_tokens`.

@@ -1,6 +1,6 @@
 import * as React from 'react';
 import Link from 'next/link';
-import { AgoreMark } from '@/components/ui/agore-mark';
+import { AgoreIcon } from '@/components/ui/agore-mark';
 
 export interface AgoreFooterLink {
   label: string;
@@ -44,10 +44,22 @@ export function AgoreFooter({
         <div className="rounded-[13.37px] bg-primary px-6 py-5 text-primary-foreground">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-center gap-3">
-              <AgoreMark className="size-8" />
+              <AgoreIcon className="size-9 shrink-0 shadow-xs" />
               <div>
-                <p className="text-sm font-semibold tracking-[0.013em]">{productName}</p>
-                <p className="text-xs opacity-80">{tagline}</p>
+                <p className="inline-flex items-center gap-2">
+                  <span className="text-base leading-none font-semibold tracking-[-0.045em] -translate-y-[0.5px]">
+                    agore
+                  </span>
+                  {productName && productName.toLowerCase().startsWith('agore-') ? (
+                    <>
+                      <span aria-hidden className="h-3 w-px bg-current opacity-30" />
+                      <span className="text-[11px] leading-none font-bold tracking-[0.2em] uppercase translate-y-[0.5px]">
+                        {productName.slice('agore-'.length)}
+                      </span>
+                    </>
+                  ) : null}
+                </p>
+                <p className="mt-1 text-xs opacity-85">{tagline}</p>
               </div>
             </div>
             <p className="text-xs opacity-80">{note ?? 'Built with the shared Agore UI registry.'}</p>

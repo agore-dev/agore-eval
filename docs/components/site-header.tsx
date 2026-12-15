@@ -2,10 +2,10 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Languages } from 'lucide-react';
-import { LanguageSelect } from 'fumadocs-ui/layouts/shared/slots/language-select';
-import { ThemeSwitch } from 'fumadocs-ui/layouts/shared/slots/theme-switch';
 import { AgoreHeader } from '@/components/agore-header';
+import { AgoreLanguageSwitcher } from '@/components/agore-language-switcher';
+import { AgoreThemeToggle } from '@/components/agore-theme-toggle';
+import { i18n } from '@/lib/i18n';
 import { gitConfig } from '@/lib/shared';
 
 function GithubIcon(props: React.ComponentProps<'svg'>) {
@@ -16,29 +16,48 @@ function GithubIcon(props: React.ComponentProps<'svg'>) {
   );
 }
 
+const localeLabels: Record<string, string> = { en: 'EN', zh: '中文' };
+
 /**
  * Site binding for the shared, props-driven `agore-header` (registry v2).
  *
  * The registry component owns layout, scroll styling and the mobile panel.
  * Everything site-specific lives here: the wordmark, the docs nav, the
- * GitHub link and the language/theme controls from Fumadocs.
+ * GitHub link and the shared language/theme controls from the registry.
  */
 export function SiteHeader({ lang }: { lang: string }) {
   const pathname = usePathname() ?? '';
   const zh = lang === 'zh';
 
+  const quickstartHref = `/${lang}/docs/quickstart`;
+  const docsHref = `/${lang}/docs`;
+  const cliHref = `/${lang}/docs/reference/cli`;
+
+  const isQuickstart = pathname === quickstartHref;
+  const isCli = pathname === cliHref;
+  const isDocs =
+    (pathname === docsHref || pathname.startsWith(`${docsHref}/`)) &&
+    !isQuickstart &&
+    !isCli;
+
   const navItems = [
-    { label: zh ? '用户文档' : 'User docs', href: `/${lang}/docs/user` },
-    { label: zh ? '贡献者文档' : 'Contributor docs', href: `/${lang}/docs/contributor` },
-  ].map((item) => ({
-    ...item,
-    active: pathname === item.href || pathname.startsWith(`${item.href}/`),
+    { label: zh ? '快速开始' : 'Quickstart', href: quickstartHref, active: isQuickstart },
+    { label: zh ? '文档' : 'Docs', href: docsHref, active: isDocs },
+    { label: zh ? 'CLI 参考' : 'CLI reference', href: cliHref, active: isCli },
+  ];
+
+  const languageItems = i18n.languages.map((l) => ({
+    value: l,
+    label: localeLabels[l] ?? l,
+    href: `/${l}${pathname.slice(lang.length + 1)}`,
+    active: l === lang,
   }));
 
   return (
     <AgoreHeader
       homeHref={`/${lang}`}
-      brandName="agore-eval"
+      brandProduct="EVAL"
+      brandProductClassName="text-brand-periwinkle"
       navLabel={zh ? '主导航' : 'Main'}
       menuLabel={zh ? '打开菜单' : 'Open menu'}
       navItems={navItems}
@@ -53,13 +72,17 @@ export function SiteHeader({ lang }: { lang: string }) {
           >
             <GithubIcon className="size-4" />
           </Link>
-          <LanguageSelect
-            aria-label={zh ? '切换语言' : 'Switch language'}
-            className="inline-flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-          >
-            <Languages className="size-4" />
-          </LanguageSelect>
-          <ThemeSwitch />
+          <AgoreLanguageSwitcher
+            ariaLabel={zh ? '切换语言' : 'Switch language'}
+            items={languageItems}
+          />
+          <AgoreThemeToggle
+            labels={
+              zh
+                ? { toggle: '切换主题', light: '浅色', dark: '深色', system: '跟随系统' }
+                : { toggle: 'Toggle theme', light: 'Light', dark: 'Dark', system: 'System' }
+            }
+          />
         </>
       }
     />

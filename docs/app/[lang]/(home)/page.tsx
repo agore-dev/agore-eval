@@ -28,7 +28,7 @@ export async function generateMetadata(props: {
   return {
     title:
       lang === 'zh'
-        ? 'agore-eval — 无侵入 Agent 评测框架'
+        ? 'agore-eval：无侵入 Agent 评测框架'
         : 'agore-eval — non-intrusive agent evaluation',
     description:
       lang === 'zh'
@@ -116,8 +116,8 @@ export default async function HomePage({ params }: PageProps<'/[lang]'>) {
                 shimmerColor="#e0e2ff"
                 onClick={undefined}
               >
-                <Link href={href('/docs/user/tutorials')} className="flex items-center gap-2">
-                  {isZh ? '从教程开始' : 'Start the tutorial'}
+                <Link href={href('/docs/quickstart')} className="flex items-center gap-2">
+                  {isZh ? '快速开始' : 'Quickstart'}
                   <ArrowRight className="size-4" />
                 </Link>
               </ShimmerButton>
@@ -125,20 +125,20 @@ export default async function HomePage({ params }: PageProps<'/[lang]'>) {
                 href={href('/docs')}
                 className="inline-flex h-11 items-center rounded-lg border border-white/15 bg-white/[0.03] px-6 text-sm font-medium text-white transition-colors hover:bg-white/[0.08]"
               >
-                {isZh ? '阅读文档' : 'Read the docs'}
+                {isZh ? '查看文档' : 'Read the docs'}
               </Link>
             </div>
 
             <figure className="mt-14 w-full max-w-2xl">
               {/* Live terminal: eval loop, real TUI output shape from the demo run */}
               <LiveTerminal
-                command="agore-eval eval eval.yaml"
-                title="first-eval — zsh"
+                command="agore-eval eval eval.yaml --limit 3"
+                title="tiny-mmlu — zsh"
                 accent="#8a8ff0"
                 accentInk="#5146b8"
                 accentBright="#b9bcff"
                 rows={[
-                  { label: 'eval tiny-mmlu', state: '100 cases' },
+                  { label: 'benchmark', state: 'tiny-mmlu (limit 3)' },
                   { label: 'status', state: '✓ completed in 2s' },
                   { label: 'results', state: '✓ 3 · ✗ 0' },
                   { label: 'progress', state: '3/3' },
@@ -214,7 +214,7 @@ export default async function HomePage({ params }: PageProps<'/[lang]'>) {
                 icon: Scale,
                 title: isZh ? '比较无从下手' : 'Comparison is unwieldy',
                 body: isZh
-                  ? '多组受测组合的对照依赖手工整理，结论容易失真。'
+                  ? '多组被测组合全靠手工拼表，条件一多结论就容易失真。'
                   : 'Comparing many subject combinations depends on manual bookkeeping that breaks easily.',
               },
             ].map((item) => (
@@ -237,18 +237,18 @@ export default async function HomePage({ params }: PageProps<'/[lang]'>) {
             </h2>
             <p className="mt-3 text-muted-foreground">
               {isZh
-                ? 'Benchmark 声明评测内容与判分规则，Evaluation 声明受测对象与要比较的组合。二者职责分离：换一批受测对象，评测基准无需任何修改。'
+                ? 'Benchmark 声明题目与判分规则，Evaluation 声明被测对象与对比矩阵。换一批模型或 Agent，题目和判分一行不用改。'
                 : 'A Benchmark declares what to ask and how to grade. An Evaluation declares the subjects and the combinations to compare. Change the subjects, and the benchmark stays unchanged.'}
             </p>
           </div>
           <FlowAnimation lang={isZh ? 'zh' : 'en'} />
           <div className="mt-10 flex flex-wrap justify-center gap-3">
             {[
-              { label: isZh ? '编写 Benchmark' : 'Write a benchmark', href: '/docs/user/how-to-guides/benchmarks' },
-              { label: isZh ? '评测 Agent' : 'Evaluate agents', href: '/docs/user/how-to-guides/evaluate/evaluate-agent' },
-              { label: isZh ? '评测 Model' : 'Evaluate models', href: '/docs/user/how-to-guides/evaluate/evaluate-model' },
-              { label: isZh ? '使用 Skill' : 'Use skills', href: '/docs/user/how-to-guides/evaluate/use-skills' },
-              { label: isZh ? '使用 MCP' : 'Use MCP', href: '/docs/user/how-to-guides/evaluate/use-mcp' },
+              { label: isZh ? '编写 Benchmark' : 'Write a benchmark', href: '/docs/guides/authoring-benchmarks' },
+              { label: isZh ? '评测 Agent 与模型' : 'Evaluate agents & models', href: '/docs/guides/evaluate-agents-models' },
+              { label: isZh ? '评测 Skill 与 MCP' : 'Evaluate skills & MCP', href: '/docs/guides/evaluate-skills-mcp' },
+              { label: isZh ? '评分器与指标' : 'Scorers & metrics', href: '/docs/guides/scorers-and-metrics' },
+              { label: isZh ? '接入 CI 门禁' : 'CI PR gates', href: '/docs/guides/ci-integration' },
             ].map((chip) => (
               <Link
                 key={chip.href}
@@ -341,19 +341,19 @@ export default async function HomePage({ params }: PageProps<'/[lang]'>) {
           </h2>
           <p className="mt-3 max-w-xl text-muted-foreground">
             {isZh
-              ? '从一个最小 Evaluation 开始，约一分钟即可获得第一份完整报告，再接入自己的 Agent、Model、Skill 或 MCP。'
+              ? '一分钟跑通零密钥示例，拿到第一份完整报告，再接上你自己的 Agent、Model、Skill 或 MCP。'
               : 'Start with a minimal Evaluation and get a complete report in about a minute — then plug in your own agent, model, skill, or MCP.'}
           </p>
           <div className="mt-8 flex flex-wrap justify-center gap-3">
-            <Button size="lg" render={<Link href={href('/docs/user/tutorials')} />} nativeButton={false}>
-              {isZh ? '开始教程' : 'Start tutorial'}
+            <Button size="lg" render={<Link href={href('/docs/quickstart')} />} nativeButton={false}>
+              {isZh ? '快速开始' : 'Quickstart'}
             </Button>
-            <Button variant="outline" size="lg" render={<Link href={href('/docs/user/reference/cli')} />} nativeButton={false}>
+            <Button variant="outline" size="lg" render={<Link href={href('/docs/reference/cli')} />} nativeButton={false}>
               {isZh ? 'CLI 参考' : 'CLI reference'}
             </Button>
           </div>
           <p className={cn('mt-6 text-xs text-muted-foreground')}>
-            {isZh ? 'MIT · 单二进制 · 可自托管' : 'MIT · single binary · self-hosted'}
+            {isZh ? 'Apache-2.0 · 单二进制 · 可自托管' : 'Apache-2.0 · single binary · self-hosted'}
           </p>
         </div>
       </section>
@@ -367,16 +367,15 @@ export default async function HomePage({ params }: PageProps<'/[lang]'>) {
             ? '无侵入、黑盒的 Agent 评测框架'
             : 'Non-intrusive, black-box agent evaluation'
         }
-        note="MIT"
+        note="Apache-2.0"
         columns={[
           {
             title: isZh ? '文档' : 'Docs',
             links: [
-              { label: isZh ? '用户文档' : 'User docs', href: href('/docs/user') },
-              {
-                label: isZh ? '贡献者文档' : 'Contributor docs',
-                href: href('/docs/contributor'),
-              },
+              { label: isZh ? '快速开始' : 'Quickstart', href: href('/docs/quickstart') },
+              { label: isZh ? '文档概览' : 'Docs overview', href: href('/docs') },
+              { label: isZh ? 'CLI 参考' : 'CLI reference', href: href('/docs/reference/cli') },
+              { label: isZh ? '参与贡献' : 'Contributing', href: href('/docs/contributing/dev-setup') },
             ],
           },
           {

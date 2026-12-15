@@ -1,0 +1,214 @@
+---
+title: Drivers & scorers
+description: Reference for builtin and cli agent drivers, direct model protocols, all 7 built-in scorers plus command JSON schema, 8 metrics, and TUI shortcuts.
+icon: CheckCheck
+---
+
+## Built-in drivers
+
+Drivers execute the subject derived from your Evaluation's axes: `builtin` or `cli` when an Agent axis is present, or a direct model protocol when only a Model axis is set.
+
+| Driver | Execution | Model source | Observation |
+|---|---|---|---|
+| `builtin` | Built-in agent loop | Model axis | Loop writes session events directly |
+| `cli` | External CLI subprocess | Local LLM Proxy | Proxy records requests, responses, tool calls, and usage |
+| Direct Model | Upstream HTTP protocol | Model axis | No proxy; records direct response and usage |
+
+### `builtin` agent
+
+- Runs the framework's tool loop; default tools are `read_file`, `write_file`, and `list_dir` (`shell` must be added explicitly).
+- `tools: [none]` disables all tools (cannot be mixed with other tool names), ideal for pure reasoning tasks.
+- All file tools are confined to the temporary workspace; `max_steps` caps LLM turns.
+- Skills expose via built-in Skill tools; MCP tools register via MCP Gateway.
+- Sampling prefers Model `params.temperature` / `params.max_tokens`, falling back to `driver.temperature` / `limits.output`.
+
+### `cli` agent & LLM Proxy
+
+- Spawns the external command inside the case's isolated workspace; re-renders `driver.command` and `driver.env` on every turn (`setup` runs once before turn 1).
+- Stdout/stderr go into the session log; non-zero exit codes mark the result `error`.
+- Model requests route through the local LLM Proxy, which extracts `tool_calls`, `tool_use`, `functionCall`, and Skill activations while enforcing `max_steps` and `max_usd` live (returning HTTP 429 and cancelling the case on breach).
+- Works offline with `protocol: mock` as well—the Proxy serves scripted responses.
+
+Proxy-injected environment variables:
+
+| Variable | Value |
+|---|---|
+| `OPENAI_BASE_URL` | Local Proxy OpenAI-compatible URL |
+| `ANTHROPIC_BASE_URL` | Local Proxy Anthropic-compatible URL |
+| `GOOGLE_GEMINI_BASE_URL` | Local Proxy Google-compatible URL |
+| `GEMINI_NEXT_GEN_API_BASE_URL` | Alias of the above for SDK compatibility |
+| `AGORE_EVAL_MODEL_BASE_URL` | Local Proxy root URL |
+
+When upstream keys are empty, the Proxy injects placeholder values for `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GOOGLE_API_KEY`, and `GEMINI_API_KEY` so client SDKs start cleanly; real keys are attached only when forwarding upstream.
+
+### Direct Model protocols
+
+Model-only runs call upstream APIs directly under `--concurrency` and timeouts; non-2xx responses mark only that result `error` (`result.error`) without aborting the run.
+
+| Protocol | Endpoint | Auth header | Response & usage | Notes |
+|---|---|---|---|---|
+| `openai` | `POST {base}/chat/completions` (normalizes `/v1`) | `Authorization: Bearer <key>` | `choices[0].message.content`, `usage.prompt_tokens` / `completion_tokens` | Output cap prefers `params.max_tokens`, falls back to `limits.output` |
+| `anthropic` | `POST /v1/messages` | `x-api-key` + `anthropic-version: 2023-06-01` | Messages text & usage | `system` from `case.expected.system` / `system_prompt`; output cap defaults to `4096` |
+| `google` | `POST /v1beta/models/{model}:generateContent` | `x-goog-api-key` | `candidates[0].content.parts[].text`, `usageMetadata` | Supports `case.expected.system` / `system_prompt` |
+
+Costs are computed from `cost.input` / `cost.output` and stored in `usage.cost_usd`.
+
+---
+
+## Built-in scorers
+
+Seven built-in scorers plus three permanent aliases for `file`:
+
+| `ref` | `dimension` | Target | Behavior |
+|---|---|---|---|
+| `exact` | `correctness` | Answer text | Exact equality after trimming whitespace |
+| `contains` | `correctness` | Answer text | Substring match |
+| `regex` | `correctness` | Answer text | Go regex match |
+| `file` | `correctness` | Workspace file | File existence and content assertions |
+| `trajectory` | `trajectory` | Tool call trace | Order, argument, and forbidden-tool checks |
+| `llm_judge` | `quality` | Answer & trace | Rubric-based scoring (`0`–`1`) by judge model(s) |
+| `command` | `correctness` | External program | Custom grader via JSON stdin/stdout |
+
+**`file` aliases**: `file_exists` (`path` only), `file_contains` (`text` → `contains`), `file_equals` (`text` → `equals`).
+
+`exact`, `contains`, and `regex` read extracted `answer` first and fall back to `final`. Assign unique `id` values (defaulting to `ref`) whenever reusing the same `ref` in one Benchmark.
+
+### `exact` / `contains` / `regex`
+
+| `ref` | Arg | Required / Default | Behavior |
+|---|---|---|---|
+| `exact` | `value` | Optional; falls back to `case.expected.output` | Case- and inner-whitespace-sensitive after trim |
+| `contains` | `text` | Optional; falls back to `case.expected.contains` | Case-sensitive; fails if both omitted |
+| `regex` | `pattern` | Required (Go regex) | Invalid regex returns `error`; add `^...$` for full-string anchoring |
+
+### `file`
+
+| Arg | Type | Required | Behavior |
+|---|---|---|---|
+| `path` | string | Yes | Relative to workspace (absolute paths used verbatim); missing or directory fails |
+| `contains` | string | No | Substring required in file contents |
+| `equals` | string | No | Exact match after trimming whitespace |
+| `regex` | Go regex | No | Regex match on file contents; compile error returns `error` |
+
+Specifying only `path` checks existence; multiple conditions are ANDed.
+
+### `trajectory`
+
+Expected calls live on the case or per-turn `trajectory`; the scorer configures matching:
+
+| Arg | Type / Values | Default | Behavior |
+|---|---|---|---|
+| `match` | `exact`, `in_order`, `any_order` | Required | `exact`: identical sequence; `in_order`: ordered subsequence; `any_order`: all present in any order |
+| `ignore_args` | bool | `false` | Compare tool names only |
+| `threshold` | number (`0`–`1`) | `1` | Required match ratio to pass |
+| `forbidden` | string list | Empty | Any matching tool call forces score `0` |
+
+Additional rules:
+
+- Bare names (`query`) match both `query` and any `mcp:<server>/query`; qualified names (`mcp:sqlite/query`) match only that server.
+- Arguments use subset matching and support `$contains:text` and `$regex:pattern`.
+- Multi-turn cases score per turn and aggregate by `threshold`; turns without `trajectory` are skipped, and a case with no expected trajectory returns `skipped`.
+
+### `llm_judge`
+
+| Arg | Type | Default | Behavior |
+|---|---|---|---|
+| `rubric` | string | Required | Inline rubric text or readable file path |
+| `samples` | int | `1` | Number of judge samples averaged |
+| `model` | string | No | Single judge (`provider/model`) |
+| `models` | string list | No | Multiple judges averaged |
+
+Falls back to `AGORE_EVAL_JUDGE_BASE_URL`, `AGORE_EVAL_JUDGE_MODEL`, and `AGORE_EVAL_JUDGE_API_KEY` (or `OPENAI_API_KEY`). Returns `skipped` if no key is configured; judge costs add to `cost_usd`.
+
+### `command` (external grader protocol)
+
+| Constraint | Rule |
+|---|---|
+| `command` arg | Non-empty argv list executed **without a shell** |
+| Working dir & path | Runs in the Benchmark directory; `command[0]` resolves relative to it only if it contains `/` or `\`, else via `PATH` |
+| Timeout & env | Fixed 60s timeout; inherits only `PATH`, `HOME`, `TMPDIR`, `LANG`, `LC_ALL` (**never model API keys**) |
+
+Stdin receives `agore-eval.grader/v1` JSON:
+
+```json
+{
+  "schema": "agore-eval.grader/v1",
+  "case": {"id": "apex-3", "expected": {"answer": "\\frac{1980}{169}"}},
+  "final": "So the answer is \\boxed{\\frac{1980}{169}}.",
+  "answer": "\\frac{1980}{169}",
+  "workspace": "/tmp/agore-eval/case-3",
+  "trajectory": [],
+  "usage": {"input_tokens": 100, "output_tokens": 20, "cost_usd": 0.0001}
+}
+```
+
+Stdout may return JSON (or omit JSON to grade by exit code):
+
+```json
+{
+  "value": 1,
+  "label": "pass",
+  "status": "scored",
+  "dimension": "correctness",
+  "rationale": "sympy equality"
+}
+```
+
+- Exit `0` with empty stdout or stdout not starting with `{`: `pass`.
+- Non-zero exit: `fail` (first 500 chars of stderr/stdout saved as `rationale`).
+- Spawn failure, timeout, invalid JSON, or missing/out-of-range `value`: scorer `error`.
+- No `image`, `runtime`, or `env` fields—wrap container commands directly inside `command`.
+
+### Scorer status rules
+
+Each scorer starts at `Status: scored`: pass yields `Value: 1, Label: pass`; fail yields `Value: 0, Label: fail`; Go errors yield `Status: error, Label: error` with message in `rationale`; missing judge keys or empty expected trajectories yield `skipped`.
+
+---
+
+## Metrics
+
+Default `metrics` when omitted: `pass_rate`, `mean_score`, `cost_usd`, `latency_ms`.
+
+### Eight metrics & formulas
+
+| Metric | Meaning | Formula |
+|---|---|---|
+| `pass_rate` | Pass rate | `passed / (results - skipped)` |
+| `pass@k` | At least one pass in `k` trials | Mean over scored cases of `1` if any trial passed, else `0` |
+| `pass^k` | Probability all `k` independent trials pass | Mean over scored cases of `(passed / scored)^k` |
+| `mean_score` | Average score | Arithmetic mean of all non-`skipped` scorer values |
+| `cost_usd` | Total cost | Sum of `usage.cost_usd` across all results |
+| `latency_ms` | Mean latency | Sum of `usage.latency_ms` divided by `results` |
+| `error_rate` | Error rate | `errors / results` |
+| `scorer.<id>` | Per-scorer mean | Arithmetic mean of non-`skipped` values for that scorer (weighted by result count across cells) |
+
+- `results` includes `passed`, `failed`, `error`, and `skipped`. `pass_rate` excludes `skipped` from its denominator; `error_rate` and `latency_ms` include all results.
+- `pass@k` and `pass^k` diverge only when `trials > 1` (`k` = max observed trial index) and use direct empirical definitions rather than unbiased combinatorial estimators.
+
+### Display & export conventions
+
+| Metric | Terminal / MD / HTML format | Example |
+|---|---|---|
+| `mean_score`, `scorer.<id>` | `0.0`–`100.0`, one decimal, no `%` | `82.5`, `91.0` |
+| `pass_rate`, `pass@k`, `pass^k`, `error_rate` | Percentage, one decimal | `93.0%` |
+| `cost_usd` | USD, four decimals | `$0.0324` |
+| `latency_ms` | Integer milliseconds | `820 ms` |
+
+- `report --format json` stores raw `[0, 1]` scores (`total` and `cells[].totals` hold built-in metrics; per-scorer stats live under `cells[].scorers`).
+- `ci gate` and PR comments accept both `[0, 1]` and 100-point thresholds for `mean_score` and `scorer.<id>`.
+- JUnit generates one `testsuite` per Cell, mapping results to `<failure>`, `<error>`, and `<skipped>`.
+
+### Result status precedence
+
+1. Driver error or any scorer error → `error`
+2. All scorers `skipped` or `pending` → `skipped`
+3. Any scored scorer `fail` → `failed`
+4. Otherwise → `passed`
+
+---
+
+## Interactive TUI keymap
+
+Use these shortcuts inside `agore-eval eval` and `agore-eval report <run>` in a TTY:
+
+<TuiKeymap scope="all" />

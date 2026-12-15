@@ -67,12 +67,13 @@ The header, footer and brand mark come from the Agore shadcn registry; the
 tokens come from its published CSS artifact. The registry copies source into
 this repository, so the lock and CI are the only version control.
 
-| Item           | v2 URL                                     | Local file                     |
-| -------------- | ------------------------------------------ | ------------------------------ |
-| `agore-header` | `https://agore.dev/r/v2/agore-header.json` | `components/agore-header.tsx`  |
-| `agore-footer` | `https://agore.dev/r/v2/agore-footer.json` | `components/agore-footer.tsx`  |
-| `agore-mark`   | `https://agore.dev/r/v2/agore-mark.json`   | `components/ui/agore-mark.tsx` |
-| tokens         | `https://agore.dev/tokens/v2.css`          | `brand/agore-tokens-v2.css`    |
+| Item                     | v2 URL                                             | Local file                        |
+| ------------------------ | -------------------------------------------------- | --------------------------------- |
+| `agore-header`           | `https://agore.dev/r/v2/agore-header.json`         | `components/agore-header.tsx`     |
+| `agore-footer`           | `https://agore.dev/r/v2/agore-footer.json`         | `components/agore-footer.tsx`     |
+| `agore-mark`             | `https://agore.dev/r/v2/agore-mark.json`           | `components/ui/agore-mark.tsx`    |
+| `agore-diagram-renderer` | `https://agore.dev/r/v2/agore-diagram-renderer.json` | `scripts/lib/diagram-renderer.mjs` |
+| tokens                   | `https://agore.dev/tokens/v2.css`                  | `brand/agore-tokens-v2.css`       |
 
 `components/site-header.tsx` binds the props-driven header to this site: nav
 items, the GitHub link, and the Fumadocs language and theme controls.

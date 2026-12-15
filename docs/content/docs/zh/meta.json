@@ -1,4 +1,13 @@
 {
-  "title": "Agore Eval",
-  "pages": ["index", "user", "contributor"]
+  "pages": [
+    "---入门---",
+    "index",
+    "quickstart",
+    "concepts",
+    "---使用指南---",
+    "...guides",
+    "---参考---",
+    "...reference",
+    "contributing"
+  ]
 }

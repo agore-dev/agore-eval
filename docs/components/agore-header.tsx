@@ -3,7 +3,7 @@
 import * as React from 'react';
 import Link from 'next/link';
 import { ArrowUpRight, Menu, X } from 'lucide-react';
-import { AgoreMark } from '@/components/ui/agore-mark';
+import { AgoreIcon } from '@/components/ui/agore-mark';
 
 export interface AgoreHeaderNavItem {
   label: string;
@@ -22,6 +22,10 @@ export interface AgoreHeaderProps {
   homeHref?: string;
   /** Wordmark text. Defaults to the ecosystem name. */
   brandName?: string;
+  /** Product name rendered after the wordmark, e.g. `SKILL`. */
+  brandProduct?: string;
+  /** Class for the product label, typically the project accent colour. */
+  brandProductClassName?: string;
   /** Accessible label for the home link. */
   brandLabel?: string;
   /** Accessible label for the primary navigation. */
@@ -50,6 +54,8 @@ export interface AgoreHeaderProps {
 export function AgoreHeader({
   homeHref = '/',
   brandName = 'agore',
+  brandProduct,
+  brandProductClassName,
   brandLabel = 'Agore home',
   navLabel = 'Main',
   navItems = [],
@@ -86,9 +92,24 @@ export function AgoreHeader({
 
   const brand = (
     <span className="inline-flex items-center gap-2.5">
-      <AgoreMark className="size-7" />
-      <span className="text-[1.42rem] leading-none font-semibold tracking-[-0.055em]">
-        {brandName}
+      <AgoreIcon className="size-7" />
+      <span className="inline-flex items-center gap-2.5">
+        <span className="text-[1.25rem] leading-none font-semibold tracking-[-0.045em] -translate-y-[0.5px]">
+          {brandName}
+        </span>
+        {brandProduct ? (
+          <>
+            <span aria-hidden className="h-3.5 w-px bg-foreground/20" />
+            <span
+              className={[
+                'text-[0.72rem] leading-none font-bold tracking-[0.2em] translate-y-[0.5px]',
+                brandProductClassName ?? 'text-muted-foreground',
+              ].join(' ')}
+            >
+              {brandProduct}
+            </span>
+          </>
+        ) : null}
       </span>
     </span>
   );

@@ -1,0 +1,211 @@
+---
+title: 评测 Skill 与 MCP
+description: 把 Skill 目录安装进 Agent 工作区，或把 stdio / HTTP MCP Server 接入本地 Gateway，并用 none 对照量化真实增益。
+icon: Cable
+---
+
+Skill 给 Agent 提供指令与脚本能力包，MCP Server 给 Agent 挂接外部工具。这两个维度都需要配合 `agent` 维度使用（纯 Model 直连没有可挂载的运行环境），并且都支持在 `matrix` 里放一个 `none` 作为空白对照组。
+
+## 评测 Skill
+
+Skill 是一个包含 `SKILL.md` 的目录。评测时框架做两件事：把目录复制进每个用例的独立工作区，并通过环境变量把安装路径告诉 Agent。具体怎么读取和使用，由 Agent 自己决定。
+
+### 1. 在 `definitions.skills` 注册目录
+
+Skill 不需要额外写 YAML 包装，直接在 `eval.yaml` 指向目录路径：
+
+```yaml
+# eval.yaml 局部配置
+definitions:
+  skills:
+    pdf: ./skills/pdf
+```
+
+如果目录里有 `SKILL.md`，其 frontmatter 中的 `name` 必须和 `definitions.skills` 里的键名完全一致，否则 `inspect` 会直接报错指出不匹配的字段。
+
+### 2. 在 Agent 里声明安装位置
+
+在 `agent.yaml` 中指定相对安装目录和自定义环境变量名：
+
+```yaml
+# agent.yaml 局部配置
+skills:
+  install: .agore-eval/skills
+  env: SKILL_DIR
+```
+
+- `install` 必须是工作区内的相对路径，不允许逃逸出工作区。
+- 运行时框架会把 Skill 目录复制到 `<workspace>/<install>/<skill 名>`，写入 `skills.env` 指定的变量，并默认注入 `AGORE_EVAL_SKILL` 与 `AGORE_EVAL_SKILL_DIR`。
+- `cli` Agent 读取 `skills.env` 或 `AGORE_EVAL_SKILL_DIR` 定位能力包；`builtin` Agent 通过内置 Skill 工具读取同一路径。
+
+### 3. 在矩阵里用 `none` 做对照并验证
+
+把 `none` 和目标 Skill 一起放进 `matrix.skill`：
+
+```yaml
+# eval.yaml
+apiVersion: agore-eval/v2
+kind: Evaluation
+metadata:
+  name: skill-compare
+definitions:
+  agents:
+    solver: ./agent.yaml
+  models:
+    mini: models.dev:openai/gpt-4o-mini
+  skills:
+    pdf: ./skills/pdf
+  benchmarks:
+    pdf-tasks: ./benchmark.yaml
+base:
+  benchmark: pdf-tasks
+  agent: solver
+  model: mini
+matrix:
+  skill:
+    - none
+    - pdf
+```
+
+> [!NOTE]
+> 每个参与评测的 Agent 都必须声明 `skills.install`，且 `builtin` Agent 必须同时配 `model` 维度。
+
+想确认 Skill 确实被正确装进工作区，可以在 `benchmark.yaml` 里配一条 `file` 评分器检查安装产物：
+
+```yaml
+# benchmark.yaml 局部配置
+scorers:
+  - ref: file
+    args:
+      path: .agore-eval/skills/pdf/SKILL.md
+```
+
+运行 `agore-eval inspect eval.yaml && agore-eval eval eval.yaml && agore-eval report latest`：
+
+- `inspect` 通过说明目录存在且 `SKILL.md` frontmatter 合法。
+- 报告详情的 `Files` 视图会列出文件判定依据。框架只校验安装契约，Skill 本身的内容质量由你和题目效果来检验。
+
+## 评测 MCP Server
+
+接入 MCP Server 时，框架启动或连接你的 Server，经由本地 **MCP Gateway** 暴露统一 HTTP 端点，并自动录制每一次工具调用。
+
+```mermaid
+flowchart TD
+  M["MCP 维度"] --> G["MCP Gateway<br/>本地 HTTP 端点"]
+  G --> S["stdio Server<br/>网关拉起进程 · 跨轮次保活"]
+  G --> H["HTTP Server<br/>网关反向代理"]
+  S --> B["builtin Agent<br/>工具注册进循环"]
+  S --> C["cli Agent<br/>生成 .mcp.json 并注入路径"]
+  H --> B
+  H --> C
+```
+
+不管是 `builtin` 还是 `cli` Agent，所有 MCP 工具调用都会统一记作 `mcp:<server>/<tool>`。
+
+### 1. 编写 MCP 定义
+
+stdio Server 用 `command` 声明启动命令，远端 HTTP Server 用 `url` 和 `headers`（两者二选一）：
+
+```yaml
+# mcp-memory.yaml（stdio 示例）
+apiVersion: agore-eval/v2
+kind: MCP
+metadata:
+  name: memory
+command:
+  - python3
+  - "{{ .Workspace }}/mcp_server.py"
+env:
+  LOG_LEVEL: info
+lifecycle: session
+```
+
+```yaml
+# mcp-remote.yaml（HTTP 示例）
+apiVersion: agore-eval/v2
+kind: MCP
+metadata:
+  name: remote
+url: https://mcp.example.com/mcp
+headers:
+  Authorization: "Bearer <token>"
+```
+
+- `lifecycle: session`（默认值）：为每条结果单独启动 Server 并在多轮之间保活，互不串状态。
+- `lifecycle: run`：整次运行共享同一个 Server 实例，适合无状态只读服务。
+
+完整字段见 [Agent 与 MCP 配置](/zh/docs/reference/agent-mcp-config)。
+
+### 2. 把 MCP 交给 Agent
+
+- **`builtin` Agent**：开箱即用。Gateway 完成 `initialize` 和 `tools/list` 后会自动把工具注册进 Agent 循环。
+- **`cli` Agent**：框架会在工作区自动生成指向本地 Gateway 的客户端配置（默认 `.mcp.json`），并始终注入 `AGORE_EVAL_MCP`、`AGORE_EVAL_MCP_URL` 和 `AGORE_EVAL_MCP_CONFIG`。如需自定义路径或变量名，在 `agent.yaml` 中覆盖：
+
+```yaml
+# agent.yaml 局部配置
+mcp:
+  config: .agent/mcp.json
+  env: AGENT_MCP_CONFIG
+```
+
+### 3. 在矩阵里对比 `none` 并校验工具轨迹
+
+```yaml
+# eval.yaml
+apiVersion: agore-eval/v2
+kind: Evaluation
+metadata:
+  name: mcp-compare
+definitions:
+  agents:
+    agore-eval: ./agent.yaml
+  models:
+    mock: ./model.yaml
+  mcps:
+    memory: ./mcp-memory.yaml
+  benchmarks:
+    memory: ./benchmark.yaml
+base:
+  benchmark: memory
+  agent: agore-eval
+  model: mock
+matrix:
+  mcp:
+    - none
+    - memory
+```
+
+在 `benchmark.yaml` 中用 `trajectory` 评分器核对工具调用顺序与参数：
+
+```yaml
+# benchmark.yaml 局部配置
+cases:
+  - id: remember-value
+    turns:
+      - input: "Store the value kept in memory."
+        trajectory:
+          - tool: mcp:memory/set_value
+            args:
+              value: kept
+      - input: "Read the value back."
+        trajectory:
+          - tool: mcp:memory/get_value
+scorers:
+  - ref: trajectory
+    args:
+      match: in_order
+```
+
+匹配规则很直观：
+
+- 期望写裸工具名 `query` 时，裸工具 `query` 和任意 Server 下的 `mcp:<server>/query` 都算匹配。
+- 期望写全称 `mcp:memory/query` 时，只匹配 `memory` Server 提供的工具。
+- `args` 按子集匹配；命中 `forbidden` 直接判 0 分。详细规则见 [内置驱动、评分器、指标与 TUI](/zh/docs/reference/drivers-and-scorers)。
+
+依次运行 `agore-eval inspect eval.yaml`、`agore-eval eval eval.yaml` 和 `agore-eval report latest`，就能在报告详情的 `Trajectory` 视图里逐条核对工具调用顺序和参数。
+
+## 下一步
+
+- 查看可运行的仓库示例：[Skill 示例](https://github.com/agore-dev/agore-eval/tree/main/examples/skill) 与 [MCP 示例](https://github.com/agore-dev/agore-eval/tree/main/examples/mcp)
+- 编写带工作区夹具与多轮对话的评测用例：[编写 Benchmark 与数据集](/zh/docs/guides/authoring-benchmarks)
+- 组合多种评分器与指标：[评分器、LLM 裁判与指标](/zh/docs/guides/scorers-and-metrics)

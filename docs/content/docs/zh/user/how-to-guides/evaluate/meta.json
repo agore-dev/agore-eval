@@ -1,9 +1,0 @@
-{
-  "title": "评测对象",
-  "pages": [
-    "evaluate-agent",
-    "evaluate-model",
-    "use-skills",
-    "use-mcp"
-  ]
-}

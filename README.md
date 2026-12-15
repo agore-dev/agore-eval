@@ -16,8 +16,8 @@ Black-box evaluation for Agents, Models, Skills, and MCP: run a reusable Benchma
 
 <!-- Re-record: ./dx demo (vhs script demo/demo.tape; dependencies in demo/README.md) -->
 
-Documentation site: [`docs/`](docs/) (Fumadocs, Chinese by default).
-Documentation is currently in Chinese. User guide: [`/zh/docs/user`](docs/content/docs/zh/user) · Contributor guide: [`/zh/docs/contributor`](docs/content/docs/zh/contributor)
+Documentation site: [eval.agore.dev](https://eval.agore.dev/en) (bilingual English / 中文, source in [`docs/`](docs/)).
+User guide: [English](https://eval.agore.dev/en/docs/user) · [中文](https://eval.agore.dev/zh/docs/user) · Contributor guide: [English](https://eval.agore.dev/en/docs/contributor) · [中文](https://eval.agore.dev/zh/docs/contributor)
 
 ## Core model
 
@@ -59,8 +59,8 @@ trials: 1
 ## Quick start
 
 ```bash
-# Install (requires Go 1.26.10+)
-go install github.com/agore-dev/agore-eval/cmd/agore-eval@latest
+# Install
+brew install agore-dev/tap/agore-eval
 
 # Scaffold a runnable starter Evaluation and complete inspect → run → report
 agore-eval init

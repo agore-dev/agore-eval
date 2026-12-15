@@ -1,17 +1,49 @@
 ---
-title: English documentation
-description: Entry point for the English documentation and the complete Chinese guide.
+title: Overview
+description: Non-intrusive, black-box evaluation CLI for agents, models, skills, and MCP servers with reproducible matrix reports.
+icon: House
 ---
 
-The English documentation is being translated. The complete guide is available in Chinese at [/zh/docs/user](/zh/docs/user) for users and [/zh/docs/contributor](/zh/docs/contributor) for contributors. Both cover the full workflow from installation to report distribution.
+import { BookOpen, Code, Compass, Play, Terminal } from 'lucide-react';
 
-![agore-eval terminal demo: from writing an evaluation to generating a report](/demo.gif)
+`agore-eval` is a single-binary, black-box CLI for evaluating agents, models, skills, and MCP servers. With zero code changes and no SDK instrumentation, it runs your subject matrix over reusable Benchmarks and produces reproducible, side-by-side reports.
+
+<ImageZoom
+  src="/docs/diagrams/workflow.svg"
+  width={848}
+  height={278}
+  alt="Two-config evaluation workflow combining a Benchmark and Evaluation into a report"
+  caption="Two configs, one matrix run, one verifiable report"
+/>
+
+## How to test vs. what to test
+
+`agore-eval` separates tasks from subjects so swapping models or agents never forces you to duplicate or touch your benchmark:
+
+- **Benchmark (how to test)**: declares cases or datasets, answer extraction, scorers, and metrics.
+- **Evaluation (what to test)**: declares subject definitions, pins baseline axes under `base`, and expands compared variables under `matrix`.
+
+Four composable axes cover the full stack:
+
+- `agent` and `model` determine the execution path—pair them for agent runs, or set only `model` to call upstream model protocols directly.
+- `skill` and `mcp` attach Skill directories and MCP tool servers to an agent; include `none` in `matrix` for clean A/B baselines.
 
 ## Start here
 
-- [User guide](/zh/docs/user): install the binary, write a benchmark, and run an evaluation.
-- [Tutorials](/zh/docs/user/tutorials): a zero-key starter run and a real 100-question evaluation.
-- [How-to guides](/zh/docs/user/how-to-guides): evaluate agents, models, skills, and MCP servers.
-- [Reference](/zh/docs/user/reference): commands, configuration fields, scorers, and metrics.
-- [Explanation](/zh/docs/user/explanation): design decisions and the black-box boundary.
-- [Contributor guide](/zh/docs/contributor): build, extend, test, and release the framework.
+<Cards>
+  <Card title="Quickstart" href="/en/docs/quickstart" icon={<Play />}>
+    Install the binary, run the zero-key starter in a minute, then run a 3-case smoke check and full tinyMMLU eval.
+  </Card>
+  <Card title="Core concepts & boundaries" href="/en/docs/concepts" icon={<Compass />}>
+    Learn the Benchmark/Evaluation split, dual loopback gateways, black-box boundaries, and demo conventions.
+  </Card>
+  <Card title="Guides" href="/en/docs/guides/evaluate-agents-models" icon={<BookOpen />}>
+    Connect built-in or CLI agents, evaluate Skills and MCP servers, author datasets, configure scorers, and gate PRs.
+  </Card>
+  <Card title="CLI & config reference" href="/en/docs/reference/cli" icon={<Terminal />}>
+    Look up every command, exit code, YAML schema, 7 built-in scorers, 8 metrics, and TUI shortcuts.
+  </Card>
+  <Card title="Contributing" href="/en/docs/contributing/dev-setup" icon={<Code />}>
+    Build and test from source, inspect run/session formats, add new drivers or scorers, and ship releases.
+  </Card>
+</Cards>

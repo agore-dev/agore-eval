@@ -107,9 +107,9 @@ function basename(path) {
 /**
  * Map one published file to its consumer path.
  *
- * v2 items carry an explicit `target`. v1 items do not, so fall back to the
- * existing lock entry (same index, then basename) and finally the shadcn
- * type-to-directory convention.
+ * Consumer variant: v2 items carry an explicit `target`, which wins over the
+ * lock entry. The hub self-lock variant (agore.dev) resolves the lock path
+ * first; keep the two variants in sync otherwise.
  */
 export function targetFor(itemFile, itemType, lockEntry, index) {
   if (itemFile.target) return itemFile.target;
