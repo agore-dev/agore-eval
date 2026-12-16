@@ -17,10 +17,14 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
-          lfs: true
           persist-credentials: false
-      - uses: jdx/mise-action@c37c93293d6b742fc901e1406b8f764f6fb19dac # v2.4.4
-      - run: ./dx release-check
+      - name: Verify tag is on release branch
+        # Full validation already ran on the PR into `release`; publishing a
+        # tag only proves the commit came through that branch.
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin release
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/release
 
   goreleaser:
     needs: check

@@ -20,7 +20,10 @@ curl https://mise.run | sh   # 安装 mise
 1. 从 `main` 拉出特性分支。
 2. 开发并保持提交小步、聚焦。
 3. 提交前运行 `./dx check`；涉及文档站改动时运行 `./dx docs-build`。
-4. 发起 Pull Request，通过 CI（vet / race test / build）后等待评审。
+4. 发起 Pull Request 到 `main`：CI 只跑快速门禁（vet + 非 race 单测 + build；docs 改动跑 typecheck）。通过后合并。
+5. 发版前把 `main` 批量合入 `release` 分支（通过 PR）：该 PR 跑完整 release gate（race test、examples、first-run quickstart、docs build 与站点校验）；通过后打 tag，发布 workflow 校验 tag 位于 `release` 后构建发布。
+
+> 重型检查不再在每次 `main` 提交或 Dependabot PR 上运行，统一由 `release` 分支 gate 与每周计划任务承担。
 
 ## 提交规范
 

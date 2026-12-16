@@ -1,0 +1,125 @@
+name: release-gate
+
+# Full validation only for release candidates: open the PR into `release`
+# once a batch of main changes is ready to ship (or dispatch manually).
+
+on:
+  pull_request:
+    branches: [release]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-gate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          lfs: true
+          persist-credentials: false
+      - uses: jdx/mise-action@c37c93293d6b742fc901e1406b8f764f6fb19dac # v2.4.4
+        with:
+          cache: true
+      - name: Cache Go build and module cache
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: ${{ runner.os }}-go-${{ hashFiles('go.sum') }}-${{ github.sha }}-${{ github.job }}
+          restore-keys: |
+            ${{ runner.os }}-go-${{ hashFiles('go.sum') }}-
+      - run: ./dx vet
+      - run: ./dx test -race ./...
+      - run: ./dx build
+
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@c37c93293d6b742fc901e1406b8f764f6fb19dac # v2.4.4
+        with:
+          cache: true
+      - name: Cache Go build and module cache
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: ${{ runner.os }}-go-${{ hashFiles('go.sum') }}-${{ github.sha }}-${{ github.job }}
+          restore-keys: |
+            ${{ runner.os }}-go-${{ hashFiles('go.sum') }}-
+      - run: ./dx build
+      - name: Validate example definitions
+        run: |
+          set -euo pipefail
+          for f in examples/*/eval.yaml; do ./dx inspect "$f"; done
+      - name: Verify example locks
+        run: |
+          ./dx eval benchmark sync --offline ./examples/tiny-mmlu
+          ./dx eval benchmark sync --offline ./examples/matharena-apex
+      - name: Verify skills lock
+        run: npx -y skills list >/dev/null
+      - name: Run the quickstart (init → inspect → eval → report) in a clean directory
+        run: |
+          set -euo pipefail
+          tmp=$(mktemp -d)
+          cd "$tmp"
+          "$GITHUB_WORKSPACE/bin/agore-eval" init
+          test -f eval.yaml
+          "$GITHUB_WORKSPACE/bin/agore-eval" inspect eval.yaml
+          "$GITHUB_WORKSPACE/bin/agore-eval" eval eval.yaml >eval.out 2>eval.err
+          grep -q "completed 1 results" eval.err
+          grep -q '\[passed\] list-workspace' eval.err
+          grep -q 'agent=solver model=mock' eval.out
+          test -f "$(find runs -maxdepth 1 -mindepth 1 -type d | head -1)/report.html"
+          "$GITHUB_WORKSPACE/bin/agore-eval" report latest --format json > summary.json
+          grep -q '"results": 1' summary.json
+          "$GITHUB_WORKSPACE/bin/agore-eval" report latest --format html -o report.html
+          test -s report.html
+          sess=$(find runs -path '*/sessions/*/session.jsonl' -print -quit)
+          test -n "$sess"
+          grep -q '"type":"tool.call"' "$sess"
+          grep -q '"gen_ai.tool.name":"list_dir"' "$sess"
+
+  docs:
+    name: Docs site
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # Keep this in sync with docs/.nvmrc and the Cloudflare Pages project's
+      # NODE_VERSION, so CI and production build on the same Node major.
+      NODE_VERSION: '24'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          lfs: true
+          persist-credentials: false
+      - uses: jdx/mise-action@c37c93293d6b742fc901e1406b8f764f6fb19dac # v2.4.4
+        with:
+          cache: true
+      - name: Cache pnpm store
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.local/share/pnpm/store
+          key: ${{ runner.os }}-pnpm-${{ hashFiles('docs/pnpm-lock.yaml') }}-${{ github.sha }}-${{ github.job }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-${{ hashFiles('docs/pnpm-lock.yaml') }}-
+      - name: Show toolchain
+        run: node --version && pnpm --version
+      - run: ./dx docs-types
+      - run: ./dx docs-build
+      - name: Full-site check
+        # Every sitemap URL, every `{url}.md`, canonical uniqueness,
+        # en/zh/x-default hreflang and every internal link.
+        run: node docs/scripts/verify-site.mjs
