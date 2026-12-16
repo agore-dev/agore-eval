@@ -102,7 +102,7 @@ curl https://mise.run | sh
 | `./dx eval <args...>` | 确保构建后透传任意 `agore-eval` 子命令 |
 | `./dx inspect <file>` / `./dx report <run>` / `./dx models <args...>` | 快捷透传对应子命令 |
 | `./dx diagrams` | 调用 `docs/scripts/render-diagrams.mjs`，将 `docs/diagrams/*.excalidraw` 渲染为 `docs/public/docs/diagrams/*.svg`，并校验复制 `docs/diagrams/animated/*.svg` |
-| `./dx demo` | 用 vhs 录制 `demo/demo.gif` 并同步到 `docs/public/demo.gif`（需 `vhs`、`ffmpeg`、`ttyd`、`DEEPSEEK_API_KEY`） |
+| `./dx demo` | 用 vhs 录制 `demo/demo.gif` 并同步到 `docs/public/demo.gif`（零 API Key、离线 mock；需 `vhs`、`ffmpeg`、`ttyd`） |
 | `./dx docs-snapshots` | 用 `demo/docs/split.py` 切分主磁带并渲染 `docs/public/docs/terminal/` GIF（`tiny-eval`/`smoke-eval` 需 `DEEPSEEK_API_KEY`，缺失时自动跳过） |
 | `./dx docs-install` / `docs-dev` / `docs-build` / `docs-types` | 文档站依赖安装、开发预览、静态导出（含 LFS 指针检查）与类型检查 |
 

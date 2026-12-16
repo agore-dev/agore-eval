@@ -1,5 +1,5 @@
 # Docs snapshot - tutorial 2 - run 100 cases (real DeepSeek; needs DEEPSEEK_API_KEY, about $0.03-0.06)
-# Low frame rate keeps the GIF small: the TUI is mostly static, only the progress bar and result rows move.
+# Low frame rate keeps the GIF small: the inline progress is mostly static, only the progress bar and result rows move.
 Output "tiny-eval.gif"
 
 Set FontSize 14
@@ -12,6 +12,10 @@ Set WindowBar Colorful
 Set Padding 20
 Set Shell bash
 Set TypingSpeed 18ms
+Env COLORTERM "truecolor"
+Env TERM "xterm-256color"
+Env NO_COLOR ""
+Env TERM_PROGRAM "Apple_Terminal"
 
 Type "agore-eval eval eval.yaml" Enter
 Sleep 300s

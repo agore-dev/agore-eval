@@ -102,7 +102,7 @@ All `./dx` commands run from the repo root; commands with `<args...>` forward ar
 | `./dx eval <args...>` | Ensure fresh binary and forward any `agore-eval` subcommand |
 | `./dx inspect <file>` / `./dx report <run>` / `./dx models <args...>` | Shorthand pass-throughs |
 | `./dx diagrams` | Run `docs/scripts/render-diagrams.mjs` to render `docs/diagrams/*.excalidraw` into `docs/public/docs/diagrams/*.svg` and copy animated SVGs |
-| `./dx demo` | Record `demo/demo.gif` via vhs and sync to `docs/public/demo.gif` (needs `vhs`, `ffmpeg`, `ttyd`, `DEEPSEEK_API_KEY`) |
+| `./dx demo` | Record `demo/demo.gif` via vhs and sync to `docs/public/demo.gif` (zero API key, offline mock; needs `vhs`, `ffmpeg`, `ttyd`) |
 | `./dx docs-snapshots` | Split master tape via `demo/docs/split.py` and render GIFs into `docs/public/docs/terminal/` (`tiny-eval`/`smoke-eval` skip cleanly if `DEEPSEEK_API_KEY` is unset) |
 | `./dx docs-install` / `docs-dev` / `docs-build` / `docs-types` | Install deps, preview locally, export static HTML (with LFS pointer checks), and typecheck |
 

@@ -30,9 +30,11 @@ type progressModel struct {
 	bar                progress.Model
 	ready              chan struct{}
 	cancel             context.CancelFunc
+	quitting           bool
 }
 type planMsg struct{ total int }
 type resultMsg struct{ result core.Result }
+type evalFinishMsg struct{}
 type evalDoneMsg struct {
 	run     *core.Run
 	results []core.Result
@@ -99,8 +101,12 @@ func (m *progressModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, cmd
 	case tea.WindowSizeMsg:
 		m.width = msg.Width
+	case evalFinishMsg:
+		m.quitting = true
+		return m, tea.Quit
 	case tea.KeyPressMsg:
 		if msg.String() == "ctrl+c" {
+			m.quitting = true
 			if m.cancel != nil { m.cancel() }
 			return m, tea.Quit
 		}
@@ -108,8 +114,13 @@ func (m *progressModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 func (m *progressModel) View() tea.View {
+	if m.quitting {
+		return tea.NewView("")
+	}
+	pct := 0.0
+	if m.total > 0 { pct = float64(m.done) / float64(m.total) }
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s agore-eval running %d/%d · %s\n%s\n", m.spin.View(), m.done, m.total, time.Since(m.started).Round(time.Millisecond), m.bar.View())
+	fmt.Fprintf(&b, "%s agore-eval running %d/%d · %s\n%s\n", m.spin.View(), m.done, m.total, time.Since(m.started).Round(time.Millisecond), m.bar.ViewAs(pct))
 	t := litable.New().Headers("CELL", "DONE", "PASS RATE", "MEAN SCORE", "LATENCY", "COST").
 		BorderRow(false).BorderTop(false).BorderBottom(false).BorderLeft(false).BorderRight(false).BorderColumn(false).BorderHeader(true).
 		BorderStyle(lipgloss.NewStyle().Foreground(lipgloss.Color("8"))).
@@ -149,7 +160,7 @@ func runWithProgress(ctx context.Context, cells []core.Cell, interactive, quiet 
 		<-m.ready
 		run, results, err := fn(runCtx, func(total int) { p.Send(planMsg{total}) }, func(r core.Result) { p.Send(resultMsg{r}) })
 		done <- evalDoneMsg{run, results, err}
-		p.Send(tea.Quit())
+		p.Send(evalFinishMsg{})
 	}()
 	if _, err := p.Run(); err != nil { return nil, nil, err }
 	res := <-done

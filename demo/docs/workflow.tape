@@ -28,23 +28,42 @@ Output "docs/public/docs/terminal/workflow-full.gif"
 
 Set FontSize 14
 Set Width 860
-Set Height 620
+Set Height 940
 Set Theme { "background": "#16161e", "foreground": "#c0caf5", "black": "#15161e", "red": "#f7768e", "green": "#9ece6a", "yellow": "#e0af68", "blue": "#7aa2f7", "magenta": "#bb9af7", "cyan": "#7dcfff", "white": "#a9b1d6", "brightBlack": "#414868", "brightRed": "#f7768e", "brightGreen": "#9ece6a", "brightYellow": "#e0af68", "brightBlue": "#7aa2f7", "brightMagenta": "#bb9af7", "brightCyan": "#7dcfff", "brightWhite": "#c0caf5" }
 Set WindowBar Colorful
 Set Padding 20
 Set Shell bash
 Set TypingSpeed 18ms
+Env COLORTERM "truecolor"
+Env TERM "xterm-256color"
+Env NO_COLOR ""
+# Bubble Tea v2 sends DECRQM probes for modes 2026/2027 unless it recognizes the
+# terminal; VHS/xterm.js replies late and leaks `2026;0$y2027;0$y` into bash after
+# inline progress exits. TERM_PROGRAM=Apple_Terminal suppresses that probe while
+# COLORTERM=truecolor keeps full Charm v2 color.
+Env TERM_PROGRAM "Apple_Terminal"
 
 # --- Hidden setup -----------------------------------------------------------
 # Deterministic temp workspace, wiped first so re-renders start clean.
 # `init` is a visible segment here, so setup stops at an empty directory.
+# HOME is redirected into the temp workspace so inspect never prints a
+# `/home/<user>` cache path in the recording.
 
 Hide
-Type `export PATH="$PWD/bin:$PATH"` Enter
-Type "rm -rf /tmp/agore-eval-vhs-workflow && mkdir -p /tmp/agore-eval-vhs-workflow" Enter
-Type "cd /tmp/agore-eval-vhs-workflow" Enter
-Type "export PS1='$ '" Enter
-Type "clear" Enter
+Type `export PATH="$PWD/bin:$PATH"`
+Enter
+Type "rm -rf /tmp/agore-eval-vhs-workflow && mkdir -p /tmp/agore-eval-vhs-workflow/home"
+Enter
+Type "cd /tmp/agore-eval-vhs-workflow"
+Enter
+Type `export HOME=/tmp/agore-eval-vhs-workflow/home`
+Enter
+Type `export XDG_CACHE_HOME="$HOME/.cache"`
+Enter
+Type `export PS1='$ '`
+Enter
+Type "clear"
+Enter
 Show
 
 # --- The workflow -------------------------------------------------------------
@@ -52,7 +71,7 @@ Show
 
 # @segment init
 Type "agore-eval init" Enter
-Sleep 2500ms
+Sleep 2s
 
 # @segment inspect
 Type "agore-eval inspect eval.yaml" Enter
@@ -60,15 +79,11 @@ Sleep 3s
 
 # @segment eval
 Type "agore-eval eval eval.yaml" Enter
-# The completed TUI stays on screen; press q to exit and print the stdout
-# final summary (the tutorial quotes this summary).
-Sleep 8s
-Type "q"
-Sleep 2500ms
+# Inline Charm v2 progress finishes on its own and prints the static summary.
+Sleep 3s
 
 # @segment report
 Type "agore-eval report latest" Enter
-# report latest opens the report TUI on the Explorer view; q exits.
-Sleep 3s
-Type "q"
+Sleep 2s
+Type "agore-eval report latest --format html -o report.html" Enter
 Sleep 1500ms

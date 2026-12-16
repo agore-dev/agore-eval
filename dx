@@ -115,34 +115,60 @@ cmd_models() {
 
 # ---------- Demo ----------
 
-cmd_demo() {
-  for dep in ffmpeg ttyd; do
-    if ! need "$dep"; then
-      die "vhs requires $dep. Install it with: brew install ffmpeg ttyd, or add ${dep} to mise.toml [tools] (both are registered in the mise registry)."
+# vhs resolves Chrome via CHROME_PATH; fall back to a local Chrome/Chromium when unset.
+resolve_chrome_path() {
+  if [ -n "${CHROME_PATH:-}" ]; then
+    return 0
+  fi
+  local candidate
+  for candidate in google-chrome-stable google-chrome chromium chromium-browser; do
+    if need "$candidate"; then
+      CHROME_PATH=$(command -v "$candidate")
+      export CHROME_PATH
+      return 0
     fi
   done
-  ensure_build
-  if [ -z "${DEEPSEEK_API_KEY:-}" ]; then
-    die "demo requires DEEPSEEK_API_KEY (tinyMMLU 3-case smoke, about \$0.001)"
+  return 0
+}
+
+# Prefer an already-working vhs + ttyd; otherwise run through mise
+# (`mise x ttyd github:charmbracelet/vhs@0.12.1 -- ...`), matching mise.toml.
+vhs_native_works() {
+  vhs --version >/dev/null 2>&1 && ttyd --version >/dev/null 2>&1
+}
+
+require_vhs() {
+  resolve_chrome_path
+  need ffmpeg || die "vhs requires ffmpeg. Install it with: brew install ffmpeg, or add ffmpeg to mise.toml [tools] (registered in the mise registry)."
+  if vhs_native_works; then
+    return 0
   fi
-  local root tmp
+  if need mise; then
+    return 0
+  fi
+  die "vhs requires ttyd. Install it with: brew install ttyd, or add ttyd to mise.toml [tools] (registered in the mise registry)."
+}
+
+run_in_vhs_env() {
+  if vhs_native_works; then
+    "$@"
+  else
+    mise x ttyd github:charmbracelet/vhs@0.12.1 -- "$@"
+  fi
+}
+
+cmd_demo() {
+  require_vhs
+  ensure_build
+  local root
   root=$(pwd)
-  tmp=$(mktemp -d)
-  trap "rm -rf '$tmp'" EXIT
-  mkdir -p "$tmp/demo" "$tmp/docs/public/docs"
-  cp -R "$root/examples/tiny-mmlu/." "$tmp/"
   echo "dx: recording demo/demo.tape -> demo/demo.gif"
   (
-    cd "$tmp"
-    PATH="$root/bin:$PATH" GLAMOUR_STYLE=dark vhs "$root/demo/demo.tape"
+    cd "$root"
+    PATH="$root/bin:$PATH" run_in_vhs_env vhs demo/demo.tape
   )
-  cp "$tmp/demo/demo.gif" "$root/demo/demo.gif"
   cp "$root/demo/demo.gif" "$root/docs/public/demo.gif"
-  if [ -f "$tmp/docs/public/docs/tui-explorer.png" ]; then
-    cp "$tmp/docs/public/docs/tui-explorer.png" "$root/docs/public/docs/tui-explorer.png"
-    echo "dx: updated docs/public/docs/tui-explorer.png" >&2
-  fi
-  echo "dx: synced docs/public/demo.gif (referenced by the docs site)"
+  echo "dx: synced docs/public/demo.gif (referenced by the docs site)" >&2
 }
 
 # ---------- Documentation snapshots ----------
@@ -153,11 +179,7 @@ cmd_demo() {
 # tiny-*/smoke-* tapes run in a copy of the tinyMMLU example; tiny-eval and smoke-eval need a real
 # model (DEEPSEEK_API_KEY); without a key they are skipped with a reminder.
 cmd_snapshots() {
-  for dep in ffmpeg ttyd; do
-    if ! need "$dep"; then
-      die "vhs requires $dep. Install it with: brew install ffmpeg ttyd, or add ${dep} to mise.toml [tools] (both are registered in the mise registry)."
-    fi
-  done
+  require_vhs
   ensure_build
   local root tmp out t base d
   root=$(pwd)
@@ -168,7 +190,7 @@ cmd_snapshots() {
   cp -R "$root/examples/tiny-mmlu/." "$tmp/tiny/"
   if [ -f "$root/demo/docs/workflow.tape" ]; then
     echo "dx: recording workflow segments from demo/docs/workflow.tape" >&2
-    (cd "$root" && PATH="$root/bin:$PATH" python3 demo/docs/split.py demo/docs/workflow.tape --out "$out/workflow" --render)
+    (cd "$root" && PATH="$root/bin:$PATH" run_in_vhs_env python3 demo/docs/split.py demo/docs/workflow.tape --out "$out/workflow" --render)
   fi
   for t in "$root"/demo/docs/*.tape; do
     base=$(basename "$t" .tape)
@@ -186,7 +208,7 @@ cmd_snapshots() {
         ;;
     esac
     echo "dx: recording $base" >&2
-    (cd "$d" && PATH="$root/bin:$PATH" vhs "$t")
+    (cd "$d" && PATH="$root/bin:$PATH" run_in_vhs_env vhs "$t")
     mv "$d/$base.gif" "$root/$out/$base.gif"
     echo "dx: wrote $out/$base.gif" >&2
   done
@@ -236,7 +258,7 @@ Evaluation
   dx models <args...> view or refresh the models.dev catalog
 
 Demo
-  dx demo            record the README demo GIF (vhs; script demo/demo.tape, needs ffmpeg and ttyd)
+  dx demo            record the README demo GIF (vhs; zero API key, script demo/demo.tape)
   dx docs-snapshots  record docs terminal snapshots (demo/docs/*.tape -> docs/public/docs/terminal/; tiny-eval and smoke-eval need DEEPSEEK_API_KEY)
 
 Docs site
