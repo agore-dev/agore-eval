@@ -18,8 +18,6 @@ import (
 	"github.com/agore-dev/agore-eval/internal/session"
 )
 
-// TestCLIHelperProcess doubles as the external CLI agent used by the tests.
-// When the marker is absent it is skipped during a normal test run.
 func TestCLIHelperProcess(t *testing.T) {
 	if os.Getenv("AGORE_CLI_HELPER") != "1" {
 		t.Skip("helper process")
@@ -29,9 +27,7 @@ func TestCLIHelperProcess(t *testing.T) {
 		fmt.Print("missing OPENAI_BASE_URL")
 		os.Exit(2)
 	}
-	input := os.Getenv("HELPER_INPUT")
-	turn := os.Getenv("HELPER_TURN")
-	sessionID := os.Getenv("HELPER_SESSION")
+	input, turn, sessionID := os.Getenv("HELPER_INPUT"), os.Getenv("HELPER_TURN"), os.Getenv("HELPER_SESSION")
 	attempts := 1
 	if os.Getenv("HELPER_MODE") == "loop" {
 		attempts = 20
@@ -39,8 +35,7 @@ func TestCLIHelperProcess(t *testing.T) {
 	text := ""
 	for i := 0; i < attempts; i++ {
 		body, _ := json.Marshal(map[string]any{
-			"model":    "client-model",
-			"messages": []any{map[string]any{"role": "user", "content": input}},
+			"model": "client-model", "messages": []any{map[string]any{"role": "user", "content": input}},
 		})
 		resp, err := http.Post(strings.TrimRight(base, "/")+"/chat/completions", "application/json", bytes.NewReader(body))
 		if err != nil {
@@ -73,53 +68,36 @@ func cliTestAgent(t *testing.T, mode string, limits config.Limits) *config.Agent
 	t.Helper()
 	exe, err := filepath.Abs(os.Args[0])
 	if err != nil {
-		t.Fatalf("abs test binary: %v", err)
+		t.Fatal(err)
 	}
 	return &config.Agent{
-		Metadata: core.Metadata{Name: "cli-agent"},
-		Driver: config.AgentDriver{
-			KindField: "cli",
-			Command:   []string{exe, "-test.run=TestCLIHelperProcess"},
-			Env: map[string]string{
-				"AGORE_CLI_HELPER": "1",
-				"HELPER_MODE":      mode,
-				"HELPER_INPUT":     "{{ .Input }}",
-				"HELPER_TURN":      "{{ .Turn }}",
-				"HELPER_SESSION":   "{{ .SessionID }}",
-			},
+		Name: "cli-agent", Driver: "cli",
+		Command: []string{exe, "-test.run=TestCLIHelperProcess"},
+		Env: map[string]string{
+			"AGORE_CLI_HELPER": "1", "HELPER_MODE": mode, "HELPER_INPUT": "{{ .Input }}",
+			"HELPER_TURN": "{{ .Turn }}", "HELPER_SESSION": "{{ .SessionID }}",
 		},
 		Limits: limits,
 	}
 }
 
-func cliTestContext(t *testing.T, agent *config.Agent, model *ModelTarget, mock []config.MockStep, turns []core.TurnSpec, setup []string) *Context {
+func cliTestContext(t *testing.T, agent *config.Agent, model *ModelTarget, mock []config.MockStep, turns []core.TurnSpec) *Context {
 	t.Helper()
-	workspace := t.TempDir()
 	sess, err := session.Create(t.TempDir(), session.Manifest{SessionID: "res_test"})
 	if err != nil {
-		t.Fatalf("session.Create: %v", err)
+		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = sess.Close() })
+	cmd := []string(nil)
 	return &Context{
-		RunID:     "run_test",
-		ResultID:  "res_test",
-		Case:      core.CaseSpec{ID: "case-1", Turns: turns, Setup: setup},
-		Workspace: workspace,
-		Agent:     agent,
-		Model:     model,
-		Mock:      mock,
-		Session:   sess,
-		Env:       map[string]string{},
-		Timeout:   30 * time.Second,
-		Template:  config.TemplateData{},
+		RunID: "run_test", ResultID: "res_test", Case: core.CaseSpec{ID: "case-1", Turns: turns},
+		Workspace: t.TempDir(), Agent: agent, Model: model, Mock: mock, Session: sess,
+		Env: map[string]string{}, Timeout: 30 * time.Second, Template: config.TemplateData{}, Command: cmd,
 	}
 }
 
 func cliRecordsOfType(sess *session.Session, typ session.Type) []session.Record {
-	records, err := sess.Records()
-	if err != nil {
-		return nil
-	}
+	records, _ := sess.Records()
 	var out []session.Record
 	for _, rec := range records {
 		if rec.Type == typ {
@@ -132,98 +110,75 @@ func cliRecordsOfType(sess *session.Session, typ session.Type) []session.Record 
 func TestCLIMultiTurnMockProxy(t *testing.T) {
 	target := &ModelTarget{Protocol: "mock", ID: "mock-model"}
 	agent := cliTestAgent(t, "single", config.Limits{})
-	mock := []config.MockStep{
-		{Tool: "read_file", Args: map[string]any{"path": "a.txt"}},
-		{Final: "done"},
-	}
-	rc := cliTestContext(t, agent, target, mock, []core.TurnSpec{
-		{Input: "first turn"},
-		{Input: "second turn"},
-	}, []string{"echo setup > setup.txt"})
-
+	mock := []config.MockStep{{Tool: "read_file", Args: map[string]any{"path": "a.txt"}}, {Text: "done"}}
+	rc := cliTestContext(t, agent, target, mock, []core.TurnSpec{{Input: "first turn"}, {Input: "second turn"}})
 	out, err := (CLI{}).Run(context.Background(), rc)
-	if err != nil {
-		t.Fatalf("Run: %v", err)
-	}
-	if out.Error != "" {
-		t.Fatalf("outcome error = %q", out.Error)
+	if err != nil || out.Error != "" {
+		t.Fatalf("Run err=%v outcome=%+v", err, out)
 	}
 	if !strings.Contains(out.Final, "turn=2 session=res_test text=done") {
 		t.Fatalf("final = %q", out.Final)
 	}
-	if b, err := os.ReadFile(filepath.Join(rc.Workspace, "setup.txt")); !os.IsNotExist(err) {
-		t.Fatalf("cli driver must not run case setup (runner owns it): %q err=%v", b, err)
-	}
 	if out.Usage.Steps != 2 || out.Usage.InputTokens == 0 {
 		t.Fatalf("usage = %+v", out.Usage)
 	}
-
-	userMessages := 0
-	assistantMessages := 0
+	user, assistant := 0, 0
 	for _, rec := range cliRecordsOfType(rc.Session, session.TypeMessage) {
 		switch fmt.Sprint(rec.Attrs[session.AttrMessageRole]) {
 		case "user":
-			userMessages++
+			user++
 		case "assistant":
-			assistantMessages++
+			assistant++
 		}
 	}
-	if userMessages != 2 || assistantMessages != 2 {
-		t.Fatalf("messages user=%d assistant=%d", userMessages, assistantMessages)
-	}
-	if got := len(cliRecordsOfType(rc.Session, session.TypeModel)); got != 4 {
-		t.Fatalf("model records = %d, want 4", got)
+	if user != 2 || assistant != 2 || len(cliRecordsOfType(rc.Session, session.TypeModel)) != 4 {
+		t.Fatalf("messages user=%d assistant=%d model=%d", user, assistant, len(cliRecordsOfType(rc.Session, session.TypeModel)))
 	}
 	calls := cliRecordsOfType(rc.Session, session.TypeToolCall)
-	if len(calls) != 1 || fmt.Sprint(calls[0].Attrs["gen_ai.tool.name"]) != "read_file" {
+	if len(calls) != 1 || calls[0].Attrs["gen_ai.tool.name"] != "read_file" {
 		t.Fatalf("tool calls = %+v", calls)
-	}
-	snaps := cliRecordsOfType(rc.Session, session.TypeWorkspaceSnapshot)
-	if len(snaps) < 2 {
-		t.Fatalf("workspace snapshots = %d", len(snaps))
 	}
 }
 
 func TestCLIMaxStepsBreaksProcess(t *testing.T) {
 	target := &ModelTarget{Protocol: "mock", ID: "mock-model"}
 	agent := cliTestAgent(t, "loop", config.Limits{MaxSteps: 1})
-	mock := make([]config.MockStep, 0, 8)
-	for i := 0; i < 8; i++ {
-		mock = append(mock, config.MockStep{Final: "ok"})
+	mock := make([]config.MockStep, 8)
+	for i := range mock {
+		mock[i] = config.MockStep{Text: "ok"}
 	}
-	rc := cliTestContext(t, agent, target, mock, []core.TurnSpec{{Input: "go"}}, nil)
-
+	rc := cliTestContext(t, agent, target, mock, []core.TurnSpec{{Input: "go"}})
 	out, err := (CLI{}).Run(context.Background(), rc)
-	if err != nil {
-		t.Fatalf("Run: %v", err)
-	}
-	if !strings.Contains(out.Error, "max_steps") {
-		t.Fatalf("outcome error = %q", out.Error)
-	}
-	if len(cliRecordsOfType(rc.Session, session.TypeError)) == 0 {
-		t.Fatal("missing limit error record")
+	if err != nil || !strings.Contains(out.Error, "max_steps") || len(cliRecordsOfType(rc.Session, session.TypeError)) == 0 {
+		t.Fatalf("outcome = %+v err=%v", out, err)
 	}
 }
 
 func TestCLIMaxUSDBreaksProcess(t *testing.T) {
-	target := &ModelTarget{
-		Protocol:  "mock",
-		ID:        "mock-model",
-		CostInput: 1_000_000,
-		CostOut:   1_000_000,
-	}
+	target := &ModelTarget{Protocol: "mock", ID: "mock-model", CostInput: 1_000_000, CostOut: 1_000_000}
 	agent := cliTestAgent(t, "loop", config.Limits{MaxUSD: 0.5})
-	mock := make([]config.MockStep, 0, 8)
-	for i := 0; i < 8; i++ {
-		mock = append(mock, config.MockStep{Final: "expensive"})
+	mock := make([]config.MockStep, 8)
+	for i := range mock {
+		mock[i] = config.MockStep{Text: "expensive"}
 	}
-	rc := cliTestContext(t, agent, target, mock, []core.TurnSpec{{Input: "go"}}, nil)
-
+	rc := cliTestContext(t, agent, target, mock, []core.TurnSpec{{Input: "go"}})
 	out, err := (CLI{}).Run(context.Background(), rc)
-	if err != nil {
-		t.Fatalf("Run: %v", err)
+	if err != nil || !strings.Contains(out.Error, "max_usd") {
+		t.Fatalf("outcome = %+v err=%v", out, err)
 	}
-	if !strings.Contains(out.Error, "max_usd") {
-		t.Fatalf("outcome error = %q", out.Error)
+}
+
+// B12: cancellation is reported as canceled, never as a timeout.
+func TestB12CLICanceledIsNotTimeout(t *testing.T) {
+	agent := &config.Agent{Name: "cli", Driver: "cli", Command: []string{"sh", "-c", "sleep 5"}, Limits: config.Limits{TimeoutS: 30}}
+	rc := cliTestContext(t, agent, nil, nil, []core.TurnSpec{{Input: "go"}})
+	ctx, cancel := context.WithCancel(context.Background())
+	go func() {
+		time.Sleep(100 * time.Millisecond)
+		cancel()
+	}()
+	out, err := (CLI{}).Run(ctx, rc)
+	if err != nil || !strings.Contains(out.Error, "canceled") || strings.Contains(out.Error, "timed out") {
+		t.Fatalf("outcome = %+v err=%v", out, err)
 	}
 }

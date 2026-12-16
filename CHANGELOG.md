@@ -6,6 +6,34 @@
 
 ## [Unreleased]
 
+### Changed (agore-eval major refactor)
+
+- **Clean-break 单文件配置 schema**：顶层 `name`、`version`、`description`、`trials`、`agents`、`models`、`skills`、`mcps`、`benchmark`、`base`、`matrix`；定义支持内联映射或相对路径引用，废除 `apiVersion`/`kind`/`metadata`、`definitions` 包装、`providers` 与独立 Skill 包装器。`mock` 模型改用 `script`（`tool`/`args` 或 `text`）。YAML 解析记录真实 `Locations` 行号索引。
+- **`init` 改为生成单个极简 `eval.yaml`**：内联 `builtin` Agent、`mock` 模型与 Benchmark，零 Key 即可跑通 `inspect` → `eval` → `report`。
+- **统一 `internal/llm`**：移除 ADK、OpenAI SDK、Anthropic SDK、GenAI SDK 及其传递依赖；纯 `net/http` 实现 OpenAI 兼容、Anthropic Messages、Google Gemini（支持自定义 `BaseURL`）与唯一 Mock 后端；`builtin` 改为原生 ReAct 驱动，内置 4 个工具并通过实时限额器执行 `max_steps`/`max_usd`。
+- **Charm v2 终端与离线 HTML 报告**：移除重型全屏 TUI、glamour、charmbracelet/log、termenv、nerdfont 与手写组件；`eval` 使用非全屏内联 Bubbletea v2 + bubbles spinner/progress + lipgloss/v2 table；`inspect` 使用 Charm v2 panel/table/tree；`eval` 自动生成单文件离线交互式 `report.html`（指标卡、矩阵、状态/Cell/tag/关键词筛选、用例详情、工具调用、评分原因与工作区文件 diff），`report --format html` 输出同一报告。
+- **`inspect` SARIF 2.1.0 契约**：输出真实 YAML 行号（`startLine >= 1`）、相对 POSIX URI、按 `id` 排序的 rules 与精确 `ruleIndex`、`message.text` 与指纹；文本格式显示 API Key、models.dev 缓存与 lock 状态。
+- **`benchmark sync` 收敛**：删除 `benchref` 与 `syncbench`，合并为精简 `benchlock`；仅做本地文件与 HuggingFace row SHA-256 校验及 `--apply` 写 `benchmark.lock.json`，不再抓取 GitHub 原始文件、强制 semver 或改写 YAML 版本号。
+- **`ci` 收敛**：环境探测仅保留 GitHub Actions 与本地模式；删除 `gate.yaml` 二次 YAML AST 解析与指向 `gate.yaml` 的 annotation；比例型阈值统一 `[0,1]`（或显式百分比字符串）；PR 评论复用 `internal/report` Markdown 摘要；`internal/report` 的 `pass@k`/`pass^k` 按 `(Cell, Case)` 分组并使用一致的无偏组合公式。
+- **核心消重**：删除 `agentruntime`、`agentsession`、会话 `state.go`、`mcptest` 生产包、sandbox 死函数与多处重复小工具；统一 `writeJSON`/`NewID`、`capBuffer`、env/模板渲染与模型解析入口；`models.dev` 缓存直接落盘原始 JSON。
+- 更新全部 `examples/`、README、英文与中文文档正文到新配置、CLI 与 HTML 报告，移除 `<TuiKeymap>` 引用。
+
+### Fixed (agore-eval B1–B13)
+
+- **B1** 并发 worker 写共享 `CaseSpec.Turns` 的 data race 与重复 prompt 拼接改为执行前值拷贝。
+- **B2** LLM Proxy 按 session 去重 `tool_call_id`，避免历史消息重复写入 `tool.result`。
+- **B3** Gemini 请求不再注入顶层 `model`，并统一使用剥离 `/llm/<id>` 前缀的路径。
+- **B4** `llm_judge` 费用单独记录为 `judge_cost_usd`，不再误触发 agent `max_usd`。
+- **B5** 修复 `maxTokens` 对大配置的静默截断。
+- **B6** `pass@k`/`pass^k` 按 `(Cell, Case)` 分组并统一组合公式。
+- **B7** 删除 MCP Gateway 坏掉的 Legacy SSE 握手，仅保留 Streamable HTTP POST 与 stdio 后端。
+- **B8** MCP Gateway 缓存 initialize 结果，避免同一 stdio 后端被重复 `initialize`。
+- **B9** `llm_judge` 提示词序列化全部 turns。
+- **B10** `exact`/`contains` 显式检查 expected 存在性与类型，缺失时直接报错。
+- **B11** 会话拆分为只读 `Read` 与写入 `Create`/`OpenWriter`，移除逐条 `fsync`，缓冲写入在读取或关闭时 flush。
+- **B12** 子进程统一使用 `procgroup` 与单一 `procgroup.Buffer`；命令评分器、CLI、setup 与内置 shell 正确区分超时与取消；SSE 捕获缓冲限制为 `maxBodyBytes`。
+- **B13** `builtin` 与统一 `internal/llm` 正确使用 Google `BaseURL`，并对 `max_steps`/`max_usd` 实时熔断。
+
 ### Changed
 
 - 文档站英文树由占位页扩为完整英文版：user 与 contributor 两套共 48 个正文页全部对照中文源翻译，术语遵循《术语表》英文口径，frontmatter、Mermaid 图与代码块注释同步英文化。

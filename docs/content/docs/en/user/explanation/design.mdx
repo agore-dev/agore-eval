@@ -63,7 +63,7 @@ Each expanded condition set is a [Cell](/en/docs/user/reference/glossary). Repor
 
 Definition entities converge to five: Evaluation, Benchmark, Agent, Model, and MCP. Skills point directly at directories, and a Model's gateway parameters are inlined into the Model.
 
-The entity count directly determines the length of reference relationships and validation paths. Each additional independent entity adds one mapping layer in `definitions`, one more group of checks in `inspect`, and one more place to keep aligned in report metadata. Prompt definition files, standalone gateway Provider files, and runtime images are all concepts the existing structure can absorb, so they are not separate kinds.
+The entity count directly determines the length of reference relationships and validation paths. Each additional independent entity adds one layer in the top-level definition maps, one more group of checks in `inspect`, and one more place to keep aligned in report metadata. Prompt definition files, standalone gateway Provider files, and runtime images are all concepts the existing structure can absorb, so they are not separate kinds.
 
 The cost is that some reuse happens only through file copying: two Models sharing a set of gateway headers each repeat them. The framework trades shorter reference chains for fewer configuration layers.
 

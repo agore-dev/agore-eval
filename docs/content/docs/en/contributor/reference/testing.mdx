@@ -12,19 +12,19 @@ Before changing source code, understand the test constraints: layers are organiz
 |---|---|
 | `internal/config` | Loading, validation, axis combinations, templates, data expansion. |
 | `internal/models` | Catalog construction, resolution precedence, cost. |
-| `internal/drivers` | OpenAI, Anthropic, and Google protocols; the cli driver and multi-turn rendering. |
-| `internal/planes/llmproxy` | Request and response recording, tool call extraction, budget breaking, mock upstream. |
+| `internal/drivers` | Builtin ReAct loop, workspace tools, cli/model drivers, and multi-turn rendering. |
+| `internal/planes/llmproxy` | Request and response recording, tool-result deduplication, budget breaking, mock upstream. |
 | `internal/planes/mcpgateway` | stdio and HTTP MCP bridging, cross-turn keep-alive, call recording. |
-| `internal/session` | manifest, JSONL, payload CAS, workspace tree, StateAt. |
+| `internal/session` | manifest, buffered JSONL, payload CAS, workspace tree snapshots and diffs. |
 | `internal/trajectory` | Trajectory construction and matching from session records. |
-| `internal/agentruntime` | builtin Agent, mock LLM, workspace tools, MCP tools, session record mapping. |
+| `internal/llm` | OpenAI-compatible, Anthropic, Google protocol adapters, SSE parsing, scripted mock, and limiter. |
+| `internal/drivers` | Native ReAct builtin Agent, workspace tools, MCP tools, cli/model drivers, and judge client. |
 | `internal/answer` | boxed, answer_line, last_integer, choice, and regex answer extraction. |
-| `internal/benchref` | Benchmark ref parsing (`./path` vs `org/repo`). |
-| `internal/syncbench` | Lock checks, drift detection, and sealing (including benchlock behavior). |
+| `internal/benchlock` | Local/file and HuggingFace SHA-256 locking, checks, and `--apply` sealing. |
 | `internal/ci` | Gate policy evaluation, CI environment detection, GitHub Check and comment output. |
 | `internal/inspect` | Read-only check reports, validation rules, and text, JSON, Markdown, SARIF output. |
-| `internal/ui` | Table, Properties, FileTree, Steps, Status, and Progress rendering. |
-| `internal/cli` | Command behavior and TUI. |
+| `internal/ui` | Charm v2 panel, table, tree, status, and theme rendering. |
+| `internal/cli` | Command behavior and inline progress. |
 | `internal/runner` | End-to-end matrix, Skill installation, MCP lifecycle, error statuses, filtering, and trials. |
 | `internal/store` | Run and results lifecycle, `latest` resolution. |
 | `internal/report` | Aggregation, 100-point scale, Markdown, HTML, JUnit, and JSON. |
@@ -59,8 +59,9 @@ Tests involving `sh` use `t.Skip` on Windows.
 
 | job | Steps |
 |---|---|
-| `test` | `./dx vet`, `./dx test -race ./...`, `./dx build`, `./dx docs-types`, `./dx docs-build` |
+| `test` | `./dx vet`, `./dx test -race ./...`, `./dx build` |
 | `examples` | Runs `./dx inspect` over every `examples/*/eval.yaml`, runs `benchmark sync --offline` for tinyMMLU and matharena-apex, and validates the skills lock with `npx -y skills list` |
-| `first-run` | Runs `init`, `inspect`, `eval`, and `report latest --format json` in a temporary directory, asserting run output, result counts, and tool records in the session |
+| `first-run` | Runs `init`, `inspect`, `eval`, and `report latest --format json/html` in a temporary directory, asserting the single-file scaffold, result counts, report output, and tool records in the session |
+| `docs` | `./dx docs-types`, `./dx docs-build`, and offline `node docs/scripts/verify-site.mjs` |
 
 `first-run` covers the first-use path; rot in installation, scaffolding, or output surfaces here first. For the full pre-release check (`./dx release-check`) see [Releasing versions](/en/docs/contributor/how-to-guides/release). For adding a CI gate in a user project see [How to add evaluation gates to PRs](/en/docs/user/how-to-guides/operate/ci).

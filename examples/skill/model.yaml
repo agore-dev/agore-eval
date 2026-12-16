@@ -1,7 +1,3 @@
-apiVersion: agore-eval/v2
-kind: Model
-metadata:
-  name: mock
 protocol: mock
-mock:
-  - final: done
+script:
+  - text: done

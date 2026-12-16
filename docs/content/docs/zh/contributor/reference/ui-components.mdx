@@ -1,224 +1,35 @@
 ---
 title: 终端 UI 组件
-description: 本页描述 internal/ui 的公共终端组件与使用约定。
-icon: Cog
+description: 共享的 Charm v2 终端主题、薄组件封装、行内进度与离线 HTML 报告。
+icon: LayoutTemplate
 ---
 
-`internal/ui` 统一 CLI 的终端输出。所有用户可见的表格、属性、文件树、步骤、状态行和进度都从这里渲染，避免各命令自行拼接字符串、符号与颜色。包在仓库中的位置见[仓库结构](/zh/docs/contributor/reference/repository)。
+`internal/ui` 提供共享终端主题与 Charm v2 组件的薄封装。stdout 非 TTY、设置 `NO_COLOR` 或传入 `--no-color` 时，样式自动降级为纯文本。
 
-入口在 `internal/cli/root.go`：
-
-```go
-ui.Init(noColor)
-```
-
-`Init` 之后：
-
-- `ui.Interactive()` 报告是否为交互终端
-- `ui.Width()` 返回终端宽度，非 TTY 返回稳定默认值
-- `ui.Render(style, text)` 在非交互模式下直接返回原文
-
-## Logo
-
-`ui.Logo(compact)` 渲染 AE 字形与品牌渐变。`compact` 为 `true` 时输出三行，否则五行。
+## 入口
 
 ```go
-fmt.Fprintln(w, ui.Logo(false))
+ui.Init(noColor)       // 配置 TTY 检测与纯文本降级
+ui.Interactive()       // 是否启用带样式输出
+ui.Width()             // 终端宽度，非 TTY 返回 100
+ui.Render(style, text) // 仅在交互模式下应用 lipgloss/v2 样式
 ```
 
-`Logo` 当前用于 `inspect` 页眉。
+## 组件
 
-## Table
-
-用于矩阵、列表等行列数据。
-
-```go
-table := ui.NewTable("EVALUATION", "RESULTS", "pass_rate", "latency_ms")
-table.Right(1, 2, 3)
-table.Row("agent=pi model=mini", "12", "91.7%", "820 ms")
-table.Footer("TOTAL", "12", "91.7%", "820 ms")
-fmt.Fprintln(w, table.Render())
-```
-
-行为：
-
-- 表头加粗、蓝色
-- 数字列用 `Right`
-- 表尾用 `Footer`
-- 非 TTY 自动去除 ANSI
-- 窄终端会截断单元格，而不是把一行数字拆成多行
-- 行尾空格自动清理
-
-## Properties
-
-用于 `key: value` 属性列表，自动按最长 key 对齐。
-
-```go
-props := ui.NewProperties()
-props.Row("benchmark", "first")
-props.Row("evaluations", "1")
-fmt.Fprintln(w, props.Render())
-```
-
-需要数字右对齐时：
-
-```go
-props.RightValues()
-```
-
-`Properties` 当前用于：
-
-- `models show <provider/model>`
-- `models refresh`
-
-## FileTree
-
-`FileTree` 基于 `charm.land/lipgloss/v2/tree`，用于文件列表。
-
-```go
-tree := ui.NewFileTree(".",
-    "eval.yaml",
-    "agent-builtin.yaml",
-    "configs/model.yaml",
-)
-fmt.Fprintln(w, tree.Render())
-```
-
-输出：
-
-```files
-.
-├── eval.yaml
-├── agent-builtin.yaml
-└── configs
-    └── model.yaml
-```
-
-`Add` 支持追加路径，斜杠会被展开为嵌套节点：
-
-```go
-ui.NewFileTree(".").
-    Add("eval.yaml").
-    Add("configs/model.yaml")
-```
-
-`FileTree` 当前用于 `init` 生成文件列表与 TUI 的工作目录浏览。
-
-## Steps
-
-用于底部的下一步操作列表。
-
-```go
-steps := ui.NewSteps("next:",
-    "agore-eval inspect eval.yaml",
-    "agore-eval eval eval.yaml",
-    "agore-eval report latest",
-)
-fmt.Fprintln(w, steps.Render())
-```
-
-输出：
-
-<Terminal title="下一步提示">{"next:\n  → agore-eval inspect eval.yaml\n  → agore-eval eval eval.yaml\n  → agore-eval report latest"}</Terminal>
-
-`Steps` 当前用于 `init` 与 `eval`。
-
-## Status
-
-状态行的唯一来源：CLI 命令中的 `✓`、`ok`、颜色等状态符号统一经由 Status 组件输出。
-
-```go
-ui.StatusMark(ui.StatusSuccess)          // ✓
-ui.StatusLine(ui.StatusSuccess, "ok")   // ✓ ok
-```
-
-| Kind | 符号 | 用途 |
+| 辅助函数 | 底层组件 | 用途 |
 |---|---|---|
-| `StatusSuccess` | `✓` | 成功、通过、完成 |
-| `StatusWarning` | `!` | 警告与可继续的不一致 |
-| `StatusFailure` | `✗` | 评测用例失败 |
-| `StatusError` | `!` | 执行错误 |
-| `StatusSkipped` | `-` | 跳过 |
-| `StatusInfo` | `·` | 普通信息 |
+| `ui.Table` | `charm.land/lipgloss/v2/table` | 统一表头、对齐、页脚与宽度处理 |
+| `ui.Panel` | `charm.land/lipgloss/v2` | 摘要与校验面板 |
+| `ui.Tree` | `charm.land/lipgloss/v2/tree` | 矩阵维度与 `init` 文件树 |
+| `ui.StatusLine` / `ui.StatusMark` | `charm.land/lipgloss/v2` | 状态标记与状态行 |
 
-`StatusWarning` 与 `StatusError` 共享 `!` 符号，颜色分别为黄色与红色。
+不再手写进度条、ASCII 表格、目录树或交互表单。
 
-<Callout title="使用约定">
-  结论行放在输出底部（例如 `✓ ok`、`✓ created`、`✓ 1 passed`）。逐条进度使用 `StatusMark`。颜色与符号不在 CLI 命令中硬编码。
-</Callout>
+## 行内进度
 
-`Status` 当前用于：
+`internal/cli/progress.go` 在 TTY 下的 `eval` 期间运行非全屏内联 Bubbletea v2 程序，组合 `bubbles/v2/spinner`、`bubbles/v2/progress` 与 `lipgloss/v2/table`，展示按 Cell 统计的完成数、通过率、平均分、耗时与费用。非 TTY 或 `--quiet` 下降级为 stderr 单行纯文本进度，无 ANSI 转义符。
 
-- `inspect` 底部结论。
-- `eval` 逐条进度与底部结论。
-- `init` 底部结论。
-- `models refresh` 底部结论。
-- `benchmark sync` 底部结论。
+## 报告
 
-## Progress
-
-用于运行期间的临时进度流，结束时清除。
-
-```go
-progress := ui.NewProgress(!quiet)
-defer progress.Clear()
-
-progress.Line(ui.StatusMark(ui.StatusSuccess) + " case-1  agent=pi model=mini")
-progress.Clear()
-```
-
-行为：
-
-- 写到 stderr
-- 交互式终端在 `Clear` 时通过 ANSI 上移并清除
-- 非 TTY 保留普通日志行，方便 CI
-- `enabled=false` 时 `Line` 与 `Clear` 都是 no-op
-
-`Progress` 当前用于 `eval`。
-
-## Markdown / JSON / Spinner
-
-三个渲染入口分别处理 Markdown、JSON 与临时等待状态。
-
-```go
-ui.Markdown(markdown) // TTY 下经 glamour 渲染，管道保持原文
-ui.JSON(value)        // 语法高亮 JSON
-ui.Spinner("Refreshing catalog", fn)
-```
-
-- `Markdown` 支持 `GLAMOUR_STYLE=dark|light`，并按终端宽度换行
-- `JSON` 在非交互模式回退到 `MarshalIndent` 原文
-- `Spinner` 仅交互模式显示，非 TTY 直接执行
-
-## 使用约定
-
-组件选择按输出形态区分：
-
-| 输出形态 | 组件 |
-|---|---|
-| 行列数据 | `Table` |
-| key/value | `Properties` |
-| 文件列表 | `FileTree` |
-| 下一步命令 | `Steps` |
-| 动作或结果的结论 | `StatusLine` |
-| 运行期间的临时状态 | `Progress` |
-
-组件只负责渲染，颜色与符号由 `ui.Init` 与状态类型决定。命令中不直接拼装 ANSI 转义序列，非 TTY 输出因此保持一致。
-
-<Callout title="输出纪律">
-  结论统一放到底部。状态不在 CLI 中用 `ui.Green` / `ui.Red` / `ui.Yellow` 拼装。非 TTY 输出保持无 ANSI、可脚本消费。
-</Callout>
-
-## 使用位置
-
-| 命令 | 使用的组件 |
-|---|---|
-| `init` | `FileTree`、`Steps`、`StatusLine` |
-| `inspect` | `Logo`、`StatusLine` |
-| `eval` | `Table`、`Progress`、`Steps`、`StatusLine` |
-| `models show` | `Table`、`Properties` |
-| `models refresh` | `Properties`、`StatusLine`、`Spinner` |
-| `benchmark sync` | `StatusLine` |
-| `report` | `Markdown`、`JSON` |
-
-`eval` 在交互式终端、未设置 `--quiet` 且未使用 `--replay` 时进入 TUI。`report` 仅在交互式终端且 Markdown 输出到标准输出时进入 TUI。其余情况回退到表格与 Markdown 输出。TUI 的布局、键位与内部依赖不属于公共组件契约。
+`internal/report/template.html` 通过 `//go:embed` 内嵌。`report.HTML` 将精简 JSON payload 注入单文件、完全离线的交互式页面，包含指标卡、矩阵对比、按状态、Cell、tag、关键词筛选，以及用例详情中的逐轮对话、工具调用、评分与原因、工作区文件 diff。页面不加载任何外链脚本、样式或字体。`eval` 会把 `report.html` 持久化到运行目录，`report --format html` 渲染同一页面。

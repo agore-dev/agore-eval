@@ -5,7 +5,7 @@
 # would also match static assets such as /docs/terminal/*.gif and
 # /docs/diagrams/*.svg (Cloudflare follows redirects even when an asset
 # exists), so those assets would 404. Keep the rules scoped to the old page
-# namespaces; scripts/check-doc-assets.mjs enforces this.
+# namespaces; verify-site.mjs enforces this.
 / /en 302
 /zh/docs /zh/docs/user 302
 /docs /zh/docs 302

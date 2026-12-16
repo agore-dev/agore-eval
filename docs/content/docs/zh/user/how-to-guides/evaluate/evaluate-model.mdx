@@ -15,17 +15,11 @@ Evaluation 只声明 Model 维度时，框架直接调用模型协议，不需�
 下面的 Evaluation 直接引用 models.dev 中的模型，不定义 Agent。
 
 ```yaml
-apiVersion: agore-eval/v2
-kind: Evaluation
-metadata:
-  name: model-arithmetic
-definitions:
-  models:
-    mini: models.dev:openai/gpt-4o-mini
-  benchmarks:
-    arithmetic: ./benchmark.yaml
+name: model-arithmetic
+models:
+  mini: models.dev:openai/gpt-4o-mini
+benchmark: ./benchmark.yaml
 base:
-  benchmark: arithmetic
 matrix:
   model:
     - mini
@@ -33,7 +27,7 @@ matrix:
 
 `matrix.model` 中的每个名称展开为一个[测评组合（Cell）](/zh/docs/user/reference/glossary)。Model 维度上的 `provider/model` 简写等价于 `models.dev:provider/model`，引用格式与解析顺序见 [Models 参考](/zh/docs/user/reference/runtime/models)。
 
-`definitions.models` 可以省略：`matrix.model` 或 `base.model` 直接写 `openai/gpt-4o-mini` 时，框架把该值物化为 models.dev 引用。
+`models` 可以省略：`matrix.model` 或 `base.model` 直接写 `openai/gpt-4o-mini` 时，框架把该值物化为 models.dev 引用。
 
 使用 models.dev 引用时，框架按 provider 读取对应的环境变量。OpenAI 模型从 `OPENAI_API_KEY` 取密钥，评测开始前先把密钥写入当前 shell：
 
@@ -44,10 +38,6 @@ matrix:
 私有网关用一份完整的 Model 文件描述协议、端点与密钥变量。
 
 ```yaml
-apiVersion: agore-eval/v2
-kind: Model
-metadata:
-  name: gateway
 protocol: openai
 id: gpt-4o-mini
 base_url: https://gateway.example/v1
@@ -79,7 +69,6 @@ agore-eval inspect eval.yaml
 ```yaml
 # eval.yaml 局部配置
 base:
-  benchmark: math
 matrix:
   model:
     - mini

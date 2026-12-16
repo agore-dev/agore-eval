@@ -13,7 +13,7 @@ On the path from YAML to report, an evaluation passes five key decisions: the se
 The order of `config.Load`:
 
 1. Parse the Evaluation YAML strictly.
-2. Read the five definition kinds in `definitions`: Agent, Model, MCP, Skill, and Benchmark.
+2. Read the top-level `agents`, `models`, `mcps`, `skills`, and `benchmark` fields: Agent, Model, MCP, Skill, and Benchmark.
 3. Materialize `provider/model` shorthand on the model axis into `models.dev:` references.
 4. Validate axis values, Skill and MCP contracts, driver fields, scorer arguments, and metrics.
 5. Compute the config hash, covering definition files, Skill directories, MCP definitions, and local data files.
@@ -84,13 +84,13 @@ One session stores both raw protocol records and semantic records, with each bod
 
 `protocol` records hold raw protocol messages for replay and audit. Semantic records hold normalized facts such as `message`, `tool.call`, `tool.result`, `usage`, and `workspace.change` for trajectory matching, scoring, and reporting. Both kinds share the bodies in `payloads/<sha256>` and `workspace/` without duplication.
 
-`session.StateAt(seq)` reconstructs the historical state at a sequence number: it takes the latest workspace snapshot no later than `seq` and applies the `workspace.change` records after it. Replay therefore reuses the same recorded facts and needs no separate trajectory store.
+Workspace snapshots are content-addressed trees; `workspace.change` records describe the difference between snapshots. Replay reuses the same recorded facts and needs no separate trajectory store.
 
-For record types, payload layout, and the `StateAt` reconstruction rules see [Run formats](/en/docs/contributor/reference/run-formats).
+For record types and payload layout see [Run formats](/en/docs/contributor/reference/run-formats).
 
-## Why runner and agentsession are layered
+## Why runner and drivers are layered
 
-The runner owns the environment and artifacts of one result; agentsession only decides how that result executes.
+The runner owns the environment and artifacts of one result; drivers only decide how that result executes.
 
 One `runner.runOne` with Skill and MCP enabled starts by composing the prompt and ends with writing the result and cleanup, passing through 11 stages in order:
 
@@ -102,12 +102,13 @@ One `runner.runOne` with Skill and MCP enabled starts by composing the prompt an
   caption="The stage order comes from runner.runOne. The MCP Gateway spans config generation through execution; the LLM Proxy covers only cli model traffic."
 />
 
-The execution kind is dispatched by `agentsession.Open`:
+The execution kind is dispatched directly by `internal/drivers`:
 
-- `driver.kind: builtin` enters `agentruntime`, driven by ADK Go.
-- Other registered drivers enter `driverSession`, where `internal/drivers` handles the concrete protocols.
+- `driver: builtin` runs the native ReAct loop in `drivers/builtin.go` through the shared `internal/llm` client, with a live `max_steps`/`max_usd` limiter and four workspace-scoped tools (`read_file`, `write_file`, `list_dir`, `shell`).
+- `driver: cli` launches an external Agent command and routes its model traffic through `internal/planes/llmproxy`, which records and enforces the same limits.
+- `driver: model` calls the selected model directly; the optional `llm_judge` scorer uses the same `internal/llm` client.
 
-Multi-turn cases accept only `builtin` and `cli`. Dispatch logic lives in one place, so the runner never judges protocol differences between OpenAI, Anthropic, and Google. `driver.kind: builtin` is the public contract; ADK is an internal implementation.
+Multi-turn cases accept only `builtin` and `cli`. Dispatch logic lives in one place, so the runner never judges protocol differences between OpenAI, Anthropic, and Google. `driver: builtin` is the public contract; `internal/llm` is the protocol implementation.
 
 The Benchmark's `prompt` is prepended to the first-turn user input at the start of `runOne`. This happens before workspace preparation and driver dispatch, so all execution paths see the same first-turn input. The response and the extraction result are stored separately: the raw response stays in `result.final`, and the result of `benchmark.answer` extraction goes into `result.answer`.
 
@@ -122,7 +123,7 @@ Scorers read the answer, final, workspace, usage, and session records on the sam
 
 `report.Build` aggregates pass rate, pass@k, pass^k, mean score, cost, latency, and error rate by Cell, and summarizes the mean and pass rate of every `scorer.<id>`. The `report` command emits Markdown, HTML, JSON, and JUnit; for the JSON contract see [Repository structure](/en/docs/contributor/reference/repository#report-output).
 
-Terminal output splits by TTY. On a TTY, `eval` and `report` share one interactive TUI. `eval` first shows the run screen; when all tasks finish it displays `✓ Evaluation complete` for 600ms, then switches to the report screen with `Overview` open by default. `report` enters the report screen directly, positioned at `Explorer` by default. Off a TTY, `eval` writes structured logs to stderr and `report` keeps the stdout summary and `-o` export.
+Terminal output splits by TTY. On a TTY, `eval` renders an inline (non-alt-screen) Bubbletea v2 progress program with bubbles spinner/progress and a lipgloss/v2 table; off a TTY or with `--quiet` it prints single-line text without ANSI escapes. `eval` persists `report.html` as a single-file offline interactive HTML report, and `report --format html` exports the same report. `inspect` and `report` text output use Charm v2 panel/table/tree formatting.
 
 Concurrency and cancellation conventions:
 

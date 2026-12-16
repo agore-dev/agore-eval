@@ -7,10 +7,7 @@ icon: FlaskConical
 A Benchmark is a single YAML file that declares the four parts of an evaluation method. The declaration is independent of the executing subject: the same Benchmark works with any Agent or Model, and the [subject under test](/en/docs/user/reference/glossary) is declared by the Evaluation.
 
 ```yaml
-apiVersion: agore-eval/v2
-kind: Benchmark
-metadata:
-  name: demo
+name: demo
 data:                      # Question data source: local JSONL or a HuggingFace dataset
   source: file
   path: ./data.jsonl

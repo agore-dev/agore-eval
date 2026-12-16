@@ -82,9 +82,7 @@ agore-eval inspect eval.yaml
 agore-eval eval eval.yaml
 ```
 
-命令启动后首先进入实时进度屏：中央是旋转指示器、进度条与任务计数，右侧信息栏同步累加通过、失败、错误与跳过的计数。
-
-全部任务执行完毕后，界面显示 `✓ Evaluation complete`，随后切入交互式报告屏，默认打开 `Overview` 总览视图，可以看到整体通过率、成本与延迟。此时无需退出，按 `2` 切到 `Explorer` 即可逐条浏览 100 个结果。按 `q` 退出报告屏后，终端打印矩阵摘要与运行目录：
+TTY 下 `eval` 渲染行内进度视图，包含旋转指示、进度条、已用时间与按 Cell 统计的完成数、通过率、平均分、耗时、费用表格。非 TTY 或 `--quiet` 下降级为 stderr 单行纯文本进度。运行结束后终端打印矩阵摘要与运行目录，并在运行目录写入 `report.html`、`report.md` 与 `summary.json`：
 
 <Terminal title="运行摘要">...</Terminal>
 
@@ -101,22 +99,23 @@ agore-eval eval eval.yaml
 
 ## 回看历史报告、筛选与导出
 
-退出 `eval` 后，结果与会话录制已持久化落盘，可随时重新打开报告屏：
+退出 `eval` 后，结果与会话录制已持久化落盘，可随时重新渲染报告：
 
 ```bash
 agore-eval report latest
 ```
 
-`report latest` 引用最近一次运行，进入 TUI 默认定位在 `Explorer` 结果明细视图，100 条结果按表格排列。面对 100 道题，TUI 提供三项进阶能力：
+`report latest` 引用最近一次运行，也可以换成具体运行 ID 或产物目录。面对 100 道题，单文件离线交互式 HTML 报告是筛选与排查最直接的方式：
 
-- **多维筛选。** 在 `Explorer` 视图按 `/` 打开筛选弹窗，在 `Keyword` 输入框做跨列子串搜索，或把焦点移到 `Status` 切换为 `failed`，即可筛出答错的题目。应用筛选后，右上角显示匹配计数，例如 `7/100`。
-- **下钻查看证据。** 选中任意一道题按 `Enter`，详情页用五个子视图还原这次执行的全过程：
-  - `Conversation` 展示题目与模型的完整往返。
-  - `Trajectory` 展示期望工具轨迹与实际调用步骤。
-  - `Scores` 列出 `exact` 的判定结果，按 `Enter` 展开可以查看判分依据。
-  - `Logs` 按类别记录完整会话，按 `t` 循环切换日志类别。
-  - `Files` 展示工作目录快照与保留产物。
-- **导出。** 在 TUI 内按 `e` 直接在当前目录生成 `report.html`，也可以改用命令行导出其他格式：
+```bash
+agore-eval report latest --format html -o report.html
+```
+
+直接从磁盘打开 `report.html` 即可。`eval` 也会在 `runs/<run-id>/report.html` 自动生成同名报告。
+
+- **多维筛选。** HTML 报告按状态（`passed`、`failed`、`error`、`skipped`）、Cell、tag 与关键词实时筛选，关键词覆盖用例 ID、输入、最终回答与错误。例如选择 `failed` 即可筛出 7 道答错的题。
+- **下钻查看证据。** 点击任意结果行，用例详情面板就在当前页面展开：题目与模型的逐轮对话、工具调用与返回（含 MCP 工具与 Skill 加载）、每个 scorer 的得分与原因、工作区文件 diff。
+- **导出。** HTML 报告是单文件自包含文件，不含外链脚本、样式或字体。其他格式使用同一份聚合结果：
 
 ```bash
 agore-eval report latest --format md -o report.md
@@ -125,9 +124,7 @@ agore-eval report latest --format json -o report.json
 agore-eval report latest --format junit -o report.xml
 ```
 
-HTML 适合分享，JSON 适合脚本消费，JUnit 适合接入 CI。四种格式与终端报告使用同一份聚合结果。
-
-<TuiKeymap scope="all" />
+Markdown 适合归档，HTML 适合交互式分享排查，JSON 适合脚本消费，JUnit 适合接入 CI。
 
 </Step>
 
@@ -147,3 +144,5 @@ HTML 适合分享，JSON 适合脚本消费，JUnit 适合接入 CI。四种格�
 - 想先花不到一美分验证 Key 与流程：[低成本冒烟评测](/zh/docs/user/how-to-guides/operate/run-low-cost-smoke)
 - 想理解为什么默认演示选 tinyMMLU：[关于默认演示](/zh/docs/user/explanation/default-demo)
 - 想评测更难的数据集：[MathArena Apex 示例](https://github.com/agore-dev/agore-eval/tree/main/examples/matharena-apex)
+
+

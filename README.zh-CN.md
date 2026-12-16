@@ -21,39 +21,42 @@
 
 ## 核心模型
 
-v2 把“怎么测”和“测谁”分开：
+采用无兼容包袱的极简单文件 YAML，把评测协议与受测对象分开：
 
-- **Benchmark**：`data + cases + scorers + metrics`，只描述评测协议，不绑定执行主体。
-- **Evaluation**：用 `base` 固定轴、`matrix` 声明变量轴。轴有 `agent`、`model`、`skill`、`mcp`，`base.benchmark` 固定。
-- **执行路径**：有 `agent` 轴时由 Agent 执行，否则由 Model 执行。`skill` 或 `mcp` 不是 `none` 时必须配置 Agent。
-- **五种定义**：Evaluation、Benchmark、Agent、Model、MCP。Skill 直接指向包含 `SKILL.md` 的目录。
-- **双驱动**：Agent 支持 `builtin` 内置循环与 `cli` 外部命令行 Agent。
-- **双网关**：LLM Proxy 录制 `cli` Agent 的模型流量并执行实时预算熔断。MCP Gateway 托管 stdio 与 HTTP Server 并录制工具调用。
+- **Evaluation**：顶层 `name`、`agents`、`models`、`skills`、`mcps`、`benchmark`、`trials`，用 `base` 固定维度、`matrix` 展开维度。维度有 `agent`、`model`、`skill`、`mcp`。
+- **定义**：`agents`、`models`、`skills`、`mcps` 与 `benchmark` 支持直接内联映射或相对文件引用（Skill 直接指向含 `SKILL.md` 的目录）。
+- **执行路径**：有 `agent` 维度时由 Agent 执行，否则由 Model 执行。`skill` 或 `mcp` 不是 `none` 时必须配置 Agent。
+- **双 Agent 驱动**：`builtin` 原生 ReAct 循环与 `cli` 外部命令行 Agent，共享统一协议客户端。
+- **双网关**：LLM Proxy 录制 `cli` Agent 模型流量并实时执行 `max_steps`/`max_usd` 熔断；MCP Gateway 托管标准 Streamable HTTP 的 stdio 与 HTTP 后端并录制工具调用。
+- **统一 `internal/llm`**：纯 `net/http` 实现 OpenAI 兼容、Anthropic Messages、Google Gemini 三种协议与唯一的脚本化 `mock` 后端。
 
 ```yaml
-apiVersion: agore-eval/v2
-kind: Evaluation
-metadata:
-  name: mcp-skill-matrix
-definitions:
-  agents:
-    solver: ./agent.yaml
-  models:
-    mini: models.dev:openai/gpt-4o-mini
-  skills:
-    pdf: ./skills/pdf
-  mcps:
-    memory: ./mcp.yaml
-  benchmarks:
-    tasks: ./benchmark.yaml
+name: mcp-skill-matrix
+trials: 1
+agents:
+  solver:
+    driver: builtin
+    tools: [read_file, write_file, list_dir, shell]
+    limits:
+      max_steps: 12
+      max_usd: 0.50
+models:
+  mini: models.dev:openai/gpt-4o-mini
+  mock:
+    protocol: mock
+    script:
+      - text: "final answer"
+skills:
+  pdf: ./skills/pdf
+mcps:
+  memory: ./mcp.yaml
+benchmark: ./benchmark.yaml
 base:
-  benchmark: tasks
   agent: solver
 matrix:
   model: [mini]
   skill: [none, pdf]
   mcp: [none, memory]
-trials: 1
 ```
 
 ## 快速开始
@@ -62,14 +65,14 @@ trials: 1
 # 安装
 brew install agore-dev/tap/agore-eval
 
-# 生成可运行的初始 Evaluation，并跑通校验 → 运行 → 报告
+# 生成可运行的极简单文件 Evaluation，并跑通 inspect → eval → report
 agore-eval init
 agore-eval inspect eval.yaml
 agore-eval eval eval.yaml
-agore-eval report latest
+agore-eval report latest --format html -o report.html
 ```
 
-`init` 在当前目录生成 `eval.yaml`、`agent-builtin.yaml`、`model-mock.yaml` 与 `benchmark.yaml`。默认 Agent 是内置的 `agore-eval`，默认模型是脚本化 `mock`。它走完整的 Agent 循环（prompt → LLM → tool call → tool result → final），但不需要 API Key 或外部 Agent。
+`init` 在当前目录生成单个极简 `eval.yaml`，内联 Agent、Model 与 Benchmark 定义。默认 Agent 使用 `builtin` driver，默认模型是脚本化 `mock`。它走完整 Agent 循环（prompt → LLM → tool call → tool result → final），但不需要 API Key 或外部 Agent。`eval` 会在每个运行目录自动写入 `report.html`、`report.md` 与 `summary.json`。
 
 更多可运行示例见下文[示例](#示例)。完整上手路径见[用户教程](docs/content/docs/zh/user/tutorials/first-eval.mdx)。
 
@@ -85,7 +88,7 @@ agore-eval
 │   ├── gate [run]                        # 按 gate policy 判定并上报 Check Run
 │   └── comment [run]                     # 创建或更新 PR 评论
 ├── benchmark
-│   └── sync [--offline] [--apply] <ref>  # 检查或封存版本锁定
+│   └── sync [--offline] [--apply] <path> # 检查或重封 benchmark.lock.json
 ├── models
 │   ├── show [query] [--provider ID] [--limit N]
 │   └── refresh
@@ -106,7 +109,7 @@ agore-eval
 | `--keep-workspace` | `false` | 保留 case 工作目录。 |
 | `--quiet` | `false` | 不打印逐条进度。 |
 
-全局参数：`--out` 与 `--no-color`。`eval` 即使有 case 失败也以 0 退出，CI 判定交给 `ci gate`。执行层错误退出 1，参数或配置错误退出 2。
+全局参数：`--out` 与 `--no-color`。`eval` 即使有 case 失败也以 0 退出，CI 判定交给 `ci gate`。TTY 下 `eval` 显示行内 Charm v2 进度（旋转指示、进度条、按 Cell 表格），非 TTY 或 `--quiet` 下降级为 stderr 单行纯文本。执行层错误退出 1，参数或配置错误退出 2。
 
 ## 内置能力
 

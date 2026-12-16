@@ -7,26 +7,20 @@ icon: FileText
 An Evaluation file declares the subjects and condition combinations to run. A complete configuration:
 
 ```yaml
-apiVersion: agore-eval/v2
-kind: Evaluation
-metadata:
-  name: mcp-memory
-  version: "1"
-  description: Compare models and MCP servers on one benchmark
-definitions:
-  agents:
-    solver: ./agent.yaml
-  models:
-    mini: ./model-gpt-4o-mini.yaml
-    fast: models.dev:openai/gpt-4o-mini
-  skills:
-    pdf: ./skills/pdf
-  mcps:
-    memory: ./mcp.yaml
-  benchmarks:
-    tasks: ./benchmark.yaml
+name: mcp-memory
+version: "1"
+description: Compare models and MCP servers on one benchmark
+agents:
+  solver: ./agent.yaml
+models:
+  mini: ./model-gpt-4o-mini.yaml
+  fast: models.dev:openai/gpt-4o-mini
+skills:
+  pdf: ./skills/pdf
+mcps:
+  memory: ./mcp.yaml
+benchmark: ./benchmark.yaml
 base:
-  benchmark: tasks
   agent: solver
 matrix:
   model:
@@ -47,36 +41,28 @@ An Evaluation declares the [subject under test](/en/docs/user/reference/glossary
 
 | Field | Type / values | Required / default | Notes and constraints |
 |---|---|---|---|
-| `apiVersion` | string, fixed `agore-eval/v2` | yes | Any other value fails to load |
-| `kind` | string, fixed `Evaluation` | yes | Any other value fails to load |
-| `metadata.name` | string | yes | Evaluation name |
-| `metadata.version` | string | no | Written to run metadata |
-| `metadata.description` | string | no | Written to run metadata and report summary |
-| `definitions` | object | yes | Must contain at least `benchmarks` |
-| `base` | object | yes | Fixed axis values |
+| `name` | string | yes | Evaluation name |
+| `version` | string | no | Written to run metadata |
+| `description` | string | no | Written to run metadata and report summary |
+| `agents` | map, name → path or inline mapping | no | Agent definition files or inline Agents |
+| `models` | map, name → path, `models.dev:` reference, or inline mapping | no | Model definition files, catalog references, or inline Models |
+| `skills` | map, name → directory path | no | Directory must exist; may contain `SKILL.md` |
+| `mcps` | map, name → path or inline mapping | no | MCP definition files or inline MCPs |
+| `benchmark` | string path or inline mapping | yes | Benchmark file relative to the Evaluation, or an inline Benchmark |
+| `base` | object | no, empty | Fixed axis values |
 | `matrix` | object | no, empty | Axis values to expand for comparison |
 | `trials` | int, `>= 1` | no, `1` | Repetitions per case and Cell |
 
 Unknown fields fail to load (strict YAML).
 
-## definitions
+## Top-level definition maps
 
-| Field | Type / values | Required / default | Notes and constraints |
-|---|---|---|---|
-| `benchmarks` | map, name → path | yes | At least one entry; paths relative to the Evaluation file |
-| `agents` | map, name → path | no | Agent definition files |
-| `models` | map, name → path or `models.dev:` reference | no | Model definition files or catalog references |
-| `skills` | map, name → directory path | no | Directory must exist; may contain `SKILL.md` |
-| `mcps` | map, name → path | no | MCP definition files |
-| `providers` | map, name → path or `models.dev:` reference | no | Reusable Provider definitions; Models reference them via the `provider` field |
-
-Names are the axis values. For definition file fields see [Definition files](/en/docs/user/reference/config/definitions).
+Top-level `agents`, `models`, `skills`, and `mcps` maps define reusable subjects keyed by axis value. Each entry accepts either a relative file path or an inline mapping with the same fields as the standalone file. `benchmark` accepts a relative file path or an inline Benchmark mapping. All paths resolve relative to the Evaluation file.
 
 ## base
 
 | Field | Type / values | Required / default | Notes and constraints |
 |---|---|---|---|
-| `benchmark` | string | yes | Must be a name from `definitions.benchmarks` |
 | `agent` | string | no | Fixed Agent; must be a defined name |
 | `model` | string | no | Fixed Model; accepts `provider/model` directly |
 | `skill` | string | no, equivalent to `none` | Fixed Skill |
@@ -126,15 +112,15 @@ When `skill` or `mcp` is not `none`, the Agent axis must have a value, because S
 
 The following rules are checked at load time; any failure aborts:
 
-1. `apiVersion`, `kind`, `metadata.name`, and `base.benchmark` are present.
+1. `name` and `benchmark` are present.
 2. No axis appears in both `base` and `matrix`; matrix values are non-empty and unique.
 3. At least one of the `agent` and `model` axes has a value.
-4. Every axis value exists in the corresponding `definitions`; `model` accepts the `provider/model` shorthand.
+4. Every axis value exists in the corresponding top-level map; `model` accepts the `provider/model` shorthand.
 5. `trials >= 1`.
 6. A `builtin` Agent requires a Model axis.
-7. Skills and MCP servers require an Agent axis, and every participating Agent declares the corresponding install contract.
-8. The Agent driver kind is valid; `cli` requires `driver.command`.
-9. The Model's protocol, id, and endpoint resolve; `protocol: mock` has at least one mock step.
+7. Skills and MCP servers require an Agent axis; Agent skill installation and MCP config paths use safe workspace defaults when omitted.
+8. The Agent `driver` is valid; `cli` requires `command`.
+9. The Model's protocol, id, and endpoint resolve; `protocol: mock` has at least one `script` step.
 10. Skill paths exist and are directories; the frontmatter `name` in `SKILL.md` matches the key name.
 11. Exactly one of `command` or `url` for MCP; `lifecycle` is `session` or `run`.
 12. The Benchmark has `cases` or `data`, at least one scorer, valid metric names, and every `scorer.<id>` points to an existing scorer.

@@ -6,9 +6,8 @@
 // hand-drawn texture (roughness is only passed through to the excalidraw app), emitting a clean architectural
 // SVG for ImageZoom to embed in docs. Sources stay editable in excalidraw.app.
 //
-// Published through the agore.dev registry as `agore-diagram-renderer` and
-// installed at scripts/lib/diagram-renderer.mjs. Each site keeps a thin
-// scripts/render-diagrams.mjs wrapper that passes its own directories.
+// Each site keeps a thin scripts/render-diagrams.mjs wrapper that passes its
+// own directories.
 import { readdirSync, readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { join, basename } from "node:path";
 
@@ -132,39 +131,16 @@ ${parts.join("\n")}
   return { name, svg, w, h };
 }
 
-function failAnimated(name, reason) {
-  throw new Error(`render-diagrams: ${name} ${reason}`);
-}
-
-// Animated SVGs are maintained by hand; this only checks constraints and copies bytes for deterministic output.
-function validateAnimated(name, svg) {
-  const viewBox = svg.match(/viewBox\s*=\s*["']([^"']+)["']/i);
-  if (!viewBox) failAnimated(name, "missing viewBox");
-  if (/<script[\s/>]/i.test(svg)) failAnimated(name, "contains <script>");
-  if (/\b(?:href|xlink:href)\s*=\s*["'](?!#|data:)/i.test(svg)) {
-    failAnimated(name, "references external href");
-  }
-  if (/url\(\s*["']?\s*(?:https?:)?\/\//i.test(svg)) failAnimated(name, "references external url()");
-  if (!/<style[\s/>]/i.test(svg) && !/<(?:animate|animateTransform|animateMotion|set)[\s/>]/i.test(svg)) {
-    failAnimated(name, "missing <style> or SMIL animation");
-  }
-  return viewBox[1];
-}
-
 /**
- * Render every `*.excalidraw` under `srcDir` to `outDir` and copy each
- * validated `animated/*.svg` alongside. Returns the number of files written.
+ * Render every `*.excalidraw` under `srcDir` to `outDir`. Returns the number
+ * of files written.
  */
 export function renderDiagrams({ srcDir, outDir, log = console.log }) {
   mkdirSync(outDir, { recursive: true });
   const files = existsSync(srcDir) ? readdirSync(srcDir).filter((f) => f.endsWith(".excalidraw")).sort() : [];
-  const animatedDir = join(srcDir, "animated");
-  const animated = existsSync(animatedDir)
-    ? readdirSync(animatedDir).filter((f) => f.endsWith(".svg")).sort()
-    : [];
-  if (files.length === 0 && animated.length === 0) {
+  if (files.length === 0) {
     log(`render-diagrams: no sources under ${srcDir}`);
-    return { rendered: 0, copied: 0 };
+    return { rendered: 0 };
   }
   for (const f of files) {
     const scene = JSON.parse(readFileSync(join(srcDir, f), "utf8"));
@@ -172,12 +148,5 @@ export function renderDiagrams({ srcDir, outDir, log = console.log }) {
     writeFileSync(join(outDir, `${name}.svg`), svg);
     log(`render-diagrams: ${name}.svg (${w}x${h})`);
   }
-  for (const f of animated) {
-    const svg = readFileSync(join(animatedDir, f), "utf8");
-    const viewBox = validateAnimated(f, svg);
-    writeFileSync(join(outDir, f), svg);
-    const dims = viewBox.trim().split(/\s+/).slice(2).join("x");
-    log(`render-diagrams: ${f} (animated ${dims})`);
-  }
-  return { rendered: files.length, copied: animated.length };
+  return { rendered: files.length };
 }

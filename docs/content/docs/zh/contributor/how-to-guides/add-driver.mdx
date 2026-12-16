@@ -79,15 +79,10 @@ switch kind {
 case "builtin", "cli", "echo":
 ```
 
-Agent 定义用 `driver.kind` 选择新 driver：
+Agent 定义用 `driver` 选择新 driver：
 
 ```yaml
-apiVersion: agore-eval/v2
-kind: Agent
-metadata:
-  name: echo
-driver:
-  kind: echo
+driver: echo
 ```
 
 未放行时，`./dx inspect` 报 `unsupported driver kind "echo" (available: builtin, cli)`。多轮评测用例只接受 `builtin` 与 `cli`，新 driver 只用于单轮用例，分派逻辑见[架构与生命周期](/zh/docs/contributor/explanation/architecture)。
@@ -111,21 +106,13 @@ mkdir -p tmp-driver-check
 `agent.yaml`：
 
 ```yaml
-apiVersion: agore-eval/v2
-kind: Agent
-metadata:
-  name: echo
-driver:
-  kind: echo
+driver: echo
 ```
 
 `benchmark.yaml`：
 
 ```yaml
-apiVersion: agore-eval/v2
-kind: Benchmark
-metadata:
-  name: echo
+name: echo
 scorers:
   - ref: exact
     args:
@@ -138,17 +125,11 @@ cases:
 `eval.yaml`：
 
 ```yaml
-apiVersion: agore-eval/v2
-kind: Evaluation
-metadata:
-  name: echo-check
-definitions:
-  agents:
-    echo: ./agent.yaml
-  benchmarks:
-    echo: ./benchmark.yaml
+name: echo-check
+agents:
+  echo: ./agent.yaml
+benchmark: ./benchmark.yaml
 base:
-  benchmark: echo
   agent: echo
 trials: 1
 ```

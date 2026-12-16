@@ -19,15 +19,14 @@ Driver 决定框架如何驱动[受测对象（subject under test）](/zh/docs/u
 
 ```yaml
 # agent.yaml 局部配置
-driver:
-  kind: builtin
-  instruction: |
-    Work only in the workspace. Answer with one uppercase letter.
-  tools:
-    - read_file
-    - write_file
-    - list_dir
-  temperature: 0
+driver: builtin
+instruction: |
+  Work only in the workspace. Answer with one uppercase letter.
+tools:
+  - read_file
+  - write_file
+  - list_dir
+temperature: 0
 ```
 
 - 模型自行决定何时调用工具、何时给出最终回答，循环由框架驱动。
@@ -37,7 +36,7 @@ driver:
 - `max_steps` 限制最大 LLM 调用次数。
 - Skill 通过 Skill 工具集提供给模型，MCP 工具经 MCP Gateway 注册为内置工具。
 - 模型由 `base.model` 或 `matrix.model` 选择，`protocol: mock` 可用于零 Key 脚手架。
-- 采样参数优先取 Model 的 `params.temperature` 与 `params.max_tokens`，未配置时回退到 `driver.temperature` 与 `limits.output`。
+- 采样参数优先取 Model 的 `params.temperature` 与 `params.max_tokens`，未配置时回退到 `temperature` 与 `limits.output`。
 
 ### cli
 
@@ -45,18 +44,17 @@ driver:
 
 ```yaml
 # agent.yaml 局部配置
-driver:
-  kind: cli
-  command:
-    - my-agent
-    - --prompt
-    - "{{ .Input }}"
-  env:
-    MY_AGENT_MODE: eval
+driver: cli
+command:
+  - my-agent
+  - --prompt
+  - "{{ .Input }}"
+env:
+  MY_AGENT_MODE: eval
 ```
 
 - 以子进程运行外部命令行 Agent，工作目录是当前[评测用例（Case）](/zh/docs/user/reference/glossary)的工作目录。
-- 每个[轮次（Turn）](/zh/docs/user/reference/glossary)重新渲染 `driver.command` 与 `driver.env`，多轮评测用例依次执行。
+- 每个[轮次（Turn）](/zh/docs/user/reference/glossary)重新渲染 `command` 与 `env`，多轮评测用例依次执行。
 - 评测用例的 `setup` 命令由 runner 在首轮前统一运行一次，对所有 driver 生效。
 - 子进程的标准输出与标准错误写入[会话记录（Session）](/zh/docs/user/reference/glossary)，退出码非零时结果记为 `error`。
 - 子进程的模型流量经本地 LLM Proxy 转发，框架因此获得请求、响应、工具调用与 token 用量。

@@ -10,18 +10,17 @@ Skill 是 Agent 的可复用能力包，通常是一个包含 `SKILL.md` 的目�
 - 一个 `builtin` 或 `cli` Agent 文件，用来声明安装契约。
 - 一个 Benchmark 与至少一个[评分器（Scorer）](/zh/docs/user/reference/glossary)。
 
-## 第 1 步：在 definitions.skills 指向 Skill 目录
+## 第 1 步：在 `skills` 指向 Skill 目录
 
-Skill 直接指向目录，不需要包装 YAML。在 Evaluation 的 `definitions.skills` 下登记键名与路径：
+Skill 直接指向目录，不需要包装 YAML。在 Evaluation 的 `skills` 下登记键名与路径：
 
 ```yaml
 # eval.yaml 局部配置
-definitions:
-  skills:
-    pdf: ./skills/pdf
+skills:
+  pdf: ./skills/pdf
 ```
 
-存在 `SKILL.md` 时，其 frontmatter 的 `name` 必须与 `definitions` 中的键名一致，校验失败会指出不一致的字段。
+存在 `SKILL.md` 时，其 frontmatter 的 `name` 必须与 `skills` 中的键名一致，校验失败会指出不一致的字段。
 
 ## 第 2 步：在 Agent 中声明安装位置
 
@@ -43,21 +42,15 @@ skills:
 `none` 与目标 Skill 都放进变量维度后，即可比较安装前后的差异。下面的 Evaluation 组合了 Agent、Model、Skill 与 Benchmark 四类定义：
 
 ```yaml
-apiVersion: agore-eval/v2
-kind: Evaluation
-metadata:
-  name: skill-compare
-definitions:
-  agents:
-    solver: ./agent.yaml
-  models:
-    mini: models.dev:openai/gpt-4o-mini
-  skills:
-    pdf: ./skills/pdf
-  benchmarks:
-    pdf-tasks: ./benchmark.yaml
+name: skill-compare
+agents:
+  solver: ./agent.yaml
+models:
+  mini: models.dev:openai/gpt-4o-mini
+skills:
+  pdf: ./skills/pdf
+benchmark: ./benchmark.yaml
 base:
-  benchmark: pdf-tasks
   agent: solver
   model: mini
 matrix:

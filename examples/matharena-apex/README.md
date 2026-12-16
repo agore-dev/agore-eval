@@ -3,7 +3,7 @@
 用真实的 [MathArena Apex 2025](https://matharena.ai/apex/) 数据集评测内置 `agore-eval` Agent，模型为 DeepSeek-V4.1-Flash，判分复用 MathArena 自己的答案解析与 sympy 等价判定。
 
 - 数据：HuggingFace [`MathArena/apex_2025`](https://huggingface.co/datasets/MathArena/apex_2025)，12 题
-- Agent：`driver.kind: builtin`，名称 `agore-eval`
+- Agent：`driver: builtin`（新 schema 顶层 Agent 映射）
 - 模型：`deepseek-flash`，OpenAI 兼容协议
 - 评分：`\boxed{}` 抽取 + `benchmark/vendor` 中的 MathArena parser
 - 固定：`benchmark.lock.json` 记录数据 revision、行 hash、上游 parser commit、本地 grader hash
@@ -57,7 +57,7 @@ examples/matharena-apex/
     └── vendor/matharena/   # parser.py + parse_manual.py，MIT
 ```
 
-v2 把模型接入字段直接写在 `model-deepseek-flash.yaml`，不再使用独立的 Provider 文件：
+模型接入字段直接写在 `model-deepseek-flash.yaml`，不再使用独立的 Provider 文件：
 
 ```yaml
 provider: deepseek
@@ -67,7 +67,7 @@ base_url: https://api.deepseek.com
 api_key_env: DEEPSEEK_API_KEY
 ```
 
-`base_url` 可替换为内联网关地址。网关需要额外请求头时，在同一 Model 定义中增加 `headers` 映射。密钥只由 `api_key_env` 指向的环境变量提供。
+`eval.yaml` 使用新顶层 schema：`agents`、`models`、`benchmark`、`base` 与 `trials`，不再包含 `apiVersion`、`kind`、`metadata` 或 `definitions`。`base_url` 可替换为内联网关地址。网关需要额外请求头时，在同一 Model 定义中增加 `headers` 映射。密钥只由 `api_key_env` 指向的环境变量提供。
 
 `grader/vendor` 只复制 MathArena 的答案解析代码，不安装它完整的 vLLM/CUDA 依赖。首次运行 `uv run --project grader` 会创建 `grader/.venv` 并安装 `sympy`、`regex`、`loguru`、`antlr4`。
 
@@ -107,29 +107,23 @@ Answer + Expected → command grader → Score
 
 `benchmark.lock.json` 记录：
 
-- `data.revision`、`config`、`split`、`rows`、`sha256`；
-- MathArena parser 的 upstream commit 与文件 hash；
-- 本地 `benchmark.yaml`、grader、`uv.lock` 的 hash。
+- `data.repo`、`revision`、`config`、`split`、`rows`、`sha256`；
+- 本地 `benchmark.yaml`、grader 与 vendored parser 文件的 SHA-256。
 
 检查与更新：
 
 ```bash
-# 检查本地文件、数据 revision、上游 parser 是否有变化
+# 检查本地文件与 HuggingFace 数据 pin
 agore-eval benchmark sync ./examples/matharena-apex
 
-# 只检查本地 lock，不联网
+# 只检查本地文件，不联网
 agore-eval benchmark sync --offline ./examples/matharena-apex
 
-# 校验目标版本，不写入
-agore-eval benchmark sync ./examples/matharena-apex@1.0.2
-
-# 重新封存 lock，并把版本写成目标版本
-agore-eval benchmark sync --apply ./examples/matharena-apex@1.0.2
+# 重新计算本地文件与数据 hash 并写入 benchmark.lock.json
+agore-eval benchmark sync --apply --offline ./examples/matharena-apex
 ```
 
-`--apply` 不会自动推进已有的 revision/ref，只会在当前 pin 上重算 hash 并封存；上游确实变化时，先审查 diff，再手动更新 lock 中的 revision/ref，然后 `--apply`。
-
-`benchmarks/matharena-apex@1.0.9` 是远端 repo ref 语法，目前只解析、不实现远端下载；本地路径必须写 `./`。
+`benchmark sync` 只处理本地路径与 HuggingFace row hash，不再解析远端 repo 引用或 `@version`，也不会改写 `benchmark.yaml` 的版本号。
 
 ## 运行
 
@@ -196,8 +190,8 @@ peak:     10.7M × $1.20/M ≈ $12.8
 ## 已知限制
 
 - `trials: 16` 是官方口径；1 trial 方差很大。
-- 上游 parser 更新可能改变判分；`sync` 会报告，`--apply` 只重算 hash。
-- 远端 benchmark repo 尚未实现；当前只支持 `./path`。
+- vendored parser 更新会改变判分；`--apply` 只重算本地文件与数据 hash。
+- `benchmark sync` 仅支持本地路径。
 - 报告中的 `cost_usd` 使用 Model 配置的固定单价；peak 时段实际账单约为其两倍。
 - 为修复空 `content` 而启用 `max_tokens` 后，极难题目可能生成更长的 reasoning，成本上限也随之提高。
 
@@ -205,7 +199,7 @@ peak:     10.7M × $1.20/M ≈ $12.8
 
 | 现象 | 处理 |
 |---|---|
-| `local files differ from benchmark.lock.json` | `benchmark.yaml` 或 `grader/**` 改过但未封存；先 `benchmark sync ./`，确认后 `--apply` |
+| `local files differ from benchmark.lock.json` | `benchmark.yaml` 或 `grader/**` 改过但未封存；审查后用 `benchmark sync --offline --apply ./examples/matharena-apex` 重封 |
 | `data hash ... does not match` | 上游数据变了；审查后更新 lock revision，再 `--apply` |
 | `command grader failed` | 先 `uv sync --project grader`，再手动运行 `apex_grader.py` 做零成本自检 |
 | DeepSeek 401 | `DEEPSEEK_API_KEY` 未设置或无效 |

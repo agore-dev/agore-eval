@@ -1,0 +1,69 @@
+/* Agore shared tokens: single source of truth for every Agore site.
+ * Consumers import this file and override only their site accent. */
+
+:root {
+  --brand-ink: #152d4f; --brand-sand: #fbfcff; --brand-mint: #68e0b4;
+  --brand-periwinkle: #8a8ff0; --brand-gray: #7187a7; --brand-night: #0b1017;
+  --brand-mint-soft: #e7fbf3; --brand-periwinkle-soft: #eef0ff;
+  --brand-mint-ink: #0b6b4b; --brand-periwinkle-ink: #5146b8;
+  --brand-font-display: 'Noto Serif', 'Noto Serif SC', 'Songti SC', 'STSong', 'SimSun', Georgia, 'Times New Roman', serif;
+  --brand-font-sans: 'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif;
+  --brand-font-mono: 'JetBrains Mono Variable', ui-monospace, SFMono-Regular, Menlo, 'PingFang SC', 'Microsoft YaHei', monospace;
+
+  --background: #fbfcff; --foreground: #152d4f;
+  --card: #ffffff; --card-foreground: #152d4f;
+  --popover: #ffffff; --popover-foreground: #152d4f;
+  --primary: #152d4f; --primary-foreground: #fbfcff;
+  --secondary: #eef2f8; --secondary-foreground: #152d4f;
+  --muted: #f1f4f9; --muted-foreground: #5c7191;
+  --accent: #e7fbf3; --accent-foreground: #0b3d2c;
+  --destructive: #c43d4b; --destructive-foreground: #ffffff;
+  --border: #e2eaf4; --input: #dbe5f2; --ring: #8a8ff0; --radius: 0.75rem;
+  --chart-1: #68e0b4; --chart-2: #8a8ff0; --chart-3: #1677ff; --chart-4: #4cc3ff; --chart-5: #f2b36b;
+  --sidebar: #f4f7fc; --sidebar-foreground: #334a6b;
+  --sidebar-primary: #152d4f; --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #e7fbf3; --sidebar-accent-foreground: #0b3d2c;
+  --sidebar-border: #e2eaf4; --sidebar-ring: #8a8ff0;
+
+  --agore-mint: #68e0b4; --agore-mint-ink: #0b6b4b; --agore-mint-foreground: #06251a;
+  --agore-periwinkle: #8a8ff0; --agore-periwinkle-ink: #5146b8;
+  --agore-ink: #152d4f; --agore-surface: #fbfcff; --agore-primary-soft: #e7fbf3;
+}
+
+.dark {
+  --background: #0b1017; --foreground: #eef3fa;
+  --card: #111925; --card-foreground: #eef3fa;
+  --popover: #111925; --popover-foreground: #eef3fa;
+  --primary: #68e0b4; --primary-foreground: #06251a;
+  --secondary: #1a2534; --secondary-foreground: #eef3fa;
+  --muted: #151f2c; --muted-foreground: #9cafc7;
+  --accent: #16342c; --accent-foreground: #d6fff0;
+  --destructive: #e45b69; --destructive-foreground: #1a0509;
+  --border: #223047; --input: #2a3b55; --ring: #8a8ff0;
+  --chart-1: #68e0b4; --chart-2: #8a8ff0; --chart-3: #4da3ff; --chart-4: #4cc3ff; --chart-5: #f2b36b;
+  --sidebar: #0d141e; --sidebar-foreground: #c4d2e6;
+  --sidebar-primary: #68e0b4; --sidebar-primary-foreground: #06251a;
+  --sidebar-accent: #16232f; --sidebar-accent-foreground: #d6fff0;
+  --sidebar-border: #1d2a3c; --sidebar-ring: #8a8ff0;
+  --agore-surface: #0b1017; --agore-primary-soft: #16342c;
+}
+
+h1, h2, h3, h4, h5, h6 {
+  font-family: var(--brand-font-display);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+@layer components {
+  .container-page {
+    width: 100%; max-width: 1240px; margin-inline: auto; padding-inline: 1.25rem;
+  }
+  @media (min-width: 768px) {
+    .container-page { padding-inline: 2rem; }
+  }
+  .sticky-nav {
+    backdrop-filter: blur(14px) saturate(1.4);
+    background: color-mix(in srgb, var(--background) 78%, transparent);
+  }
+}

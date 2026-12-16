@@ -1,21 +1,20 @@
-apiVersion: agore-eval/v2
-kind: Evaluation
-metadata:
-  name: skill-install
-  version: "1"
-  description: Install a skill into the agent workspace and score the result.
-definitions:
-  agents:
-    agore-eval: ./agent.yaml
-  models:
-    mock: ./model.yaml
-  skills:
-    pdf: ./skills/pdf
-  benchmarks:
-    skill-install: ./benchmark.yaml
+name: skill-install
+version: "1"
+description: Install a skill into the agent workspace and score the result.
+trials: 1
+
+agents:
+  solver: ./agent.yaml
+
+models:
+  mock: ./model.yaml
+
+skills:
+  pdf: ./skills/pdf
+
+benchmark: ./benchmark.yaml
+
 base:
-  benchmark: skill-install
-  agent: agore-eval
+  agent: solver
   model: mock
   skill: pdf
-trials: 1

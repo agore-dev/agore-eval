@@ -1,8 +1,5 @@
-apiVersion: agore-eval/v2
-kind: Benchmark
-metadata:
-  name: workspace-note
-  description: A mock case that reads a file from the case workspace.
+name: workspace-note
+description: A mock case that reads a file from the case workspace.
 cases:
   - id: read-note
     workspace: workspace

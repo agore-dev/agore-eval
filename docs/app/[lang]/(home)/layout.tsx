@@ -1,4 +1,4 @@
-import { SiteHeader } from '@/components/site-header';
+import { HomeHeader } from '@/components/home-header';
 
 export default async function Layout({
   params,
@@ -7,7 +7,7 @@ export default async function Layout({
   const { lang } = await params;
   return (
     <div className="flex flex-1 flex-col">
-      <SiteHeader lang={lang} />
+      <HomeHeader lang={lang} />
       <div className="flex flex-1 flex-col">{children}</div>
     </div>
   );

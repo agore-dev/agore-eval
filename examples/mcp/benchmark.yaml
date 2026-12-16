@@ -1,8 +1,5 @@
-apiVersion: agore-eval/v2
-kind: Benchmark
-metadata:
-  name: memory
-  description: Store a value in the first turn and read it back in the second.
+name: memory
+description: Store a value in the first turn and read it back in the second.
 cases:
   - id: remember-value
     workspace: ./workspace

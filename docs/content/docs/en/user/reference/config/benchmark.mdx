@@ -7,11 +7,8 @@ icon: FlaskConical
 A Benchmark describes the evaluation method only; it does not declare an execution subject. For the authoring workflow see [Writing benchmarks](/en/docs/user/how-to-guides/benchmarks); this page gives the field contract.
 
 ```yaml
-apiVersion: agore-eval/v2
-kind: Benchmark
-metadata:
-  name: echo
-  version: "1"
+name: echo
+version: "1"
 data:
   source: file
   path: ./data.jsonl
@@ -49,11 +46,9 @@ metrics:
 
 | Field | Type / values | Required / default | Notes and constraints |
 |---|---|---|---|
-| `apiVersion` | string, fixed `agore-eval/v2` | yes | Any other value fails to load |
-| `kind` | string, fixed `Benchmark` | yes | Any other value fails to load |
-| `metadata.name` | string | yes | Benchmark name; Evaluations reference it by name |
-| `metadata.version` | string | no | Compared by `benchmark sync` and shown in `inspect` output |
-| `metadata.description` | string | no | Maintainer notes; not written to run reports |
+| `name` | string | no | Benchmark name; defaults to the Evaluation name |
+| `version` | string | no | Shown in `inspect` output |
+| `description` | string | no | Maintainer notes |
 | `data` | object | no | Row data source, paired with `cases` templates |
 | `prompt` | string | no | Preliminary instruction prepended to the first-turn input |
 | `answer` | object | no | Rules for extracting the final answer from the response |
@@ -76,7 +71,7 @@ prompt: |
 |---|---|---|---|
 | `prompt` | string | no, empty | Applies to the first-turn input only; not repeated on later turns |
 
-The Agent's `driver.instruction` describes the Agent's own behavior; task formatting belongs to `prompt`.
+The Agent's `instruction` describes the Agent's own behavior; task formatting belongs to `prompt`.
 
 ## answer
 

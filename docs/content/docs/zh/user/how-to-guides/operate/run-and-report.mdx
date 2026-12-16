@@ -18,11 +18,11 @@ icon: Play
 agore-eval eval eval.yaml
 ```
 
-- TTY 下运行期间显示实时进度屏，进度条与通过、失败计数持续更新。全部任务完成后自动切入交互式报告屏，默认打开 `Overview` 总览视图，按 `q` 退出后打印摘要与下一步提示。
-- 非 TTY（管道、CI）时 stdout 不打印内容，进度与汇总以结构化日志写入 stderr。
+- TTY 下行内进度视图组合旋转指示、进度条与按 Cell 统计的实时表格，展示完成数、通过率、平均分、耗时与费用，不进入全屏备用屏幕。
+- 非 TTY（管道、CI）或 `--quiet` 下自动降级为 stderr 单行纯文本进度，无 ANSI 转义符。
+- 运行结束时 `eval` 在运行目录写入 `report.html`、`report.md` 与 `summary.json`，并打印矩阵摘要与下一步提示。
 - 中断的[评测运行（Run）](/zh/docs/user/reference/glossary)会保留已完成的结果。
 
-<TuiKeymap scope="all" />
 
 ## 第 2 步：调整并发、重复与过滤
 
@@ -41,7 +41,8 @@ agore-eval eval eval.yaml --concurrency 4 --trials 3 --filter smoke
 ## 第 3 步：定位产物
 
 - `--out` 指定产物目录，未指定时写入默认位置。
-- 报告通过运行 ID、产物目录或 `latest` 引用已有运行。`report latest` 在 TTY 下重新打开交互式报告屏，并默认定位在 `Explorer` 结果明细视图，便于直接筛选与排查。
+- 报告通过运行 ID、产物目录或 `latest` 引用已有运行。
+- `eval` 结束时会自动在运行目录生成 `report.html`。使用 `agore-eval report latest --format html -o report.html` 可导出到任意路径。
 - 脚本取数使用 `agore-eval report latest --format json`。
 
 ## 第 4 步：导出报告
@@ -57,11 +58,11 @@ agore-eval report latest --format json
 | 格式 | 内容 | 适用场景 |
 |---|---|---|
 | `md` | 摘要，或 `-o` 写出含逐条 Details 的完整报告 | 存档与分享 |
-| `html` | 自包含摘要页 | 浏览器阅读 |
+| `html` | 单文件离线交互式报告，含指标卡、矩阵、筛选、用例详情、评分、工具调用与工作区 diff | 浏览器阅读与排查 |
 | `json` | 完整聚合结果 | 脚本消费 |
 | `junit` | 按测评组合生成 testsuite | CI |
 
-Markdown 完整报告的 Details 包含 Input、Final、Answer、Scores、Rationales、Session、Turns、Trajectory 与 Artifacts。格式与交互式报告屏的完整行为见 [CLI 参考](/zh/docs/user/reference/cli#report)。
+Markdown 完整报告的 Details 包含 Input、Final、Answer、Scores、Rationales、Session、Turns、Trajectory 与 Artifacts。HTML 报告单文件自包含、完全离线，不含外链脚本、样式或字体。格式与完整行为见 [CLI 参考](/zh/docs/user/reference/cli#report)。
 
 ## 第 5 步：复用录制结果
 

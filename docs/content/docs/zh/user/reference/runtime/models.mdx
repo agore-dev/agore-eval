@@ -16,15 +16,14 @@ Model 的字段、引用格式与解析优先级以本页为准。
 |---|---|
 | `models.dev:openai/gpt-4o-mini` | Model 引用，字段从目录补全。 |
 | `openai/gpt-4o-mini`（Model 维度） | Model 简写，等价于 `models.dev:openai/gpt-4o-mini`。 |
-| `kind: Model` 文件 | 自定义 Model，可覆盖目录字段或声明私有网关。 |
+| 内联或 `./model.yaml` Model | 自定义 Model，可覆盖目录字段或声明私有网关。 |
 
-`definitions.models` 可以把名字映射到引用：
+顶层 `models` 可以把名字映射到引用：
 
 ```yaml
 # eval.yaml 局部配置
-definitions:
-  models:
-    fast: models.dev:openai/gpt-4o-mini
+models:
+  fast: models.dev:openai/gpt-4o-mini
 ```
 
 ## 自定义 Model
@@ -32,10 +31,6 @@ definitions:
 自定义 Model 用一份完整文件描述协议、端点、密钥变量与价格。
 
 ```yaml
-apiVersion: agore-eval/v2
-kind: Model
-metadata:
-  name: gateway-model
 provider: openai
 protocol: openai
 id: gpt-4o-mini
@@ -55,30 +50,23 @@ cost:
 
 ## 脚本化模型（Mock）
 
-[脚本化模型（Mock）](/zh/docs/user/reference/glossary)在 `protocol: mock` 时不访问 models.dev，也不需要 API Key。它按 `mock:` 步骤列表返回工具调用或最终文本，用于 `init` 脚手架、框架自测与 `cli` Agent 的零 Key 演练。
+[脚本化模型（Mock）](/zh/docs/user/reference/glossary)在 `protocol: mock` 时不访问 models.dev，也不需要 API Key。它按 `script:` 步骤列表返回工具调用或最终文本，用于 `init` 脚手架、框架自测与 `cli` Agent 的零 Key 演练。
 
 ```yaml
-apiVersion: agore-eval/v2
-kind: Model
-metadata:
-  name: mock
 protocol: mock
-mock:
+script:
   - tool: read_file
     args:
       path: answer.txt
-  - final: "42"
+  - text: "42"
 ```
 
 ```yaml
 # eval.yaml 局部配置
-definitions:
-  models:
-    mock: ./model.yaml
-  benchmarks:
-    arithmetic: ./benchmark.yaml
+models:
+  mock: ./model.yaml
+benchmark: ./benchmark.yaml
 base:
-  benchmark: arithmetic
 matrix:
   model:
     - mock
@@ -86,10 +74,10 @@ matrix:
 
 两种用法的区别只在执行主体：
 
-- 配置在 Model 维度时，框架按 `mock:` 顺序记录每个工具步骤，并取最后一个 `final` 作为回答。步骤可供 `trajectory` 与 `contains` 等程序化评分器使用，但模型不会真正执行工具。
+- 配置在 Model 维度时，框架按 `script:` 顺序记录每个工具步骤，并取最后一个 `text` 作为回答。步骤可供 `trajectory` 与 `contains` 等程序化评分器使用，但模型不会真正执行工具。
 - 配置在 Agent 维度时，脚本化模型走 LLM Proxy，由 Proxy 把同一份步骤列表转换成带工具调用的模型响应，供 `builtin` 或 `cli` Agent 消费。
 
-步骤列表的结构一致。单个步骤必须且只能设置 `tool` 或 `final` 之一。
+步骤列表的结构一致。单个步骤必须且只能设置 `tool` 或 `text` 之一。
 
 ## 目录缓存
 

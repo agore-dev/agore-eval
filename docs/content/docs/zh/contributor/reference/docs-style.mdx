@@ -70,7 +70,7 @@ icon: ScrollText
 
 ### 3.1 代码块与图表规范
 
-配置文件示例必须完整且可校验。凡是展示新建文件或完整配置的 YAML 代码块，必须包含 `apiVersion: agore-eval/v2`、`kind` 与 `metadata.name`，并且能通过 `agore-eval inspect` 的全部校验约束。`builtin` Agent 必须与 Model 维度配对，`skill` 与 `mcp` 维度必须与 Agent 维度配对，`trials` 属于 Evaluation，`metrics` 属于 Benchmark，两类字段不得混写在同一文件。若只展示局部字段的修改，必须在代码块首行用 `# <文件名> 局部配置` 注释标明归属文件。
+配置文件示例必须完整且可校验。凡是展示新建文件或完整配置的 YAML 代码块，必须使用无兼容包袱的新顶层 schema（顶层 `name`、`agents`、`models`、`skills`、`mcps`、`benchmark`、`base`、`matrix`、`trials`，不再使用旧的 Kubernetes 风格外壳），并且能通过 `agore-eval inspect` 的全部校验约束。`builtin` Agent 必须与 Model 维度配对，`skill` 与 `mcp` 维度必须与 Agent 维度配对，`trials` 属于 Evaluation，`metrics` 属于 Benchmark，两类字段不得混写在同一文件。若只展示局部字段的修改，必须在代码块首行用 `# <文件名> 局部配置` 注释标明归属文件。
 
 ```yaml
 # eval.yaml 局部配置
@@ -82,7 +82,6 @@ matrix:
 
 跨页不复制粘贴同一张 Mermaid 图。解释页的图侧重架构分工与数据流向，参考页的图侧重判定分支与集合推导，同一张图只在一个页面出现。节点文本控制在两行以内，由自然短语承载信息，不堆砌 `<br/>` 制造杂乱的多行节点。分支超过四条时，改用分组分类图，让每一组各自成一支。
 
-可复用交互与环境配置一律使用 MDX 组件。安全设置 API Key 使用 `<ApiKeySetup env="..." provider="..." />`，TUI 键盘操作提示使用 `<TuiKeymap scope="..." />`。组件实现与注册表分别位于 `docs/components/api-key-setup.tsx`、`docs/components/tui-keymap.tsx` 与 `docs/components/mdx.tsx`。文档页不再手写只能在单一 shell 运行的读密钥命令，也不逐条复述 TUI 键位。
 
 ## 4 事实基线
 
@@ -121,7 +120,7 @@ matrix:
 6. 并列谓词分句已列表化，列表项一义，有序与无序使用正确。
 7. 全文无分号、无破折号、无第二人称。
 8. YAML 示例完整且可通过 `agore-eval inspect` 校验，局部片段在首行注明归属文件。
-9. 教程的交互流程与实际 TUI 行为一致，键位与源码定义相符。
+9. 教程流程与行内进度输出及离线交互式 HTML 报告行为一致。
 10. 终端输出为录制快照或省略号占位，无手打内容。
 11. 内部格式与内部文件名不在用户树，现行版本之外无历史叙述。
 12. 术语与《术语表》一致，无中英混合词（标识符保持英文原样）。

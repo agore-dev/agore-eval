@@ -6,63 +6,43 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/agore-dev/agore-eval/internal/config"
+	"github.com/agore-dev/agore-eval/internal/procgroup"
 	"io"
 	"net/http"
 	"os"
 	"os/exec"
 	"strings"
 	"sync"
-	"text/template"
 	"time"
-
-	"github.com/agore-dev/agore-eval/internal/procgroup"
 )
 
-// backend moves one JSON-RPC round trip to the real MCP server.
 type backend interface {
 	RoundTrip(ctx context.Context, body []byte, reqs []rpcRequest, batch bool) ([]byte, string, error)
 	Close() error
 }
-
-// --- stdio backend ---
-
 type stdioBackend struct {
-	name string
-
-	cmd    *exec.Cmd
-	stdin  io.WriteCloser
-	cancel context.CancelFunc
-
-	writeMu sync.Mutex
-	pendMu  sync.Mutex
-	pending map[string]chan rpcResponse
-	// roundMu serializes round trips. A run-scoped stdio process is shared by
-	// concurrent sessions whose JSON-RPC ids may collide; one in-flight request
-	// at a time keeps response routing unambiguous.
-	roundMu sync.Mutex
-
-	stderrMu sync.Mutex
-	stderr   bytes.Buffer
-
-	done    chan struct{}
-	waitErr error
-	once    sync.Once
+	name                               string
+	cmd                                *exec.Cmd
+	stdin                              io.WriteCloser
+	cancel                             context.CancelFunc
+	writeMu, roundMu, stderrMu, pendMu sync.Mutex
+	pending                            map[string]chan rpcResponse
+	stderr                             bytes.Buffer
+	done                               chan struct{}
+	waitErr                            error
+	once                               sync.Once
 }
 
 func startStdioBackend(cfg Config) (*stdioBackend, error) {
 	command, env, err := renderMCP(cfg)
-	if err != nil {
-		return nil, fmt.Errorf("mcpgateway: %s: %w", cfg.Name, err)
-	}
-	if len(command) == 0 {
-		return nil, fmt.Errorf("mcpgateway: %s: command is empty after rendering", cfg.Name)
-	}
+	if err != nil { return nil, fmt.Errorf("mcpgateway: %s: %w", cfg.Name, err) }
+	if len(command) == 0 { return nil, fmt.Errorf("mcpgateway: %s: command is empty after rendering", cfg.Name) }
 	ctx, cancel := context.WithCancel(context.Background())
 	cmd := exec.CommandContext(ctx, command[0], command[1:]...)
 	cmd.Dir = cfg.Workspace
-	cmd.Env = mergeEnv(os.Environ(), env)
+	cmd.Env = config.MergeEnv(os.Environ(), env)
 	procgroup.Configure(cmd)
-
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		cancel()
@@ -73,45 +53,26 @@ func startStdioBackend(cfg Config) (*stdioBackend, error) {
 		cancel()
 		return nil, fmt.Errorf("mcpgateway: %s: stdout: %w", cfg.Name, err)
 	}
-	b := &stdioBackend{
-		name:    cfg.Name,
-		cmd:     cmd,
-		stdin:   stdin,
-		cancel:  cancel,
-		pending: map[string]chan rpcResponse{},
-		done:    make(chan struct{}),
-	}
-	cmd.Stderr = &lockedWriter{mu: &b.stderrMu, w: &b.stderr}
+	b := &stdioBackend{name: cfg.Name, cmd: cmd, stdin: stdin, cancel: cancel, pending: map[string]chan rpcResponse{}, done: make(chan struct{})}
+	cmd.Stderr = lockedWriter{&b.stderrMu, &b.stderr}
 	if err := cmd.Start(); err != nil {
 		cancel()
 		return nil, fmt.Errorf("mcpgateway: %s: start %q: %w", cfg.Name, command[0], err)
 	}
 	go b.readLoop(stdout)
-	go b.wait()
+	go func() { b.waitErr = b.cmd.Wait(); close(b.done) }()
 	return b, nil
 }
-
-func (b *stdioBackend) wait() {
-	b.waitErr = b.cmd.Wait()
-	close(b.done)
-}
-
 func (b *stdioBackend) readLoop(stdout io.Reader) {
-	scanner := bufio.NewScanner(stdout)
-	scanner.Buffer(make([]byte, 64<<10), 16<<20)
-	for scanner.Scan() {
-		line := bytes.TrimSpace(scanner.Bytes())
-		if len(line) == 0 {
-			continue
-		}
+	sc := bufio.NewScanner(stdout)
+	sc.Buffer(make([]byte, 64<<10), 16<<20)
+	for sc.Scan() {
+		line := bytes.TrimSpace(sc.Bytes())
+		if len(line) == 0 { continue }
 		var resp rpcResponse
-		if err := json.Unmarshal(line, &resp); err != nil {
-			continue
-		}
+		if json.Unmarshal(line, &resp) != nil { continue }
 		key := idKey(resp.ID)
-		if key == "" {
-			continue
-		}
+		if key == "" { continue }
 		b.pendMu.Lock()
 		ch := b.pending[key]
 		b.pendMu.Unlock()
@@ -123,16 +84,13 @@ func (b *stdioBackend) readLoop(stdout io.Reader) {
 		}
 	}
 }
-
 func (b *stdioBackend) RoundTrip(ctx context.Context, body []byte, reqs []rpcRequest, batch bool) ([]byte, string, error) {
 	b.roundMu.Lock()
 	defer b.roundMu.Unlock()
-	responses := make([]rpcResponse, 0, len(reqs))
+	var responses []rpcResponse
 	for _, req := range reqs {
 		raw, err := json.Marshal(req)
-		if err != nil {
-			return nil, "", err
-		}
+		if err != nil { return nil, "", err }
 		key := idKey(req.ID)
 		var ch chan rpcResponse
 		if key != "" {
@@ -142,14 +100,10 @@ func (b *stdioBackend) RoundTrip(ctx context.Context, body []byte, reqs []rpcReq
 			b.pendMu.Unlock()
 		}
 		if err := b.write(raw); err != nil {
-			if key != "" {
-				b.removePending(key)
-			}
+			if key != "" { b.removePending(key) }
 			return nil, "", err
 		}
-		if key == "" {
-			continue
-		}
+		if key == "" { continue }
 		select {
 		case resp := <-ch:
 			responses = append(responses, resp)
@@ -162,47 +116,34 @@ func (b *stdioBackend) RoundTrip(ctx context.Context, body []byte, reqs []rpcReq
 		}
 		b.removePending(key)
 	}
-	if len(responses) == 0 {
-		return nil, "application/json", nil
-	}
+	if len(responses) == 0 { return nil, "application/json", nil }
+	var out []byte
+	var err error
 	if !batch && len(responses) == 1 {
-		out, err := json.Marshal(responses[0])
-		return out, "application/json", err
-	}
-	out, err := json.Marshal(responses)
+		out, err = json.Marshal(responses[0])
+	} else { out, err = json.Marshal(responses) }
 	return out, "application/json", err
 }
-
 func (b *stdioBackend) write(raw []byte) error {
 	b.writeMu.Lock()
 	defer b.writeMu.Unlock()
-	if _, err := b.stdin.Write(append(raw, '\n')); err != nil {
-		return fmt.Errorf("mcpgateway: %s: write stdin: %w", b.name, err)
-	}
+	if _, err := b.stdin.Write(append(raw, '\n')); err != nil { return fmt.Errorf("mcpgateway: %s: write stdin: %w", b.name, err) }
 	return nil
 }
-
-func (b *stdioBackend) removePending(key string) {
+func (b *stdioBackend) removePending(k string) {
 	b.pendMu.Lock()
-	delete(b.pending, key)
+	delete(b.pending, k)
 	b.pendMu.Unlock()
 }
-
 func (b *stdioBackend) stderrTail() string {
 	b.stderrMu.Lock()
 	defer b.stderrMu.Unlock()
 	s := strings.TrimSpace(b.stderr.String())
-	if len(s) > 2000 {
-		s = s[len(s)-2000:]
-	}
-	if s == "" {
-		return ""
-	}
+	if len(s) > 2000 { s = s[len(s)-2000:] }
+	if s == "" { return "" }
 	return ": " + s
 }
-
 func (b *stdioBackend) Close() error {
-	var err error
 	b.once.Do(func() {
 		_ = b.stdin.Close()
 		select {
@@ -216,7 +157,7 @@ func (b *stdioBackend) Close() error {
 		}
 		b.cancel()
 	})
-	return err
+	return nil
 }
 
 type lockedWriter struct {
@@ -224,91 +165,59 @@ type lockedWriter struct {
 	w  io.Writer
 }
 
-func (l *lockedWriter) Write(p []byte) (int, error) {
+func (l lockedWriter) Write(p []byte) (int, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return l.w.Write(p)
 }
 
-// --- HTTP backend ---
-
 type httpBackend struct {
-	url     string
-	headers map[string]string
-	client  *http.Client
-
+	url       string
+	headers   map[string]string
+	client    *http.Client
 	mu        sync.Mutex
 	sessionID string
 }
 
 func startHTTPBackend(cfg Config) (*httpBackend, error) {
 	client := cfg.Client
-	if client == nil {
-		client = &http.Client{Timeout: 10 * time.Minute}
-	}
-	return &httpBackend{
-		url:     strings.TrimSpace(cfg.URL),
-		headers: cfg.Headers,
-		client:  client,
-	}, nil
+	if client == nil { client = &http.Client{Timeout: 10 * time.Minute} }
+	return &httpBackend{url: strings.TrimSpace(cfg.URL), headers: cfg.Headers, client: client}, nil
 }
-
 func (b *httpBackend) RoundTrip(ctx context.Context, body []byte, reqs []rpcRequest, batch bool) ([]byte, string, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, b.url, bytes.NewReader(body))
-	if err != nil {
-		return nil, "", err
-	}
+	if err != nil { return nil, "", err }
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json, text/event-stream")
-	for k, v := range b.headers {
-		req.Header.Set(k, v)
-	}
+	for k, v := range b.headers { req.Header.Set(k, v) }
 	b.mu.Lock()
-	sessionID := b.sessionID
+	sid := b.sessionID
 	b.mu.Unlock()
-	if sessionID != "" {
-		req.Header.Set("Mcp-Session-Id", sessionID)
-	}
+	if sid != "" { req.Header.Set("Mcp-Session-Id", sid) }
 	resp, err := b.client.Do(req)
-	if err != nil {
-		return nil, "", err
-	}
+	if err != nil { return nil, "", err }
 	defer resp.Body.Close()
-	if sid := resp.Header.Get("Mcp-Session-Id"); sid != "" {
+	if ns := resp.Header.Get("Mcp-Session-Id"); ns != "" {
 		b.mu.Lock()
-		b.sessionID = sid
+		b.sessionID = ns
 		b.mu.Unlock()
 	}
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxBodyBytes))
-	if err != nil {
-		return nil, "", err
-	}
-	if resp.StatusCode >= 300 {
-		return nil, "", fmt.Errorf("upstream status %d: %s", resp.StatusCode, strings.TrimSpace(string(raw)))
-	}
-	if strings.Contains(strings.ToLower(resp.Header.Get("Content-Type")), "text/event-stream") {
-		raw = ssePayload(raw)
-	}
+	if err != nil { return nil, "", err }
+	if resp.StatusCode >= 300 { return nil, "", fmt.Errorf("upstream status %d: %s", resp.StatusCode, strings.TrimSpace(string(raw))) }
+	if strings.Contains(strings.ToLower(resp.Header.Get("Content-Type")), "text/event-stream") { raw = ssePayload(raw) }
 	return raw, "application/json", nil
 }
-
 func (b *httpBackend) Close() error { return nil }
-
-// ssePayload returns the JSON-RPC payloads carried by data: lines. A single
-// response is returned as-is; several are combined into a JSON array.
 func ssePayload(raw []byte) []byte {
 	var events [][]byte
-	scanner := bufio.NewScanner(bytes.NewReader(raw))
-	scanner.Buffer(make([]byte, 64<<10), maxBodyBytes)
-	for scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
-		if !strings.HasPrefix(line, "data:") {
-			continue
-		}
+	sc := bufio.NewScanner(bytes.NewReader(raw))
+	sc.Buffer(make([]byte, 64<<10), maxBodyBytes)
+	for sc.Scan() {
+		line := strings.TrimSpace(sc.Text())
+		if !strings.HasPrefix(line, "data:") { continue }
 		data := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
-		if data == "" || data == "[DONE]" {
-			continue
-		}
+		if data == "" || data == "[DONE]" { continue }
 		events = append(events, []byte(data))
 	}
 	switch len(events) {
@@ -316,56 +225,29 @@ func ssePayload(raw []byte) []byte {
 		return nil
 	case 1:
 		return events[0]
-	default:
-		joined := append([]byte("["), bytes.Join(events, []byte(","))...)
-		return append(joined, ']')
 	}
+	return append(append([]byte("["), bytes.Join(events, []byte(","))...), ']')
 }
-
-// --- templating ---
 
 type mcpTemplateData struct {
 	Workspace string
 	Env       map[string]string
 }
 
-// renderMCP renders {{ .Workspace }} and {{ .Env.XXX }} in the command and in
-// the environment values using the process environment plus Config.Env.
 func renderMCP(cfg Config) ([]string, map[string]string, error) {
-	data := mcpTemplateData{Workspace: cfg.Workspace, Env: environment()}
+	data := mcpTemplateData{Workspace: cfg.Workspace, Env: config.Environment()}
+	for k, v := range cfg.Env { data.Env[k] = v }
+	outEnv := make(map[string]string, len(cfg.Env))
 	for k, v := range cfg.Env {
-		data.Env[k] = v
-	}
-	renderedEnv := make(map[string]string, len(cfg.Env))
-	for k, v := range cfg.Env {
-		out, err := renderText(v, data)
-		if err != nil {
-			return nil, nil, fmt.Errorf("render env %s: %w", k, err)
-		}
-		renderedEnv[k] = out
+		out, err := config.Render(v, data)
+		if err != nil { return nil, nil, fmt.Errorf("render env %s: %w", k, err) }
+		outEnv[k] = out
 	}
 	command := make([]string, 0, len(cfg.Command))
-	for _, arg := range cfg.Command {
-		out, err := renderText(arg, data)
-		if err != nil {
-			return nil, nil, fmt.Errorf("render command: %w", err)
-		}
+	for _, a := range cfg.Command {
+		out, err := config.Render(a, data)
+		if err != nil { return nil, nil, fmt.Errorf("render command: %w", err) }
 		command = append(command, out)
 	}
-	return command, renderedEnv, nil
-}
-
-func renderText(text string, data mcpTemplateData) (string, error) {
-	if !strings.Contains(text, "{{") {
-		return text, nil
-	}
-	t, err := template.New("value").Option("missingkey=error").Parse(text)
-	if err != nil {
-		return "", err
-	}
-	var b strings.Builder
-	if err := t.Execute(&b, data); err != nil {
-		return "", err
-	}
-	return b.String(), nil
+	return command, outEnv, nil
 }

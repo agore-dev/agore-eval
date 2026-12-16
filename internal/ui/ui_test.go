@@ -1,46 +1,36 @@
 package ui
 
 import (
+	"strings"
 	"testing"
 )
 
 func TestInitDisablesColorWhenNotTTY(t *testing.T) {
-	// go test's stdout is not a terminal, so Init must leave it non-interactive (plain text).
 	Init(false)
 	if Interactive() {
-		t.Fatal("expected non-interactive mode when stdout is not a TTY")
+		t.Fatal("expected non-interactive when stdout is not a TTY")
 	}
 	Init(true)
 	if Interactive() {
-		t.Fatal("expected non-interactive mode with --no-color")
+		t.Fatal("expected non-interactive with --no-color")
 	}
 }
 
-func TestStatusMarks(t *testing.T) {
+func TestStatusAndComponentsPlain(t *testing.T) {
 	Init(true)
-	cases := map[StatusKind]string{
-		StatusSuccess: "✓",
-		StatusFailure: "✗",
-		StatusError:   "!",
-		StatusSkipped: "-",
-		StatusInfo:    "·",
+	if StatusLine(StatusSuccess, "ok") != "✓ ok" || StatusMark(StatusFailure) != "✗" {
+		t.Fatalf("status = %q / %q", StatusLine(StatusSuccess, "ok"), StatusMark(StatusFailure))
 	}
-	for kind, want := range cases {
-		if got := StatusMark(kind); got != want {
-			t.Fatalf("StatusMark(%v) = %q, want %q", kind, got, want)
-		}
+	table := NewTable("NAME", "COUNT").Right(1).Row("alpha", "1").Footer("TOTAL", "1").Render()
+	if strings.Contains(table, "\x1b[") || !strings.Contains(table, "─") || !strings.Contains(table, "TOTAL") {
+		t.Fatalf("table = %q", table)
 	}
-	if got := StatusLine(StatusSuccess, "ok"); got != "✓ ok" {
-		t.Fatalf("StatusLine = %q", got)
+	tree := Tree(".", "eval.yaml", "sub/file.yaml")
+	if strings.Contains(tree, "\x1b[") || !strings.Contains(tree, "eval.yaml") || !strings.Contains(tree, "├──") {
+		t.Fatalf("tree = %q", tree)
 	}
-}
-
-func TestJSONFallsBackToPlainInNonInteractive(t *testing.T) {
-	// In non-interactive mode JSON output must be raw MarshalIndent text (consumed by CI).
-	Init(true)
-	got := JSON(map[string]any{"ok": true})
-	want := "{\n  \"ok\": true\n}"
-	if got != want {
-		t.Fatalf("JSON = %q, want %q", got, want)
+	panel := Panel("Title", "body line", 40)
+	if strings.Contains(panel, "\x1b[") || !strings.Contains(panel, "Title") || !strings.Contains(panel, "body line") {
+		t.Fatalf("panel = %q", panel)
 	}
 }

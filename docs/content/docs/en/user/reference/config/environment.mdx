@@ -4,11 +4,11 @@ description: Environment variables injected by the framework, the five template 
 icon: Braces
 ---
 
-Run information reaches configuration along two paths: the framework injects environment variables into the Agent process, and templates in configuration fields read Case, Model, and Cell details at render time. The former affects the runtime of the [subject under test](/en/docs/user/reference/glossary); the latter shapes `driver.command`, `driver.env`, and scorer `args`.
+Run information reaches configuration along two paths: the framework injects environment variables into the Agent process, and templates in configuration fields read Case, Model, and Cell details at render time. The former affects the runtime of the [subject under test](/en/docs/user/reference/glossary); the latter shapes `command`, `env`, and scorer `args`.
 
 ## Injected environment variables
 
-The Agent inherits the parent process environment at startup, with the variables below layered on top. Application order: framework variables, custom variables declared by the Agent (`skills.env` and `mcp.env`), then `driver.env` last. Later writes win for duplicate names.
+The Agent inherits the parent process environment at startup, with the variables below layered on top. Application order: framework variables, custom variables declared by the Agent (`skills.env` and `mcp.env`), then `env` last. Later writes win for duplicate names.
 
 ### Run, Case, and Cell
 
@@ -23,7 +23,7 @@ The Agent inherits the parent process environment at startup, with the variables
 
 | Variable | Content |
 |---|---|
-| `AGORE_EVAL_MODEL` | The model's axis value in the Evaluation: the key from `definitions.models` or an inline reference. |
+| `AGORE_EVAL_MODEL` | The model's axis value in the Evaluation: the key from `models` or an inline reference. |
 | `AGORE_EVAL_MODEL_PROVIDER` | Provider ID. |
 | `AGORE_EVAL_MODEL_ID` | Model ID. |
 | `AGORE_EVAL_MODEL_PROTOCOL` | `openai`, `anthropic`, `google`, or `mock`. |
@@ -50,7 +50,7 @@ When no Model axis is configured, `AGORE_EVAL_MODEL*` is not injected. When Skil
 
 ## Template contexts
 
-Values of `driver.command` and `driver.env`, and strings in [Scorer](/en/docs/user/reference/glossary) `args`, use Go `text/template`. A missing value fails the render, and the result is marked `error`.
+Values of `command` and `env`, and strings in [Scorer](/en/docs/user/reference/glossary) `args`, use Go `text/template`. A missing value fails the render, and the result is marked `error`.
 
 <Tabs items={['Case and Workspace', 'Cell', 'Model', 'Skill', 'MCP']}>
 <Tab>
@@ -90,7 +90,7 @@ Values of `driver.command` and `driver.env`, and strings in [Scorer](/en/docs/us
 |---|---|
 | `.Model.Provider` | Provider ID. |
 | `.Model.ID` | Model ID. |
-| `.Model.Ref` | The model's axis value in the Evaluation: the key from `definitions.models`. |
+| `.Model.Ref` | The model's axis value in the Evaluation: the key from `models`. |
 | `.Model.Protocol` | `openai`, `anthropic`, `google`, or `mock`. |
 | `.Model.BaseURL` | Model upstream address. |
 | `.Model.APIKey` | Resolved key value; use with care. |
@@ -118,7 +118,7 @@ Values of `driver.command` and `driver.env`, and strings in [Scorer](/en/docs/us
 </Tab>
 </Tabs>
 
-[Turns](/en/docs/user/reference/glossary) start from 1. A `cli` Agent's `driver.command` and `driver.env` re-render on every turn, so the current input can go directly into command-line arguments. A `builtin` Agent's `driver.instruction` does not participate in template rendering.
+[Turns](/en/docs/user/reference/glossary) start from 1. A `cli` Agent's `command` and `env` re-render on every turn, so the current input can go directly into command-line arguments. A `builtin` Agent's `instruction` does not participate in template rendering.
 
 ## Template functions
 
@@ -138,18 +138,17 @@ The two snippets below show a driver template and scorer argument templates.
 
 ```yaml
 # excerpt from agent.yaml
-driver:
-  kind: cli
-  command:
-    - my-agent
-    - --prompt
-    - "{{ .Input }}"
-    - --model
-    - "{{ .Model.ID }}"
-  env:
-    WORKSPACE: "{{ .Workspace }}"
-    SKILL_DIR: "{{ .Skill.Dir }}"
-    MCP_CONFIG: "{{ .MCP.ConfigPath }}"
+driver: cli
+command:
+  - my-agent
+  - --prompt
+  - "{{ .Input }}"
+  - --model
+  - "{{ .Model.ID }}"
+env:
+  WORKSPACE: "{{ .Workspace }}"
+  SKILL_DIR: "{{ .Skill.Dir }}"
+  MCP_CONFIG: "{{ .MCP.ConfigPath }}"
 ```
 
 ```yaml
@@ -166,7 +165,7 @@ scorers:
 ## Notes
 
 - Templates render before execution or scoring; a render failure marks the result `error`.
-- Keys of `driver.env` are not rendered; only values are.
+- Keys of `env` are not rendered; only values are.
 - Unconfigured namespaces have empty values, and referencing their fields fails. For optional values, use defaults in the command or environment, or add the corresponding axis to the evaluation.
 
 <Callout title="Key security" type="warn">

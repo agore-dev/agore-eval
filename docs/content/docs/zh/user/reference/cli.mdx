@@ -43,7 +43,7 @@ agore-eval init [--force]
 |---|---|---|
 | `--force` | `false` | 覆盖已存在的文件。 |
 
-行为：在当前目录生成 `eval.yaml`、`agent-builtin.yaml`、`model-mock.yaml` 与 `benchmark.yaml`。默认 Agent 是内置的 `agore-eval`，默认模型是脚本化 `mock`。它走完整 Agent 循环，包含一次 `list_dir` 工具调用，无需 API Key 或外部依赖。生成后打印后续步骤：inspect、eval 与 report。
+行为：在当前目录生成单个极简 `eval.yaml`，内联 Agent、Model 与 Benchmark 定义。默认 Agent 使用 `builtin` driver，默认模型是脚本化 `mock`。它走完整 Agent 循环，包含一次 `list_dir` 工具调用，无需 API Key 或外部依赖。生成后打印后续步骤：inspect、eval 与 report。
 
 退出码：`0` 文件写入成功，`2` 参数错误、目标文件已存在或写入失败。
 
@@ -70,7 +70,7 @@ agore-eval eval <evaluation.yaml> [flags]
 | `--keep-workspace` | `false` | 保留[评测用例（Case）](/zh/docs/user/reference/glossary)的[工作目录（Workspace）](/zh/docs/user/reference/glossary)。 |
 | `--quiet` | `false` | 不打印逐条进度。 |
 
-行为：TTY 下 `eval` 在交互式界面中运行，主区居中显示旋转指示、进度条与已用时间，右侧信息栏实时累加通过、失败、错误与跳过计数，结果同时写入 `Explorer`。全部任务完成后显示 `✓ Evaluation complete`，随即自动切到报告屏并默认打开 `Overview`，按 `q` 退出并打印终态摘要。非 TTY 环境（管道、CI）下 stdout 保持静默，逐条进度与汇总以结构化日志写入 stderr。脚本使用 `report --format json` 取数。
+行为：TTY 下 `eval` 运行非全屏内联 Bubbletea v2 进度视图，组合旋转指示、进度条、已用时间与按 Cell 统计完成数、通过率、平均分、耗时、费用的表格。结束后在运行目录写入 `report.html`、`report.md` 与 `summary.json`，并打印矩阵摘要。非 TTY 环境（管道、CI）或 `--quiet` 下降级为 stderr 单行纯文本进度，无 ANSI 转义符。脚本使用 `report --format json` 取数。
 
 退出码：`0` 运行完成，failed 或 error 结果也返回 0。`1` 执行层错误。`2` 参数或配置错误。
 
@@ -94,7 +94,7 @@ agore-eval inspect <evaluation.yaml>
 | `--offline` | `false` | 不访问 models.dev 或远端数据。 |
 | `--verbose` | `false` | 文本表格中显示稳定检查 ID。 |
 
-行为：默认做完整校验，覆盖 apiVersion、kind、维度取值、定义引用、driver、Skill、MCP、[评分器（Scorer）](/zh/docs/user/reference/glossary)与[指标（Metric）](/zh/docs/user/reference/glossary)，并展开数据源、校验[版本锁定（Benchmark lock）](/zh/docs/user/reference/glossary)、解析每个 Model。`json` 输出遵循 `inspect/v1`，包含 environment、validation、summary 与逐项 checks。`sarif` 输出遵循 SARIF 2.1.0，可直接上传到 GitHub Code Scanning。
+行为：默认做完整校验，覆盖 name、维度取值、定义引用、driver、Skill、MCP、[评分器（Scorer）](/zh/docs/user/reference/glossary)与[指标（Metric）](/zh/docs/user/reference/glossary)，并展开数据源、校验[版本锁定（Benchmark lock）](/zh/docs/user/reference/glossary)、解析每个 Model。`json` 输出遵循 `inspect/v1`。`sarif` 输出遵循 SARIF 2.1.0，使用相对 POSIX URI、真实 YAML 行号、排序后的规则、精确 `ruleIndex` 与指纹，可直接上传到 GitHub Code Scanning。
 
 退出码：`0` 无 error，`1` 存在 error 或 `--strict` 下存在 warning，`2` 参数、读取或渲染错误。
 
@@ -115,18 +115,7 @@ agore-eval report <run-id|run-dir|latest> [flags]
 | `--format` | `md` | `md`、`html`、`json` 或 `junit`，也接受 `markdown` 与 `xml` 别名。 |
 | `--output`, `-o` | stdout | 写入文件。目标是目录时自动加文件名。Markdown 文件是完整报告。 |
 
-行为：`md` 输出到 stdout 时是摘要报告，包含 Overview、Summary、Scorers、Case Matrix 与 Failures。TTY 下经 glamour 渲染，管道输出保持原文。TTY 且格式为 `md` 且未指定 `-o` 时打开交互式报告屏，默认定位在 `Explorer` 结果明细视图：
-
-- Overview 显示得分条形图与每个测评组合的对比，按 `1` 切换。
-- Explorer 列出全部结果，维度列包含 AGENT、MODEL、SKILL 与 MCP，按 `2` 切换。
-- Failures 集中展示未通过与错误项，按 `3` 切换。
-- `/` 打开过滤器，可按关键字、状态与各维度取值筛选。
-- `enter` 打开全屏评测用例详情，包含 Conversation、Trajectory、Scores、Logs 与 Files。
-- `e` 导出 HTML，`q` 退出。
-
-<TuiKeymap scope="all" />
-
-`-o` 写出的 Markdown 文件额外包含逐条 Details。
+行为：`md` 输出到 stdout 时是摘要报告，包含 Overview、Summary、Scorers、Case Matrix 与 Failures。使用 `-o` 写出的 Markdown 文件额外包含逐条 Details。`html` 写出单文件、完全离线的交互式报告：指标卡、Agent × Model × Skill × MCP 矩阵、按状态、Cell、tag 与关键词实时筛选，以及用例详情面板，包含逐轮对话、工具调用（含 MCP 工具与 Skill 加载）、每个 scorer 的得分与原因及工作区文件 diff。HTML 不含外链脚本、样式或字体，`eval` 同时会在运行目录自动生成 `report.html`。
 
 退出码：`0` 报告生成成功，`2` 读取运行或渲染失败。
 
@@ -179,28 +168,27 @@ agore-eval ci comment [run] [flags]
 
 ## benchmark
 
-用途：固定数据集与上游评分器版本，或检查数据漂移。
+用途：校验本地 Benchmark/grader hash 与 HuggingFace 行 hash，或重封 `benchmark.lock.json`。
 
 签名：
 
 ```bash
-agore-eval benchmark sync <ref>
+agore-eval benchmark sync <path>
 ```
 
 参数：
 
 | 参数 | 说明 |
 |---|---|
-| `--offline` | 只校验本地文件与锁定记录，不访问 HuggingFace 或 GitHub。 |
-| `--apply` | 重算 hash、写入锁定记录，并把 `metadata.version` 改成目标版本。 |
+| `--offline` | 只校验本地文件与锁定记录，不访问 HuggingFace。 |
+| `--apply` | 重算 hash 并写入 `benchmark.lock.json`，不改写 Benchmark YAML。 |
 
-行为：`ref` 取本地路径，可带 `@version`。本地路径必须以 `./`、`../`、`/`、`~/` 或盘符开头。以 `org/repo@version` 形式书写的远端 benchmark repo 当前返回「不支持」错误。`--apply` 必须带 `@version`，且只接受本地路径。它不会自动推进锁定记录中已有的 revision 或 ref，只在当前 pin 指向的版本上重算 hash 并写入。
+行为：`path` 是本地 benchmark YAML 文件或包含 `benchmark.yaml` 的目录。`--offline` 只检查本地 Benchmark 与 `grader/` hash；联网模式还检查已锁定 HuggingFace 数据集的 revision 与行 hash。`--apply` 写入本地文件 hash 以及数据行数与行 hash，不抓取 GitHub 原始文件、不强制 semver，也不改写版本字段。
 
 ```bash
 agore-eval benchmark sync ./my-benchmark
 agore-eval benchmark sync --offline ./my-benchmark
-agore-eval benchmark sync ./my-benchmark@1.0.2
-agore-eval benchmark sync --apply ./my-benchmark@1.0.2
+agore-eval benchmark sync --apply --offline ./my-benchmark
 ```
 
 退出码：`0` 检查通过或封存成功，`1` 检测到数据漂移，`2` 参数、读取或写入错误。

@@ -13,8 +13,8 @@ Benchmark 的 `metrics` 决定报告表格列，[指标（Metric）](/zh/docs/us
 | 指标 | 含义 | 公式 |
 |---|---|---|
 | `pass_rate` | 通过率 | `passed / (results - skipped)` |
-| `pass@k` | 至少一次通过的比例 | 每个参与评分的评测用例至少一次通过计 1，其余计 0，对全部参与评分的用例取平均 |
-| `pass^k` | k 次独立采样全部通过的概率 | 每个用例按 `(passed / scored)` 取 k 次幂，再对全部用例取平均 |
+| `pass@k` | k 次采样至少一次通过的概率 | 每个 `(Cell, Case)` 分组按 `1 - C(n-c, k) / C(n, k)` 计算，再对分组取平均 |
+| `pass^k` | k 次采样全部通过的概率 | 每个 `(Cell, Case)` 分组按 `C(c, k) / C(n, k)` 计算，再对分组取平均 |
 | `mean_score` | 平均分 | 全部非 skipped [评分器（Scorer）](/zh/docs/user/reference/glossary)取值的算术平均 |
 | `cost_usd` | 总成本 | 全部结果 `usage.cost_usd` 之和 |
 | `latency_ms` | 平均延迟 | 全部结果 `usage.latency_ms` 之和除以结果数 |
@@ -23,9 +23,9 @@ Benchmark 的 `metrics` 决定报告表格列，[指标（Metric）](/zh/docs/us
 
 式中 `results` 包含 passed、failed、error 与 skipped 四类结果。`pass_rate` 的分母排除 skipped，`error_rate` 与 `latency_ms` 的分母不排除 skipped。
 
-`pass@k` 与 `pass^k` 只在[重复次数（Trial）](/zh/docs/user/reference/glossary)大于 1 时有区分意义。`k` 取全部结果中实际出现的最大重复序号。
+`pass@k` 与 `pass^k` 按 `(Cell, Case)` 分组，只在[重复次数（Trial）](/zh/docs/user/reference/glossary)大于 1 时有区分意义。`k` 取全部结果中实际出现的最大重复序号，并截断到分组样本数 `n`；`c` 为该组通过的 trial 数。
 
-这两个指标采用简化定义，不等同于业界按组合数校正有限样本偏差的无偏估计。跨项目比较时需要说明口径。
+两个指标采用统一分组与 `k` 口径的标准无偏组合估计。跨项目比较时需要说明口径。
 
 ## 自定义评分器指标
 

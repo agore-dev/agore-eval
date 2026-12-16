@@ -19,15 +19,14 @@ The driver determines how the framework drives the [subject under test](/en/docs
 
 ```yaml
 # excerpt from agent.yaml
-driver:
-  kind: builtin
-  instruction: |
-    Work only in the workspace. Answer with one uppercase letter.
-  tools:
-    - read_file
-    - write_file
-    - list_dir
-  temperature: 0
+driver: builtin
+instruction: |
+  Work only in the workspace. Answer with one uppercase letter.
+tools:
+  - read_file
+  - write_file
+  - list_dir
+temperature: 0
 ```
 
 - The model decides when to call tools and when to give the final answer; the framework drives the loop.
@@ -37,7 +36,7 @@ driver:
 - `max_steps` limits the maximum number of LLM calls.
 - Skills reach the model through the Skill toolset; MCP tools are registered as built-in tools through the MCP Gateway.
 - The model is selected by `base.model` or `matrix.model`; `protocol: mock` supports zero-key scaffolding.
-- Sampling parameters prefer the Model's `params.temperature` and `params.max_tokens`, falling back to `driver.temperature` and `limits.output` when unset.
+- Sampling parameters prefer the Model's `params.temperature` and `params.max_tokens`, falling back to `temperature` and `limits.output` when unset.
 
 ### cli
 
@@ -45,18 +44,17 @@ driver:
 
 ```yaml
 # excerpt from agent.yaml
-driver:
-  kind: cli
-  command:
-    - my-agent
-    - --prompt
-    - "{{ .Input }}"
-  env:
-    MY_AGENT_MODE: eval
+driver: cli
+command:
+  - my-agent
+  - --prompt
+  - "{{ .Input }}"
+env:
+  MY_AGENT_MODE: eval
 ```
 
 - The external command-line agent runs as a subprocess whose working directory is the current [Case](/en/docs/user/reference/glossary) workspace.
-- `driver.command` and `driver.env` re-render on every [Turn](/en/docs/user/reference/glossary); multi-turn cases execute in sequence.
+- `command` and `env` re-render on every [Turn](/en/docs/user/reference/glossary); multi-turn cases execute in sequence.
 - The case's `setup` commands run once before the first turn, executed uniformly by the runner for all drivers.
 - The subprocess's stdout and stderr are written to the [Session](/en/docs/user/reference/glossary); a non-zero exit code marks the result `error`.
 - The subprocess's model traffic is forwarded through the local LLM Proxy, giving the framework requests, responses, tool calls, and token usage.

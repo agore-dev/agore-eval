@@ -1,7 +1,3 @@
-apiVersion: agore-eval/v2
-kind: Model
-metadata:
-  name: gpt-4o-mini
 provider: openai
 protocol: openai
 id: gpt-4o-mini

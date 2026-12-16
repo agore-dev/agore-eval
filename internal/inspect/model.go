@@ -1,10 +1,6 @@
-// Package inspect builds a read-only report about an Evaluation: the current
-// environment, and the validation checks that ran against it.
 package inspect
 
-import (
-	"time"
-)
+import "time"
 
 const SchemaVersion = "inspect/v1"
 
@@ -32,7 +28,6 @@ type Report struct {
 	Environment   Environment `json:"environment"`
 	Validation    Validation  `json:"validation"`
 }
-
 type Command struct {
 	Path       string    `json:"path"`
 	Version    string    `json:"version"`
@@ -42,14 +37,15 @@ type Command struct {
 	StartedAt  time.Time `json:"startedAt"`
 	FinishedAt time.Time `json:"finishedAt"`
 }
-
 type Environment struct {
-	Runtime   RuntimeInfo    `json:"runtime"`
-	Config    *ConfigInfo    `json:"config,omitempty"`
-	Benchmark *BenchmarkInfo `json:"benchmark,omitempty"`
-	Paths     Paths          `json:"paths"`
+	Runtime       RuntimeInfo    `json:"runtime"`
+	Config        *ConfigInfo    `json:"config,omitempty"`
+	Benchmark     *BenchmarkInfo `json:"benchmark,omitempty"`
+	Paths         Paths          `json:"paths"`
+	APIKeys       []APIKeyStatus `json:"apiKeys,omitempty"`
+	CatalogStatus string         `json:"catalogStatus,omitempty"`
+	CachePath     string         `json:"cachePath,omitempty"`
 }
-
 type RuntimeInfo struct {
 	Version string `json:"version"`
 	Commit  string `json:"commit"`
@@ -57,22 +53,24 @@ type RuntimeInfo struct {
 	OS      string `json:"os"`
 	Arch    string `json:"arch"`
 }
-
-type ConfigInfo struct {
-	Path       string   `json:"path"`
-	APIVersion string   `json:"apiVersion"`
-	Kind       string   `json:"kind"`
-	Name       string   `json:"name"`
-	Version    string   `json:"version,omitempty"`
-	Hash       string   `json:"hash,omitempty"`
-	Trials     int      `json:"trials"`
-	Cells      int      `json:"cells"`
-	Agents     []string `json:"agents,omitempty"`
-	Models     []string `json:"models,omitempty"`
-	Skills     []string `json:"skills,omitempty"`
-	MCPs       []string `json:"mcps,omitempty"`
+type APIKeyStatus struct {
+	Model string `json:"model"`
+	Env   string `json:"env"`
+	Set   bool   `json:"set"`
 }
-
+type ConfigInfo struct {
+	Path        string   `json:"path"`
+	Name        string   `json:"name"`
+	Version     string   `json:"version,omitempty"`
+	Description string   `json:"description,omitempty"`
+	Hash        string   `json:"hash,omitempty"`
+	Trials      int      `json:"trials"`
+	Cells       int      `json:"cells"`
+	Agents      []string `json:"agents,omitempty"`
+	Models      []string `json:"models,omitempty"`
+	Skills      []string `json:"skills,omitempty"`
+	MCPs        []string `json:"mcps,omitempty"`
+}
 type BenchmarkInfo struct {
 	Name    string `json:"name"`
 	Version string `json:"version,omitempty"`
@@ -81,21 +79,18 @@ type BenchmarkInfo struct {
 	Data    string `json:"data,omitempty"`
 	Lock    string `json:"lock,omitempty"`
 }
-
 type Paths struct {
 	Workspace string `json:"workspace"`
 	Config    string `json:"config"`
 	Benchmark string `json:"benchmark,omitempty"`
 	Lock      string `json:"lock,omitempty"`
 }
-
 type Validation struct {
 	Valid    bool    `json:"valid"`
 	ExitCode int     `json:"exitCode"`
 	Summary  Summary `json:"summary"`
 	Checks   []Check `json:"checks"`
 }
-
 type Summary struct {
 	Total    int `json:"total"`
 	Passed   int `json:"passed"`
@@ -103,7 +98,6 @@ type Summary struct {
 	Failed   int `json:"failed"`
 	Skipped  int `json:"skipped"`
 }
-
 type Check struct {
 	ID         string            `json:"id"`
 	Name       string            `json:"name"`
@@ -114,7 +108,6 @@ type Check struct {
 	DurationMS int64             `json:"durationMs,omitempty"`
 	Properties map[string]string `json:"properties,omitempty"`
 }
-
 type Location struct {
 	Path        string `json:"path"`
 	StartLine   int    `json:"startLine,omitempty"`
@@ -123,26 +116,10 @@ type Location struct {
 	EndColumn   int    `json:"endColumn,omitempty"`
 }
 
-// NewReport initializes the stable parts of a report before checks run.
 func NewReport(binary, version, commit string, args []string, cwd string, started time.Time) *Report {
-	return &Report{
-		SchemaVersion: SchemaVersion,
-		Command: Command{
-			Path:       binary,
-			Version:    version,
-			Commit:     commit,
-			Args:       append([]string(nil), args...),
-			WorkingDir: cwd,
-			StartedAt:  started,
-		},
-		Environment: Environment{
-			Runtime: RuntimeInfo{Version: version, Commit: commit},
-			Paths:   Paths{Workspace: cwd},
-		},
-	}
+	return &Report{SchemaVersion: SchemaVersion, Command: Command{Path: binary, Version: version, Commit: commit, Args: append([]string(nil), args...), WorkingDir: cwd, StartedAt: started},
+		Environment: Environment{Runtime: RuntimeInfo{Version: version, Commit: commit}, Paths: Paths{Workspace: cwd}}}
 }
-
-// AddCheck appends a check result and keeps summary counts in sync.
 func (r *Report) AddCheck(c Check) {
 	r.Validation.Checks = append(r.Validation.Checks, c)
 	switch c.Status {
@@ -157,13 +134,9 @@ func (r *Report) AddCheck(c Check) {
 	}
 	r.Validation.Summary.Total++
 }
-
-// Finalize computes validity, exit code, and timestamps. Warnings only make
-// the command fail when strict is set.
 func (r *Report) Finalize(strict bool) {
 	now := time.Now().UTC()
-	r.GeneratedAt = now
-	r.Command.FinishedAt = now
+	r.GeneratedAt, r.Command.FinishedAt = now, now
 	r.Validation.Valid = true
 	for _, c := range r.Validation.Checks {
 		if c.Status == StatusFailed && c.Severity == SeverityError {
@@ -174,7 +147,5 @@ func (r *Report) Finalize(strict bool) {
 	r.Validation.ExitCode = 0
 	if !r.Validation.Valid {
 		r.Validation.ExitCode = 1
-	} else if strict && r.Validation.Summary.Warnings > 0 {
-		r.Validation.ExitCode = 1
-	}
+	} else if strict && r.Validation.Summary.Warnings > 0 { r.Validation.ExitCode = 1 }
 }

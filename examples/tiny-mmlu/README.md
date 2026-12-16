@@ -5,10 +5,10 @@
 - 数据：HuggingFace [`tinyBenchmarks/tinyMMLU`](https://huggingface.co/datasets/tinyBenchmarks/tinyMMLU)，`all` config，`test` split
 - 规模：100 题，46 个学科
 - 输入：每题的 `input_formatted`，自带 5-shot 示例并以 `Answer:` 结尾
-- Agent：内置 `agore-eval`，`tools: [none]`，`max_steps: 1`
+- Agent：`builtin` driver，`tools: [none]`，`max_steps: 1`
 - 模型：DeepSeek-V4.1-Flash，`limits.output: 32768`
 - 评分：`answer.extract: choice` + `exact`，零额外 API 成本
-- 固定：`benchmark.lock.json` 记录数据集 revision、行数与行 hash
+- 固定：`benchmark.lock.json` 记录本地 `benchmark.yaml` 哈希、数据集 revision、行数与行 hash
 
 ## 运行
 

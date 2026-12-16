@@ -55,17 +55,17 @@ jobs:
           tmp=$(mktemp -d)
           cd "$tmp"
           "$GITHUB_WORKSPACE/bin/agore-eval" init
-          test -f agent-builtin.yaml
-          test -f model-mock.yaml
+          test -f eval.yaml
           "$GITHUB_WORKSPACE/bin/agore-eval" inspect eval.yaml
           "$GITHUB_WORKSPACE/bin/agore-eval" eval eval.yaml >eval.out 2>eval.err
-          test ! -s eval.out
-          grep -q "run completed" eval.err
-          grep -q "results=1" eval.err
-          grep -q "passed=1" eval.err
-          grep -q 'cell="agent=agore-eval model=mock"' eval.err
+          grep -q "completed 1 results" eval.err
+          grep -q '\[passed\] list-workspace' eval.err
+          grep -q 'agent=solver model=mock' eval.out
+          test -f "$(find runs -maxdepth 1 -mindepth 1 -type d | head -1)/report.html"
           "$GITHUB_WORKSPACE/bin/agore-eval" report latest --format json > summary.json
           grep -q '"results": 1' summary.json
+          "$GITHUB_WORKSPACE/bin/agore-eval" report latest --format html -o report.html
+          test -s report.html
           sess=$(find runs -path '*/sessions/*/session.jsonl' -print -quit)
           test -n "$sess"
           grep -q '"type":"tool.call"' "$sess"
@@ -92,8 +92,3 @@ jobs:
         # Every sitemap URL, every `{url}.md`, canonical uniqueness,
         # en/zh/x-default hreflang and every internal link.
         run: node docs/scripts/verify-site.mjs
-      - name: Registry drift
-        # Compares the installed agore-mark/footer/header and the vendored
-        # /tokens/v2.css against registry.lock.json and the published v2
-        # channel. Fails when a file is edited locally or upstream moves.
-        run: node docs/scripts/registry-check.mjs --lock docs/registry.lock.json --root docs

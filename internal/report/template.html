@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agore Eval Report</title>
+<style>
+:root{color-scheme:light dark;--fg:#111827;--muted:#6b7280;--line:#d1d5db;--bg:#ffffff;--panel:#f3f4f6;--accent:#2563eb;--ok:#15803d;--bad:#b91c1c;--warn:#a16207}
+@media (prefers-color-scheme:dark){:root{--fg:#e5e7eb;--muted:#9ca3af;--line:#374151;--bg:#111827;--panel:#1f2937;--accent:#60a5fa;--ok:#4ade80;--bad:#f87171;--warn:#fbbf24}}
+*{box-sizing:border-box}
+body{margin:0;padding:1.5rem;font:14px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--fg);background:var(--bg)}
+main{max-width:1280px;margin:0 auto}
+h1{font-size:1.45rem;margin:0 0 .25rem}
+h2{font-size:1.05rem;margin:1.6rem 0 .6rem}
+h3{font-size:.95rem;margin:1rem 0 .4rem}
+.muted{color:var(--muted)}
+.meta{display:flex;flex-wrap:wrap;gap:.4rem 1.4rem;margin:.7rem 0 1.2rem;color:var(--muted);font-size:.88rem}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:.7rem;margin:1rem 0}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:.7rem .8rem}
+.card .label{font-size:.75rem;color:var(--muted);text-transform:uppercase;letter-spacing:.03em}
+.card .value{font-size:1.25rem;font-weight:650;margin-top:.15rem}
+.wrap{overflow-x:auto;border:1px solid var(--line);border-radius:10px}
+table{border-collapse:collapse;width:100%;font-size:.9rem}
+th,td{padding:.45rem .6rem;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{background:var(--panel);font-weight:600}
+tbody tr:last-child td{border-bottom:0}
+tbody tr.clickable{cursor:pointer}
+tbody tr.clickable:hover{background:var(--panel)}
+tbody tr.selected{background:var(--panel);outline:2px solid var(--accent);outline-offset:-2px}
+.badge{display:inline-block;padding:.08rem .45rem;border-radius:999px;font-size:.78rem;font-weight:600;border:1px solid currentColor}
+.badge.passed{color:var(--ok)}.badge.failed{color:var(--bad)}.badge.error{color:var(--bad)}.badge.skipped{color:var(--muted)}
+.filters{display:flex;flex-wrap:wrap;gap:.6rem;align-items:end;margin:.6rem 0}
+.filters label{display:flex;flex-direction:column;gap:.2rem;font-size:.78rem;color:var(--muted)}
+select,input{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:.35rem .45rem;min-width:120px}
+#detail{margin-top:1rem}
+.panel{border:1px solid var(--line);border-radius:10px;padding:.9rem;background:var(--panel)}
+pre{white-space:pre-wrap;word-break:break-word;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:.55rem;margin:.35rem 0;font:12px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;max-height:360px;overflow:auto}
+.turn,.tool,.diff{border:1px solid var(--line);border-radius:8px;padding:.55rem;margin:.45rem 0;background:var(--bg)}
+.turn .role{font-size:.78rem;font-weight:700;color:var(--muted);text-transform:uppercase}
+.diff .before{color:var(--bad)}.diff .after{color:var(--ok)}
+.empty{color:var(--muted);padding:.7rem}
+code{font:12px ui-monospace,SFMono-Regular,Menlo,monospace}
+</style>
+</head>
+<body>
+<main>
+<h1 id="title">Agore Eval Report</h1>
+<div class="meta" id="meta"></div>
+<div class="cards" id="cards"></div>
+
+<h2>Matrix</h2>
+<div class="wrap"><table id="matrix"><thead></thead><tbody></tbody><tfoot></tfoot></table></div>
+
+<h2>Results</h2>
+<div class="filters">
+  <label>Status<select id="filter-status"><option value="">all</option><option value="passed">passed</option><option value="failed">failed</option><option value="error">error</option><option value="skipped">skipped</option></select></label>
+  <label>Cell<select id="filter-cell"><option value="">all</option></select></label>
+  <label>Tag<select id="filter-tag"><option value="">all</option></select></label>
+  <label>Keyword<input id="filter-keyword" type="search" placeholder="case, input, final, error"></label>
+</div>
+<div class="wrap"><table id="results"><thead><tr><th>Status</th><th>Case</th><th>Cell</th><th>Trial</th><th>Score</th><th>Latency</th><th>Cost</th><th>Tags</th></tr></thead><tbody></tbody></table></div>
+
+<h2>Case Detail</h2>
+<div id="detail" class="panel"><div class="empty">Select a result row to inspect turns, tool calls, scores, and workspace diff.</div></div>
+</main>
+<script id="report-data" type="application/json">__AGORE_REPORT_DATA__</script>
+<script>
+(function(){
+  const data = JSON.parse(document.getElementById('report-data').textContent);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const pct = v => (v*100).toFixed(1)+'%';
+  const metricValue = (metric, totals, scorers) => {
+    switch(metric){
+      case 'pass_rate': return pct(totals.pass_rate||0);
+      case 'pass@k': case 'pass_at_k': return pct(totals.pass_at_k||0);
+      case 'pass^k': case 'pass_hat_k': return pct(totals.pass_hat_k||0);
+      case 'mean_score': return ((totals.mean_score||0)*100).toFixed(1);
+      case 'cost_usd': return '$'+(totals.cost_usd||0).toFixed(4);
+      case 'latency_ms': return Math.round(totals.latency_ms||0)+' ms';
+      case 'error_rate': return pct(totals.error_rate||0);
+    }
+    if(metric.startsWith('scorer.')){
+      const id=metric.slice(7); const ss=scorers&&scorers[id];
+      return ss&&ss.count?((ss.mean||0)*100).toFixed(1):'-';
+    }
+    return '';
+  };
+  const resultScore = r => {
+    const scores=(r.scores||[]).filter(s=>s.status!=='skipped'&&s.status!=='pending');
+    if(!scores.length) return '-';
+    return (scores.reduce((a,s)=>a+(s.value||0),0)/scores.length*100).toFixed(1);
+  };
+  const run=data.run||{}, total=data.total||{}, metrics=data.metrics||[];
+  document.getElementById('title').textContent = run.evaluation || 'Evaluation report';
+  document.getElementById('meta').innerHTML =
+    '<span>Run <b>'+esc(run.id)+'</b></span><span>Benchmark <b>'+esc((run.cells&&run.cells[0]&&run.cells[0].benchmark)||'')+'</b></span>'+
+    '<span>Trials <b>'+esc(run.trials)+'</b></span><span>Started <b>'+esc(run.started_at||'')+'</b></span>'+
+    '<span>Results <b>'+esc(total.results||0)+'</b></span>';
+  const cards=[['Results',total.results||0],['Pass rate',pct(total.pass_rate||0)],['Mean score',((total.mean_score||0)*100).toFixed(1)],
+    ['Cost','$'+(total.cost_usd||0).toFixed(4)],['Latency',Math.round(total.latency_ms||0)+' ms'],['pass@k',pct(total.pass_at_k||0)],['pass^k',pct(total.pass_hat_k||0)]];
+  document.getElementById('cards').innerHTML = cards.map(c=>'<div class="card"><div class="label">'+esc(c[0])+'</div><div class="value">'+esc(c[1])+'</div></div>').join('');
+
+  const cells=data.cells||[];
+  const matrix=document.getElementById('matrix');
+  matrix.querySelector('thead').innerHTML='<tr><th>Cell</th><th>Results</th>'+metrics.map(m=>'<th>'+esc(m)+'</th>').join('')+'</tr>';
+  matrix.querySelector('tbody').innerHTML=cells.map(c=>'<tr><td>'+esc(c.label)+'</td><td>'+esc(c.totals.results||0)+'</td>'+metrics.map(m=>'<td>'+esc(metricValue(m,c.totals,c.scorers))+'</td>').join('')+'</tr>').join('');
+  matrix.querySelector('tfoot').innerHTML='<tr><th>Total</th><th>'+esc(total.results||0)+'</th>'+metrics.map(m=>'<th>'+esc(metricValue(m,total,total.scorers))+'</th>').join('')+'</tr>';
+
+  const cellSel=document.getElementById('filter-cell'), tagSel=document.getElementById('filter-tag');
+  [...new Set((data.results||[]).map(r=>r.cell_label))].sort().forEach(v=>{const o=document.createElement('option');o.value=v;o.textContent=v;cellSel.appendChild(o);});
+  [...new Set((data.results||[]).flatMap(r=>r.tags||[]))].sort().forEach(v=>{const o=document.createElement('option');o.value=v;o.textContent=v;tagSel.appendChild(o);});
+  const tbody=document.querySelector('#results tbody');
+  const detail=document.getElementById('detail');
+  let selectedId=null;
+
+  function renderDetail(r){
+    if(!r){detail.innerHTML='<div class="empty">Select a result row to inspect turns, tool calls, scores, and workspace diff.</div>';return;}
+    const scores=(r.scores||[]).map(s=>'<tr><td>'+esc(s.grader_id)+'</td><td>'+esc(s.kind)+'</td><td>'+esc(s.dimension)+'</td><td>'+((s.value||0)*100).toFixed(1)+'</td><td>'+esc(s.label)+'</td><td>'+esc(s.status)+'</td><td>'+esc(s.rationale)+'</td></tr>').join('');
+    const turns=(r.turns||[]).map(t=>'<div class="turn"><div class="role">Turn '+esc(t.index)+' user</div><pre>'+esc(t.input)+'</pre><div class="role">assistant</div><pre>'+esc(t.final)+'</pre></div>').join('');
+    const tools=(r.tools||[]).map(t=>'<div class="tool"><b>'+esc(t.name)+'</b> <span class="muted">turn '+esc(t.turn||'')+' status '+esc(t.status||'')+'</span><pre>'+esc(JSON.stringify(t.args||{},null,2))+'</pre><pre>'+esc(JSON.stringify(t.result||{},null,2))+'</pre></div>').join('');
+    const diffs=(r.diff||[]).map(d=>'<div class="diff"><b>'+esc(d.op)+' '+esc(d.path)+'</b>'+(d.before?'<pre class="before">'+esc(d.before)+'</pre>':'')+(d.after?'<pre class="after">'+esc(d.after)+'</pre>':'')+'</div>').join('');
+    detail.innerHTML =
+      '<h3>'+esc(r.case_id)+' <span class="badge '+esc(r.status)+'">'+esc(r.status)+'</span></h3>'+
+      '<div class="muted">'+esc(r.cell_label)+' · trial '+esc(r.trial)+' · score '+esc(resultScore(r))+'</div>'+
+      (r.error?'<h3>Error</h3><pre>'+esc(r.error)+'</pre>':'')+
+      '<h3>Input</h3><pre>'+esc(r.input)+'</pre>'+
+      '<h3>Final</h3><pre>'+esc(r.final)+'</pre>'+
+      (r.answer&&r.answer!==r.final?'<h3>Answer</h3><pre>'+esc(r.answer)+'</pre>':'')+
+      '<h3>Scores</h3>'+(scores?'<div class="wrap"><table><thead><tr><th>Scorer</th><th>Kind</th><th>Dimension</th><th>Value</th><th>Label</th><th>Status</th><th>Reason</th></tr></thead><tbody>'+scores+'</tbody></table></div>':'<div class="empty">No scores.</div>')+
+      '<h3>Turns</h3>'+(turns||'<div class="empty">No recorded turns.</div>')+
+      '<h3>Tool Calls</h3>'+(tools||'<div class="empty">No tool calls.</div>')+
+      '<h3>Workspace Diff</h3>'+(diffs||'<div class="empty">No workspace changes.</div>');
+  }
+
+  function renderRows(){
+    const status=document.getElementById('filter-status').value;
+    const cell=cellSel.value, tag=tagSel.value;
+    const kw=document.getElementById('filter-keyword').value.toLowerCase();
+    const rows=(data.results||[]).filter(r=>{
+      if(status && r.status!==status) return false;
+      if(cell && r.cell_label!==cell) return false;
+      if(tag && !(r.tags||[]).includes(tag)) return false;
+      if(kw){const hay=[r.case_id,r.input,r.final,r.error,r.cell_label].join(' ').toLowerCase(); if(!hay.includes(kw)) return false;}
+      return true;
+    });
+    tbody.innerHTML=rows.map(r=>'<tr class="clickable'+(r.id===selectedId?' selected':'')+'" data-id="'+esc(r.id)+'">'+
+      '<td><span class="badge '+esc(r.status)+'">'+esc(r.status)+'</span></td><td>'+esc(r.case_id)+'</td><td>'+esc(r.cell_label)+'</td><td>'+esc(r.trial)+'</td>'+
+      '<td>'+esc(resultScore(r))+'</td><td>'+esc((r.usage&&r.usage.latency_ms)||0)+' ms</td><td>$'+esc(((r.usage&&r.usage.cost_usd)||0).toFixed(4))+'</td><td>'+esc((r.tags||[]).join(', '))+'</td></tr>').join('');
+    tbody.querySelectorAll('tr').forEach(tr=>tr.addEventListener('click',()=>{
+      selectedId=tr.getAttribute('data-id');
+      const r=(data.results||[]).find(x=>x.id===selectedId);
+      renderRows(); renderDetail(r);
+    }));
+    if(selectedId){const r=(data.results||[]).find(x=>x.id===selectedId); if(r) renderDetail(r);}
+  }
+  ['filter-status','filter-cell','filter-tag','filter-keyword'].forEach(id=>document.getElementById(id).addEventListener('input',renderRows));
+  renderRows();
+  if((data.results||[]).length) { selectedId=data.results[0].id; renderRows(); }
+})();
+</script>
+</body>
+</html>

@@ -22,21 +22,16 @@ Before you start, you need an Evaluation and Benchmark that pass `agore-eval ins
 
 ## Step 1: Connect the built-in Agent
 
-Create `agent-builtin.yaml`, declaring `driver.kind: builtin` and the allowed tools:
+Create `agent-builtin.yaml`, declaring `driver: builtin` and the allowed tools:
 
 ```yaml
-apiVersion: agore-eval/v2
-kind: Agent
-metadata:
-  name: agore-eval
-driver:
-  kind: builtin
-  instruction: |
-    Work only in the workspace.
-  tools:
-    - read_file
-    - write_file
-    - list_dir
+driver: builtin
+instruction: |
+  Work only in the workspace.
+tools:
+  - read_file
+  - write_file
+  - list_dir
 limits:
   timeout_s: 120
   max_steps: 30
@@ -45,19 +40,13 @@ limits:
 Then reference the file from the Evaluation. A `builtin` Agent requires the Model axis, set via `base.model` or `matrix.model`:
 
 ```yaml
-apiVersion: agore-eval/v2
-kind: Evaluation
-metadata:
-  name: agent-compare
-definitions:
-  agents:
-    agore-eval: ./agent-builtin.yaml
-  models:
-    mini: models.dev:openai/gpt-4o-mini
-  benchmarks:
-    tasks: ./benchmark.yaml
+name: agent-compare
+agents:
+  agore-eval: ./agent-builtin.yaml
+models:
+  mini: models.dev:openai/gpt-4o-mini
+benchmark: ./benchmark.yaml
 base:
-  benchmark: tasks
   agent: agore-eval
   model: mini
 ```
@@ -81,30 +70,25 @@ See the [definition file reference](/en/docs/user/reference/config/definitions#a
 
 ## Step 3: Connect an external CLI Agent
 
-Create an Agent file declaring `driver.kind: cli` and the command to execute:
+Create an Agent file declaring `driver: cli` and the command to execute:
 
 ```yaml
-apiVersion: agore-eval/v2
-kind: Agent
-metadata:
-  name: my-agent
-driver:
-  kind: cli
-  command:
-    - my-agent
-    - --prompt
-    - "{{ .Input }}"
-    - --model
-    - "{{ .Model.ID }}"
-  env:
-    MY_AGENT_MODE: eval
+driver: cli
+command:
+  - my-agent
+  - --prompt
+  - "{{ .Input }}"
+  - --model
+  - "{{ .Model.ID }}"
+env:
+  MY_AGENT_MODE: eval
 limits:
   timeout_s: 300
   max_steps: 50
   max_usd: 1.0
 ```
 
-Every element of `driver.command` and every value in `driver.env` is a Go template, re-rendered for each [Turn](/en/docs/user/reference/glossary). See [Environment variables and templates](/en/docs/user/reference/config/environment#template-contexts) for the available fields.
+Every element of `command` and every value in `env` is a Go template, re-rendered for each [Turn](/en/docs/user/reference/glossary). See [Environment variables and templates](/en/docs/user/reference/config/environment#template-contexts) for the available fields.
 
 :::warn
 `.Model.APIKey` is the real secret. Do not render it into command arguments that get logged.
@@ -130,7 +114,6 @@ Pin the Agent and put Model, Skill, or MCP into `matrix` to compare behavior acr
 ```yaml
 # eval.yaml, partial
 base:
-  benchmark: echo
   agent: solver
 matrix:
   model:

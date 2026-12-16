@@ -1,21 +1,20 @@
-apiVersion: agore-eval/v2
-kind: Evaluation
-metadata:
-  name: mcp-memory
-  version: "1"
-  description: Zero-key MCP evaluation that stores and reads a value across two turns.
-definitions:
-  agents:
-    agore-eval: ./agent.yaml
-  models:
-    mock: ./model.yaml
-  mcps:
-    memory: ./mcp.yaml
-  benchmarks:
-    memory: ./benchmark.yaml
+name: mcp-memory
+version: "1"
+description: Zero-key MCP evaluation that stores and reads a value across two turns.
+trials: 1
+
+agents:
+  solver: ./agent.yaml
+
+models:
+  mock: ./model.yaml
+
+mcps:
+  memory: ./mcp.yaml
+
+benchmark: ./benchmark.yaml
+
 base:
-  benchmark: memory
-  agent: agore-eval
+  agent: solver
   model: mock
   mcp: memory
-trials: 1

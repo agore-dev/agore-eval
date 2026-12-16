@@ -70,7 +70,7 @@ The site is bilingual (Chinese and English); this guide applies to all pages. Ru
 
 ### 3.1 Code block and diagram rules
 
-Configuration examples must be complete and validatable. Any YAML block showing a new file or a complete configuration must include `apiVersion: agore-eval/v2`, `kind`, and `metadata.name`, and pass every validation constraint of `agore-eval inspect`. A `builtin` Agent must pair with a Model axis, the `skill` and `mcp` axes must pair with an Agent axis, `trials` belongs to the Evaluation, and `metrics` belongs to the Benchmark; the two groups of fields are never mixed into one file. When showing only a partial field change, the first line of the code block names the owning file with a `# excerpt from <filename>` comment.
+Configuration examples must be complete and validatable. Any YAML block showing a new file or a complete configuration must use the clean-break top-level schema (top-level `name`, `agents`, `models`, `skills`, `mcps`, `benchmark`, `base`, `matrix`, `trials`, with no legacy Kubernetes-style envelope) and pass every validation constraint of `agore-eval inspect`. A `builtin` Agent must pair with a Model axis, the `skill` and `mcp` axes must pair with an Agent axis, `trials` belongs to the Evaluation, and `metrics` belongs to the Benchmark; the two groups of fields are never mixed into one file. When showing only a partial field change, the first line of the code block names the owning file with a `# excerpt from <filename>` comment.
 
 ```yaml
 # excerpt from eval.yaml
@@ -82,7 +82,6 @@ matrix:
 
 The same Mermaid diagram is never copy-pasted across pages. Diagrams on explanation pages focus on architectural division and data flow; diagrams on reference pages focus on decision branches and set derivation; one diagram appears on exactly one page. Node text stays within two lines, carried by natural phrases, without stacked `<br/>` producing messy multi-line nodes. With more than four branches, switch to a grouped diagram where each group forms its own branch.
 
-Reusable interactions and environment setup always use MDX components. Setting an API key securely uses `<ApiKeySetup env="..." provider="..." />`, and TUI keybinding hints use `<TuiKeymap scope="..." />`. The component implementations and registry live in `docs/components/api-key-setup.tsx`, `docs/components/tui-keymap.tsx`, and `docs/components/mdx.tsx`. Docs pages no longer hand-write key-reading commands that work in a single shell only, nor restate TUI keybindings line by line.
 
 ## 4 Factual baseline
 
@@ -121,7 +120,7 @@ Reusable interactions and environment setup always use MDX components. Setting a
 6. Parallel predicate clauses are turned into lists; list items carry one meaning each; ordered and unordered lists are used correctly.
 7. The text has no semicolons, no em dashes, and no second person.
 8. YAML examples are complete and pass `agore-eval inspect` validation; partial excerpts name the owning file on the first line.
-9. Tutorial interaction flows match actual TUI behavior, and keybindings match the source definitions.
+9. Tutorial flows match the inline progress output and the offline interactive HTML report behavior.
 10. Terminal output is a recorded snapshot or an ellipsis placeholder, with no hand-typed content.
 11. Internal formats and internal file names stay out of the user tree; nothing narrates beyond the current version.
 12. Terminology matches the glossary, with no mixed Chinese-English coinages (identifiers stay in English).

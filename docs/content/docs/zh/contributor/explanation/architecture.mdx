@@ -13,7 +13,7 @@ icon: Workflow
 `config.Load` 的顺序：
 
 1. 严格解析 Evaluation YAML。
-2. 读取 `definitions` 中的 Agent、Model、MCP、Skill 与 Benchmark 五种定义。
+2. 读取顶层 `agents`、`models`、`mcps`、`skills` 与 `benchmark` 字段中的 Agent、Model、MCP、Skill 与 Benchmark 定义。
 3. 把 Model 维度上的 `provider/model` 简写物化为 `models.dev:` 引用。
 4. 校验各维度取值、Skill 与 MCP 契约、driver 字段、评分器参数与指标。
 5. 计算 config hash，覆盖定义文件、Skill 目录、MCP 定义与本地数据文件。
@@ -84,13 +84,13 @@ Model 直连路径不经过 Proxy。所有路径在 `runOne` 结束后仍按 `ag
 
 `protocol` 记录保存原始协议消息，供回放与审计使用。语义记录保存 `message`、`tool.call`、`tool.result`、`usage`、`workspace.change` 等归一化事实，供轨迹匹配、评分与报告使用。两类记录共享 `payloads/<sha256>` 与 `workspace/` 中的正文，不重复保存。
 
-`session.StateAt(seq)` 按序号重建历史状态：取不晚于 `seq` 的最近一次 workspace 快照，再叠加其后的 `workspace.change`。回放因此能复用同一份记录事实，不需要另建一套轨迹存储。
+workspace 快照是按内容寻址的树，`workspace.change` 记录描述快照之间的差异。回放因此能复用同一份记录事实，不需要另建一套轨迹存储。
 
-记录类型、payload 布局与 `StateAt` 的重建规则见[产物与内部格式](/zh/docs/contributor/reference/run-formats)。
+记录类型与 payload 布局见[产物与内部格式](/zh/docs/contributor/reference/run-formats)。
 
-## runner 与 agentsession 为什么分层
+## runner 与 driver 为什么分层
 
-runner 承担一次 result 的环境与产物，agentsession 只决定这次 result 的执行方式。
+runner 承担一次 result 的环境与产物，driver 只决定这次 result 的执行方式。
 
 一次启用 Skill 与 MCP 的 `runner.runOne` 从拼接 prompt 开始，到写 result 与清理结束，依次经过 11 个阶段：
 
@@ -102,12 +102,13 @@ runner 承担一次 result 的环境与产物，agentsession 只决定这次 res
   caption="阶段顺序来自 runner.runOne。MCP Gateway 从生成配置延续到执行，LLM Proxy 只覆盖 cli 的模型流量。"
 />
 
-执行方式由 `agentsession.Open` 分派：
+执行方式由 `internal/drivers` 直接分派：
 
-- `driver.kind: builtin` 进入 `agentruntime`，由 ADK Go 驱动。
-- 其余已注册 driver 进入 `driverSession`，由 `internal/drivers` 处理具体协议。
+- `driver: builtin` 运行 `drivers/builtin.go` 中的原生 ReAct 循环，复用统一的 `internal/llm` 客户端，内置实时 `max_steps`/`max_usd` 限额器与四个受限于工作目录的工具（`read_file`、`write_file`、`list_dir`、`shell`）。
+- `driver: cli` 启动外部 Agent 命令，其模型流量经 `internal/planes/llmproxy` 记录并执行同样的限额。
+- `driver: model` 直接调用所选模型；可选的 `llm_judge` 评分器复用同一个 `internal/llm` 客户端。
 
-多轮评测用例只接受 `builtin` 与 `cli`。分派逻辑集中在一处，runner 不需要判断 OpenAI、Anthropic 或 Google 的协议差异。`driver.kind: builtin` 是公开契约，ADK 是内部实现。
+多轮评测用例只接受 `builtin` 与 `cli`。分派逻辑集中在一处，runner 不需要判断 OpenAI、Anthropic 或 Google 的协议差异。`driver: builtin` 是公开契约，`internal/llm` 是协议实现。
 
 Benchmark 的 `prompt` 在 `runOne` 开头拼到首轮用户输入前，作为前缀。这一步早于 workspace 准备与 driver 分派，所有执行路径看到的首轮输入一致。响应与抽取结果分开保存：原始响应留在 `result.final`，`benchmark.answer` 的抽取结果写入 `result.answer`。
 
@@ -122,7 +123,7 @@ Benchmark 的 `prompt` 在 `runOne` 开头拼到首轮用户输入前，作为�
 
 `report.Build` 按测评组合聚合 pass rate、pass@k、pass^k、mean score、cost、latency 与 error rate，并汇总每个 `scorer.<id>` 的均值与通过率。`report` 命令输出 Markdown、HTML、JSON 与 JUnit，JSON 契约见[仓库结构](/zh/docs/contributor/reference/repository#报告输出)。
 
-终端输出按 TTY 分流。TTY 下 `eval` 与 `report` 共用一个交互式 TUI。`eval` 先显示运行屏，全部任务完成后显示 `✓ Evaluation complete` 并停留 600ms，随后自动切入报告屏并默认打开 `Overview`。`report` 直接进入报告屏并默认定位在 `Explorer`。非 TTY 下 `eval` 向 stderr 输出结构化日志，`report` 保持 stdout 摘要与 `-o` 导出。
+终端输出按 TTY 分流。TTY 下 `eval` 运行非全屏内联 Bubbletea v2 进度程序，组合 bubbles spinner/progress 与 lipgloss/v2 表格。非 TTY 或 `--quiet` 下输出无 ANSI 转义符的单行纯文本进度。`eval` 持久化单文件离线交互式 HTML 报告 `report.html`，`report --format html` 导出同一报告。`inspect` 与 `report` 文本输出使用 Charm v2 panel/table/tree 排版。
 
 并发与取消的约定：
 

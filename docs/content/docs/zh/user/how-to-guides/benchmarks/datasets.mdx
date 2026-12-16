@@ -15,10 +15,7 @@ icon: Database
 下面的 Benchmark 从本地 JSONL 读取行数据。
 
 ```yaml
-apiVersion: agore-eval/v2
-kind: Benchmark
-metadata:
-  name: jsonl-echo
+name: jsonl-echo
 data:
   source: file
   path: ./data.jsonl
@@ -101,9 +98,8 @@ flowchart TD
 
 版本锁定固定三件事：
 
-- HuggingFace 数据集的 revision 与内容哈希。
-- 上游评分器仓库的版本与文件内容哈希。
-- 本地 Benchmark 文件与 `grader/` 脚本的内容哈希。
+- HuggingFace 数据集的 revision、行数与行内容哈希。
+- 本地 Benchmark 文件与 `grader/` 文件的 SHA-256 哈希。
 
 存在锁定时：
 
@@ -112,14 +108,14 @@ flowchart TD
 - 修改 Benchmark 文件或 `grader/**` 后未重新封存，`eval` 与 `inspect` 会直接报错。
 
 ```bash
-agore-eval benchmark sync ./my-benchmark                # 只读检查，漂移时退出码 1
-agore-eval benchmark sync --offline ./my-benchmark      # 只校验本地文件，不访问网络
-agore-eval benchmark sync --apply ./my-benchmark@1.1.0  # 封存新版本
+agore-eval benchmark sync ./my-benchmark               # 只读检查，漂移时退出码 1
+agore-eval benchmark sync --offline ./my-benchmark     # 只校验本地文件，不访问网络
+agore-eval benchmark sync --apply --offline ./my-benchmark  # 重算 hash 并写入 benchmark.lock.json
 ```
 
-`--apply` 按锁定记录中已有的 revision 重新取数、重算 hash 并写入，同时把 `metadata.version` 推进到目标版本。它不会自动把 revision 推进到最新。
+`--apply` 重算本地文件 hash，并在联网检查 HuggingFace benchmark 时按锁定 revision 重算行 hash，随后写入 `benchmark.lock.json`。它不抓取 GitHub 原始文件、不强制 semver，也不改写 `benchmark.yaml` 版本字段。
 
-锁定文件的 JSON 结构属于工程细节，见贡献者文档[产物与内部格式](/zh/docs/contributor/reference/run-formats)。`ref` 语法与全部参数见 [CLI 参考](/zh/docs/user/reference/cli#benchmark)。
+锁定文件的 JSON 结构属于工程细节，见贡献者文档[产物与内部格式](/zh/docs/contributor/reference/run-formats)。全部参数见 [CLI 参考](/zh/docs/user/reference/cli#benchmark)。
 
 ## 下一步
 

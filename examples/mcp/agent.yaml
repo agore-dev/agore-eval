@@ -1,11 +1,5 @@
-apiVersion: agore-eval/v2
-kind: Agent
-metadata:
-  name: agore-eval
-  description: Built-in agent that calls MCP tools through the loopback gateway.
-driver:
-  kind: builtin
-  tools: [none]
+driver: builtin
+tools: [none]
 mcp:
   config: .mcp.json
 limits:

@@ -1,9 +1,6 @@
-apiVersion: agore-eval/v2
-kind: Benchmark
-metadata:
-  version: "1.0.0"
-  name: jsonl-echo
-  description: Expand a local JSONL file into cases.
+name: jsonl-echo
+version: "1.0.0"
+description: Expand a local JSONL file into cases.
 data:
   source: file
   path: ./data.jsonl

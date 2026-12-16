@@ -16,15 +16,14 @@ This page is authoritative for Model fields, reference formats, and resolution p
 |---|---|
 | `models.dev:openai/gpt-4o-mini` | Model reference; fields are filled from the catalog. |
 | `openai/gpt-4o-mini` (on the Model axis) | Model shorthand, equivalent to `models.dev:openai/gpt-4o-mini`. |
-| `kind: Model` file | Custom Model; can override catalog fields or declare a private gateway. |
+| inline or `./model.yaml` Model | Custom Model; can override catalog fields or declare a private gateway. |
 
-`definitions.models` can map names to references:
+top-level `models` can map names to references:
 
 ```yaml
 # excerpt from eval.yaml
-definitions:
-  models:
-    fast: models.dev:openai/gpt-4o-mini
+models:
+  fast: models.dev:openai/gpt-4o-mini
 ```
 
 ## Custom Models
@@ -32,10 +31,6 @@ definitions:
 A custom Model describes protocol, endpoint, key variable, and pricing in one complete file.
 
 ```yaml
-apiVersion: agore-eval/v2
-kind: Model
-metadata:
-  name: gateway-model
 provider: openai
 protocol: openai
 id: gpt-4o-mini
@@ -55,30 +50,23 @@ cost:
 
 ## Mock models
 
-A [Mock](/en/docs/user/reference/glossary) model with `protocol: mock` does not touch models.dev and needs no API key. It returns tool calls or final text following the `mock:` step list, and serves `init` scaffolding, framework self-tests, and zero-key rehearsals of `cli` Agents.
+A [Mock](/en/docs/user/reference/glossary) model with `protocol: mock` does not touch models.dev and needs no API key. It returns tool calls or final text following the `script:` step list, and serves `init` scaffolding, framework self-tests, and zero-key rehearsals of `cli` Agents.
 
 ```yaml
-apiVersion: agore-eval/v2
-kind: Model
-metadata:
-  name: mock
 protocol: mock
-mock:
+script:
   - tool: read_file
     args:
       path: answer.txt
-  - final: "42"
+  - text: "42"
 ```
 
 ```yaml
 # excerpt from eval.yaml
-definitions:
-  models:
-    mock: ./model.yaml
-  benchmarks:
-    arithmetic: ./benchmark.yaml
+models:
+  mock: ./model.yaml
+benchmark: ./benchmark.yaml
 base:
-  benchmark: arithmetic
 matrix:
   model:
     - mock
@@ -86,10 +74,10 @@ matrix:
 
 The two usages differ only in the execution subject:
 
-- On the Model axis, the framework records each tool step in `mock:` order and takes the last `final` as the answer. The steps feed programmatic scorers such as `trajectory` and `contains`, but the model does not actually execute tools.
+- On the Model axis, the framework records each tool step in `script:` order and takes the last `text` as the answer. The steps feed programmatic scorers such as `trajectory` and `contains`, but the model does not actually execute tools.
 - On the Agent axis, the mock model goes through the LLM Proxy, which converts the same step list into model responses carrying tool calls for a `builtin` or `cli` Agent to consume.
 
-The step list has the same structure in both cases. A step must set exactly one of `tool` or `final`.
+The step list has the same structure in both cases. A step must set exactly one of `tool` or `text`.
 
 ## Catalog cache
 

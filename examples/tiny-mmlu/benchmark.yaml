@@ -1,9 +1,6 @@
-apiVersion: agore-eval/v2
-kind: Benchmark
-metadata:
-  name: tiny-mmlu
-  version: "1.0.2"
-  description: tinyMMLU (100-question MMLU subset) for a cheap default demo
+name: tiny-mmlu
+version: "1.0.2"
+description: tinyMMLU (100-question MMLU subset) for a cheap default demo
 data:
   source: huggingface
   repo: tinyBenchmarks/tinyMMLU

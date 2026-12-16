@@ -12,19 +12,19 @@ icon: FlaskConical
 |---|---|
 | `internal/config` | 加载、校验、维度组合、模板、数据展开。 |
 | `internal/models` | catalog 构建、解析优先级、成本。 |
-| `internal/drivers` | OpenAI、Anthropic、Google 协议，cli driver 与多轮渲染。 |
-| `internal/planes/llmproxy` | 请求与响应录制、工具调用提取、预算熔断、mock 上游。 |
+| `internal/drivers` | builtin ReAct 循环、workspace 工具、cli/model driver 与多轮渲染。 |
+| `internal/planes/llmproxy` | 请求与响应录制、工具结果去重、预算熔断、mock 上游。 |
 | `internal/planes/mcpgateway` | stdio 与 HTTP MCP 桥接、跨轮次保活、调用录制。 |
-| `internal/session` | manifest、JSONL、payload CAS、workspace tree、StateAt。 |
+| `internal/session` | manifest、带缓冲的 JSONL、payload CAS、workspace tree 快照与差异。 |
 | `internal/trajectory` | session records 的轨迹构建与匹配。 |
-| `internal/agentruntime` | builtin Agent、mock LLM、workspace 工具、MCP 工具、session record 映射。 |
+| `internal/llm` | OpenAI 兼容、Anthropic、Google 协议适配、SSE 解析、脚本化 mock 与限额器。 |
+| `internal/drivers` | 原生 ReAct builtin Agent、workspace 工具、MCP 工具、cli/model driver 与 judge 客户端。 |
 | `internal/answer` | boxed、answer_line、last_integer、choice 与 regex 答案抽取。 |
-| `internal/benchref` | benchmark ref 解析（`./path` vs `org/repo`）。 |
-| `internal/syncbench` | lock 检查、漂移检测与封存（含 benchlock 行为）。 |
+| `internal/benchlock` | 本地/文件与 HuggingFace 的 SHA-256 锁定、校验与 `--apply` 封存。 |
 | `internal/ci` | gate 策略评估、CI 环境识别、GitHub Check 与评论输出。 |
 | `internal/inspect` | 只读检查报告、校验规则，以及文本、JSON、Markdown、SARIF 输出。 |
-| `internal/ui` | Table、Properties、FileTree、Steps、Status 与 Progress 渲染。 |
-| `internal/cli` | 命令行为与 TUI。 |
+| `internal/ui` | Charm v2 panel、table、tree、status 与主题渲染。 |
+| `internal/cli` | 命令行为与行内进度。 |
 | `internal/runner` | 端到端矩阵、Skill 安装、MCP 生命周期、错误状态、过滤与 trials。 |
 | `internal/store` | run 与 results 生命周期、`latest` 解析。 |
 | `internal/report` | 聚合、100 分制、Markdown、HTML、JUnit 与 JSON。 |
@@ -59,8 +59,9 @@ icon: FlaskConical
 
 | job | 步骤 |
 |---|---|
-| `test` | `./dx vet`、`./dx test -race ./...`、`./dx build`、`./dx docs-types`、`./dx docs-build` |
+| `test` | `./dx vet`、`./dx test -race ./...`、`./dx build` |
 | `examples` | 遍历 `examples/*/eval.yaml` 执行 `./dx inspect`，对 tinyMMLU 与 matharena-apex 执行 `benchmark sync --offline`，运行 `npx -y skills list` 校验 skills lock |
-| `first-run` | 在临时目录执行 `init`、`inspect`、`eval` 与 `report latest --format json`，断言运行输出、结果数量与 session 中的工具记录 |
+| `first-run` | 在临时目录执行 `init`、`inspect`、`eval` 与 `report latest --format json/html`，断言单文件脚手架、结果数量、报告产物与 session 中的工具记录 |
+| `docs` | `./dx docs-types`、`./dx docs-build` 与离线 `node docs/scripts/verify-site.mjs` |
 
 `first-run` 覆盖首次使用路径，安装、脚手架或输出的腐化会先在这里暴露。发布前的完整预检（`./dx release-check`）见[发布版本](/zh/docs/contributor/how-to-guides/release)。在用户项目中接入 CI gate 的做法见[如何为 PR 加评测门禁](/zh/docs/user/how-to-guides/operate/ci)。

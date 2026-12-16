@@ -15,70 +15,64 @@ icon: FolderTree
 | `examples/` | 可运行示例 |
 | `demo/` | README 演示与文档终端快照的 vhs 脚本 |
 | `fixtures/` | 固定素材（CSV 与 Skill 示例） |
-| `docs/` | Fumadocs 文档站，兼放发布流程与设计计划 |
+| `docs/` | Fumadocs 文档站，兼放发布流程与贡献者指南 |
 | `dx` | 工程命令唯一入口 |
 
 ## internal 包
 
 | 包 | 职责 |
 |---|---|
-| `internal/cli` | Cobra 命令、fang 渲染、TUI 与输出格式 |
-| `internal/config` | v2 Evaluation 加载、校验、维度展开、模板与数据源展开 |
+| `internal/cli` | Cobra 命令、fang 渲染、行内进度与输出格式 |
+| `internal/config` | 无兼容包袱的 Evaluation 加载、校验、维度展开、统一模板、YAML 源位置与数据源展开 |
 | `internal/core` | Run / Cell / Result / Score / Usage / Trajectory |
 | `internal/runner` | 矩阵计划、并发执行、评分、结果状态 |
-| `internal/agentsession` | 统一 builtin 与 cli driver 的执行分派 |
-| `internal/drivers` | `cli` / `model` 驱动与 OpenAI、Anthropic、Google 协议 |
-| `internal/planes/llmproxy` | cli Agent 的本地 LLM 录制代理与实时预算熔断 |
-| `internal/planes/mcpgateway` | stdio 与 HTTP MCP Server 的统一网关与轨迹录制 |
-| `internal/session` | manifest、session record、payload CAS、workspace tree 与 StateAt 历史状态 |
+| `internal/llm` | 统一的纯 HTTP 协议客户端（OpenAI 兼容、Anthropic Messages、Google Gemini）、SSE 解析与唯一的脚本化 Mock 后端 |
+| `internal/drivers` | 原生 ReAct `builtin` driver、`cli`/`model` driver 与 `llm_judge` 客户端 |
+| `internal/planes/llmproxy` | cli Agent 的本地 LLM 录制代理与实时 `max_steps`/`max_usd` 熔断 |
+| `internal/planes/mcpgateway` | stdio 与 HTTP MCP Server 的 Streamable HTTP 网关，缓存 initialize 并录制轨迹 |
+| `internal/session` | manifest、带缓冲的 session records、payload CAS 与 workspace tree 快照 |
 | `internal/trajectory` | session records 到工具轨迹的构建与匹配 |
-| `internal/agentruntime` | 内置 `builtin` Agent：ADK runtime、模型适配、workspace 工具、mock LLM |
 | `internal/planes/sandbox` | workspace 准备与 Skill 安装 |
-| `internal/procgroup` | 跨平台进程组清理，cli driver 与 MCP stdio 复用 |
-| `internal/models` | models.dev 拉取与缓存、Model 解析 |
+| `internal/procgroup` | 跨平台进程组清理与有界输出缓冲，builtin、cli、command 评分器与 MCP stdio 共用 |
+| `internal/models` | models.dev 原始 JSON 缓存与 Model 解析 |
 | `internal/store` | run 元数据与 results 摘要索引 |
-| `internal/graders` | 内置评分器：六个核心 ref（含 `llm_judge`），`contains` 与 `file_*` 兼容别名 |
-| `internal/report` | 聚合、Markdown、HTML、JSON 与 JUnit |
+| `internal/graders` | 内置评分器（含 `llm_judge` 与 `trajectory`） |
+| `internal/report` | 聚合、Markdown、离线交互式 HTML、JSON 与 JUnit |
 | `internal/dataset` | 本地 JSONL 与 HuggingFace 数据源 |
 | `internal/answer` | Benchmark 级最终答案抽取（boxed / answer_line / last_integer / choice / regex） |
-| `internal/benchlock` | 版本锁定读写与文件 hash |
-| `internal/benchref` | benchmark ref 解析（`./path` vs `org/repo`） |
-| `internal/syncbench` | lock 检查、漂移检测与封存 |
-| `internal/ci` | gate 策略、CI 环境识别、GitHub Check 与评论输出 |
-| `internal/inspect` | 只读检查报告、校验规则与文本、JSON、Markdown、SARIF 输出 |
-| `internal/mcptest` | 测试用 mock MCP Server 与 mock CLI Agent |
-| `internal/ui` | 公共 Table / Properties / FileTree / Steps / Status / Progress 与 Markdown/JSON 渲染（见 [终端 UI 组件](/zh/docs/contributor/reference/ui-components)） |
+| `internal/benchlock` | 本地数据/文件与 HuggingFace 的 SHA-256 锁定、校验与 `--apply` 封存 |
+| `internal/ci` | 统一 `[0,1]` 比例阈值的 gate 策略、GitHub Actions 与本地环境识别、GitHub Check 与评论输出 |
+| `internal/inspect` | 只读检查报告、校验规则、Charm v2 文本输出、JSON、Markdown 与真实行号 SARIF 2.1.0 |
+| `internal/ui` | Charm v2 panel、table、tree、status 与主题辅助 |
+| `internal/util` | 共享 ID 与原子 JSON/文件辅助函数 |
 
 ## 依赖方向
 
 | 包 | internal 依赖 |
 |---|---|
 | `cmd/*` | `cli` |
-| `agentsession` | `agentruntime`、`config`、`core`、`drivers`、`models`、`planes/mcpgateway`、`session` |
-| `agentruntime` | `config`、`core`、`models`、`planes/mcpgateway`、`session` |
 | `ci` | `core`、`report`、`store` |
-| `cli` | `benchref`、`ci`、`config`、`core`、`inspect`、`models`、`report`、`runner`、`session`、`store`、`syncbench`、`trajectory`、`ui` |
+| `cli` | `ci`、`config`、`core`、`inspect`、`models`、`report`、`runner`、`session`、`store`、`trajectory`、`ui` |
 | `config` | `benchlock`、`core`、`dataset`、`graders` |
 | `core` | `session` |
-| `drivers` | `config`、`core`、`models`、`planes/llmproxy`、`planes/mcpgateway`、`procgroup`、`session` |
-| `graders` | `core`、`session`、`trajectory` |
+| `drivers` | `config`、`core`、`llm`、`models`、`planes/llmproxy`、`planes/mcpgateway`、`procgroup`、`session` |
+| `graders` | `core`、`llm`、`procgroup`、`session`、`trajectory` |
 | `inspect` | `ui` |
 | `models` | `core` |
-| `planes/llmproxy` | `session` |
+| `planes/llmproxy` | `llm`、`procgroup`、`session` |
 | `planes/mcpgateway` | `procgroup`、`session` |
 | `report` | `core`、`session`、`trajectory` |
-| `runner` | `agentsession`、`answer`、`config`、`core`、`drivers`、`graders`、`models`、`planes/mcpgateway`、`planes/sandbox`、`procgroup`、`session`、`store`、`trajectory` |
-| `store` | `core` |
-| `syncbench` | `benchlock`、`benchref`、`config`、`dataset` |
+| `runner` | `answer`、`config`、`core`、`drivers`、`graders`、`models`、`planes/mcpgateway`、`planes/sandbox`、`procgroup`、`session`、`store`、`trajectory` |
+| `store` | `core`、`util` |
 | `trajectory` | `core`、`session` |
 
-未列出的包（`answer`、`benchlock`、`benchref`、`dataset`、`mcptest`、`planes/sandbox`、`procgroup`、`session`、`ui`）只依赖标准库或第三方库。
+未列出的包（`answer`、`benchlock`、`dataset`、`planes/sandbox`、`procgroup`、`session`、`ui`、`util`）只依赖标准库或第三方库。
 
 反向依赖（`drivers` → `runner`、`session` → `core`、`report` → `runner`）不属于当前架构。确需引入时，先重新审视分层再动手。
 
 ## 报告输出
 
-`eval` 在每次运行结束后写入 `runs/<run-id>/summary.json` 与 `report.md`。`report <run> --format json` 重新聚合结果并输出同一份 Summary JSON，`--format` 还接受 `md`、`html` 与 `junit`。
+`eval` 在每次运行结束后写入 `runs/<run-id>/summary.json`、`report.md` 与单文件离线交互式 `report.html`。`report <run> --format json` 重新聚合结果并输出同一份 Summary JSON，`--format` 还接受 `md`、`html` 与 `junit`。
 
 Summary JSON 的顶层字段：
 

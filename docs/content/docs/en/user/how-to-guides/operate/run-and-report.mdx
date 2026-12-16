@@ -18,11 +18,11 @@ Start a full run with one command.
 agore-eval eval eval.yaml
 ```
 
-- In a TTY, a live progress screen shows during the run, with a progress bar and pass/fail counts updating continuously. When all Jobs finish, it switches automatically to the interactive report screen on the `Overview` view; quitting with `q` prints a summary and next-step hints.
-- Outside a TTY (pipes, CI), stdout stays silent, and progress plus summaries go to stderr as structured logs.
+- In a TTY, an inline progress view shows a spinner, a progress bar, and a per-Cell table with completion count, pass rate, mean score, latency, and cost. It never enters the alternate screen.
+- Outside a TTY (pipes, CI) or with `--quiet`, progress degrades to single-line text on stderr without ANSI escapes.
+- At the end of a run, `eval` writes `report.html`, `report.md`, and `summary.json` into the run directory and prints the matrix summary plus next-step hints.
 - An interrupted [Run](/en/docs/user/reference/glossary) keeps its completed results.
 
-<TuiKeymap scope="all" />
 
 ## Step 2: Tune concurrency, trials, and filtering
 
@@ -41,7 +41,8 @@ agore-eval eval eval.yaml --concurrency 4 --trials 3 --filter smoke
 ## Step 3: Locate the artifacts
 
 - `--out` sets the artifact directory; a default location is used when omitted.
-- Reports reference an existing run by run ID, artifact directory, or `latest`. `report latest` reopens the interactive report screen in a TTY, landing on the `Explorer` result table by default for immediate filtering and triage.
+- Reports reference an existing run by run ID, artifact directory, or `latest`.
+- `eval` automatically writes `report.html` into the run directory. Use `agore-eval report latest --format html -o report.html` to export it anywhere.
 - For scripts, use `agore-eval report latest --format json`.
 
 ## Step 4: Export reports
@@ -57,11 +58,11 @@ agore-eval report latest --format json
 | Format | Contents | Best for |
 |---|---|---|
 | `md` | Summary, or a full report with per-result Details when `-o` is used | Archiving and sharing |
-| `html` | Self-contained summary page | Reading in a browser |
+| `html` | Single-file offline interactive report with metric cards, matrix, filters, case details, scores, tool calls, turns, and workspace diff | Reading and triage in a browser |
 | `json` | Complete aggregated results | Script consumption |
 | `junit` | One testsuite per Cell | CI |
 
-The Details of a full Markdown report include Input, Final, Answer, Scores, Rationales, Session, Turns, Trajectory, and Artifacts. For formats and the full behavior of the interactive report screen, see the [CLI reference](/en/docs/user/reference/cli#report).
+The Details of a full Markdown report include Input, Final, Answer, Scores, Rationales, Session, Turns, Trajectory, and Artifacts. The HTML report is self-contained and fully offline, with no external scripts, stylesheets, or fonts. For formats and full behavior see the [CLI reference](/en/docs/user/reference/cli#report).
 
 ## Step 5: Reuse recorded results
 

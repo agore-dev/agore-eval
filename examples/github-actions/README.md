@@ -22,30 +22,20 @@ agore-eval-report.yml   # workflow_run：下载 artifacts，执行 gate 与 comm
 
 `workflow_run` 工作流运行在默认分支上下文，拥有 `checks: write` 与 `pull-requests: write`，只下载 artifact 与读取默认分支的 gate policy，不执行 PR 代码。
 
-## 其他 CI 系统
+## 本地模式
 
-`ci` 命令按环境变量识别 GitLab CI、Jenkins、CircleCI、Buildkite、Azure Pipelines、Travis CI 与通用 CI。非 GitHub 环境只输出结果，不调用 GitHub API：
+`ci` 只识别 GitHub Actions 与本地模式。非 GitHub 环境不调用 GitHub API，直接输出结果与退出码：
 
 ```bash
 agore-eval ci gate --runs-dir runs --policy .agore/gate.yaml --format json
 ```
 
-退出码 0 表示通过，1 表示策略违规，2 表示配置或读取失败。JSON 输出包含 `provider`，可以交给其它流水线消费。需要上报到 GitHub 时传入 `--repo owner/name` 与 token。
+退出码 0 表示通过，1 表示策略违规，2 表示配置或读取失败。JSON 输出包含 `provider`（`local` 或 `github`），可交给其它流水线消费。需要上报到 GitHub 时传入 `--repo owner/name` 与 token，或提供 GitHub event 文件。
 
-评论渲染也可以独立使用：
+策略中比例型指标（`pass_rate`、`pass@k`、`pass^k`、`mean_score`、`error_rate`、`scorer.<id>`）统一使用 `[0, 1]` 浮点阈值，或显式百分比字符串（如 `"90%"`）。`cost_usd`、`latency_ms`、`errors` 等非比例指标使用原始数值。Check Run 不再生成指向 `gate.yaml` 的 annotation。
+
+评论渲染也可以独立使用，正文直接复用 `internal/report` 的 Markdown 摘要：
 
 ```bash
 agore-eval ci comment --runs-dir runs --dry-run --output comment.md
 ```
-
-通用 CI 环境变量预留：
-
-```text
-AGORE_EVAL_CI_REPO
-AGORE_EVAL_CI_SHA
-AGORE_EVAL_CI_PR
-AGORE_EVAL_CI_RUN_URL
-AGORE_EVAL_CI_TOKEN
-```
-
-后续 provider 只需实现状态与评论两个接口，即可复用同一套 gate policy 与报告渲染。

@@ -1,224 +1,35 @@
 ---
 title: Terminal UI components
-description: The shared terminal components of internal/ui and their usage conventions.
-icon: Cog
+description: The shared Charm v2 terminal theme, thin component wrappers, inline progress, and offline HTML report.
+icon: LayoutTemplate
 ---
 
-`internal/ui` unifies the CLI's terminal output. All user-visible tables, properties, file trees, steps, status lines, and progress render from here, so commands never assemble strings, symbols, and colors by hand. For the package's location see [Repository structure](/en/docs/contributor/reference/repository).
+`internal/ui` provides the shared terminal theme and thin wrappers over Charm v2 components. Styling degrades to plain text when stdout is not a TTY, `NO_COLOR` is set, or `--no-color` is passed.
 
-The entry point is in `internal/cli/root.go`:
-
-```go
-ui.Init(noColor)
-```
-
-After `Init`:
-
-- `ui.Interactive()` reports whether the terminal is interactive
-- `ui.Width()` returns the terminal width, with a stable default for non-TTY
-- `ui.Render(style, text)` returns the text unchanged in non-interactive mode
-
-## Logo
-
-`ui.Logo(compact)` renders the AE glyph with the brand gradient. `compact` of `true` prints three lines, otherwise five.
+## Entry points
 
 ```go
-fmt.Fprintln(w, ui.Logo(false))
+ui.Init(noColor)       // configure TTY detection and plain-text fallback
+ui.Interactive()       // whether styled output is enabled
+ui.Width()             // terminal width, or 100 for non-TTY output
+ui.Render(style, text) // apply lipgloss/v2 style in interactive mode only
 ```
 
-`Logo` is currently used for the `inspect` header.
+## Components
 
-## Table
-
-For matrices, lists, and other row-column data.
-
-```go
-table := ui.NewTable("EVALUATION", "RESULTS", "pass_rate", "latency_ms")
-table.Right(1, 2, 3)
-table.Row("agent=pi model=mini", "12", "91.7%", "820 ms")
-table.Footer("TOTAL", "12", "91.7%", "820 ms")
-fmt.Fprintln(w, table.Render())
-```
-
-Behavior:
-
-- Bold, blue headers
-- Right-align numeric columns with `Right`
-- Footers with `Footer`
-- ANSI stripped automatically for non-TTY
-- Narrow terminals truncate cells rather than wrapping one line of numbers into many
-- Trailing whitespace is cleaned automatically
-
-## Properties
-
-For `key: value` property lists, aligned to the longest key automatically.
-
-```go
-props := ui.NewProperties()
-props.Row("benchmark", "first")
-props.Row("evaluations", "1")
-fmt.Fprintln(w, props.Render())
-```
-
-For right-aligned numbers:
-
-```go
-props.RightValues()
-```
-
-`Properties` is currently used for:
-
-- `models show <provider/model>`
-- `models refresh`
-
-## FileTree
-
-`FileTree` builds on `charm.land/lipgloss/v2/tree` and renders file lists.
-
-```go
-tree := ui.NewFileTree(".",
-    "eval.yaml",
-    "agent-builtin.yaml",
-    "configs/model.yaml",
-)
-fmt.Fprintln(w, tree.Render())
-```
-
-Output:
-
-```files
-.
-├── eval.yaml
-├── agent-builtin.yaml
-└── configs
-    └── model.yaml
-```
-
-`Add` appends paths; slashes expand into nested nodes:
-
-```go
-ui.NewFileTree(".").
-    Add("eval.yaml").
-    Add("configs/model.yaml")
-```
-
-`FileTree` is currently used for the `init` generated file list and the TUI's workspace browsing.
-
-## Steps
-
-For the next-step list at the bottom.
-
-```go
-steps := ui.NewSteps("next:",
-    "agore-eval inspect eval.yaml",
-    "agore-eval eval eval.yaml",
-    "agore-eval report latest",
-)
-fmt.Fprintln(w, steps.Render())
-```
-
-Output:
-
-<Terminal title="Next steps">{"next:\n  → agore-eval inspect eval.yaml\n  → agore-eval eval eval.yaml\n  → agore-eval report latest"}</Terminal>
-
-`Steps` is currently used for `init` and `eval`.
-
-## Status
-
-The single source of status lines: status symbols such as `✓`, `ok`, and colors in CLI commands all go through the Status component.
-
-```go
-ui.StatusMark(ui.StatusSuccess)          // ✓
-ui.StatusLine(ui.StatusSuccess, "ok")   // ✓ ok
-```
-
-| Kind | Symbol | Purpose |
+| Helper | Underlying component | Purpose |
 |---|---|---|
-| `StatusSuccess` | `✓` | Success, pass, completion |
-| `StatusWarning` | `!` | Warnings and continuable inconsistencies |
-| `StatusFailure` | `✗` | Case failures |
-| `StatusError` | `!` | Execution errors |
-| `StatusSkipped` | `-` | Skips |
-| `StatusInfo` | `·` | Plain information |
+| `ui.Table` | `charm.land/lipgloss/v2/table` | Shared headers, alignment, footer, and width handling |
+| `ui.Panel` | `charm.land/lipgloss/v2` | Bordered summary and validation panels |
+| `ui.Tree` | `charm.land/lipgloss/v2/tree` | Matrix dimensions and `init` file tree |
+| `ui.StatusLine` / `ui.StatusMark` | `charm.land/lipgloss/v2` | Status glyphs and colored lines |
 
-`StatusWarning` and `StatusError` share the `!` symbol, colored yellow and red respectively.
+There are no hand-written progress bars, ASCII tables, directory trees, or interactive forms.
 
-<Callout title="Usage conventions">
-  Conclusion lines go at the bottom of output (for example `✓ ok`, `✓ created`, `✓ 1 passed`). Per-item progress uses `StatusMark`. Colors and symbols are never hardcoded in CLI commands.
-</Callout>
+## Inline progress
 
-`Status` is currently used for:
+`internal/cli/progress.go` runs a non-alt-screen inline Bubbletea v2 program on a TTY during `eval`. It combines `bubbles/v2/spinner`, `bubbles/v2/progress`, and `lipgloss/v2/table` to show per-Cell completion count, pass rate, mean score, latency, and cost. On non-TTY output or with `--quiet`, it degrades to single-line text on stderr with no ANSI escapes.
 
-- The bottom conclusion of `inspect`.
-- Per-item progress and the bottom conclusion of `eval`.
-- The bottom conclusion of `init`.
-- The bottom conclusion of `models refresh`.
-- The bottom conclusion of `benchmark sync`.
+## Reports
 
-## Progress
-
-For the transient progress stream during a run, cleared at the end.
-
-```go
-progress := ui.NewProgress(!quiet)
-defer progress.Clear()
-
-progress.Line(ui.StatusMark(ui.StatusSuccess) + " case-1  agent=pi model=mini")
-progress.Clear()
-```
-
-Behavior:
-
-- Writes to stderr
-- Interactive terminals move up with ANSI and clear on `Clear`
-- Non-TTY keeps plain log lines for CI
-- With `enabled=false`, both `Line` and `Clear` are no-ops
-
-`Progress` is currently used for `eval`.
-
-## Markdown / JSON / Spinner
-
-Three rendering entries handle Markdown, JSON, and transient waiting states.
-
-```go
-ui.Markdown(markdown) // Rendered through glamour on TTY; pipes keep the original text
-ui.JSON(value)        // Syntax-highlighted JSON
-ui.Spinner("Refreshing catalog", fn)
-```
-
-- `Markdown` supports `GLAMOUR_STYLE=dark|light` and wraps to the terminal width
-- `JSON` falls back to `MarshalIndent` output in non-interactive mode
-- `Spinner` shows only in interactive mode; non-TTY executes directly
-
-## Usage conventions
-
-Component selection follows the output shape:
-
-| Output shape | Component |
-|---|---|
-| Row-column data | `Table` |
-| key/value | `Properties` |
-| File lists | `FileTree` |
-| Next-step commands | `Steps` |
-| Conclusions of actions or results | `StatusLine` |
-| Transient state during a run | `Progress` |
-
-Components only render; colors and symbols are decided by `ui.Init` and the status kinds. Commands never assemble ANSI escape sequences directly, which keeps non-TTY output consistent.
-
-<Callout title="Output discipline">
-  Conclusions always go at the bottom. Statuses are not assembled in the CLI with `ui.Green` / `ui.Red` / `ui.Yellow`. Non-TTY output stays free of ANSI and consumable by scripts.
-</Callout>
-
-## Where they are used
-
-| Command | Components |
-|---|---|
-| `init` | `FileTree`, `Steps`, `StatusLine` |
-| `inspect` | `Logo`, `StatusLine` |
-| `eval` | `Table`, `Progress`, `Steps`, `StatusLine` |
-| `models show` | `Table`, `Properties` |
-| `models refresh` | `Properties`, `StatusLine`, `Spinner` |
-| `benchmark sync` | `StatusLine` |
-| `report` | `Markdown`, `JSON` |
-
-`eval` enters the TUI on interactive terminals when `--quiet` is unset and `--replay` is unused. `report` enters the TUI only on interactive terminals with Markdown written to stdout. Other cases fall back to table and Markdown output. The TUI's layout, keybindings, and internal dependencies are not part of the public component contract.
+`internal/report/template.html` is embedded with `//go:embed`. `report.HTML` injects a compact JSON payload into a single-file, fully offline interactive page with metric cards, matrix comparison, status/Cell/tag/keyword filters, and Case Detail showing turns, tool calls, scorer values and reasons, and workspace file diff. It loads no external scripts, styles, or fonts. `eval` persists `report.html` into the run directory and `report --format html` renders the same page.

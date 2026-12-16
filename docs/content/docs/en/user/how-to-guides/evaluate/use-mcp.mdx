@@ -30,10 +30,6 @@ Before you start, you need:
 A stdio Server declares its start command with `command`:
 
 ```yaml
-apiVersion: agore-eval/v2
-kind: MCP
-metadata:
-  name: memory
 command:
   - python3
   - "{{ .Workspace }}/mcp_server.py"
@@ -45,10 +41,6 @@ lifecycle: session
 A remote Server uses `url` and `headers`:
 
 ```yaml
-apiVersion: agore-eval/v2
-kind: MCP
-metadata:
-  name: remote
 url: https://mcp.example.com/mcp
 headers:
   Authorization: "Bearer <token>"
@@ -76,21 +68,15 @@ The framework always injects `AGORE_EVAL_MCP`, `AGORE_EVAL_MCP_URL`, and `AGORE_
 The Evaluation below puts `none` and the target MCP on the same variable axis, with Agent and Model declared as well.
 
 ```yaml
-apiVersion: agore-eval/v2
-kind: Evaluation
-metadata:
-  name: mcp-compare
-definitions:
-  agents:
-    agore-eval: ./agent.yaml
-  models:
-    mock: ./model.yaml
-  mcps:
-    memory: ./mcp.yaml
-  benchmarks:
-    memory: ./benchmark.yaml
+name: mcp-compare
+agents:
+  agore-eval: ./agent.yaml
+models:
+  mock: ./model.yaml
+mcps:
+  memory: ./mcp.yaml
+benchmark: ./benchmark.yaml
 base:
-  benchmark: memory
   agent: agore-eval
   model: mock
 matrix:

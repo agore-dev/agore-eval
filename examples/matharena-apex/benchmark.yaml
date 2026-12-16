@@ -1,9 +1,6 @@
-apiVersion: agore-eval/v2
-kind: Benchmark
-metadata:
-  name: matharena-apex-2025
-  version: "1.0.1"
-  description: MathArena Apex 2025, 12 extremely hard final-answer problems
+name: matharena-apex-2025
+version: "1.0.1"
+description: MathArena Apex 2025, 12 extremely hard final-answer problems
 data:
   source: huggingface
   repo: MathArena/apex_2025

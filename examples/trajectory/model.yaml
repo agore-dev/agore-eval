@@ -1,10 +1,6 @@
-apiVersion: agore-eval/v2
-kind: Model
-metadata:
-  name: mock
 protocol: mock
-mock:
+script:
   - tool: list_dir
     args: {path: "."}
-  - final: "listed the workspace"
-  - final: "done"
+  - text: "listed the workspace"
+  - text: "done"

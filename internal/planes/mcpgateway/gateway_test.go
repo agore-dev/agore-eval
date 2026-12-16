@@ -10,20 +10,20 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
-	"github.com/agore-dev/agore-eval/internal/mcptest"
 	"github.com/agore-dev/agore-eval/internal/session"
 )
 
 // TestMCPHelperProcess is the re-exec entry point for the mock stdio server and
 // mock CLI agent.
 func TestMCPHelperProcess(t *testing.T) {
-	if !mcptest.Requested() {
+	if !mcptestRequested() {
 		return
 	}
-	mcptest.Main()
+	mcptestMain()
 }
 
 func helperCommand(t *testing.T) []string {
@@ -247,7 +247,7 @@ func TestHTTPBackendAndToolError(t *testing.T) {
 	}
 }
 
-func TestBatchAndSSEHandshake(t *testing.T) {
+func TestB7BatchAndHTTPOnlyNoLegacySSE(t *testing.T) {
 	sess := newSession(t)
 	ep, err := Start(Config{
 		Name:      "mock",
@@ -278,12 +278,50 @@ func TestBatchAndSSEHandshake(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	if ct := resp.Header.Get("Content-Type"); !strings.Contains(ct, "text/event-stream") {
-		t.Fatalf("content type = %q", ct)
+	_, _ = io.ReadAll(resp.Body)
+	if resp.StatusCode != http.StatusMethodNotAllowed {
+		t.Fatalf("legacy SSE GET status = %d, want 405", resp.StatusCode)
 	}
-	if !strings.Contains(string(body), "event: endpoint") || !strings.Contains(string(body), "data: /mcp/mock") {
-		t.Fatalf("handshake = %q", body)
+}
+
+// B8: ToolNames initializes the backend once and later client initialize calls
+// are answered from the cached result instead of being forwarded twice.
+func TestB8DuplicateInitializeIsCached(t *testing.T) {
+	var initCalls atomic.Int64
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			ID     any    `json:"id"`
+			Method string `json:"method"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		var result any
+		switch req.Method {
+		case "initialize":
+			initCalls.Add(1)
+			result = map[string]any{"protocolVersion": "2024-11-05", "capabilities": map[string]any{"tools": map[string]any{}}}
+		case "tools/list":
+			result = map[string]any{"tools": []any{map[string]any{"name": "echo"}}}
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": req.ID, "result": result})
+	}))
+	defer upstream.Close()
+	ep, err := Start(Config{Name: "remote", URL: upstream.URL})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ep.Close()
+	names, err := ep.ToolNames(context.Background())
+	if err != nil || strings.Join(names, ",") != "echo" {
+		t.Fatalf("names = %v err=%v", names, err)
+	}
+	status, raw := postJSON(t, ep.URL(), map[string]any{
+		"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": map[string]any{},
+	})
+	if status != http.StatusOK || strings.Contains(string(raw), "error") {
+		t.Fatalf("cached initialize status=%d body=%s", status, raw)
+	}
+	if got := initCalls.Load(); got != 1 {
+		t.Fatalf("upstream initialize calls = %d, want 1", got)
 	}
 }
 

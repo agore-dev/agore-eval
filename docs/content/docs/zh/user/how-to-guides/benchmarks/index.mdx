@@ -7,10 +7,7 @@ icon: FlaskConical
 一份 Benchmark 是一个 YAML 文件，声明评测方法的四个部分。声明与执行主体无关，同一份 Benchmark 可以配合任意 Agent 或 Model 使用，[受测对象（subject under test）](/zh/docs/user/reference/glossary)由 Evaluation 声明。
 
 ```yaml
-apiVersion: agore-eval/v2
-kind: Benchmark
-metadata:
-  name: demo
+name: demo
 data:                      # 题目数据来源：本地 JSONL 或 HuggingFace 数据集
   source: file
   path: ./data.jsonl

@@ -10,18 +10,17 @@ A Skill is a reusable capability package for an Agent, usually a directory conta
 - A `builtin` or `cli` Agent file to declare the install contract.
 - A Benchmark with at least one [Scorer](/en/docs/user/reference/glossary).
 
-## Step 1: Point definitions.skills at the Skill directory
+## Step 1: Point `skills` at the Skill directory
 
-Skills point at directories directly, with no wrapper YAML. Register the key and path under `definitions.skills` in the Evaluation:
+Skills point at directories directly, with no wrapper YAML. Register the key and path under `skills` in the Evaluation:
 
 ```yaml
 # eval.yaml, partial
-definitions:
-  skills:
-    pdf: ./skills/pdf
+skills:
+  pdf: ./skills/pdf
 ```
 
-When `SKILL.md` exists, the `name` in its frontmatter must match the key in `definitions`; validation failures point out the mismatched field.
+When `SKILL.md` exists, the `name` in its frontmatter must match the key in `skills`; validation failures point out the mismatched field.
 
 ## Step 2: Declare the install location in the Agent
 
@@ -43,21 +42,15 @@ A `cli` Agent reads `skills.env` or `AGORE_EVAL_SKILL_DIR` in its command to loc
 Put both `none` and the target Skill on the variable axis to compare results with and without it. The Evaluation below combines Agent, Model, Skill, and Benchmark definitions:
 
 ```yaml
-apiVersion: agore-eval/v2
-kind: Evaluation
-metadata:
-  name: skill-compare
-definitions:
-  agents:
-    solver: ./agent.yaml
-  models:
-    mini: models.dev:openai/gpt-4o-mini
-  skills:
-    pdf: ./skills/pdf
-  benchmarks:
-    pdf-tasks: ./benchmark.yaml
+name: skill-compare
+agents:
+  solver: ./agent.yaml
+models:
+  mini: models.dev:openai/gpt-4o-mini
+skills:
+  pdf: ./skills/pdf
+benchmark: ./benchmark.yaml
 base:
-  benchmark: pdf-tasks
   agent: solver
   model: mini
 matrix:

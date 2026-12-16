@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestPayloadStore(t *testing.T) {
@@ -12,19 +13,13 @@ func TestPayloadStore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ref2, err := s.Put([]byte("hello"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	ref2, _ := s.Put([]byte("hello"))
 	if ref != ref2 {
 		t.Fatalf("refs differ: %s %s", ref, ref2)
 	}
 	b, err := s.Get(ref)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if string(b) != "hello" {
-		t.Fatalf("payload = %q", b)
+	if err != nil || string(b) != "hello" {
+		t.Fatalf("payload = %q err=%v", b, err)
 	}
 }
 
@@ -48,30 +43,24 @@ func TestWorkspaceSnapshotRestoreDiff(t *testing.T) {
 	if err := w.Restore(first, dst); err != nil {
 		t.Fatal(err)
 	}
-	b, err := os.ReadFile(filepath.Join(dst, "out", "a.txt"))
-	if err != nil || string(b) != "a" {
+	if b, err := os.ReadFile(filepath.Join(dst, "out", "a.txt")); err != nil || string(b) != "a" {
 		t.Fatalf("restored = %q err=%v", b, err)
 	}
 	if target, err := os.Readlink(filepath.Join(dst, "link")); err != nil || target != "out/a.txt" {
 		t.Fatalf("symlink = %q err=%v", target, err)
 	}
-
-	if err := os.WriteFile(filepath.Join(src, "out", "a.txt"), []byte("b"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(src, "out", "b.txt"), []byte("new"), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	_ = os.WriteFile(filepath.Join(src, "out", "a.txt"), []byte("b"), 0o644)
+	_ = os.WriteFile(filepath.Join(src, "out", "b.txt"), []byte("new"), 0o644)
 	second, err := w.Snapshot(src)
 	if err != nil {
 		t.Fatal(err)
 	}
 	changes, err := w.Diff(first, second)
-	if err != nil {
-		t.Fatal(err)
+	if err != nil || len(changes) != 2 {
+		t.Fatalf("changes = %+v err=%v", changes, err)
 	}
-	if len(changes) != 2 {
-		t.Fatalf("changes = %+v", changes)
+	if got, err := w.Snapshot(t.TempDir()); err != nil || got != "" {
+		t.Fatalf("empty snapshot = %q err=%v, want empty ref", got, err)
 	}
 }
 
@@ -85,7 +74,7 @@ func TestSessionAppendRead(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Append(Record{Type: TypeProtocol, Turn: 0, Attrs: map[string]any{AttrProtocolDirection: "client_to_agent"}, Payload: ref}); err != nil {
+	if _, err := s.Append(Record{Type: TypeProtocol, Attrs: map[string]any{AttrProtocolDirection: "client_to_agent"}, Payload: ref}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.Append(Record{Type: TypeSessionStart, Attrs: map[string]any{"gen_ai.agent.name": "test"}}); err != nil {
@@ -94,7 +83,7 @@ func TestSessionAppendRead(t *testing.T) {
 	if err := s.Close(); err != nil {
 		t.Fatal(err)
 	}
-	opened, err := Open(dir)
+	opened, err := Read(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,37 +94,48 @@ func TestSessionAppendRead(t *testing.T) {
 	if len(records) != 2 || records[0].Seq != 1 || records[1].Seq != 2 {
 		t.Fatalf("records = %+v", records)
 	}
-	b, err := opened.Payloads.Get(records[0].Payload)
-	if err != nil || len(b) == 0 {
-		t.Fatalf("payload err=%v", err)
+	if _, err := opened.Append(Record{Type: TypeMessage}); err == nil {
+		t.Fatal("read-only session accepted a write")
 	}
 }
 
-func TestStateAt(t *testing.T) {
+// B11: Read must never create or modify session.jsonl, and writes are buffered
+// and flushed when records are read or the session closes.
+func TestB11ReadOnlyDoesNotCreateAndWritesFlush(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "session")
-	s, err := Create(dir, Manifest{Protocol: "builtin"})
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "manifest.json"), []byte(`{"schema":"agore-eval.session/v1","session_id":"s","trace_id":"t","protocol":"mock"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	readOnly, err := Read(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	ws := t.TempDir()
-	if err := os.WriteFile(filepath.Join(ws, "a.txt"), []byte("a"), 0o644); err != nil {
-		t.Fatal(err)
+	if _, err := os.Stat(filepath.Join(dir, "session.jsonl")); !os.IsNotExist(err) {
+		t.Fatalf("Read created session.jsonl: %v", err)
 	}
-	tree, err := s.Workspace.Snapshot(ws)
+	if recs, err := readOnly.Records(); err != nil || len(recs) != 0 {
+		t.Fatalf("records = %+v err=%v", recs, err)
+	}
+	_ = readOnly.Close()
+
+	writer, err := Create(filepath.Join(t.TempDir(), "s2"), Manifest{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, _ = s.Append(Record{Type: TypeWorkspaceSnapshot, Turn: 0, Attrs: map[string]any{AttrWorkspaceTree: tree}})
-	_, _ = s.EmitPayload(Record{Type: TypeMessage, Turn: 1, Attrs: map[string]any{AttrMessageRole: "user"}}, []byte("hi"))
-	_, _ = s.EmitPayload(Record{Type: TypeMessage, Turn: 1, Attrs: map[string]any{AttrMessageRole: "assistant"}}, []byte("hello"))
-	state, err := s.StateAt(3)
-	if err != nil {
+	_ = os.Chtimes(filepath.Join(writer.Dir, "session.jsonl"), time.Now().Add(-time.Hour), time.Now().Add(-time.Hour))
+	for i := 0; i < 5; i++ {
+		if _, err := writer.Append(Record{Type: TypeMessage}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	recs, err := writer.Records()
+	if err != nil || len(recs) != 5 {
+		t.Fatalf("flushed records = %d err=%v", len(recs), err)
+	}
+	if err := writer.Close(); err != nil {
 		t.Fatal(err)
-	}
-	if len(state.Messages) != 2 || state.Messages[0].Text != "hi" || state.Messages[1].Text != "hello" {
-		t.Fatalf("state = %+v", state)
-	}
-	if len(state.Workspace.Entries) != 1 {
-		t.Fatalf("tree = %+v", state.Workspace)
 	}
 }

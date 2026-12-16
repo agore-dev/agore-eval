@@ -1,18 +1,16 @@
-apiVersion: agore-eval/v2
-kind: Evaluation
-metadata:
-  name: tiny-mmlu
-  version: "1"
-  description: A cheap default demo on the 100-question tinyMMLU test set.
-definitions:
-  agents:
-    agore-eval: ./agent-solver.yaml
-  models:
-    deepseek-flash: ./model-deepseek-flash.yaml
-  benchmarks:
-    tiny-mmlu: ./benchmark.yaml
-base:
-  benchmark: tiny-mmlu
-  agent: agore-eval
-  model: deepseek-flash
+name: tiny-mmlu
+version: "1"
+description: A cheap default demo on the 100-question tinyMMLU test set.
 trials: 1
+
+agents:
+  solver: ./agent-solver.yaml
+
+models:
+  deepseek-flash: ./model-deepseek-flash.yaml
+
+benchmark: ./benchmark.yaml
+
+base:
+  agent: solver
+  model: deepseek-flash

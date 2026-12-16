@@ -1,226 +1,105 @@
-// Package ui provides a unified terminal style theme: status colors, headers, dim text and summary panels.
-// Init wires up --no-color and TTY detection; outside an interactive terminal all styles degrade to plain text.
 package ui
 
 import (
-	"encoding/json"
-	"fmt"
-	"os"
-	"strings"
-	"sync"
-
 	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/colorprofile"
-	"github.com/charmbracelet/glamour"
-	"github.com/charmbracelet/glamour/ansi"
-	"github.com/charmbracelet/glamour/styles"
-	"github.com/charmbracelet/log"
-	"github.com/muesli/termenv"
-	"golang.org/x/term"
+	litable "charm.land/lipgloss/v2/table"
+	"charm.land/lipgloss/v2/tree"
+	"strings"
 )
 
-var interactive bool
+type StatusKind int
 
-// Init configures global color output. noColor disables it explicitly; a non-TTY stdout also disables it.
-// lipgloss v2 has no SetColorProfile: colorless output works by downgrading the package Writer profile;
-// charm/log (v1 stack) and glamour (v1 stack) each use their own SetColorProfile.
-func Init(noColor bool) {
-	interactive = !noColor && isTTY(os.Stdout)
-	if !interactive {
-		lipgloss.Writer.Profile = colorprofile.Ascii
-		log.SetColorProfile(termenv.Ascii)
-	}
-	log.SetReportTimestamp(false)
-	// Warm up the markdown style (including the terminal background query): that query may block waiting for a terminal reply,
-	// so it must finish before entering the TUI event loop (markdown rendering is triggered lazily in Update).
-	markdownStyle()
-}
-
-// Interactive reports whether output is currently in color (a TTY without color disabled).
-func Interactive() bool { return interactive }
-
-// Width returns the terminal width, or a stable default when stdout is not a TTY.
-func Width() int {
-	width, _, err := term.GetSize(int(os.Stdout.Fd()))
-	if err != nil || width <= 0 {
-		return 100
-	}
-	return width
-}
-
-// IsTTY reports whether the given file is a terminal.
-func IsTTY(f *os.File) bool { return isTTY(f) }
-
-func isTTY(f *os.File) bool {
-	info, err := f.Stat()
-	if err != nil {
-		return false
-	}
-	return info.Mode()&os.ModeCharDevice != 0
-}
-
-var (
-	// Header styles header lines.
-	Header = lipgloss.NewStyle().Bold(true)
-	// Dim styles de-emphasized text (labels, hints, secondary information).
-	Dim = lipgloss.NewStyle().Faint(true)
-	// Green / Red / Yellow are the status colors.
-	Green  = lipgloss.NewStyle().Foreground(lipgloss.Color("10"))
-	Red    = lipgloss.NewStyle().Foreground(lipgloss.Color("9"))
-	Yellow = lipgloss.NewStyle().Foreground(lipgloss.Color("11"))
-
-	// Panel styles summary panels.
-	Panel = lipgloss.NewStyle().
-		Border(lipgloss.RoundedBorder()).
-		BorderForeground(lipgloss.Color("8")).
-		Padding(0, 1)
+const (
+	StatusSuccess StatusKind = iota
+	StatusWarning
+	StatusFailure
+	StatusError
+	StatusSkipped
+	StatusInfo
 )
 
-// Render renders styled text. In v2 Style.Render always emits ANSI (profiles are handled at write time),
-// and Ascii downgrading still leaves empty escape sequences, so non-interactive output (pipe / --no-color) returns the raw text
-// for byte-exact CI and documentation output; interactive mode emits color through lipgloss.Writer.
-func Render(style lipgloss.Style, s string) string {
-	if !interactive {
-		return s
+func StatusMark(kind StatusKind) string {
+	mark, style := "·", Dim
+	switch kind {
+	case StatusSuccess:
+		mark, style = "✓", Green
+	case StatusWarning:
+		mark, style = "!", Yellow
+	case StatusFailure:
+		mark, style = "✗", Red
+	case StatusError:
+		mark, style = "!", Red
+	case StatusSkipped:
+		mark, style = "-", Yellow
 	}
-	return lipgloss.Sprint(style.Render(s))
+	return Render(style, mark)
+}
+func StatusLine(kind StatusKind, text string) string { return StatusMark(kind) + " " + text }
+
+type Table struct {
+	headers []string
+	rows    [][]string
+	footer  []string
+	right   map[int]bool
+	width   int
 }
 
-// glamour renderers: interactive mode only (automatic dark/light styles), lazily initialized.
-var (
-	mdOnce     sync.Once
-	mdRenderer *glamour.TermRenderer
-	mdNLOnce   sync.Once
-	mdNLRdr    *glamour.TermRenderer
-	jsonOnce   sync.Once
-	jsonRdr    *glamour.TermRenderer
-)
-
-// markdownStyle resolves once. The terminal theme considers only the GLAMOUR_STYLE env var,
-// defaulting to Tokyo Night (dark). It never calls termenv.HasDarkBackground() or similar
-// interactive terminal queries: those open /dev/tty and block on reads, which can swallow user keys
-// and freeze the first keypress. The TUI is dark by design, so no probing is needed.
-var (
-	mdStyleOnce sync.Once
-	mdStyle     ansi.StyleConfig
-)
-
-func markdownStyle() ansi.StyleConfig {
-	mdStyleOnce.Do(func() {
-		style := styles.TokyoNightStyleConfig
-		switch strings.ToLower(os.Getenv("GLAMOUR_STYLE")) {
-		case "light":
-			style = styles.LightStyleConfig
-		case "dark":
-			style = styles.DarkStyleConfig
-		}
-		// Drop document and code block backgrounds so content sits on the modal/terminal background
-		// and no "text background" patches appear from inconsistent hex rendering across terminals.
-		style.Document.BackgroundColor = nil
-		style.CodeBlock.BackgroundColor = nil
-		// Glamour's standard styles prefix H2-H6 with literal Markdown markers.
-		// The terminal report reads better without them.
-		style.H2.Prefix = " "
-		style.H3.Prefix = " "
-		style.H4.Prefix = " "
-		style.H5.Prefix = " "
-		style.H6.Prefix = " "
-		mdStyle = style
-	})
-	return mdStyle
+func NewTable(headers ...string) *Table { return &Table{headers: headers, right: map[int]bool{}} }
+func (t *Table) Right(cols ...int) *Table {
+	for _, c := range cols {
+		if c >= 0 { t.right[c] = true }
+	}
+	return t
 }
-
-func renderWidth(preferred int) int {
-	width := Width()
-	if width >= preferred {
-		return preferred
-	}
-	if width < 40 {
-		return 40
-	}
-	return width - 2
+func (t *Table) Width(w int) *Table            { t.width = w; return t }
+func (t *Table) Row(cells ...string) *Table    { t.rows = append(t.rows, cells); return t }
+func (t *Table) Footer(cells ...string) *Table { t.footer = cells; return t }
+func (t *Table) Render() string {
+	if len(t.headers) == 0 { return "" }
+	cols := len(t.headers)
+	norm := func(cells []string) []string { row := make([]string, cols); copy(row, cells); return row }
+	body := litable.New().Headers(t.headers...).Wrap(false).BorderRow(false).BorderTop(false).BorderBottom(false).
+		BorderLeft(false).BorderRight(false).BorderColumn(false).BorderHeader(true).
+		BorderStyle(lipgloss.NewStyle().Foreground(lipgloss.Color("8"))).
+		StyleFunc(func(row, col int) lipgloss.Style {
+			st := lipgloss.NewStyle().Padding(0, 1)
+			if row == litable.HeaderRow { st = st.Bold(true).Foreground(lipgloss.Color("12")) }
+			if t.footer != nil && row == len(t.rows) { st = st.Bold(true) }
+			if t.right[col] { st = st.Align(lipgloss.Right) }
+			return st
+		})
+	for _, r := range t.rows { body.Row(norm(r)...) }
+	if t.footer != nil { body.Row(norm(t.footer)...) }
+	if t.width > 0 { body.Width(t.width) }
+	lines := strings.Split(stripANSI(body.String()), "\n")
+	for i := range lines { lines[i] = strings.TrimRight(lines[i], " ") }
+	return strings.TrimRight(strings.Join(lines, "\n"), "\n")
 }
-
-func markdownRenderer() (*glamour.TermRenderer, error) {
-	var err error
-	mdOnce.Do(func() {
-		mdRenderer, err = glamour.NewTermRenderer(
-			glamour.WithStyles(markdownStyle()),
-			glamour.WithWordWrap(renderWidth(100)),
-			glamour.WithTableWrap(true),
-		)
-	})
-	return mdRenderer, err
+func Panel(title, body string, width int) string {
+	inner := width - 4
+	if inner < 8 { inner = 8 }
+	content := body
+	if title != "" { content = Header.Render(title) + "\n" + body }
+	lines := strings.Split(content, "\n")
+	for i := range lines { lines[i] = truncateWidth(lines[i], inner) }
+	style := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(lipgloss.Color("8")).Padding(0, 1)
+	out := stripANSI(style.Render(strings.Join(lines, "\n")))
+	if width > 0 {
+		var clamped []string
+		for _, l := range strings.Split(out, "\n") { clamped = append(clamped, truncateWidth(l, width)) }
+		out = strings.Join(clamped, "\n")
+	}
+	return strings.TrimRight(out, "\n")
 }
-
-func jsonDetailRenderer() (*glamour.TermRenderer, error) {
-	var err error
-	jsonOnce.Do(func() {
-		jsonRdr, err = glamour.NewTermRenderer(
-			glamour.WithStyles(markdownStyle()),
-			glamour.WithWordWrap(renderWidth(200)),
-		)
-	})
-	return jsonRdr, err
+func Tree(root string, items ...string) string {
+	tr := tree.New().Enumerator(tree.RoundedEnumerator).
+		EnumeratorStyle(lipgloss.NewStyle().Foreground(lipgloss.Color("8")).PaddingRight(1)).
+		IndenterStyle(lipgloss.NewStyle().Foreground(lipgloss.Color("8")).PaddingRight(1)).
+		ItemStyle(lipgloss.NewStyle()).RootStyle(lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("12")))
+	if root != "" { tr = tr.Root(root) }
+	for _, item := range items { tr = tr.Child(tree.Root(item)) }
+	lines := strings.Split(stripANSI(tr.String()), "\n")
+	for i := range lines { lines[i] = strings.TrimRight(lines[i], " ") }
+	return strings.TrimRight(strings.Join(lines, "\n"), "\n")
 }
-
-// Markdown renders Markdown as terminal text; non-interactive output returns it as-is (byte-stable for CI).
-func Markdown(body string) string {
-	if !interactive {
-		return body
-	}
-	r, err := markdownRenderer()
-	if err != nil {
-		return body
-	}
-	out, err := r.Render(body)
-	if err != nil {
-		return body
-	}
-	return strings.TrimRight(out, "\n") + "\n"
-}
-
-// MarkdownNL renders "user authored" text: it preserves single newlines (user input is not a Markdown source,
-// so lone newlines are intentional), with styles matching Markdown (crush's UserMarkdownRenderer).
-func MarkdownNL(body string) string {
-	if !interactive {
-		return body
-	}
-	var err error
-	mdNLOnce.Do(func() {
-		mdNLRdr, err = glamour.NewTermRenderer(
-			glamour.WithStyles(markdownStyle()),
-			glamour.WithWordWrap(renderWidth(100)),
-			glamour.WithPreservedNewLines(),
-		)
-	})
-	if err != nil || mdNLRdr == nil {
-		return body
-	}
-	out, err := mdNLRdr.Render(body)
-	if err != nil {
-		return body
-	}
-	return strings.TrimRight(out, "\n") + "\n"
-}
-
-// JSON returns syntax-highlighted JSON terminal text; it falls back to raw MarshalIndent output when non-interactive or on failure.
-func JSON(v any) string {
-	b, err := json.MarshalIndent(v, "", "  ")
-	if err != nil {
-		return fmt.Sprint(v)
-	}
-	src := string(b)
-	if !interactive {
-		return src
-	}
-	r, err := jsonDetailRenderer()
-	if err != nil {
-		return src
-	}
-	out, err := r.Render("```json\n" + src + "\n```")
-	if err != nil {
-		return src
-	}
-	return strings.TrimSpace(out)
-}
+func FileTree(root string, paths ...string) string { return Tree(root, paths...) }

@@ -11,6 +11,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/agore-dev/agore-eval/internal/llm"
 	"github.com/agore-dev/agore-eval/internal/session"
 )
 
@@ -79,9 +80,9 @@ func TestProxyMockOpenAI(t *testing.T) {
 	target := &Target{
 		Protocol: "mock",
 		ID:       "mock-model",
-		Mock: []MockStep{
+		Mock: []llm.MockStep{
 			{Tool: "read_file", Args: map[string]any{"path": "a.txt"}},
-			{Final: "done"},
+			{Text: "done"},
 		},
 	}
 	srv, sess := startTestProxy(t, target, nil)
@@ -156,9 +157,9 @@ func TestProxyMockOpenAIStream(t *testing.T) {
 	target := &Target{
 		Protocol: "mock",
 		ID:       "mock-model",
-		Mock: []MockStep{
+		Mock: []llm.MockStep{
 			{Tool: "read_file", Args: map[string]any{"path": "a.txt"}},
-			{Final: "done"},
+			{Text: "done"},
 		},
 	}
 	srv, sess := startTestProxy(t, target, nil)
@@ -176,8 +177,8 @@ func TestProxyMockOpenAIStream(t *testing.T) {
 			t.Fatalf("OpenAI SSE missing %q:\n%s", want, body)
 		}
 	}
-	parsed := parseSSEResponse("openai", raw)
-	if len(parsed.ToolCalls) != 1 || parsed.ToolCalls[0].Name != "read_file" || !strings.Contains(parsed.ToolCalls[0].Arguments, "a.txt") {
+	parsed := llm.ParseSSE("openai", raw)
+	if len(parsed.ToolCalls) != 1 || parsed.ToolCalls[0].Name != "read_file" || !strings.Contains(toolArgs(parsed.ToolCalls[0]), "a.txt") {
 		t.Fatalf("parsed SSE tool calls = %+v\n%s", parsed.ToolCalls, body)
 	}
 
@@ -213,9 +214,9 @@ func TestProxySkipsMCPToolRecords(t *testing.T) {
 	target := &Target{
 		Protocol: "mock",
 		ID:       "mock-model",
-		Mock: []MockStep{
+		Mock: []llm.MockStep{
 			{Tool: "set_value", Args: map[string]any{"value": "kept"}},
-			{Final: "done"},
+			{Text: "done"},
 		},
 	}
 	srv, sess := startTestProxy(t, target, func(cfg *Config) {
@@ -275,7 +276,7 @@ func TestProxySkipsNamespacedMCPToolRecords(t *testing.T) {
 			target := &Target{
 				Protocol: "mock",
 				ID:       "mock-model",
-				Mock:     []MockStep{{Tool: toolName, Args: map[string]any{"value": "kept"}}, {Final: "done"}},
+				Mock:     []llm.MockStep{{Tool: toolName, Args: map[string]any{"value": "kept"}}, {Text: "done"}},
 			}
 			srv, sess := startTestProxy(t, target, func(cfg *Config) {
 				cfg.MCPTools = []string{"set_value"}
@@ -326,9 +327,9 @@ func TestProxyMockAnthropic(t *testing.T) {
 	target := &Target{
 		Protocol: "mock",
 		ID:       "claude-mock",
-		Mock: []MockStep{
+		Mock: []llm.MockStep{
 			{Tool: "lookup", Args: map[string]any{"q": "x"}},
-			{Final: "done"},
+			{Text: "done"},
 		},
 	}
 	srv, sess := startTestProxy(t, target, nil)
@@ -408,9 +409,9 @@ func TestProxyMockAnthropicStream(t *testing.T) {
 	target := &Target{
 		Protocol: "mock",
 		ID:       "claude-mock",
-		Mock: []MockStep{
+		Mock: []llm.MockStep{
 			{Tool: "lookup", Args: map[string]any{"q": "x"}},
-			{Final: "done"},
+			{Text: "done"},
 		},
 	}
 	srv, _ := startTestProxy(t, target, nil)
@@ -429,8 +430,8 @@ func TestProxyMockAnthropicStream(t *testing.T) {
 			t.Fatalf("SSE missing %q:\n%s", want, body)
 		}
 	}
-	parsed := parseSSEResponse("anthropic", raw)
-	if len(parsed.ToolCalls) != 1 || parsed.ToolCalls[0].Name != "lookup" || !strings.Contains(parsed.ToolCalls[0].Arguments, `"x"`) {
+	parsed := llm.ParseSSE("anthropic", raw)
+	if len(parsed.ToolCalls) != 1 || parsed.ToolCalls[0].Name != "lookup" || !strings.Contains(toolArgs(parsed.ToolCalls[0]), `"x"`) {
 		t.Fatalf("parsed SSE tool calls = %+v\n%s", parsed.ToolCalls, body)
 	}
 
@@ -449,8 +450,8 @@ func TestProxyMockAnthropicStream(t *testing.T) {
 			t.Fatalf("SSE missing %q:\n%s", want, body)
 		}
 	}
-	parsed = parseSSEResponse("anthropic", raw)
-	if parsed.Content != "done" || parsed.InputTokens == 0 {
+	parsed = llm.ParseSSE("anthropic", raw)
+	if parsed.Text != "done" || parsed.Usage.InputTokens == 0 {
 		t.Fatalf("parsed SSE = %+v\n%s", parsed, body)
 	}
 }
@@ -459,9 +460,9 @@ func TestProxyMockGoogle(t *testing.T) {
 	target := &Target{
 		Protocol: "mock",
 		ID:       "gemini-mock",
-		Mock: []MockStep{
+		Mock: []llm.MockStep{
 			{Tool: "lookup", Args: map[string]any{"q": "x"}},
-			{Final: "done"},
+			{Text: "done"},
 		},
 	}
 	srv, sess := startTestProxy(t, target, nil)
@@ -534,7 +535,7 @@ func TestProxyMockGoogleStream(t *testing.T) {
 	target := &Target{
 		Protocol: "mock",
 		ID:       "gemini-mock",
-		Mock:     []MockStep{{Final: "streamed"}},
+		Mock:     []llm.MockStep{{Text: "streamed"}},
 	}
 	srv, _ := startTestProxy(t, target, nil)
 	status, raw := postJSON(t, srv.GoogleURL()+"/v1beta/models/gemini-mock:streamGenerateContent", map[string]any{
@@ -550,7 +551,7 @@ func TestProxyMockGoogleStream(t *testing.T) {
 	if strings.Contains(body, "chat.completion") || strings.Contains(body, `"choices"`) {
 		t.Fatalf("google SSE leaked OpenAI shape: %s", body)
 	}
-	if parsed := parseSSEResponse("google", raw); parsed.Content != "streamed" {
+	if parsed := llm.ParseSSE("google", raw); parsed.Text != "streamed" {
 		t.Fatalf("parsed google SSE = %+v\n%s", parsed, body)
 	}
 }
@@ -770,7 +771,7 @@ func TestProxySSE(t *testing.T) {
 
 func TestProxyMaxStepsBreaker(t *testing.T) {
 	var trips atomic.Int64
-	target := &Target{Protocol: "mock", ID: "mock", Mock: []MockStep{{Final: "ok"}, {Final: "ok"}}}
+	target := &Target{Protocol: "mock", ID: "mock", Mock: []llm.MockStep{{Text: "ok"}, {Text: "ok"}}}
 	srv, sess := startTestProxy(t, target, func(cfg *Config) {
 		cfg.MaxSteps = 1
 		cfg.OnLimitExceeded = func() { trips.Add(1) }
@@ -808,7 +809,7 @@ func TestProxyMaxStepsBreaker(t *testing.T) {
 
 func TestProxyMaxStepsAtLimitWithoutFurtherRequest(t *testing.T) {
 	var trips atomic.Int64
-	target := &Target{Protocol: "mock", ID: "mock", Mock: []MockStep{{Final: "ok"}}}
+	target := &Target{Protocol: "mock", ID: "mock", Mock: []llm.MockStep{{Text: "ok"}}}
 	srv, sess := startTestProxy(t, target, func(cfg *Config) {
 		cfg.MaxSteps = 1
 		cfg.OnLimitExceeded = func() { trips.Add(1) }
@@ -839,7 +840,7 @@ func TestProxyMaxUSDBreaker(t *testing.T) {
 		ID:         "mock",
 		CostInput:  1_000_000,
 		CostOutput: 1_000_000,
-		Mock:       []MockStep{{Final: "expensive"}},
+		Mock:       []llm.MockStep{{Text: "expensive"}},
 	}
 	srv, sess := startTestProxy(t, target, func(cfg *Config) {
 		cfg.MaxUSD = 0.5
@@ -868,7 +869,7 @@ func TestProxyMaxUSDBreaker(t *testing.T) {
 }
 
 func TestProxySkillDetection(t *testing.T) {
-	target := &Target{Protocol: "mock", ID: "mock", Mock: []MockStep{{Final: "ok"}, {Final: "ok"}}}
+	target := &Target{Protocol: "mock", ID: "mock", Mock: []llm.MockStep{{Text: "ok"}, {Text: "ok"}}}
 	srv, sess := startTestProxy(t, target, func(cfg *Config) {
 		cfg.SkillContent = "UNIQUE SKILL BODY"
 		cfg.SkillName = "pdf"
@@ -887,4 +888,97 @@ func TestProxySkillDetection(t *testing.T) {
 	if fmt.Sprint(attrs["gen_ai.tool.name"]) != "load_skill" || fmt.Sprint(attrs["gen_ai.skill.name"]) != "pdf" {
 		t.Fatalf("skill attrs = %+v", attrs)
 	}
+}
+
+func toolArgs(c llm.ToolCall) string {
+	if c.RawArguments != "" {
+		return c.RawArguments
+	}
+	return fmt.Sprint(c.Arguments)
+}
+
+// B2: a repeated history message must record each tool result id once.
+func TestB2ToolResultRecordedOnce(t *testing.T) {
+	target := &Target{Protocol: "mock", ID: "mock", Mock: []llm.MockStep{{Text: "ok"}}}
+	srv, sess := startTestProxy(t, target, nil)
+	body := map[string]any{
+		"model": "m",
+		"messages": []any{
+			map[string]any{"role": "user", "content": "hi"},
+			map[string]any{"role": "tool", "tool_call_id": "call_1", "name": "read_file", "content": "one"},
+			map[string]any{"role": "tool", "tool_call_id": "call_1", "name": "read_file", "content": "two"},
+		},
+	}
+	postJSON(t, srv.OpenAIURL()+"/chat/completions", body)
+	postJSON(t, srv.OpenAIURL()+"/chat/completions", body)
+	results := recordsOfType(sess, session.TypeToolResult)
+	if len(results) != 1 {
+		t.Fatalf("tool result records = %d, want 1: %+v", len(results), results)
+	}
+}
+
+// B3: Gemini requests must not get a body model field and use the stripped path.
+func TestB3GoogleForwardNoBodyModel(t *testing.T) {
+	var gotPath string
+	var gotBody map[string]any
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath = r.URL.Path
+		_ = json.NewDecoder(r.Body).Decode(&gotBody)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"candidates":[{"content":{"parts":[{"text":"ok"}]}}],"usageMetadata":{"promptTokenCount":1,"candidatesTokenCount":1}}`)
+	}))
+	defer upstream.Close()
+	target := &Target{Protocol: "google", ID: "gemini-real", BaseURL: upstream.URL}
+	srv, _ := startTestProxy(t, target, nil)
+	status, raw := postJSON(t, srv.GoogleURL()+"/v1beta/models/client-model:generateContent", map[string]any{
+		"model":    "client-model",
+		"contents": []any{map[string]any{"role": "user", "parts": []any{map[string]any{"text": "hi"}}}},
+	})
+	if status != http.StatusOK {
+		t.Fatalf("status = %d body = %s", status, raw)
+	}
+	if gotPath != "/v1beta/models/gemini-real:generateContent" {
+		t.Fatalf("upstream path = %q", gotPath)
+	}
+	if _, ok := gotBody["model"]; ok {
+		t.Fatalf("gemini body must not contain model: %+v", gotBody)
+	}
+}
+
+// B12: SSE response capture is bounded to maxBodyBytes while the client still
+// receives the full stream.
+func TestB12SSECaptureIsBounded(t *testing.T) {
+	old := maxBodyBytes
+	maxBodyBytes = 512
+	defer func() { maxBodyBytes = old }()
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		for i := 0; i < 50; i++ {
+			fmt.Fprintf(w, "data: %s\n\n", `{"choices":[{"delta":{"content":"chunk"}}]}`)
+		}
+		fmt.Fprint(w, "data: [DONE]\n\n")
+	}))
+	defer upstream.Close()
+	target := &Target{Protocol: "openai", ID: "m", BaseURL: upstream.URL + "/v1"}
+	srv, sess := startTestProxy(t, target, nil)
+	status, raw := postJSON(t, srv.OpenAIURL()+"/chat/completions", map[string]any{
+		"model": "m", "stream": true, "messages": []any{map[string]any{"role": "user", "content": "hi"}},
+	})
+	if status != http.StatusOK || len(raw) < 200 {
+		t.Fatalf("status = %d response length = %d", status, len(raw))
+	}
+	for _, rec := range recordsOfType(sess, session.TypeModel) {
+		if fmt.Sprint(rec.Attrs["eval.model.phase"]) != "response" {
+			continue
+		}
+		b, err := sess.Payloads.Get(rec.Payload)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(b) > 512 {
+			t.Fatalf("captured SSE payload = %d bytes, want <= 512", len(b))
+		}
+		return
+	}
+	t.Fatal("missing response record")
 }

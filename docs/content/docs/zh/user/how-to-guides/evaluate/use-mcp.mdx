@@ -30,10 +30,6 @@ flowchart TD
 stdio Server 用 `command` 声明启动命令：
 
 ```yaml
-apiVersion: agore-eval/v2
-kind: MCP
-metadata:
-  name: memory
 command:
   - python3
   - "{{ .Workspace }}/mcp_server.py"
@@ -45,10 +41,6 @@ lifecycle: session
 远端 Server 用 `url` 与 `headers`：
 
 ```yaml
-apiVersion: agore-eval/v2
-kind: MCP
-metadata:
-  name: remote
 url: https://mcp.example.com/mcp
 headers:
   Authorization: "Bearer <token>"
@@ -76,21 +68,15 @@ mcp:
 下面的 Evaluation 把 `none` 与目标 MCP 放进同一个变量维度，并同时声明 Agent 与 Model。
 
 ```yaml
-apiVersion: agore-eval/v2
-kind: Evaluation
-metadata:
-  name: mcp-compare
-definitions:
-  agents:
-    agore-eval: ./agent.yaml
-  models:
-    mock: ./model.yaml
-  mcps:
-    memory: ./mcp.yaml
-  benchmarks:
-    memory: ./benchmark.yaml
+name: mcp-compare
+agents:
+  agore-eval: ./agent.yaml
+models:
+  mock: ./model.yaml
+mcps:
+  memory: ./mcp.yaml
+benchmark: ./benchmark.yaml
 base:
-  benchmark: memory
   agent: agore-eval
   model: mock
 matrix:

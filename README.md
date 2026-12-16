@@ -21,39 +21,42 @@ Documentation is currently in Chinese. User guide: [`/zh/docs/user`](docs/conten
 
 ## Core model
 
-v2 separates how to evaluate from what is evaluated:
+A single clean-break YAML schema separates evaluation protocol from subjects:
 
-- **Benchmark**: `data + cases + scorers + metrics`; describes the evaluation protocol without binding an execution subject.
-- **Evaluation**: fixes axes with `base` and declares variable axes with `matrix`. Axes are `agent`, `model`, `skill`, and `mcp`; `base.benchmark` is fixed.
+- **Evaluation**: top-level `name`, `agents`, `models`, `skills`, `mcps`, `benchmark`, `trials`, with `base` fixing axes and `matrix` expanding axes. Axes are `agent`, `model`, `skill`, and `mcp`.
+- **Definitions**: `agents`, `models`, `skills`, `mcps`, and `benchmark` accept inline mappings or relative file references (a Skill points directly at a directory containing `SKILL.md`).
 - **Execution path**: when the `agent` axis is present, the Agent executes; otherwise the Model executes. A `skill` or `mcp` other than `none` requires an Agent.
-- **Five definitions**: Evaluation, Benchmark, Agent, Model, and MCP. Skill points directly at a directory containing `SKILL.md`.
-- **Two drivers**: Agent supports the `builtin` in-process loop and the `cli` external command-line Agent.
-- **Two gateways**: LLM Proxy records `cli` Agent model traffic and enforces live budget circuit breaking. MCP Gateway hosts stdio and HTTP servers and records tool calls.
+- **Two Agent drivers**: `builtin` (native ReAct loop over the unified protocol-neutral LLM client) and `cli` (external command-line Agent).
+- **Two gateways**: the LLM Proxy records `cli` Agent model traffic and enforces live `max_steps`/`max_usd` circuit breaking; the MCP Gateway hosts standard Streamable HTTP stdio and HTTP backends and records tool calls.
+- **Unified `internal/llm`**: OpenAI-compatible, Anthropic Messages, and Google Gemini protocols over plain `net/http`, plus the single scripted `mock` backend.
 
 ```yaml
-apiVersion: agore-eval/v2
-kind: Evaluation
-metadata:
-  name: mcp-skill-matrix
-definitions:
-  agents:
-    solver: ./agent.yaml
-  models:
-    mini: models.dev:openai/gpt-4o-mini
-  skills:
-    pdf: ./skills/pdf
-  mcps:
-    memory: ./mcp.yaml
-  benchmarks:
-    tasks: ./benchmark.yaml
+name: mcp-skill-matrix
+trials: 1
+agents:
+  solver:
+    driver: builtin
+    tools: [read_file, write_file, list_dir, shell]
+    limits:
+      max_steps: 12
+      max_usd: 0.50
+models:
+  mini: models.dev:openai/gpt-4o-mini
+  mock:
+    protocol: mock
+    script:
+      - text: "final answer"
+skills:
+  pdf: ./skills/pdf
+mcps:
+  memory: ./mcp.yaml
+benchmark: ./benchmark.yaml
 base:
-  benchmark: tasks
   agent: solver
 matrix:
   model: [mini]
   skill: [none, pdf]
   mcp: [none, memory]
-trials: 1
 ```
 
 ## Quick start
@@ -62,14 +65,14 @@ trials: 1
 # Install
 brew install agore-dev/tap/agore-eval
 
-# Scaffold a runnable starter Evaluation and complete inspect → run → report
+# Scaffold a runnable single-file Evaluation and run inspect → eval → report
 agore-eval init
 agore-eval inspect eval.yaml
 agore-eval eval eval.yaml
-agore-eval report latest
+agore-eval report latest --format html -o report.html
 ```
 
-`init` generates `eval.yaml`, `agent-builtin.yaml`, `model-mock.yaml`, and `benchmark.yaml` in the current directory. The default Agent is the built-in `agore-eval`, and the default model is a scripted `mock`. It runs a full Agent loop (prompt → LLM → tool call → tool result → final) without an API key or an external Agent.
+`init` generates a single minimal `eval.yaml` with inline Agent, Model, and Benchmark definitions. The default Agent uses the `builtin` driver and the default Model is a scripted `mock`. It runs a full Agent loop (prompt → LLM → tool call → tool result → final) without an API key or external Agent. `eval` writes `report.html`, `report.md`, and `summary.json` into every run directory.
 
 More runnable examples are in [Examples](#examples) below. For the full getting-started path, see the [user tutorial](docs/content/docs/zh/user/tutorials/first-eval.mdx).
 
@@ -85,7 +88,7 @@ agore-eval
 │   ├── gate [run]                        # Judge by gate policy and report a Check Run
 │   └── comment [run]                     # Create or update a pull request comment
 ├── benchmark
-│   └── sync [--offline] [--apply] <ref>  # Check or seal a version lock
+│   └── sync [--offline] [--apply] <path> # Check or reseal benchmark.lock.json
 ├── models
 │   ├── show [query] [--provider ID] [--limit N]
 │   └── refresh
@@ -106,7 +109,7 @@ agore-eval
 | `--keep-workspace` | `false` | Keeps case working directories. |
 | `--quiet` | `false` | Suppresses per-case progress. |
 
-Global flags: `--out` and `--no-color`. `eval` exits 0 even when cases fail; CI decisions belong to `ci gate`. Execution-layer errors exit 1, and argument or configuration errors exit 2.
+Global flags: `--out` and `--no-color`. `eval` exits 0 even when cases fail; CI decisions belong to `ci gate`. On a TTY, `eval` shows inline Charm v2 progress (spinner, progress bar, per-Cell table); non-TTY or `--quiet` degrades to single-line plain text on stderr. Execution-layer errors exit 1, and argument or configuration errors exit 2.
 
 ## Built-in capabilities
 

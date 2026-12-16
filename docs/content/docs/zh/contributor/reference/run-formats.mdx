@@ -29,7 +29,7 @@ runs/<run-id>/
 | 字段 | 说明 |
 |---|---|
 | `id` | 评测运行 ID（`run_<时间戳><随机>`）。 |
-| `evaluation` | Evaluation 名称（`metadata.name`）。 |
+| `evaluation` | Evaluation 名称（`name`）。 |
 | `version` / `description` | Evaluation 的版本与描述，省略时不写入。 |
 | `config_hash` | 配置内容哈希，覆盖 Evaluation、Provider、Agent、Model、Skill、MCP 与 Benchmark 的配置文件。Benchmark 存在 lock 与本地数据文件时一并覆盖。 |
 | `source` | 配置来源，省略时不写入。 |
@@ -197,7 +197,7 @@ LLM Proxy 写入 `model`、`tool.call`、`tool.result` 与 `usage`，MCP Gateway
 
 ### 历史状态
 
-`Session.StateAt(seq)` 返回该 seq 对应的消息、工具调用与工作目录树。它不会重新执行 Agent，只重建录制时的状态。工作目录由最近一次快照加上其后的变更组成。
+workspace 快照以 `workspace.snapshot` 记录按内容寻址保存，`workspace.change` 记录列出快照之间的新增、写入与删除。回放直接读取这些录制事实，不会重新执行 Agent。
 
 回放的命令用法见用户文档[如何复用录制重评](/zh/docs/user/how-to-guides/operate/record-replay)。
 
@@ -237,4 +237,4 @@ LLM Proxy 写入 `model`、`tool.call`、`tool.result` 与 `usage`，MCP Gateway
 
 `config` / `split` 只出现在 lock 中，代表运行时实际解析到的值。`benchmark.yaml` 不需要重复写。
 
-存在 lock 时，`eval` 与 `inspect` 会校验 `data` 与 `local` 两部分。行数或 hash 不匹配、或本地文件被修改而未重新封存时，运行直接失败。`benchmark sync --apply` 按 lock 中已有的 revision/ref 重新取数、重算全部 hash、写入 lock 并推进 `metadata.version`。ref 语法见 [CLI 参考](/zh/docs/user/reference/cli#benchmark)。
+存在 lock 时，`eval` 与 `inspect` 会校验 `data` 与 `local` 两部分。行数或 hash 不匹配、或本地文件被修改而未重新封存时，运行直接失败。`benchmark sync --apply` 按锁定 revision 重算本地文件与数据行 hash，随后写入 `benchmark.lock.json`，不改写 Benchmark 版本字段。见 [CLI 参考](/zh/docs/user/reference/cli#benchmark)。

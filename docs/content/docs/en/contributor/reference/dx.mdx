@@ -58,7 +58,7 @@ The snapshot script prepares a directory per tape name: `first-init` runs in an 
 
 | Command | Behavior |
 |---|---|
-| `./dx diagrams` | Calls `docs/scripts/render-diagrams.mjs` to render `docs/diagrams/*.excalidraw` into `docs/public/docs/diagrams/*.svg`, and validates and copies `docs/diagrams/animated/*.svg`. The script is zero-dependency and deterministic. |
+| `./dx diagrams` | Calls `docs/scripts/render-diagrams.mjs` to render `docs/diagrams/*.excalidraw` into `docs/public/docs/diagrams/*.svg`. The script is zero-dependency and deterministic. |
 | `./dx docs-install` | Runs `pnpm install --frozen-lockfile` in the `docs` directory. |
 | `./dx docs-dev` | Starts the dev server at http://localhost:3000. |
 | `./dx docs-build` | Runs the production build with static export, producing `docs/out/`, and checks it for stray Git LFS pointer files. |

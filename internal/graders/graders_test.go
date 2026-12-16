@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/agore-dev/agore-eval/internal/core"
 	"github.com/agore-dev/agore-eval/internal/session"
@@ -349,5 +350,39 @@ func TestRunSpecsUsesExplicitID(t *testing.T) {
 	}
 	if len(scores) != 1 || scores[0].GraderID != "unit_test" {
 		t.Fatalf("scores = %+v", scores)
+	}
+}
+
+// B10: missing expected values must fail clearly instead of comparing "<nil>".
+func TestB10MissingExpectedDoesNotBecomeNilString(t *testing.T) {
+	gc := &core.GradeContext{Case: core.CaseSpec{ID: "c"}, Final: "<nil>"}
+	if _, err := (Builtin{Ref: "exact"}).Grade(context.Background(), gc); err == nil {
+		t.Fatal("exact without value or expected.output should error")
+	}
+	if _, err := (Builtin{Ref: "contains"}).Grade(context.Background(), gc); err == nil {
+		t.Fatal("contains without text or expected.contains should error")
+	}
+	scores, err := RunSpecs(context.Background(), []core.GraderSpec{{Ref: "exact"}}, gc)
+	if err != nil || len(scores) != 1 || scores[0].Status != "error" || !strings.Contains(scores[0].Rationale, "missing") {
+		t.Fatalf("scores = %+v err=%v", scores, err)
+	}
+}
+
+// B12: canceled command graders are reported as canceled, not timed out.
+func TestB12CommandGraderDistinguishesCanceledFromTimeout(t *testing.T) {
+	dir := t.TempDir()
+	script := filepath.Join(dir, "grader.sh")
+	if err := os.WriteFile(script, []byte("#!/bin/sh\nsleep 5\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	go func() {
+		time.Sleep(100 * time.Millisecond)
+		cancel()
+	}()
+	gc := &core.GradeContext{Workspace: dir, BaseDir: dir, Result: &core.Result{}}
+	_, err := (Builtin{Ref: "command", Args: map[string]any{"command": []any{"./grader.sh"}}}).Grade(ctx, gc)
+	if err == nil || !strings.Contains(err.Error(), "canceled") || strings.Contains(err.Error(), "timed out") {
+		t.Fatalf("err = %v, want canceled", err)
 	}
 }

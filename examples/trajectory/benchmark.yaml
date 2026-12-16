@@ -1,8 +1,5 @@
-apiVersion: agore-eval/v2
-kind: Benchmark
-metadata:
-  name: multi-turn-trajectory
-  description: A two-turn mock case with an expected tool trajectory.
+name: multi-turn-trajectory
+description: A two-turn mock case with an expected tool trajectory.
 cases:
   - id: two-turns
     turns:

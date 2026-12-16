@@ -1,23 +1,10 @@
-// Package session stores a complete, replayable agent session.
-//
-// A session is a directory:
-//
-//	manifest.json
-//	session.jsonl
-//	payloads/<sha256>
-//	workspace/trees/<sha256>.json
-//	workspace/blobs/<sha256>
-//
-// Protocol messages and semantic events live in the same append-only log.
-// Semantic events may reference protocol records with src instead of copying
-// their payloads.
 package session
 
 import (
-	"crypto/rand"
-	"encoding/hex"
+	"bufio"
 	"encoding/json"
 	"fmt"
+	"github.com/agore-dev/agore-eval/internal/util"
 	"os"
 	"path/filepath"
 	"sync"
@@ -26,7 +13,6 @@ import (
 
 const Schema = "agore-eval.session/v1"
 
-// Manifest identifies one session and pins the formats needed to read it.
 type Manifest struct {
 	Schema          string `json:"schema"`
 	SessionID       string `json:"session_id"`
@@ -36,8 +22,6 @@ type Manifest struct {
 	Semconv         string `json:"semconv,omitempty"`
 	ConfigHash      string `json:"config_hash,omitempty"`
 }
-
-// Type is a record type in session.jsonl.
 type Type string
 
 const (
@@ -52,8 +36,6 @@ const (
 	TypeWorkspaceSnapshot Type = "workspace.snapshot"
 	TypeError             Type = "error"
 )
-
-// Attribute keys used by the session record contract.
 const (
 	AttrProtocolDirection = "eval.protocol.direction"
 	AttrMessageRole       = "eval.message.role"
@@ -69,7 +51,6 @@ const (
 	AttrWorkspaceTree     = "eval.workspace.tree"
 )
 
-// Record is one line in session.jsonl.
 type Record struct {
 	Seq     uint64         `json:"seq"`
 	Time    time.Time      `json:"ts"`
@@ -83,180 +64,114 @@ type Record struct {
 	Attrs   map[string]any `json:"attrs,omitempty"`
 	Payload string         `json:"payload,omitempty"`
 }
-
-// Session is an open append-only session log.
 type Session struct {
 	Dir       string
 	Manifest  Manifest
 	Payloads  *PayloadStore
 	Workspace *Workspace
-
-	mu  sync.Mutex
-	f   *os.File
-	seq uint64
+	mu        sync.Mutex
+	f         *os.File
+	w         *bufio.Writer
+	writable  bool
+	seq       uint64
 }
 
-// Create initializes a session directory and writes its manifest.
 func Create(dir string, m Manifest) (*Session, error) {
-	if m.Schema == "" {
-		m.Schema = Schema
-	}
-	if m.SessionID == "" {
-		m.SessionID = NewID("ses")
-	}
-	if m.TraceID == "" {
-		m.TraceID = NewID("tr")
-	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return nil, err
-	}
-	if err := writeJSON(filepath.Join(dir, "manifest.json"), m); err != nil {
-		return nil, err
-	}
+	if m.Schema == "" { m.Schema = Schema }
+	if m.SessionID == "" { m.SessionID = util.NewID("ses") }
+	if m.TraceID == "" { m.TraceID = util.NewID("tr") }
+	if err := os.MkdirAll(dir, 0o755); err != nil { return nil, err }
+	if err := util.WriteJSON(filepath.Join(dir, "manifest.json"), m); err != nil { return nil, err }
 	f, err := os.OpenFile(filepath.Join(dir, "session.jsonl"), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
-	if err != nil {
-		return nil, err
-	}
-	return &Session{
-		Dir:       dir,
-		Manifest:  m,
-		Payloads:  &PayloadStore{dir: filepath.Join(dir, "payloads")},
-		Workspace: NewWorkspace(filepath.Join(dir, "workspace")),
-		f:         f,
-	}, nil
+	if err != nil { return nil, err }
+	return &Session{Dir: dir, Manifest: m, Payloads: &PayloadStore{dir: filepath.Join(dir, "payloads")},
+		Workspace: NewWorkspace(filepath.Join(dir, "workspace")), f: f, w: bufio.NewWriterSize(f, 64*1024), writable: true}, nil
 }
-
-// Open reads a session directory.
-func Open(dir string) (*Session, error) {
+func Read(dir string) (*Session, error) {
 	b, err := os.ReadFile(filepath.Join(dir, "manifest.json"))
-	if err != nil {
-		return nil, err
-	}
+	if err != nil { return nil, err }
 	var m Manifest
-	if err := json.Unmarshal(b, &m); err != nil {
-		return nil, err
-	}
-	f, err := os.OpenFile(filepath.Join(dir, "session.jsonl"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
-	if err != nil {
-		return nil, err
-	}
-	s := &Session{
-		Dir:       dir,
-		Manifest:  m,
-		Payloads:  &PayloadStore{dir: filepath.Join(dir, "payloads")},
-		Workspace: NewWorkspace(filepath.Join(dir, "workspace")),
-		f:         f,
-	}
-	records, err := s.Records()
-	if err != nil {
-		_ = f.Close()
-		return nil, err
-	}
-	if n := len(records); n > 0 {
-		s.seq = records[n-1].Seq
-	}
+	if err := json.Unmarshal(b, &m); err != nil { return nil, err }
+	s := &Session{Dir: dir, Manifest: m, Payloads: &PayloadStore{dir: filepath.Join(dir, "payloads")}, Workspace: NewWorkspace(filepath.Join(dir, "workspace"))}
+	records, err := readRecords(dir)
+	if err != nil { return nil, err }
+	if n := len(records); n > 0 { s.seq = records[n-1].Seq }
 	return s, nil
 }
-
-// Emit appends a record. Payload, when set, is an existing CAS reference.
-func (s *Session) Emit(rec Record) (Record, error) {
-	return s.Append(rec)
+func Open(dir string) (*Session, error) { return Read(dir) }
+func OpenWriter(dir string) (*Session, error) {
+	s, err := Read(dir)
+	if err != nil { return nil, err }
+	f, err := os.OpenFile(filepath.Join(dir, "session.jsonl"), os.O_WRONLY|os.O_APPEND, 0o644)
+	if err != nil { return nil, err }
+	s.f, s.w, s.writable = f, bufio.NewWriterSize(f, 64*1024), true
+	return s, nil
 }
-
-// EmitPayload stores payload bytes and appends a record referencing them.
+func (s *Session) Emit(rec Record) (Record, error) { return s.Append(rec) }
 func (s *Session) EmitPayload(rec Record, payload []byte) (Record, error) {
 	if len(payload) > 0 {
 		ref, err := s.Payloads.Put(payload)
-		if err != nil {
-			return rec, err
-		}
+		if err != nil { return rec, err }
 		rec.Payload = ref
 	}
 	return s.Append(rec)
 }
-
-// PutPayload stores bytes in the session payload CAS.
-func (s *Session) PutPayload(b []byte) (string, error) {
-	return s.Payloads.Put(b)
-}
-
-// Append assigns sequence/time and writes one JSON line.
+func (s *Session) PutPayload(b []byte) (string, error) { return s.Payloads.Put(b) }
 func (s *Session) Append(rec Record) (Record, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if !s.writable || s.w == nil { return rec, fmt.Errorf("session: read-only") }
 	if rec.Seq == 0 {
 		s.seq++
 		rec.Seq = s.seq
-	} else if rec.Seq > s.seq {
-		s.seq = rec.Seq
-	}
-	if rec.Time.IsZero() {
-		rec.Time = time.Now().UTC()
-	}
-	if rec.Type == "" {
-		return rec, fmt.Errorf("session: record type is required")
-	}
+	} else if rec.Seq > s.seq { s.seq = rec.Seq }
+	if rec.Time.IsZero() { rec.Time = time.Now().UTC() }
+	if rec.Type == "" { return rec, fmt.Errorf("session: record type is required") }
 	b, err := json.Marshal(rec)
-	if err != nil {
-		return rec, err
-	}
-	if _, err := s.f.Write(append(b, '\n')); err != nil {
-		return rec, err
-	}
-	if err := s.f.Sync(); err != nil {
-		return rec, err
-	}
+	if err != nil { return rec, err }
+	if _, err := s.w.Write(append(b, '\n')); err != nil { return rec, err }
 	return rec, nil
 }
-
-// Records reads all records in order.
 func (s *Session) Records() ([]Record, error) {
-	b, err := os.ReadFile(filepath.Join(s.Dir, "session.jsonl"))
-	if err != nil {
-		if os.IsNotExist(err) {
-			return nil, nil
+	s.mu.Lock()
+	if s.w != nil {
+		if err := s.w.Flush(); err != nil {
+			s.mu.Unlock()
+			return nil, err
 		}
+	}
+	s.mu.Unlock()
+	return readRecords(s.Dir)
+}
+func readRecords(dir string) ([]Record, error) {
+	b, err := os.ReadFile(filepath.Join(dir, "session.jsonl"))
+	if err != nil {
+		if os.IsNotExist(err) { return nil, nil }
 		return nil, err
 	}
 	var out []Record
 	for _, line := range splitLines(b) {
-		if len(line) == 0 {
-			continue
-		}
+		if len(line) == 0 { continue }
 		var rec Record
-		if err := json.Unmarshal(line, &rec); err != nil {
-			return nil, fmt.Errorf("decode session record: %w", err)
-		}
+		if err := json.Unmarshal(line, &rec); err != nil { return nil, fmt.Errorf("decode session record: %w", err) }
 		out = append(out, rec)
 	}
 	return out, nil
 }
-
-// Close flushes and closes the log.
 func (s *Session) Close() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.f == nil {
-		return nil
+	var err error
+	if s.w != nil {
+		err = s.w.Flush()
+		s.w = nil
 	}
-	err := s.f.Close()
-	s.f = nil
+	if s.f != nil {
+		if cerr := s.f.Close(); err == nil { err = cerr }
+		s.f = nil
+	}
 	return err
 }
-
-func writeJSON(path string, v any) error {
-	b, err := json.MarshalIndent(v, "", "  ")
-	if err != nil {
-		return err
-	}
-	b = append(b, '\n')
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o644); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
-}
-
 func splitLines(b []byte) [][]byte {
 	var out [][]byte
 	start := 0
@@ -266,17 +181,7 @@ func splitLines(b []byte) [][]byte {
 			start = i + 1
 		}
 	}
-	if start < len(b) {
-		out = append(out, b[start:])
-	}
+	if start < len(b) { out = append(out, b[start:]) }
 	return out
 }
-
-// NewID returns a time-sortable id.
-func NewID(prefix string) string {
-	b := make([]byte, 8)
-	if _, err := rand.Read(b); err != nil {
-		return fmt.Sprintf("%s_%d", prefix, time.Now().UnixNano())
-	}
-	return fmt.Sprintf("%s_%s%s", prefix, time.Now().UTC().Format("20060102T150405"), hex.EncodeToString(b)[:8])
-}
+func NewID(prefix string) string { return util.NewID(prefix) }

@@ -1,0 +1,105 @@
+'use client';
+
+import { useEffect, useId, useState } from 'react';
+
+type Mode = 'light' | 'dark';
+const keys = ['--background', '--foreground', '--secondary', '--secondary-foreground', '--muted-foreground', '--border', '--accent'] as const;
+const fallbacks: Record<Mode, Record<string, string>> = {
+  light: {
+    '--background': '#fbfcff', '--foreground': '#152d4f', '--secondary': '#eef2f8',
+    '--secondary-foreground': '#152d4f', '--muted-foreground': '#5c7191',
+    '--border': '#e2eaf4', '--accent': '#e7fbf3',
+  },
+  dark: {
+    '--background': '#0b1017', '--foreground': '#eef3fa', '--secondary': '#1a2534',
+    '--secondary-foreground': '#eef3fa', '--muted-foreground': '#9cafc7',
+    '--border': '#223047', '--accent': '#16342c',
+  },
+};
+
+const readMode = (): Mode => (document.documentElement.classList.contains('dark') ? 'dark' : 'light');
+
+function themeVariables(mode: Mode) {
+  const style = getComputedStyle(document.documentElement);
+  const c = (name: (typeof keys)[number]) => {
+    const raw = style.getPropertyValue(name).trim();
+    return /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(raw) ? raw : fallbacks[mode][name];
+  };
+  const background = c('--background');
+  const fg = c('--foreground');
+  const muted = c('--muted-foreground');
+  const border = c('--border');
+  const node = c('--secondary');
+  const nodeText = c('--secondary-foreground');
+  return {
+    darkMode: mode === 'dark', background: 'transparent', fontFamily: 'var(--font-sans)', fontSize: '14px',
+    primaryColor: node, primaryTextColor: nodeText, primaryBorderColor: muted,
+    secondaryColor: c('--accent'), secondaryTextColor: nodeText, secondaryBorderColor: muted,
+    tertiaryColor: node, tertiaryTextColor: nodeText, tertiaryBorderColor: muted, lineColor: muted,
+    textColor: fg, mainBkg: node, nodeBorder: muted, nodeTextColor: nodeText,
+    clusterBkg: background, clusterBorder: border, titleColor: fg, edgeLabelBackground: background,
+    noteBkgColor: node, noteTextColor: fg, noteBorderColor: border, arrowheadColor: muted,
+  };
+}
+
+/** Theme-aware Mermaid renderer: hex CSS vars, strict security, en/zh errors. */
+export function AgoreMermaid({ chart, className, ariaLabel }: { chart: string; className?: string; ariaLabel?: string }) {
+  const domId = useId().replace(/[^a-zA-Z0-9]/g, '');
+  const [mode, setMode] = useState<Mode>('light');
+  const [ready, setReady] = useState(false);
+  const [svg, setSvg] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const sync = () => setMode(readMode());
+    sync();
+    setReady(true);
+    const observer = new MutationObserver(sync);
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (!ready) return;
+    let cancelled = false;
+    setError(null);
+    setSvg(null);
+    void (async () => {
+      try {
+        const mermaid = (await import('mermaid')).default;
+        mermaid.initialize({
+          startOnLoad: false, securityLevel: 'strict', suppressErrorRendering: true,
+          theme: 'base', themeVariables: themeVariables(mode), fontFamily: 'var(--font-sans)',
+          flowchart: { useMaxWidth: true },
+        });
+        const { svg: rendered } = await mermaid.render(`mermaid-${domId}-${mode}`, chart);
+        if (!cancelled) setSvg(rendered);
+      } catch (cause) {
+        if (!cancelled) {
+          setSvg(null);
+          setError(cause instanceof Error ? cause.message : String(cause));
+        }
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [chart, domId, mode, ready]);
+
+  const zh = typeof document !== 'undefined' && document.documentElement.lang.toLowerCase().startsWith('zh');
+  return (
+    <figure className={['not-prose my-6 overflow-x-auto rounded-lg border bg-fd-card px-4 py-4 text-center', className].filter(Boolean).join(' ')}
+      aria-label={ariaLabel} data-mermaid="">
+      {error !== null ? (
+        <div className="text-start">
+          <p className="mb-2 text-sm font-medium text-fd-warning">
+            {zh ? `Mermaid 图表渲染失败${error ? `: ${error}` : ''}，已回退到源码。` : `Mermaid diagram failed to render${error ? `: ${error}` : ''}; showing the source.`}
+          </p>
+          <pre className="overflow-x-auto rounded-md bg-fd-muted p-3 text-xs text-fd-muted-foreground">{chart}</pre>
+        </div>
+      ) : svg === null ? (
+        <div className="mx-auto h-24 w-full max-w-lg animate-pulse rounded-md bg-fd-muted" aria-hidden />
+      ) : (
+        <div className="mx-auto [&_svg]:mx-auto [&_svg]:h-auto [&_svg]:max-w-full" dangerouslySetInnerHTML={{ __html: svg }} />
+      )}
+    </figure>
+  );
+}

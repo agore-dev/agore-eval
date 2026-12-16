@@ -15,10 +15,7 @@ Hand-written [Cases](/en/docs/user/reference/glossary) work for a handful of que
 The Benchmark below reads row data from a local JSONL file.
 
 ```yaml
-apiVersion: agore-eval/v2
-kind: Benchmark
-metadata:
-  name: jsonl-echo
+name: jsonl-echo
 data:
   source: file
   path: ./data.jsonl
@@ -101,9 +98,8 @@ flowchart TD
 
 The lock pins three things:
 
-- The HuggingFace dataset's revision and content hash.
-- The upstream scorer repository's version and file content hashes.
-- The content hashes of the local Benchmark file and the `grader/` scripts.
+- The HuggingFace dataset's revision, row count, and row content hash.
+- The SHA-256 hashes of the local Benchmark file and `grader/` files.
 
 When a lock exists:
 
@@ -112,14 +108,14 @@ When a lock exists:
 - Editing the Benchmark file or `grader/**` without resealing makes `eval` and `inspect` fail immediately.
 
 ```bash
-agore-eval benchmark sync ./my-benchmark                # read-only check, exit code 1 on drift
-agore-eval benchmark sync --offline ./my-benchmark      # local files only, no network
-agore-eval benchmark sync --apply ./my-benchmark@1.1.0  # seal a new version
+agore-eval benchmark sync ./my-benchmark               # read-only check, exit code 1 on drift
+agore-eval benchmark sync --offline ./my-benchmark     # local files only, no network
+agore-eval benchmark sync --apply --offline ./my-benchmark  # recompute and write benchmark.lock.json
 ```
 
-`--apply` re-fetches at the revision already recorded in the lock, recomputes hashes, writes them back, and advances `metadata.version` to the target version. It does not advance the revision to latest.
+`--apply` recomputes local file hashes and, when online for a HuggingFace benchmark, row hashes at the pinned revision, then writes `benchmark.lock.json`. It does not fetch GitHub raw files, enforce semver, or rewrite `benchmark.yaml` version fields.
 
-The lock file's JSON structure is an engineering detail; see [Artifacts and internal formats](/en/docs/contributor/reference/run-formats) in the contributor docs. For `ref` syntax and all arguments, see the [CLI reference](/en/docs/user/reference/cli#benchmark).
+The lock file's JSON structure is an engineering detail; see [Artifacts and internal formats](/en/docs/contributor/reference/run-formats) in the contributor docs. For arguments see the [CLI reference](/en/docs/user/reference/cli#benchmark).
 
 ## Next steps
 

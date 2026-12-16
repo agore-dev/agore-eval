@@ -1,11 +1,5 @@
-apiVersion: agore-eval/v2
-kind: Agent
-metadata:
-  name: agore-eval
-  description: Built-in agent that receives an installed skill directory.
-driver:
-  protocol: builtin
-  tools: [none]
+driver: builtin
+tools: [none]
 skills:
   install: .agore-eval/skills
   env: SKILL_DIR

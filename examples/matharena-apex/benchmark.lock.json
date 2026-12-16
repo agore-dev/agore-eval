@@ -8,20 +8,8 @@
     "rows": 12,
     "sha256": "e5cffe5012e716156d7c0f8210dc9358c834659127691f6c64bd34dda2e89bd7"
   },
-  "upstream": [
-    {
-      "kind": "git",
-      "repo": "https://github.com/eth-sri/matharena",
-      "ref": "d98156fa6782",
-      "files": {
-        "configs/competitions/apex/apex_2025.yaml": "f03527ae99a69577765fa15f021089c89b034c446682aaa76ef49a6701a587ee",
-        "src/matharena/parse_manual.py": "8858daf09f0b8fda2326853874db13fe32d03b506464edcd8f96215db59a3936",
-        "src/matharena/parser.py": "0454fcd3a12b969a21cc31f0cc13af0f170a3941b1c3ecee89aef27b22d86b04"
-      }
-    }
-  ],
   "local": {
-    "benchmark.yaml": "883d1fc3c30e3e6b32bfb42442a5dde143758fe92d79455480bbc69eb5709dae",
+    "benchmark.yaml": "3b6d7b52d160c2beb424114ae8569d2d95a08aef820438c285c1dcdc02e918d5",
     "grader/apex_grader.py": "a3cd73ff6234bac09bccfa45fb1a8f0d490806b613d1b600b4a1a39f8422951e",
     "grader/pyproject.toml": "ec64ed0f19770caf3af58b69b87522626283484d3b2b099cce30ed663e971f08",
     "grader/uv.lock": "26c29b382f4748cd73d14fc437eb48e2b91f2aaa349cb6462a0880595cb1d6fa",

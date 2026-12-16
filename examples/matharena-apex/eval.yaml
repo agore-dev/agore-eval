@@ -1,19 +1,16 @@
-apiVersion: agore-eval/v2
-kind: Evaluation
-metadata:
-  name: matharena-apex
-  version: "1"
-  description: MathArena Apex 2025 with the built-in agent and DeepSeek-V4.1-Flash.
-definitions:
-  agents:
-    agore-eval: ./agent-solver.yaml
-  models:
-    deepseek-flash: ./model-deepseek-flash.yaml
-  benchmarks:
-    apex-2025: ./benchmark.yaml
-base:
-  benchmark: apex-2025
-  agent: agore-eval
-  model: deepseek-flash
-# MathArena reports the average success rate over 16 runs per problem.
+name: matharena-apex
+version: "1"
+description: MathArena Apex 2025 with the built-in agent and DeepSeek-V4.1-Flash.
 trials: 16
+
+agents:
+  solver: ./agent-solver.yaml
+
+models:
+  deepseek-flash: ./model-deepseek-flash.yaml
+
+benchmark: ./benchmark.yaml
+
+base:
+  agent: solver
+  model: deepseek-flash

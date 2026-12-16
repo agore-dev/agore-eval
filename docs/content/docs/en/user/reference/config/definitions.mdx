@@ -4,21 +4,19 @@ description: Field types, defaults, and validation constraints for Agent, Model,
 icon: Blocks
 ---
 
-An Evaluation references reusable configuration through `definitions`. Agent, Model, MCP, and Skill definitions describe the [subject under test](/en/docs/user/reference/glossary) and its experimental conditions; a Benchmark describes the evaluation method: tasks, [Scorers](/en/docs/user/reference/glossary), and [Metrics](/en/docs/user/reference/glossary).
+An Evaluation registers reusable configuration in its top-level `agents`, `models`, `mcps`, `skills`, and `benchmark` fields. Agent, Model, MCP, and Skill definitions describe the [subject under test](/en/docs/user/reference/glossary) and its experimental conditions; a Benchmark describes the evaluation method: tasks, [Scorers](/en/docs/user/reference/glossary), and [Metrics](/en/docs/user/reference/glossary).
 
 ```yaml
 # excerpt from eval.yaml
-definitions:
-  agents:
-    solver: ./agent.yaml
-  models:
-    flash: ./model.yaml
-  mcps:
-    memory: ./mcp.yaml
-  skills:
-    pdf: ./skills/pdf
-  benchmarks:
-    tasks: ./benchmark.yaml
+agents:
+  solver: ./agent.yaml
+models:
+  flash: ./model.yaml
+mcps:
+  memory: ./mcp.yaml
+skills:
+  pdf: ./skills/pdf
+benchmark: ./benchmark.yaml
 ```
 
 All paths resolve relative to the Evaluation file. Models also accept `models.dev:provider/model` references.
@@ -28,18 +26,13 @@ All paths resolve relative to the Evaluation file. Models also accept `models.de
 An Agent definition describes the execution subject and its run constraints; the `driver` field determines how it executes.
 
 ```yaml
-apiVersion: agore-eval/v2
-kind: Agent
-metadata:
-  name: solver
-driver:
-  kind: cli
-  command:
-    - my-agent
-    - --prompt
-    - "{{ .Input }}"
-  env:
-    OPENAI_BASE_URL: "{{ .Model.BaseURL }}"
+driver: cli
+command:
+  - my-agent
+  - --prompt
+  - "{{ .Input }}"
+env:
+  OPENAI_BASE_URL: "{{ .Model.BaseURL }}"
 skills:
   install: .agent/skills
   env: AGENT_SKILL_DIR
@@ -54,14 +47,13 @@ limits:
 
 | Field | Type / values | Required / default | Notes and constraints |
 |---|---|---|---|
-| `kind` | string, fixed `Agent` | yes | Any other value fails to load |
-| `driver.kind` | `builtin` or `cli` | yes | Other values report `unsupported driver kind` |
-| `driver.command` | string list | required for `cli` | argv array; each element is a Go template |
-| `driver.env` | map | no | Injected environment variables; values support templates, keys do not |
-| `driver.instruction` | string | no | `builtin` only; system prompt |
-| `driver.tools` | `read_file`, `write_file`, `list_dir`, `shell`, `none` | no | `builtin` only; `none` cannot appear with other tools |
-| `driver.temperature` | number, 0 to 2 | no | `builtin` only; out-of-range values are an error |
-| `skills.install` | string | required when using the `skill` axis | Install directory relative to the workspace; must not escape the workspace |
+| `driver` | `builtin` or `cli` | yes | Other values report `unsupported driver kind` |
+| `command` | string list | required for `cli` | argv array; each element is a Go template |
+| `env` | map | no | Injected environment variables; values support templates, keys do not |
+| `instruction` | string | no | `builtin` only; system prompt |
+| `tools` | `read_file`, `write_file`, `list_dir`, `shell`, `none` | no | `builtin` only; `none` cannot appear with other tools |
+| `temperature` | number, 0 to 2 | no | `builtin` only; out-of-range values are an error |
+| `skills.install` | string | no, `.agore-eval/skills` | Install directory relative to the workspace; must not escape the workspace |
 | `skills.env` | environment variable name | no | Variable pointing at the installed Skill directory |
 | `mcp.config` | string | no, `.mcp.json` | MCP client config path relative to the workspace |
 | `mcp.env` | environment variable name | no | Variable pointing at the MCP config path |
@@ -76,10 +68,6 @@ limits:
 A Model definition describes the upstream model, protocol endpoint, key variable, and pricing basis.
 
 ```yaml
-apiVersion: agore-eval/v2
-kind: Model
-metadata:
-  name: flash
 provider: deepseek
 protocol: openai
 id: deepseek-flash
@@ -100,7 +88,6 @@ cost:
 
 | Field | Type / values | Required / default | Notes and constraints |
 |---|---|---|---|
-| `kind` | string, fixed `Model` | yes | Any other value fails to load |
 | `provider` | string | no | Provider ID in models.dev; used to fill in endpoint, key variable, and cost |
 | `protocol` | `openai`, `anthropic`, `google`, `mock` | no, derived from provider | Other values report `unsupported protocol` |
 | `id` | string | required when `protocol` is not `mock` | Upstream model ID |
@@ -113,7 +100,7 @@ cost:
 | `limits.output` | int, `>= 0` | no | Output window |
 | `cost.input` | number, `>= 0` | no, 0 | USD / 1M input tokens |
 | `cost.output` | number, `>= 0` | no, 0 | USD / 1M output tokens |
-| `mock` | list | at least one entry with `protocol: mock` | Returns tool calls or final text step by step |
+| `script` | list | at least one entry with `protocol: mock` | Returns tool calls or final text step by step |
 
 Without a `models.dev:` reference, when `provider` is empty both `protocol` and `base_url` are required. Resolution precedence: explicit Model fields win; missing fields are filled from the models.dev catalog via `provider`; still-missing fields fail to load.
 
@@ -122,35 +109,27 @@ Without a `models.dev:` reference, when `provider` is empty both `protocol` and 
 A [Mock](/en/docs/user/reference/glossary) model with `protocol: mock` serves zero-key scaffolding and framework self-tests:
 
 ```yaml
-apiVersion: agore-eval/v2
-kind: Model
-metadata:
-  name: mock
 protocol: mock
-mock:
+script:
   - tool: list_dir
     args:
       path: "."
-  - final: "workspace listed"
+  - text: "workspace listed"
 ```
 
 | Field | Type / values | Required / default | Notes and constraints |
 |---|---|---|---|
-| `tool` | string | either this or `final` | Tool name; produces one tool call |
+| `tool` | string | either this or `text` | Tool name; produces one tool call |
 | `args` | map | no | Tool arguments |
-| `final` | string | either this or `tool` | Final text |
+| `text` | string | either this or `tool` | Final text |
 
-Each step corresponds to one model call, and a step must set exactly one of `tool` or `final`. Mock models run through the same agent loop as real models; results do not represent model capability.
+Each step corresponds to one model call, and a step must set exactly one of `tool` or `text`. Mock models run through the same agent loop as real models; results do not represent model capability.
 
 ## MCP
 
 An MCP definition declares a stdio or HTTP server and how the framework hosts it.
 
 ```yaml
-apiVersion: agore-eval/v2
-kind: MCP
-metadata:
-  name: memory
 command:
   - python3
   - "{{ .Workspace }}/mcp_server.py"
@@ -161,7 +140,7 @@ lifecycle: session
 
 | Field | Type / values | Required / default | Notes and constraints |
 |---|---|---|---|
-| `kind` | string, fixed `MCP` | yes | Any other value fails to load |
+| `transport` | `stdio` or `http` | no, inferred | Selects the local stdio or remote HTTP backend |
 | `command` | string list | either this or `url` | argv of a local stdio server; supports templates; first element must be non-empty |
 | `env` | map | no | Extra environment variables when starting the stdio server |
 | `url` | string | either this or `command` | Remote HTTP server address; must start with `http://` or `https://` |
@@ -172,19 +151,18 @@ lifecycle: session
 
 ## Skill
 
-Skills have no standalone file; `definitions.skills` in the Evaluation points directly at directories.
+Skills have no standalone file; `skills` in the Evaluation points directly at directories.
 
 ```yaml
 # excerpt from eval.yaml
-definitions:
-  skills:
-    pdf: ./skills/pdf
+skills:
+  pdf: ./skills/pdf
 ```
 
 | Field | Type / values | Required / default | Notes and constraints |
 |---|---|---|---|
 | value | directory path | yes | Directory must exist, relative to the Evaluation file |
-| `name` in `SKILL.md` | string | no | When `SKILL.md` exists, its name must match the `definitions` key |
+| `name` in `SKILL.md` | string | no | When `SKILL.md` exists, its name must match the top-level `skills` key |
 
 At install time the framework copies the directory to `<workspace>/<skills.install>/<skill-name>` and writes the absolute path into `AGORE_EVAL_SKILL_DIR` and the variable named by `skills.env`. `skills.install` must be a relative path inside the workspace.
 
@@ -192,4 +170,4 @@ At install time the framework copies the directory to `<workspace>/<skills.insta
 
 - `models.dev:provider/model`: Model.
 - Writing `provider/model` directly on the model axis is equivalent to `models.dev:provider/model`.
-- Values of `definitions.skills` are directory paths, not `kind: Skill` files.
+- Values of `skills` are directory paths, not standalone Skill wrapper files.

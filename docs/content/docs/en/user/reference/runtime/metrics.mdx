@@ -13,8 +13,8 @@ The report supports the eight metrics below, with the denominator of each formul
 | Metric | Meaning | Formula |
 |---|---|---|
 | `pass_rate` | Pass rate | `passed / (results - skipped)` |
-| `pass@k` | Fraction passing at least once | A scored case counts 1 if it passes at least once, otherwise 0; averaged over all scored cases |
-| `pass^k` | Probability that k independent samples all pass | Per case, `(passed / scored)` raised to the k-th power, then averaged over all cases |
+| `pass@k` | Probability that at least one of k samples passes | Over each `(Cell, Case)` group: `1 - C(n-c, k) / C(n, k)`, averaged over groups |
+| `pass^k` | Probability that all k samples pass | Over each `(Cell, Case)` group: `C(c, k) / C(n, k)`, averaged over groups |
 | `mean_score` | Mean score | Arithmetic mean of all non-skipped [Scorer](/en/docs/user/reference/glossary) values |
 | `cost_usd` | Total cost | Sum of `usage.cost_usd` over all results |
 | `latency_ms` | Mean latency | Sum of `usage.latency_ms` over all results, divided by the result count |
@@ -23,9 +23,9 @@ The report supports the eight metrics below, with the denominator of each formul
 
 Here `results` covers the four kinds: passed, failed, error, and skipped. The `pass_rate` denominator excludes skipped; the `error_rate` and `latency_ms` denominators do not.
 
-`pass@k` and `pass^k` are only meaningfully distinct when the number of [Trials](/en/docs/user/reference/glossary) is greater than 1. `k` is the largest trial index actually present among the results.
+`pass@k` and `pass^k` are grouped by `(Cell, Case)` and only meaningfully distinct when the number of [Trials](/en/docs/user/reference/glossary) is greater than 1. `k` is the largest trial index present among the results, clamped to each group size `n`; `c` is the number of passed trials in that group.
 
-These two metrics use simplified definitions and are not the unbiased estimators that correct finite-sample bias by combinatorics. Cross-project comparisons should state the convention used.
+Both metrics use the standard unbiased combinatorial estimator with the same grouping and `k` definition. Cross-project comparisons should state the convention used.
 
 ## Custom scorer metrics
 

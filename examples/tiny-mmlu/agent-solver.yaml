@@ -1,16 +1,10 @@
-apiVersion: agore-eval/v2
-kind: Agent
-metadata:
-  name: agore-eval
-  description: Built-in multiple-choice solver
-driver:
-  kind: builtin
-  instruction: |
-    You are taking a multiple-choice exam. Do not use any tools.
-    For the final question, answer with exactly one uppercase letter:
-    A, B, C, or D. Do not add explanations.
-  tools: [none]
-  temperature: 0
+driver: builtin
+instruction: |
+  You are taking a multiple-choice exam. Do not use any tools.
+  For the final question, answer with exactly one uppercase letter:
+  A, B, C, or D. Do not add explanations.
+tools: [none]
+temperature: 0
 limits:
-  wall_clock_s: 600
+  timeout_s: 600
   max_steps: 1

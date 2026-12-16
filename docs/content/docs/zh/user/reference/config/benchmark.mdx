@@ -7,11 +7,8 @@ icon: FlaskConical
 Benchmark 只描述评测方法，不声明执行主体。编写流程见[编写 Benchmark](/zh/docs/user/how-to-guides/benchmarks)，本页给出字段契约。
 
 ```yaml
-apiVersion: agore-eval/v2
-kind: Benchmark
-metadata:
-  name: echo
-  version: "1"
+name: echo
+version: "1"
 data:
   source: file
   path: ./data.jsonl
@@ -49,11 +46,9 @@ metrics:
 
 | 字段 | 类型 / 取值 | 必填 / 默认值 | 说明与约束 |
 |---|---|---|---|
-| `apiVersion` | string，固定 `agore-eval/v2` | 是 | 其他值加载失败 |
-| `kind` | string，固定 `Benchmark` | 是 | 其他值加载失败 |
-| `metadata.name` | string | 是 | Benchmark 名称，Evaluation 按名字引用 |
-| `metadata.version` | string | 否 | 供 `benchmark sync` 比较版本，并显示在 `inspect` 输出中 |
-| `metadata.description` | string | 否 | 供维护者说明用途，不写入运行报告 |
+| `name` | string | 否 | Benchmark 名称，默认沿用 Evaluation 名称 |
+| `version` | string | 否 | 显示在 `inspect` 输出中 |
+| `description` | string | 否 | 维护者备注 |
 | `data` | object | 否 | 行数据源，与 `cases` 模板配合 |
 | `prompt` | string | 否 | 拼在首轮输入前的前置指令 |
 | `answer` | object | 否 | 从响应中抽取最终答案的规则 |
@@ -76,7 +71,7 @@ prompt: |
 |---|---|---|---|
 | `prompt` | string | 否，空 | 只作用于首轮输入，后续轮次不重复拼接 |
 
-Agent 的 `driver.instruction` 只描述 Agent 自身行为，题目格式由 `prompt` 承担。
+Agent 的 `instruction` 只描述 Agent 自身行为，题目格式由 `prompt` 承担。
 
 ## answer
 

@@ -2,166 +2,94 @@ package drivers
 
 import (
 	"context"
-	"errors"
 	"fmt"
+	"github.com/agore-dev/agore-eval/internal/core"
+	"github.com/agore-dev/agore-eval/internal/llm"
+	"github.com/agore-dev/agore-eval/internal/models"
 	"os"
 	"strings"
-
-	"github.com/agore-dev/agore-eval/internal/core"
-	"github.com/agore-dev/agore-eval/internal/models"
 )
 
-// Judge implements core.JudgeClient for the llm_judge scorer. It resolves a
-// provider/model reference through the models.dev catalog and calls the model
-// with the same OpenAI, Anthropic, and Google transport used by Model.
-type Judge struct {
-	Catalog *models.Catalog
-}
+type Judge struct{ Catalog *models.Catalog }
 
-func NewJudge(catalog *models.Catalog) *Judge {
-	return &Judge{Catalog: catalog}
-}
-
+func NewJudge(catalog *models.Catalog) *Judge { return &Judge{Catalog: catalog} }
 func (j *Judge) Judge(ctx context.Context, req core.JudgeRequest) (core.JudgeResponse, error) {
-	target := j.resolve(req.Model)
-	if target.APIKey == "" {
-		env := target.APIKeyEnv
-		if env == "" {
-			env = "AGORE_EVAL_JUDGE_API_KEY"
-		}
+	t := j.resolve(req.Model)
+	if t.APIKey == "" {
+		env := t.APIKeyEnv
+		if env == "" { env = "AGORE_EVAL_JUDGE_API_KEY" }
 		return core.JudgeResponse{}, fmt.Errorf("%w: set %s or AGORE_EVAL_JUDGE_API_KEY", core.ErrJudgeUnconfigured, env)
 	}
-	res, httpErr := chatOnce(ctx, target, chatRequest{
-		System:      req.System,
-		User:        req.User,
-		JSON:        req.JSON,
-		MaxTokens:   target.Output,
-		Temperature: target.Temperature,
-	}, nil)
-	if httpErr != nil {
-		if httpErr.err != nil {
-			return core.JudgeResponse{}, httpErr.err
-		}
-		if httpErr.outcome != nil {
-			return core.JudgeResponse{}, errors.New(httpErr.outcome.Error)
-		}
-		return core.JudgeResponse{}, fmt.Errorf("judge call failed")
-	}
-	return core.JudgeResponse{
-		Text: res.Text,
-		Usage: core.Usage{
-			InputTokens:  res.InputTokens,
-			OutputTokens: res.OutputTokens,
-		},
-	}, nil
+	res, err := llm.NewClient().Chat(ctx, llm.Request{Protocol: t.Protocol, Model: t.ID, BaseURL: t.BaseURL, APIKey: t.APIKey, Headers: t.Headers,
+		System: req.System, Messages: []llm.Message{{Role: "user", Content: req.User}}, MaxTokens: t.Output, Temperature: t.Temperature, JSON: req.JSON})
+	if err != nil { return core.JudgeResponse{}, err }
+	return core.JudgeResponse{Text: res.Text, Usage: core.Usage{InputTokens: res.Usage.InputTokens, OutputTokens: res.Usage.OutputTokens}}, nil
 }
-
 func (j *Judge) resolve(ref string) *ModelTarget {
 	ref = strings.TrimSpace(ref)
-	if ref == "" {
-		ref = strings.TrimSpace(os.Getenv("AGORE_EVAL_JUDGE_MODEL"))
-	}
-	if ref == "" {
-		ref = "gpt-4o-mini"
-	}
-	ref = strings.TrimPrefix(ref, "models.dev:")
-	original := ref
-
-	provider, id := "", ref
-	if i := strings.Index(ref, "/"); i > 0 {
-		provider, id = ref[:i], ref[i+1:]
-	}
-	if provider == "" && j.Catalog != nil {
-		if m, ok := j.Catalog.Lookup(ref); ok {
-			provider, id = m.Provider, m.ID
-		}
-	}
-	if provider == "" {
-		provider = "openai"
-	}
-
-	target := &ModelTarget{Provider: provider, ID: id, Ref: provider + "/" + id}
+	if ref == "" { ref = strings.TrimSpace(os.Getenv("AGORE_EVAL_JUDGE_MODEL")) }
+	if ref == "" { ref = "gpt-4o-mini" }
+	orig := strings.TrimPrefix(ref, "models.dev:")
+	t := &ModelTarget{Ref: orig}
 	if j.Catalog != nil {
-		if r, err := j.Catalog.Resolve(models.Spec{Ref: original, Provider: provider, ID: id}, nil); err == nil {
-			target.Protocol = r.Protocol
-			target.BaseURL = r.BaseURL
-			target.APIKeyEnv = r.APIKeyEnv
-			target.Headers = r.Headers
-			target.CostInput = r.Cost.Input
-			target.CostOut = r.Cost.Output
+		if r, err := models.ResolveRef(j.Catalog, orig); err == nil {
+			t.Provider, t.ID, t.Protocol, t.BaseURL, t.APIKeyEnv, t.Headers = r.Provider, r.ID, r.Protocol, r.BaseURL, r.APIKeyEnv, r.Headers
+			t.Output, t.Temperature, t.CostInput, t.CostOut = r.Limits.Output, r.Params.Temperature, r.Cost.Input, r.Cost.Output
 		}
 	}
-	if target.Protocol == "" {
-		target.Protocol = judgeProtocol(provider)
+	if t.ID == "" {
+		if p, id, ok := strings.Cut(orig, "/"); ok {
+			t.Provider, t.ID = p, id
+		} else { t.Provider, t.ID = "openai", orig }
 	}
-	if target.BaseURL == "" {
-		target.BaseURL = judgeBaseURL(provider)
+	if t.Protocol == "" {
+		switch strings.ToLower(t.Provider) {
+		case "anthropic":
+			t.Protocol = "anthropic"
+		case "google", "gemini":
+			t.Protocol = "google"
+		default:
+			t.Protocol = "openai"
+		}
 	}
-	if target.APIKeyEnv == "" {
-		target.APIKeyEnv = judgeKeyEnv(provider)
+	if t.BaseURL == "" {
+		switch t.Protocol {
+		case "anthropic":
+			t.BaseURL = "https://api.anthropic.com/v1"
+		case "google":
+			t.BaseURL = "https://generativelanguage.googleapis.com/v1beta"
+		default:
+			t.BaseURL = "https://api.openai.com/v1"
+		}
 	}
-	if base := strings.TrimSpace(os.Getenv("AGORE_EVAL_JUDGE_BASE_URL")); base != "" {
-		target.BaseURL = base
+	if t.APIKeyEnv == "" {
+		switch t.Protocol {
+		case "anthropic":
+			t.APIKeyEnv = "ANTHROPIC_API_KEY"
+		case "google":
+			t.APIKeyEnv = "GEMINI_API_KEY"
+		default:
+			t.APIKeyEnv = "OPENAI_API_KEY"
+		}
 	}
-	target.APIKey = judgeAPIKey(target.APIKeyEnv, target.Protocol)
-	return target
+	if base := strings.TrimSpace(os.Getenv("AGORE_EVAL_JUDGE_BASE_URL")); base != "" { t.BaseURL = base }
+	t.APIKey = judgeAPIKey(t.APIKeyEnv, t.Protocol)
+	return t
 }
-
-func judgeProtocol(provider string) string {
-	switch strings.ToLower(strings.TrimSpace(provider)) {
-	case "anthropic":
-		return "anthropic"
-	case "google", "gemini":
-		return "google"
-	default:
-		return "openai"
-	}
-}
-
-func judgeBaseURL(provider string) string {
-	switch judgeProtocol(provider) {
-	case "anthropic":
-		return "https://api.anthropic.com/v1"
-	case "google":
-		return "https://generativelanguage.googleapis.com/v1beta"
-	default:
-		return "https://api.openai.com/v1"
-	}
-}
-
-func judgeKeyEnv(provider string) string {
-	switch judgeProtocol(provider) {
-	case "anthropic":
-		return "ANTHROPIC_API_KEY"
-	case "google":
-		return "GEMINI_API_KEY"
-	default:
-		return "OPENAI_API_KEY"
-	}
-}
-
 func judgeAPIKey(envName, protocol string) string {
-	if key := strings.TrimSpace(os.Getenv("AGORE_EVAL_JUDGE_API_KEY")); key != "" {
-		return key
-	}
+	if k := strings.TrimSpace(os.Getenv("AGORE_EVAL_JUDGE_API_KEY")); k != "" { return k }
 	if envName != "" {
-		if key := strings.TrimSpace(os.Getenv(envName)); key != "" {
-			return key
-		}
+		if k := strings.TrimSpace(os.Getenv(envName)); k != "" { return k }
 	}
-	var fallbacks []string
-	switch normalizeProtocol(protocol) {
+	keys := []string{"OPENAI_API_KEY"}
+	switch llm.NormalizeProtocol(protocol) {
 	case "anthropic":
-		fallbacks = []string{"ANTHROPIC_API_KEY"}
+		keys = []string{"ANTHROPIC_API_KEY"}
 	case "google":
-		fallbacks = []string{"GEMINI_API_KEY", "GOOGLE_API_KEY", "GOOGLE_GENERATIVE_AI_API_KEY"}
-	default:
-		fallbacks = []string{"OPENAI_API_KEY"}
+		keys = []string{"GEMINI_API_KEY", "GOOGLE_API_KEY", "GOOGLE_GENERATIVE_AI_API_KEY"}
 	}
-	for _, env := range fallbacks {
-		if key := strings.TrimSpace(os.Getenv(env)); key != "" {
-			return key
-		}
+	for _, e := range keys {
+		if k := strings.TrimSpace(os.Getenv(e)); k != "" { return k }
 	}
 	return ""
 }

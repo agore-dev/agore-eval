@@ -29,7 +29,7 @@ Run metadata, from `core.Run`:
 | Field | Notes |
 |---|---|
 | `id` | Run ID (`run_<timestamp><random>`). |
-| `evaluation` | Evaluation name (`metadata.name`). |
+| `evaluation` | Evaluation name (`name`). |
 | `version` / `description` | The Evaluation's version and description; omitted when unset. |
 | `config_hash` | Config content hash, covering the configuration files of the Evaluation, Provider, Agent, Model, Skill, MCP, and Benchmark. A Benchmark's lock and local data files are covered as well. |
 | `source` | Config source; omitted when unset. |
@@ -197,7 +197,7 @@ The LLM Proxy writes `model`, `tool.call`, `tool.result`, and `usage`; the MCP G
 
 ### Historical states
 
-`Session.StateAt(seq)` returns the messages, tool calls, and workspace tree at that seq. It does not re-execute the Agent; it only reconstructs the recorded state. The workspace consists of the most recent snapshot plus the changes after it.
+Workspace snapshots are content-addressed trees recorded in `workspace.snapshot` records; `workspace.change` records list additions, writes, and deletions between snapshots. Replay reads these recorded facts without re-executing the Agent.
 
 For replay command usage see the user doc [How to reuse recordings for re-grading](/en/docs/user/how-to-guides/operate/record-replay).
 
@@ -237,4 +237,4 @@ The lock file sits next to `benchmark.yaml` with a fixed file name and the schem
 
 `config` / `split` appear only in the lock and represent the values actually resolved at runtime; `benchmark.yaml` does not repeat them.
 
-With a lock present, `eval` and `inspect` validate both the `data` and `local` parts. A row-count or hash mismatch, or a locally modified file that was not re-sealed, fails the run directly. `benchmark sync --apply` re-fetches data at the revision/ref already in the lock, recomputes all hashes, writes the lock, and advances `metadata.version`. For ref syntax see the [CLI reference](/en/docs/user/reference/cli#benchmark).
+With a lock present, `eval` and `inspect` validate both the `data` and `local` parts. A row-count or hash mismatch, or a locally modified file that was not re-sealed, fails the run directly. `benchmark sync --apply` recomputes local file hashes and data row hashes at the pinned revision, then writes `benchmark.lock.json` without rewriting Benchmark version fields. See the [CLI reference](/en/docs/user/reference/cli#benchmark).

@@ -1,16 +1,10 @@
-apiVersion: agore-eval/v2
-kind: Agent
-metadata:
-  name: agore-eval
-  description: Built-in solver for final-answer mathematics
-driver:
-  kind: builtin
-  instruction: |
-    You are solving one extremely hard olympiad-style mathematics problem.
-    Do not use any tools. Reason carefully, then give the final answer as
-    required by the problem statement.
-  tools: [none]
-  temperature: 0
+driver: builtin
+instruction: |
+  You are solving one extremely hard olympiad-style mathematics problem.
+  Do not use any tools. Reason carefully, then give the final answer as
+  required by the problem statement.
+tools: [none]
+temperature: 0
 limits:
-  wall_clock_s: 1800
+  timeout_s: 1800
   max_steps: 1

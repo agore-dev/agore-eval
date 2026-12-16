@@ -1,8 +1,3 @@
-apiVersion: agore-eval/v2
-kind: Model
-metadata:
-  name: deepseek-flash
-  description: DeepSeek-V4.1-Flash with thinking mode
 provider: deepseek
 protocol: openai
 id: deepseek-flash

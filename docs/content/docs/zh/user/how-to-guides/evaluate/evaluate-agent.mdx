@@ -22,21 +22,16 @@ flowchart TD
 
 ## 第 1 步：接入内置 Agent
 
-新建 `agent-builtin.yaml`，声明 `driver.kind: builtin` 与允许使用的工具：
+新建 `agent-builtin.yaml`，声明 `driver: builtin` 与允许使用的工具：
 
 ```yaml
-apiVersion: agore-eval/v2
-kind: Agent
-metadata:
-  name: agore-eval
-driver:
-  kind: builtin
-  instruction: |
-    Work only in the workspace.
-  tools:
-    - read_file
-    - write_file
-    - list_dir
+driver: builtin
+instruction: |
+  Work only in the workspace.
+tools:
+  - read_file
+  - write_file
+  - list_dir
 limits:
   timeout_s: 120
   max_steps: 30
@@ -45,19 +40,13 @@ limits:
 随后在 Evaluation 中引用该文件。`builtin` Agent 必须有 Model 维度，由 `base.model` 或 `matrix.model` 指定：
 
 ```yaml
-apiVersion: agore-eval/v2
-kind: Evaluation
-metadata:
-  name: agent-compare
-definitions:
-  agents:
-    agore-eval: ./agent-builtin.yaml
-  models:
-    mini: models.dev:openai/gpt-4o-mini
-  benchmarks:
-    tasks: ./benchmark.yaml
+name: agent-compare
+agents:
+  agore-eval: ./agent-builtin.yaml
+models:
+  mini: models.dev:openai/gpt-4o-mini
+benchmark: ./benchmark.yaml
 base:
-  benchmark: tasks
   agent: agore-eval
   model: mini
 ```
@@ -81,30 +70,25 @@ Agent 字段与 `limits` 的完整含义见[定义文件参考](/zh/docs/user/re
 
 ## 第 3 步：接入外部 CLI Agent
 
-新建 Agent 文件，声明 `driver.kind: cli` 与要执行的命令：
+新建 Agent 文件，声明 `driver: cli` 与要执行的命令：
 
 ```yaml
-apiVersion: agore-eval/v2
-kind: Agent
-metadata:
-  name: my-agent
-driver:
-  kind: cli
-  command:
-    - my-agent
-    - --prompt
-    - "{{ .Input }}"
-    - --model
-    - "{{ .Model.ID }}"
-  env:
-    MY_AGENT_MODE: eval
+driver: cli
+command:
+  - my-agent
+  - --prompt
+  - "{{ .Input }}"
+  - --model
+  - "{{ .Model.ID }}"
+env:
+  MY_AGENT_MODE: eval
 limits:
   timeout_s: 300
   max_steps: 50
   max_usd: 1.0
 ```
 
-`driver.command` 的每个元素与 `driver.env` 的值都是 Go template，每个[轮次（Turn）](/zh/docs/user/reference/glossary)重新渲染。可用字段见[环境变量与模板](/zh/docs/user/reference/config/environment#模板上下文)。
+`command` 的每个元素与 `env` 的值都是 Go template，每个[轮次（Turn）](/zh/docs/user/reference/glossary)重新渲染。可用字段见[环境变量与模板](/zh/docs/user/reference/config/environment#模板上下文)。
 
 :::warn
 `.Model.APIKey` 是真实密钥。不要把它渲染进会被日志记录的命令参数。
@@ -130,7 +114,6 @@ agore-eval eval eval.yaml
 ```yaml
 # eval.yaml 局部配置
 base:
-  benchmark: echo
   agent: solver
 matrix:
   model:

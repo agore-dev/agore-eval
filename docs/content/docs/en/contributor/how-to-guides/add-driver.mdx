@@ -79,15 +79,10 @@ switch kind {
 case "builtin", "cli", "echo":
 ```
 
-An Agent definition selects the new driver through `driver.kind`:
+An Agent definition selects the new driver through `driver`:
 
 ```yaml
-apiVersion: agore-eval/v2
-kind: Agent
-metadata:
-  name: echo
-driver:
-  kind: echo
+driver: echo
 ```
 
 Without allow-listing, `./dx inspect` reports `unsupported driver kind "echo" (available: builtin, cli)`. Multi-turn cases accept only `builtin` and `cli`; new drivers serve single-turn cases. For dispatch logic see [Architecture and lifecycle](/en/docs/contributor/explanation/architecture).
@@ -111,21 +106,13 @@ mkdir -p tmp-driver-check
 `agent.yaml`:
 
 ```yaml
-apiVersion: agore-eval/v2
-kind: Agent
-metadata:
-  name: echo
-driver:
-  kind: echo
+driver: echo
 ```
 
 `benchmark.yaml`:
 
 ```yaml
-apiVersion: agore-eval/v2
-kind: Benchmark
-metadata:
-  name: echo
+name: echo
 scorers:
   - ref: exact
     args:
@@ -138,17 +125,11 @@ cases:
 `eval.yaml`:
 
 ```yaml
-apiVersion: agore-eval/v2
-kind: Evaluation
-metadata:
-  name: echo-check
-definitions:
-  agents:
-    echo: ./agent.yaml
-  benchmarks:
-    echo: ./benchmark.yaml
+name: echo-check
+agents:
+  echo: ./agent.yaml
+benchmark: ./benchmark.yaml
 base:
-  benchmark: echo
   agent: echo
 trials: 1
 ```

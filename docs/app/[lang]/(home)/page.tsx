@@ -17,8 +17,8 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { FlowAnimation } from '@/components/landing/flow-animation';
 import { BoundaryAnimation } from '@/components/landing/boundary-animation';
-import { LiveTerminal } from '@/components/live-terminal';
-import { AgoreFooter } from '@/components/agore-footer';
+import { AgoreLiveTerminal } from '@/components/agore/agore-live-terminal';
+import { AgoreFooter } from '@/components/agore/agore-footer';
 import type { Metadata } from 'next';
 
 export async function generateMetadata(props: {
@@ -131,7 +131,7 @@ export default async function HomePage({ params }: PageProps<'/[lang]'>) {
 
             <figure className="mt-14 w-full max-w-2xl">
               {/* Live terminal: eval loop, real TUI output shape from the demo run */}
-              <LiveTerminal
+              <AgoreLiveTerminal
                 command="agore-eval eval eval.yaml"
                 title="first-eval — zsh"
                 accent="#8a8ff0"
@@ -362,6 +362,8 @@ export default async function HomePage({ params }: PageProps<'/[lang]'>) {
       {/* Shared registry footer; every colour comes from this site's tokens. */}
       <AgoreFooter
         productName="agore-eval"
+        productLabel="EVAL"
+        homeHref={`/${lang}`}
         tagline={
           isZh
             ? '无侵入、黑盒的 Agent 评测框架'

@@ -4,11 +4,11 @@ description: The configuration reference is organized by file type, covering Eva
 icon: Settings2
 ---
 
-An [Evaluation](/en/docs/user/reference/config/evaluation) file references a Benchmark plus Agent, Model, MCP, and Skill definitions, with `apiVersion` fixed at `agore-eval/v2`. Field tables follow a fixed layout: field, type and values, required and default, notes and constraints.
+An [Evaluation](/en/docs/user/reference/config/evaluation) file is a clean-break single-file YAML with top-level `name`, `agents`, `models`, `skills`, `mcps`, `benchmark`, `base`, and `matrix`. Field tables follow a fixed layout: field, type and values, required and default, notes and constraints.
 
 | Page | Coverage |
 |---|---|
-| [Evaluation](/en/docs/user/reference/config/evaluation) | Top-level fields, `definitions`, `base`, `matrix`, axis expansion, and validation order |
+| [Evaluation](/en/docs/user/reference/config/evaluation) | Top-level fields, inline or referenced definitions, `base`, `matrix`, axis expansion, and validation order |
 | [Benchmark](/en/docs/user/reference/config/benchmark) | `prompt`, the five `answer` extraction strategies, `data`, `cases`, `scorers`, `metrics` |
 | [Definition files](/en/docs/user/reference/config/definitions) | Fields and constraints for Agent, Model (including mock), MCP, and Skill |
 | [Environment variables and templates](/en/docs/user/reference/config/environment) | Injected variables and the five template contexts |

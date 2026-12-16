@@ -1,12 +1,11 @@
 package inspect
 
 import (
+	"charm.land/lipgloss/v2"
 	"fmt"
+	"github.com/agore-dev/agore-eval/internal/ui"
 	"strings"
 	"time"
-
-	"charm.land/lipgloss/v2"
-	"github.com/agore-dev/agore-eval/internal/ui"
 )
 
 type TextOptions struct {
@@ -14,217 +13,114 @@ type TextOptions struct {
 	Verbose bool
 }
 
-// RenderText renders the neofetch-style report: brand and environment above,
-// validation checks below.
 func RenderText(r *Report, opts TextOptions) string {
 	width := opts.Width
-	if width <= 0 {
-		width = 100
-	}
-	logo := ui.Logo(false)
-	logoW := lipgloss.Width(logo)
-	envLines := environmentLines(r)
-	for i := range envLines {
-		envLines[i] = truncate(envLines[i], max(20, width-logoW-3))
-	}
-	env := strings.Join(envLines, "\n")
-	envW := lipgloss.Width(env)
-	var head string
-	if width < 80 || logoW+3+envW > width {
-		for i := range envLines {
-			envLines[i] = truncate(envLines[i], width)
-		}
-		head = logo + "\n\n" + strings.Join(envLines, "\n")
-	} else {
-		head = lipgloss.JoinHorizontal(lipgloss.Top, logo, "   ", env)
-	}
-	ruleW := min(max(width, 40), 110)
-	divider := ui.Render(ui.Dim, strings.Repeat("─", ruleW))
-	table := validationTable(r, width, opts.Verbose)
-	summary := truncate(summaryLine(r), width)
-	return strings.Join([]string{head, "", divider, table, divider, summary}, "\n") + "\n"
-}
-
-func environmentLines(r *Report) []string {
-	rt := r.Environment.Runtime
-	version := rt.Version
-	if version == "" {
-		version = "dev"
-	}
-	if rt.Commit != "" && rt.Commit != "none" && !strings.HasPrefix(version, rt.Commit) {
-		version += " (" + shortCommit(rt.Commit) + ")"
-	}
-	lines := []string{
-		envLine("version", version),
-		envLine("runtime", fmt.Sprintf("%s · %s/%s", rt.Go, rt.OS, rt.Arch)),
-	}
-	configPath := r.Environment.Paths.Config
+	if width <= 0 { width = 100 }
+	var summary []string
+	version := r.Environment.Runtime.Version
+	if version == "" { version = "dev" }
 	if c := r.Environment.Config; c != nil {
-		configPath = c.Path
 		name := c.Name
-		if c.Version != "" {
-			name += " " + c.Version
-		}
-		lines = append(lines, envLine("evaluation", name))
-	} else if configPath != "" {
-		lines = append(lines, envLine("evaluation", "not loaded"))
-	}
-	if configPath != "" {
-		lines = append(lines, envLine("config", relativePath(r.Environment.Paths.Workspace, configPath)))
-	}
+		if c.Version != "" { name += " " + c.Version }
+		summary = append(summary, "evaluation: "+name)
+	} else { summary = append(summary, "evaluation: not loaded") }
+	rt := r.Environment.Runtime
+	summary = append(summary, "version: "+version, fmt.Sprintf("runtime: %s · %s/%s", rt.Go, rt.OS, rt.Arch), "config: "+relativePath(r.Environment.Paths.Workspace, r.Environment.Paths.Config))
 	if b := r.Environment.Benchmark; b != nil {
-		value := b.Name
-		if b.Version != "" {
-			value += " " + b.Version
-		}
-		if b.Cases > 0 {
-			if b.Cases == 1 {
-				value += " · 1 case"
-			} else if b.Cases > 1 {
-				value += fmt.Sprintf(" · %d cases", b.Cases)
-			}
-		}
-		lines = append(lines, envLine("benchmark", value))
+		v := b.Name
+		if b.Cases > 0 { v += fmt.Sprintf(" · %d cases", b.Cases) }
+		summary = append(summary, "benchmark: "+v)
 	}
 	if c := r.Environment.Config; c != nil {
-		matrix := matrixSummary(c)
-		if matrix != "" {
-			lines = append(lines, envLine("matrix", truncate(matrix, 48)))
-		}
-		lines = append(lines, envLine("cells", fmt.Sprintf("%d · trials %d", c.Cells, c.Trials)))
+		if m := matrixSummary(c); m != "" { summary = append(summary, "matrix: "+m) }
+		summary = append(summary, fmt.Sprintf("cells: %d · trials %d", c.Cells, c.Trials))
 	}
-	if b := r.Environment.Benchmark; b != nil && b.Lock != "" {
-		lines = append(lines, envLine("lock", b.Lock))
+	lock := "none"
+	if b := r.Environment.Benchmark; b != nil && b.Lock != "" { lock = b.Lock }
+	cat := r.Environment.CatalogStatus
+	if cat == "" { cat = "not required" }
+	if r.Environment.CachePath != "" { cat += " · " + r.Environment.CachePath }
+	summary = append(summary, "lock: "+lock, "models.dev: "+cat)
+	for _, k := range r.Environment.APIKeys {
+		st := "unset"
+		if k.Set { st = "set" }
+		summary = append(summary, fmt.Sprintf("api key %s (%s): %s", k.Env, k.Model, st))
 	}
-	result := ui.StatusLine(ui.StatusSuccess, "valid")
+	res := ui.StatusLine(ui.StatusSuccess, "valid")
 	if !r.Validation.Valid {
-		result = ui.StatusLine(ui.StatusFailure, "invalid")
-	} else if r.Validation.Summary.Warnings > 0 {
-		result = ui.StatusLine(ui.StatusWarning, "valid with warnings")
+		res = ui.StatusLine(ui.StatusFailure, "invalid")
+	} else if r.Validation.Summary.Warnings > 0 { res = ui.StatusLine(ui.StatusWarning, "valid with warnings") }
+	summary = append(summary, "result: "+res)
+	out := []string{ui.Panel("agore-eval inspect", strings.Join(summary, "\n"), width)}
+	if c := r.Environment.Config; c != nil {
+		var items []string
+		if len(c.Agents) > 0 { items = append(items, "agent: "+strings.Join(c.Agents, ", ")) }
+		if len(c.Models) > 0 { items = append(items, "model: "+strings.Join(c.Models, ", ")) }
+		if len(c.Skills) > 0 { items = append(items, "skill: "+strings.Join(c.Skills, ", ")) }
+		if len(c.MCPs) > 0 { items = append(items, "mcp: "+strings.Join(c.MCPs, ", ")) }
+		if len(items) > 0 { out = append(out, ui.Panel("Matrix", ui.Tree("dimensions", items...), width)) }
 	}
-	lines = append(lines, envLine("result", result))
-	return lines
-}
-
-func envLine(label, value string) string {
-	return ui.Render(ui.Dim, fmt.Sprintf("%-12s", label+":")) + value
-}
-
-func matrixSummary(c *ConfigInfo) string {
-	parts := make([]string, 0, 3)
-	if len(c.Agents) > 0 {
-		parts = append(parts, "agent="+strings.Join(c.Agents, ","))
-	}
-	if len(c.Models) > 0 {
-		parts = append(parts, "model="+strings.Join(c.Models, ","))
-	}
-	if len(c.Skills) > 0 {
-		parts = append(parts, "skill="+strings.Join(c.Skills, ","))
-	}
-	if len(c.MCPs) > 0 {
-		parts = append(parts, "mcp="+strings.Join(c.MCPs, ","))
-	}
-	return strings.Join(parts, " · ")
-}
-
-func validationTable(r *Report, width int, verbose bool) string {
-	statusW := 6
-	checkW := 22
-	if width >= 88 {
-		checkW = 28
-	}
-	locW := 22
-	showLocation := width >= 96
-	if width < 72 {
-		checkW = 18
-	}
-	msgW := width - statusW - checkW - 4
-	if showLocation {
-		msgW -= locW + 2
-	}
-	if msgW < 12 {
-		msgW = 12
-	}
-	var b strings.Builder
-	header := []string{"STATUS", "CHECK"}
-	if showLocation {
-		header = append(header, "LOCATION")
-	}
-	header = append(header, "MESSAGE")
-	cells := []string{
-		padCell(ui.Render(ui.Header, header[0]), statusW),
-		padCell(ui.Render(ui.Header, header[1]), checkW),
-	}
-	if showLocation {
-		cells = append(cells, padCell(ui.Render(ui.Header, header[2]), locW))
-	}
-	cells = append(cells, ui.Render(ui.Header, header[len(header)-1]))
-	b.WriteString(strings.Join(cells, "  "))
-	b.WriteString("\n")
+	table := ui.NewTable("STATUS", "CHECK", "LOCATION", "MESSAGE").Width(width)
 	for _, c := range r.Validation.Checks {
 		name := c.Name
-		if verbose {
-			name += " (" + c.ID + ")"
-		}
+		if opts.Verbose { name += " (" + c.ID + ")" }
 		loc := ""
 		if c.Location != nil {
 			loc = relativePath(r.Environment.Paths.Workspace, c.Location.Path)
-			if c.Location.StartLine > 0 {
-				loc += fmt.Sprintf(":%d", c.Location.StartLine)
-			}
+			if c.Location.StartLine > 0 { loc = fmt.Sprintf("%s:%d", loc, c.Location.StartLine) }
 		}
 		msg := c.Message
-		if msg == "" {
-			msg = string(c.Status)
-		}
-		if !showLocation && loc != "" {
-			msg = "[" + loc + "] " + msg
-		}
-		cells = []string{
-			padCell(statusCell(c.Status), statusW),
-			padCell(truncate(name, checkW), checkW),
-		}
-		if showLocation {
-			cells = append(cells, padCell(truncate(loc, locW), locW))
-		}
-		cells = append(cells, truncate(msg, msgW))
-		b.WriteString(strings.Join(cells, "  "))
-		b.WriteString("\n")
+		if msg == "" { msg = string(c.Status) }
+		table.Row(statusCell(c.Status), name, loc, msg)
 	}
-	return strings.TrimRight(b.String(), "\n")
+	out = append(out, ui.Panel("Validation", table.Render(), width), summaryLine(r))
+	for i := range out {
+		lines := strings.Split(out[i], "\n")
+		for j := range lines { lines[j] = truncate(lines[j], width) }
+		out[i] = strings.Join(lines, "\n")
+	}
+	return strings.Join(out, "\n") + "\n"
 }
-
-func padCell(s string, width int) string {
-	s = truncate(s, width)
-	return s + strings.Repeat(" ", max(0, width-lipgloss.Width(s)))
+func matrixSummary(c *ConfigInfo) string {
+	var p []string
+	if len(c.Agents) > 0 { p = append(p, "agent="+strings.Join(c.Agents, ",")) }
+	if len(c.Models) > 0 { p = append(p, "model="+strings.Join(c.Models, ",")) }
+	if len(c.Skills) > 0 { p = append(p, "skill="+strings.Join(c.Skills, ",")) }
+	if len(c.MCPs) > 0 { p = append(p, "mcp="+strings.Join(c.MCPs, ",")) }
+	return strings.Join(p, " · ")
 }
-
-func statusCell(status Status) string {
-	switch status {
+func statusCell(s Status) string {
+	switch s {
 	case StatusPassed:
 		return ui.StatusMark(ui.StatusSuccess) + " pass"
 	case StatusWarning:
 		return ui.StatusMark(ui.StatusWarning) + " warn"
 	case StatusFailed:
 		return ui.StatusMark(ui.StatusFailure) + " fail"
-	default:
-		return ui.StatusMark(ui.StatusSkipped) + " skip"
 	}
+	return ui.StatusMark(ui.StatusSkipped) + " skip"
 }
-
 func summaryLine(r *Report) string {
 	s := r.Validation.Summary
-	line := fmt.Sprintf("%d checks · %d passed · %d warnings · %d failed · %d skipped",
-		s.Total, s.Passed, s.Warnings, s.Failed, s.Skipped)
-	if d := r.Command.FinishedAt.Sub(r.Command.StartedAt); d > 0 {
-		line += " · " + d.Round(time.Millisecond).String()
-	}
+	line := fmt.Sprintf("%d checks · %d passed · %d warnings · %d failed · %d skipped", s.Total, s.Passed, s.Warnings, s.Failed, s.Skipped)
+	if d := r.Command.FinishedAt.Sub(r.Command.StartedAt); d > 0 { line += " · " + d.Round(time.Millisecond).String() }
 	switch {
 	case s.Failed > 0:
 		return ui.StatusLine(ui.StatusFailure, line)
 	case s.Warnings > 0:
 		return ui.StatusLine(ui.StatusWarning, line)
-	default:
-		return ui.StatusLine(ui.StatusSuccess, line)
 	}
+	return ui.StatusLine(ui.StatusSuccess, line)
+}
+func truncate(s string, width int) string {
+	if width <= 0 || lipgloss.Width(s) <= width { return s }
+	var b strings.Builder
+	w := 0
+	for _, r := range s {
+		rw := lipgloss.Width(string(r))
+		if w+rw > width-1 { break }
+		b.WriteRune(r)
+		w += rw
+	}
+	return b.String() + "…"
 }

@@ -15,17 +15,11 @@ When an Evaluation declares only the Model axis, the framework calls the model p
 The Evaluation below references a model from models.dev directly and defines no Agent.
 
 ```yaml
-apiVersion: agore-eval/v2
-kind: Evaluation
-metadata:
-  name: model-arithmetic
-definitions:
-  models:
-    mini: models.dev:openai/gpt-4o-mini
-  benchmarks:
-    arithmetic: ./benchmark.yaml
+name: model-arithmetic
+models:
+  mini: models.dev:openai/gpt-4o-mini
+benchmark: ./benchmark.yaml
 base:
-  benchmark: arithmetic
 matrix:
   model:
     - mini
@@ -33,7 +27,7 @@ matrix:
 
 Each name in `matrix.model` expands into one [Cell](/en/docs/user/reference/glossary). The `provider/model` shorthand on the Model axis is equivalent to `models.dev:provider/model`; see the [Models reference](/en/docs/user/reference/runtime/models) for reference formats and resolution order.
 
-`definitions.models` can be omitted: when `matrix.model` or `base.model` contains a bare `openai/gpt-4o-mini`, the framework materializes it as a models.dev reference.
+`models` can be omitted: when `matrix.model` or `base.model` contains a bare `openai/gpt-4o-mini`, the framework materializes it as a models.dev reference.
 
 With models.dev references, the framework reads the environment variable matching each provider. OpenAI models take their key from `OPENAI_API_KEY`; write the key into the current shell before evaluating:
 
@@ -44,10 +38,6 @@ With models.dev references, the framework reads the environment variable matchin
 A private gateway is described by a complete Model file with protocol, endpoint, and key variable.
 
 ```yaml
-apiVersion: agore-eval/v2
-kind: Model
-metadata:
-  name: gateway
 protocol: openai
 id: gpt-4o-mini
 base_url: https://gateway.example/v1
@@ -79,7 +69,6 @@ Put every Model you want to compare on the Model axis:
 ```yaml
 # eval.yaml, partial
 base:
-  benchmark: math
 matrix:
   model:
     - mini

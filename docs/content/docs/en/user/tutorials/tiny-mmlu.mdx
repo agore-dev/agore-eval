@@ -82,9 +82,7 @@ The following command starts the 100-question evaluation in your terminal.
 agore-eval eval eval.yaml
 ```
 
-The command opens a live progress screen: a spinner, a progress bar, and job counts in the center, with pass, fail, error, and skip counts accumulating in the right-hand info panel.
-
-When all Jobs finish, the screen shows `✓ Evaluation complete` and switches to the interactive report screen, opening the `Overview` view with the overall pass rate, cost, and latency. You can stay in the TUI: press `2` to switch to `Explorer` and browse all 100 results one by one. After quitting the report screen with `q`, the terminal prints the matrix summary and the run directory:
+On a TTY, `eval` renders an inline progress view with a spinner, progress bar, elapsed time, and a per-Cell table showing completion count, pass rate, mean score, latency, and cost. On a non-TTY or with `--quiet`, progress degrades to single-line plain text on stderr. When the run finishes, the terminal prints the matrix summary and the run directory, and writes `report.html`, `report.md`, and `summary.json` into the run directory:
 
 <Terminal title="Run summary">...</Terminal>
 
@@ -101,22 +99,23 @@ Cost is computed at the off-peak price configured on the Model; the actual bill 
 
 ## Revisit, filter, and export past reports
 
-After `eval` exits, the results and session recordings are persisted, and you can reopen the report screen at any time:
+After `eval` exits, the results and session recordings are persisted, and you can render a report at any time:
 
 ```bash
 agore-eval report latest
 ```
 
-`report latest` references the most recent run. The TUI opens directly on the `Explorer` result table with all 100 results laid out. For a 100-question run, the TUI offers three advanced capabilities:
+`report latest` references the most recent run; substitute a concrete run ID or artifact directory as needed. For a 100-question run, the single-file offline interactive HTML report is the fastest way to filter and inspect results:
 
-- **Multi-dimensional filtering.** In the `Explorer` view, press `/` to open the filter dialog. Type a cross-column substring search in the `Keyword` field, or move focus to `Status` and switch it to `failed` to isolate the wrong answers. Applied filters show a match counter in the top right, for example `7/100`.
-- **Drill down into evidence.** Select any question and press `Enter`. The detail page reconstructs the whole execution in five sub-views:
-  - `Conversation` shows the full exchange between the question and the model.
-  - `Trajectory` shows the expected tool trajectory and the actual call steps.
-  - `Scores` lists the `exact` verdicts; press `Enter` to expand the scoring rationale.
-  - `Logs` records the full session by category; press `t` to cycle through log categories.
-  - `Files` shows the workspace snapshot and retained artifacts.
-- **Export.** Press `e` inside the TUI to generate `report.html` in the current directory, or use the command line for other formats:
+```bash
+agore-eval report latest --format html -o report.html
+```
+
+Open `report.html` directly from disk. `eval` also persists this report at `runs/<run-id>/report.html`.
+
+- **Multi-dimensional filtering.** The HTML report filters results in real time by status (`passed`, `failed`, `error`, `skipped`), Cell, tag, and keyword across case ID, input, final answer, and error. For example, choose `failed` to isolate the 7 wrong answers.
+- **Drill down into evidence.** Select any row to open the Case Detail panel in place: turns between question and model, tool calls and results (including MCP tools and Skill loading), each scorer's value and reason, and workspace file diff.
+- **Export.** The HTML report is a single self-contained file with no external scripts, styles, or fonts. Other formats use the same aggregated results:
 
 ```bash
 agore-eval report latest --format md -o report.md
@@ -125,9 +124,7 @@ agore-eval report latest --format json -o report.json
 agore-eval report latest --format junit -o report.xml
 ```
 
-HTML is for sharing, JSON for script consumption, and JUnit for CI. All four formats use the same aggregated results as the terminal report.
-
-<TuiKeymap scope="all" />
+Markdown is for archiving, HTML for interactive sharing, JSON for scripts, and JUnit for CI.
 
 </Step>
 
@@ -147,3 +144,5 @@ HTML is for sharing, JSON for script consumption, and JUnit for CI. All four for
 - Validate keys and the flow for under a cent: [Low-cost smoke evaluation](/en/docs/user/how-to-guides/operate/run-low-cost-smoke)
 - Understand why tinyMMLU is the default demo: [About the default demo](/en/docs/user/explanation/default-demo)
 - Evaluate a harder dataset: [MathArena Apex example](https://github.com/agore-dev/agore-eval/tree/main/examples/matharena-apex)
+
+

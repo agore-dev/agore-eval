@@ -1,12 +1,13 @@
-// Package benchlock reads and writes benchmark.lock.json, the single source of
-// truth for the upstream data revision and grader inputs of a benchmark.
 package benchlock
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"github.com/agore-dev/agore-eval/internal/dataset"
+	"github.com/agore-dev/agore-eval/internal/util"
 	"io"
 	"os"
 	"path/filepath"
@@ -16,15 +17,11 @@ import (
 
 const Schema = "agore-eval.benchmark-lock/v1"
 
-// File is the persisted lock.
 type File struct {
-	Schema   string            `json:"schema"`
-	Data     *Data             `json:"data,omitempty"`
-	Upstream []Upstream        `json:"upstream,omitempty"`
-	Local    map[string]string `json:"local,omitempty"`
+	Schema string            `json:"schema"`
+	Data   *Data             `json:"data,omitempty"`
+	Local  map[string]string `json:"local,omitempty"`
 }
-
-// Data pins one dataset revision and the hash of the rows that were read.
 type Data struct {
 	Repo     string `json:"repo"`
 	Revision string `json:"revision"`
@@ -34,88 +31,44 @@ type Data struct {
 	SHA256   string `json:"sha256,omitempty"`
 }
 
-// Upstream pins files copied or referenced from another repository.
-type Upstream struct {
-	Kind  string            `json:"kind"`
-	Repo  string            `json:"repo"`
-	Ref   string            `json:"ref"`
-	Files map[string]string `json:"files,omitempty"`
-}
-
-// Path returns the conventional lock path for a benchmark file.
-func Path(benchmarkPath string) string {
-	return filepath.Join(filepath.Dir(benchmarkPath), "benchmark.lock.json")
-}
-
-// Load reads a lock file. A missing file is not an error: it returns nil.
+func Path(benchmarkPath string) string { return filepath.Join(filepath.Dir(benchmarkPath), "benchmark.lock.json") }
 func Load(path string) (*File, error) {
 	b, err := os.ReadFile(path)
 	if err != nil {
-		if os.IsNotExist(err) {
-			return nil, nil
-		}
+		if os.IsNotExist(err) { return nil, nil }
 		return nil, err
 	}
 	var f File
-	if err := json.Unmarshal(b, &f); err != nil {
-		return nil, fmt.Errorf("parse %s: %w", path, err)
-	}
-	if f.Schema == "" {
-		f.Schema = Schema
-	}
-	if f.Schema != Schema {
-		return nil, fmt.Errorf("%s: unsupported lock schema %q (want %s)", path, f.Schema, Schema)
-	}
+	if err := json.Unmarshal(b, &f); err != nil { return nil, fmt.Errorf("parse %s: %w", path, err) }
+	if f.Schema == "" { f.Schema = Schema }
+	if f.Schema != Schema { return nil, fmt.Errorf("%s: unsupported lock schema %q (want %s)", path, f.Schema, Schema) }
 	return &f, nil
 }
-
-// Save writes a lock atomically.
 func Save(path string, f *File) error {
-	if f.Schema == "" {
-		f.Schema = Schema
-	}
+	if f.Schema == "" { f.Schema = Schema }
 	b, err := json.MarshalIndent(f, "", "  ")
-	if err != nil {
-		return err
-	}
+	if err != nil { return err }
 	b = append(b, '\n')
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o644); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
+	return util.WriteFileAtomic(path, b, 0o644)
 }
-
-// HashFile returns the lowercase hex SHA-256 of a file's contents.
 func HashFile(path string) (string, error) {
 	f, err := os.Open(path)
-	if err != nil {
-		return "", err
-	}
+	if err != nil { return "", err }
 	defer f.Close()
 	h := sha256.New()
-	if _, err := io.Copy(h, f); err != nil {
-		return "", err
-	}
+	if _, err := io.Copy(h, f); err != nil { return "", err }
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
-
-// HashFiles hashes paths relative to dir. Missing files are an error.
 func HashFiles(dir string, paths []string) (map[string]string, error) {
 	out := make(map[string]string, len(paths))
 	for _, p := range paths {
 		rel := filepath.ToSlash(p)
 		h, err := HashFile(filepath.Join(dir, filepath.FromSlash(p)))
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", rel, err)
-		}
+		if err != nil { return nil, fmt.Errorf("%s: %w", rel, err) }
 		out[rel] = h
 	}
 	return out, nil
 }
-
-// LocalFiles returns the files that make up the benchmark contract and its
-// grader, relative to the benchmark directory.
 func LocalFiles(dir string) ([]string, error) {
 	var files []string
 	for _, name := range []string{"benchmark.yaml", "benchmark.yml"} {
@@ -124,12 +77,9 @@ func LocalFiles(dir string) ([]string, error) {
 			break
 		}
 	}
-	graderDir := filepath.Join(dir, "grader")
-	err := filepath.Walk(graderDir, func(path string, info os.FileInfo, err error) error {
+	err := filepath.Walk(filepath.Join(dir, "grader"), func(path string, info os.FileInfo, err error) error {
 		if err != nil {
-			if os.IsNotExist(err) {
-				return nil
-			}
+			if os.IsNotExist(err) { return nil }
 			return err
 		}
 		if info.IsDir() {
@@ -139,35 +89,21 @@ func LocalFiles(dir string) ([]string, error) {
 			}
 			return nil
 		}
-		switch info.Name() {
-		case ".DS_Store":
-			return nil
-		}
+		if info.Name() == ".DS_Store" { return nil }
 		rel, err := filepath.Rel(dir, path)
-		if err != nil {
-			return err
-		}
+		if err != nil { return err }
 		files = append(files, filepath.ToSlash(rel))
 		return nil
 	})
-	if err != nil {
-		return nil, err
-	}
+	if err != nil { return nil, err }
 	sort.Strings(files)
 	return files, nil
 }
-
-// ScanLocal hashes the benchmark contract and grader files.
 func ScanLocal(dir string) (map[string]string, error) {
 	files, err := LocalFiles(dir)
-	if err != nil {
-		return nil, err
-	}
+	if err != nil { return nil, err }
 	return HashFiles(dir, files)
 }
-
-// Compare reports whether two hash maps differ, returning changed and missing
-// keys relative to want.
 func Compare(want, got map[string]string) (changed, missing []string) {
 	for k, v := range want {
 		gv, ok := got[k]
@@ -175,17 +111,135 @@ func Compare(want, got map[string]string) (changed, missing []string) {
 			missing = append(missing, k)
 			continue
 		}
-		if !strings.EqualFold(gv, v) {
-			changed = append(changed, k)
-		}
+		if !strings.EqualFold(gv, v) { changed = append(changed, k) }
 	}
 	sort.Strings(changed)
 	sort.Strings(missing)
 	return changed, missing
 }
-
-// HashBytes returns the lowercase hex SHA-256 of b.
 func HashBytes(b []byte) string {
 	sum := sha256.Sum256(b)
 	return hex.EncodeToString(sum[:])
+}
+
+type SyncData struct {
+	Source string
+	Repo   string
+	Config string
+	Split  string
+	Limit  int
+	Path   string
+}
+type SyncOptions struct {
+	Path      string
+	SourceDir string
+	Name      string
+	Data      *SyncData
+	Apply     bool
+	Offline   bool
+}
+type Change struct {
+	Channel string
+	Item    string
+	Detail  string
+}
+type SyncReport struct {
+	Path    string
+	Name    string
+	Applied bool
+	Clean   bool
+	Changes []Change
+}
+
+func Sync(ctx context.Context, opts SyncOptions) (*SyncReport, error) {
+	lockPath := Path(opts.Path)
+	lock, err := Load(lockPath)
+	if err != nil { return nil, err }
+	rep := &SyncReport{Path: opts.Path, Name: opts.Name}
+	if opts.Apply {
+		if lock == nil { lock = &File{Schema: Schema} }
+		if opts.Data != nil && opts.Data.Source == "huggingface" {
+			if opts.Offline {
+				if lock.Data == nil { return nil, fmt.Errorf("--apply for a huggingface benchmark requires network access") }
+			} else if err := applyData(ctx, opts.Data, lock, rep); err != nil { return nil, err }
+		}
+		local, err := ScanLocal(opts.SourceDir)
+		if err != nil { return nil, err }
+		lock.Local = local
+		if err := Save(lockPath, lock); err != nil { return nil, err }
+		rep.Applied = true
+		rep.Clean = true
+		return rep, nil
+	}
+	if lock == nil {
+		rep.Changes = append(rep.Changes, Change{Channel: "lock", Item: opts.Name, Detail: "benchmark.lock.json is missing"})
+		return rep, nil
+	}
+	got, err := ScanLocal(opts.SourceDir)
+	if err != nil { return nil, err }
+	changed, missing := Compare(lock.Local, got)
+	for _, k := range changed { rep.Changes = append(rep.Changes, Change{Channel: "local", Item: k, Detail: "modified since lock"}) }
+	for _, k := range missing { rep.Changes = append(rep.Changes, Change{Channel: "local", Item: k, Detail: "missing"}) }
+	for k := range got {
+		if _, ok := lock.Local[k]; !ok { rep.Changes = append(rep.Changes, Change{Channel: "local", Item: k, Detail: "not recorded in lock"}) }
+	}
+	if !opts.Offline && opts.Data != nil && opts.Data.Source == "huggingface" {
+		if err := checkData(ctx, opts.Data, lock, rep); err != nil { return nil, err }
+	}
+	sort.Slice(rep.Changes, func(i, j int) bool {
+		if rep.Changes[i].Channel != rep.Changes[j].Channel { return rep.Changes[i].Channel < rep.Changes[j].Channel }
+		return rep.Changes[i].Item < rep.Changes[j].Item
+	})
+	rep.Clean = len(rep.Changes) == 0
+	return rep, nil
+}
+func applyData(ctx context.Context, d *SyncData, lock *File, rep *SyncReport) error {
+	if d.Limit > 0 { return fmt.Errorf("data.limit cannot be combined with benchmark.lock.json; remove limit before sealing the lock") }
+	if lock.Data == nil { lock.Data = &Data{Repo: d.Repo} }
+	lock.Data.Repo = d.Repo
+	revision := lock.Data.Revision
+	if revision == "" {
+		latest, err := dataset.LatestRevision(ctx, d.Repo)
+		if err != nil { return err }
+		revision = latest
+	}
+	src := dataset.Source{
+		Source: "huggingface", Repo: d.Repo, Config: firstNonEmpty(d.Config, lock.Data.Config),
+		Split: firstNonEmpty(d.Split, lock.Data.Split), Limit: d.Limit, Revision: revision, Refresh: true,
+	}
+	cfg, split, err := dataset.ResolveSplit(ctx, src)
+	if err != nil { return err }
+	src.Config, src.Split = cfg, split
+	rows, err := dataset.Fetch(ctx, src)
+	if err != nil { return fmt.Errorf("data at pinned revision may have changed; update benchmark.lock.json revision first: %w", err) }
+	h, err := dataset.HashRows(rows)
+	if err != nil { return err }
+	if lock.Data.SHA256 != "" && lock.Data.SHA256 != h { rep.Changes = append(rep.Changes, Change{Channel: "data", Item: d.Repo, Detail: "hash resealed"}) }
+	lock.Data.Revision = revision
+	lock.Data.Config = cfg
+	lock.Data.Split = split
+	lock.Data.Rows = len(rows)
+	lock.Data.SHA256 = h
+	return nil
+}
+func checkData(ctx context.Context, d *SyncData, lock *File, rep *SyncReport) error {
+	if lock.Data == nil {
+		rep.Changes = append(rep.Changes, Change{Channel: "data", Item: d.Repo, Detail: "not pinned in lock"})
+		return nil
+	}
+	if lock.Data.Rows == 0 || lock.Data.SHA256 == "" { rep.Changes = append(rep.Changes, Change{Channel: "data", Item: lock.Data.Repo, Detail: "row count/hash not recorded"}) }
+	latest, err := dataset.LatestRevision(ctx, lock.Data.Repo)
+	if err != nil { return err }
+	if latest != lock.Data.Revision { rep.Changes = append(rep.Changes, Change{Channel: "data", Item: lock.Data.Repo, Detail: fmt.Sprintf("revision %s -> %s", short(lock.Data.Revision), short(latest))}) }
+	return nil
+}
+func short(s string) string {
+	if len(s) > 12 { return s[:12] }
+	return s
+}
+func firstNonEmpty(values ...string) string {
+	for _, v := range values {
+		if v != "" { return v }
+	}
+	return ""
 }

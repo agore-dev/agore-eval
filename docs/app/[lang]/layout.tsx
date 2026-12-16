@@ -4,7 +4,7 @@ import '@fontsource-variable/inter';
 import '@fontsource-variable/jetbrains-mono';
 import '@fontsource/noto-serif/700.css';
 import '@fontsource/noto-serif-sc/700.css';
-import '../globals.css';
+import '../global.css';
 import type { Metadata } from 'next';
 import { appName, siteUrl } from '@/lib/shared';
 import { translations } from '@/lib/layout.shared';
@@ -33,7 +33,7 @@ export default async function Layout({
       <body className="flex min-h-screen flex-col">
         <RootProvider
           i18n={i18nProvider(translations, lang)}
-          search={{ options: { type: 'static', api: '/api/search.json' } }}
+          search={{ options: { type: 'static' } }}
         >
           {children}
         </RootProvider>

@@ -1,18 +1,14 @@
-apiVersion: agore-eval/v2
-kind: Evaluation
-metadata:
-  name: model-arithmetic
-  version: "1"
-  description: Compare two models on a one-case arithmetic benchmark.
-definitions:
-  models:
-    mini: ./model-gpt-4o-mini.yaml
-    # A models.dev reference can replace a model file:
-    # fast: models.dev:openai/gpt-4o-mini
-  benchmarks:
-    arithmetic: ./benchmark.yaml
-base:
-  benchmark: arithmetic
+name: model-arithmetic
+version: "1"
+description: Compare two models on a one-case arithmetic benchmark.
+trials: 1
+
+models:
+  mini: ./model-gpt-4o-mini.yaml
+  # A models.dev reference can replace a model file:
+  # fast: models.dev:openai/gpt-4o-mini
+
+benchmark: ./benchmark.yaml
+
 matrix:
   model: [mini]
-trials: 1

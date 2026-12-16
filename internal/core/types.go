@@ -2,15 +2,12 @@ package core
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"errors"
-	"fmt"
+	"github.com/agore-dev/agore-eval/internal/session"
+	"github.com/agore-dev/agore-eval/internal/util"
 	"sort"
 	"strings"
 	"time"
-
-	"github.com/agore-dev/agore-eval/internal/session"
 )
 
 type Status string
@@ -24,7 +21,6 @@ const (
 	StatusSkipped Status = "skipped"
 )
 
-// GraderKind classifies how a score is produced.
 type GraderKind string
 
 const (
@@ -32,14 +28,11 @@ const (
 	GraderLLM          GraderKind = "llm"
 )
 
-// Metadata identifies a definition or run artifact.
 type Metadata struct {
 	Name        string `json:"name" yaml:"name"`
 	Version     string `json:"version,omitempty" yaml:"version,omitempty"`
 	Description string `json:"description,omitempty" yaml:"description,omitempty"`
 }
-
-// Cell is one resolved point of the evaluation matrix.
 type Cell struct {
 	Agent     string `json:"agent,omitempty" yaml:"agent,omitempty"`
 	Model     string `json:"model,omitempty" yaml:"model,omitempty"`
@@ -48,28 +41,16 @@ type Cell struct {
 	Benchmark string `json:"benchmark" yaml:"benchmark"`
 }
 
-// Label is a compact human-readable form of the cell.
 func (c Cell) Label() string {
 	parts := make([]string, 0, 4)
-	if c.Agent != "" {
-		parts = append(parts, "agent="+c.Agent)
-	}
-	if c.Model != "" {
-		parts = append(parts, "model="+c.Model)
-	}
-	if c.Skill != "" && c.Skill != "none" {
-		parts = append(parts, "skill="+c.Skill)
-	}
-	if c.MCP != "" && c.MCP != "none" {
-		parts = append(parts, "mcp="+c.MCP)
-	}
-	if len(parts) == 0 {
-		return c.Benchmark
-	}
+	if c.Agent != "" { parts = append(parts, "agent="+c.Agent) }
+	if c.Model != "" { parts = append(parts, "model="+c.Model) }
+	if c.Skill != "" && c.Skill != "none" { parts = append(parts, "skill="+c.Skill) }
+	if c.MCP != "" && c.MCP != "none" { parts = append(parts, "mcp="+c.MCP) }
+	if len(parts) == 0 { return c.Benchmark }
 	return strings.Join(parts, " ")
 }
 
-// Run is the persisted metadata of one Evaluation execution.
 type Run struct {
 	ID          string     `json:"id"`
 	Evaluation  string     `json:"evaluation"`
@@ -84,10 +65,10 @@ type Run struct {
 	Trials      int        `json:"trials"`
 	ResultsFile string     `json:"results_file"`
 }
-
 type CaseSpec struct {
 	ID         string             `json:"id" yaml:"id"`
 	Input      string             `json:"input,omitempty" yaml:"input,omitempty"`
+	System     string             `json:"system,omitempty" yaml:"system,omitempty"`
 	Turns      []TurnSpec         `json:"turns,omitempty" yaml:"turns,omitempty"`
 	Workspace  string             `json:"workspace,omitempty" yaml:"workspace,omitempty"`
 	Setup      []string           `json:"setup,omitempty" yaml:"setup,omitempty"`
@@ -96,20 +77,14 @@ type CaseSpec struct {
 	Tags       []string           `json:"tags,omitempty" yaml:"tags,omitempty"`
 	Metadata   map[string]any     `json:"metadata,omitempty" yaml:"metadata,omitempty"`
 }
-
-// TurnSpec is one user turn of a multi-turn case. A case uses either Input or
-// Turns, never both.
 type TurnSpec struct {
 	Input      string             `json:"input" yaml:"input"`
 	Expected   map[string]any     `json:"expected,omitempty" yaml:"expected,omitempty"`
 	Trajectory []ExpectedToolCall `json:"trajectory,omitempty" yaml:"trajectory,omitempty"`
 }
 
-// CaseTurns returns the normalized turn list. Single-turn cases become one turn.
 func (c CaseSpec) CaseTurns() []TurnSpec {
-	if len(c.Turns) > 0 {
-		return c.Turns
-	}
+	if len(c.Turns) > 0 { return c.Turns }
 	return []TurnSpec{{Input: c.Input, Expected: c.Expected, Trajectory: c.Trajectory}}
 }
 
@@ -119,15 +94,11 @@ type GraderSpec struct {
 	Args map[string]any `json:"args,omitempty" yaml:"args,omitempty"`
 }
 
-// SpecID returns the explicit scorer ID, falling back to the scorer ref.
 func (g GraderSpec) SpecID() string {
-	if g.ID != "" {
-		return g.ID
-	}
+	if g.ID != "" { return g.ID }
 	return g.Ref
 }
 
-// Result is one Case × Cell × Trial execution.
 type Result struct {
 	ID          string     `json:"id"`
 	RunID       string     `json:"run_id"`
@@ -138,6 +109,7 @@ type Result struct {
 	StartedAt   time.Time  `json:"started_at"`
 	FinishedAt  time.Time  `json:"finished_at,omitempty"`
 	Input       string     `json:"input,omitempty"`
+	Tags        []string   `json:"tags,omitempty"`
 	Final       string     `json:"final,omitempty"`
 	Answer      string     `json:"answer,omitempty"`
 	Error       string     `json:"error,omitempty"`
@@ -147,20 +119,18 @@ type Result struct {
 	Scores      []Score    `json:"scores,omitempty"`
 	Artifacts   []Artifact `json:"artifacts,omitempty"`
 }
-
 type Usage struct {
 	InputTokens  int     `json:"input_tokens,omitempty"`
 	OutputTokens int     `json:"output_tokens,omitempty"`
 	CostUSD      float64 `json:"cost_usd,omitempty"`
+	JudgeCostUSD float64 `json:"judge_cost_usd,omitempty"`
 	Steps        int     `json:"steps,omitempty"`
 	LatencyMS    int64   `json:"latency_ms,omitempty"`
 }
-
 type Artifact struct {
 	Path string `json:"path"`
 	Kind string `json:"kind"`
 }
-
 type Score struct {
 	GraderID   string   `json:"grader_id"`
 	Turn       int      `json:"turn,omitempty"`
@@ -174,7 +144,6 @@ type Score struct {
 	CostUSD    float64  `json:"cost_usd,omitempty"`
 	Status     string   `json:"status,omitempty"`
 }
-
 type Outcome struct {
 	Final     string
 	Usage     Usage
@@ -182,7 +151,6 @@ type Outcome struct {
 	Error     string
 	SessionID string
 }
-
 type GradeContext struct {
 	Case       CaseSpec
 	Result     *Result
@@ -195,60 +163,29 @@ type GradeContext struct {
 	Artifacts  []Artifact
 	Usage      Usage
 	Pricing    CostTable
-	// Judge, when set, performs LLM judge calls through the runner's protocol
-	// client. It is injected to keep the graders package free of a dependency
-	// on the drivers and config packages.
-	Judge JudgeClient
+	Judge      JudgeClient
 }
-
-type CostTable interface {
-	Cost(model string, inputTokens, outputTokens int) float64
-}
-
-// JudgeRequest is one chat completion requested by the llm_judge scorer.
+type CostTable interface { Cost(model string, inputTokens, outputTokens int) float64 }
 type JudgeRequest struct {
-	// Model is a provider/model reference such as "openai/gpt-4o-mini". An
-	// empty value selects the judge default.
 	Model  string
 	System string
 	User   string
-	// JSON asks the provider for a JSON object response when supported.
-	JSON bool
+	JSON   bool
 }
-
-// JudgeResponse is the text and token usage of one judge call.
 type JudgeResponse struct {
 	Text  string
 	Usage Usage
 }
+type JudgeClient interface { Judge(ctx context.Context, req JudgeRequest) (JudgeResponse, error) }
 
-// JudgeClient calls a model for the llm_judge scorer.
-type JudgeClient interface {
-	Judge(ctx context.Context, req JudgeRequest) (JudgeResponse, error)
-}
-
-// ErrJudgeUnconfigured reports a judge model without a usable API key.
 var ErrJudgeUnconfigured = errors.New("llm judge is not configured")
 
-// SortResults orders results deterministically by cell label, case and trial.
 func SortResults(results []Result) {
 	sort.SliceStable(results, func(i, j int) bool {
 		li, lj := results[i].Cell.Label(), results[j].Cell.Label()
-		if li != lj {
-			return li < lj
-		}
-		if results[i].CaseID != results[j].CaseID {
-			return results[i].CaseID < results[j].CaseID
-		}
+		if li != lj { return li < lj }
+		if results[i].CaseID != results[j].CaseID { return results[i].CaseID < results[j].CaseID }
 		return results[i].Trial < results[j].Trial
 	})
 }
-
-// NewID returns a time-sortable, human-readable identifier.
-func NewID(prefix string) string {
-	b := make([]byte, 8)
-	if _, err := rand.Read(b); err != nil {
-		return fmt.Sprintf("%s_%d", prefix, time.Now().UnixNano())
-	}
-	return fmt.Sprintf("%s_%s%s", prefix, time.Now().UTC().Format("20060102T150405"), hex.EncodeToString(b)[:8])
-}
+func NewID(prefix string) string { return util.NewID(prefix) }
