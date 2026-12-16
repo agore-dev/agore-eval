@@ -1,0 +1,229 @@
+---
+title: Evaluation 配置
+description: Evaluation 顶层字段、矩阵展开与 13 条校验规则，以及 Model 配置、models.dev 解析优先级、Mock 脚本与成本口径。
+icon: FileText
+---
+
+Evaluation 决定测谁以及怎么展开对照矩阵，Model 决定上游协议、端点、密钥变量与计价口径。所有配置文件均采用严格 YAML，出现未知字段会在加载时直接报错。
+
+## Evaluation 配置
+
+### 完整示例
+
+```yaml
+# eval.yaml
+name: mcp-memory
+version: "1"
+description: Compare models and MCP servers on one benchmark
+agents:
+  solver: ./agent.yaml
+models:
+  mini: ./model-gpt-4o-mini.yaml
+  fast: models.dev:openai/gpt-4o-mini
+skills:
+  pdf: ./skills/pdf
+mcps:
+  memory: ./mcp.yaml
+benchmark: ./benchmark.yaml
+base:
+  agent: solver
+matrix:
+  model:
+    - mini
+    - fast
+  skill:
+    - none
+    - pdf
+  mcp:
+    - none
+    - memory
+trials: 2
+```
+
+### 顶层字段
+
+| 字段 | 类型 / 取值 | 必填 / 默认值 | 说明与约束 |
+|---|---|---|---|
+| `name` | string | 是 | Evaluation 名称 |
+| `version` | string | 否 | 写入运行元数据 |
+| `description` | string | 否 | 写入运行元数据与报告摘要 |
+| `trials` | int，`>= 1` | 否，`1` | 每个用例与组合的重复次数 |
+| `agents` | map，name → Agent 映射或相对路径 | 否 | Agent 定义，键名即 `agent` 维度取值 |
+| `models` | map，name → Model 映射、`models.dev:` 引用或相对路径 | 否 | Model 定义，键名即 `model` 维度取值 |
+| `skills` | map，name → 目录路径 | 否 | 目录需存在，可选含 `SKILL.md` |
+| `mcps` | map，name → MCP 映射或相对路径 | 否 | MCP 定义，键名即 `mcp` 维度取值 |
+| `benchmark` | Benchmark 映射或相对路径 | 是 | Benchmark 评测协议定义 |
+| `base` | object | 否，空 | 固定的维度取值 |
+| `matrix` | object | 否，空 | 展开对比的变量维度 |
+
+严格 YAML 解析会拒绝未知字段；旧的版本、kind、metadata 与 definitions 包装已经移除。
+
+### 定义映射
+
+`agents`、`models`、`skills` 与 `mcps` 直接位于顶层。每项支持内联映射或相对 Evaluation 文件的路径引用，映射键名即后续维度取值；Skill 直接指向含 `SKILL.md` 的目录。
+
+| 字段 | 类型 / 取值 | 必填 / 默认值 | 说明与约束 |
+|---|---|---|---|
+| `benchmark` | 映射或路径 | 是 | 内联 Benchmark 定义或相对 Benchmark 文件 |
+| `agents` | map，name → 映射或路径 | 否 | Agent 定义，支持 `builtin` 或 `cli` driver |
+| `models` | map，name → 映射、路径或 `models.dev:` 引用 | 否 | Model 定义或目录引用 |
+| `skills` | map，name → 目录路径 | 否 | 目录需存在，可选含 `SKILL.md` |
+| `mcps` | map，name → 映射或路径 | 否 | MCP 定义 |
+
+### `base` 与 `matrix`
+
+| 维度 | `base` | `matrix` | 说明与约束 |
+|---|---|---|---|
+| `agent` | string（可选） | string list（可选） | 必须在 `agents` 中定义，列表不可含空串或重复项 |
+| `model` | string（可选） | string list（可选） | 必须在 `models` 中定义，也支持直接写 `provider/model` 简写 |
+| `skill` | string（默认 `none`） | string list（可选） | 必须在 `skills` 中定义，可包含 `none` 作为空白对照 |
+| `mcp` | string（默认 `none`） | string list（可选） | 必须在 `mcps` 中定义，可包含 `none` 作为空白对照 |
+
+同一维度只能出现在 `base` 或 `matrix` 其中之一，同时设置会直接报错。展开后的组合数等于各维度取值数的笛卡尔积，总任务数等于 `组合数 × 用例数 × trials`：
+
+```mermaid
+flowchart LR
+  B["base 固定维度"]
+  M["matrix 变量维度"]
+  C["测评组合（Cell）<br/>各维度取值的笛卡尔积"]
+  J["评测任务（Job）<br/>组合 × 用例 × 重复次数"]
+  B --> C
+  M --> C
+  C --> J
+```
+
+### 维度与执行路径推导
+
+```mermaid
+flowchart TD
+  S["展开后的测评组合"] --> A{"有 Agent 维度？"}
+  A -- 是 --> E["由 Agent 执行<br/>builtin / cli"]
+  A -- 否 --> M{"有 Model 维度？"}
+  M -- 是 --> D["直连 Model 协议<br/>openai / anthropic / google"]
+  M -- 否 --> F["校验失败"]
+  N["Skill / MCP ≠ none 时<br/>必须有 Agent 维度"] -.-> A
+```
+
+- `skill` 或 `mcp` 不为 `none` 时必须有 Agent 维度。
+- `builtin` Agent 必须有 Model 维度。
+- 多轮用例必须使用 Agent 维度（`builtin` 或 `cli`）。
+
+### 加载期 13 条校验规则
+
+加载或 `inspect` 时按以下规则校验，任一失败即中止：
+
+1. `name` 与 `benchmark` 定义合法。
+2. 同一维度不同时出现在 `base` 与 `matrix`，取值非空且不重复。
+3. `agent` 与 `model` 至少有一个维度有取值。
+4. 维度取值均能在顶层定义映射中找到（`model` 支持 `provider/model` 简写）。
+5. `trials >= 1`。
+6. `builtin` Agent 必须配有 Model 维度。
+7. 使用 Skill 或 MCP 时必须有 Agent 维度。
+8. Agent driver 合法，`cli` 必须提供 `command`。
+9. Model 的 protocol、id 与端点可解析；`protocol: mock` 至少含一个 `script` 步骤。
+10. Skill 路径为存在的目录；若含 `SKILL.md`，frontmatter 的 `name` 与键名一致。
+11. MCP 的 `command` 与 `url` 互斥二选一，`lifecycle` 只能为 `session` 或 `run`。
+12. Benchmark 含有 `cases` 或 `data`、至少一个评分器，指标名合法且 `scorer.<id>` 指向已定义评分器。
+13. 多轮 Benchmark 必须配置 Agent 维度。
+
+---
+
+## Model 配置与 `models.dev`
+
+<Callout title="models.dev 目录" type="info">
+  [models.dev](https://models.dev) 是公开维护的模型元数据目录。`agore-eval` 从中解析接口地址、密钥变量、上下文窗口与单价，并缓存到本地磁盘。
+</Callout>
+
+### 三种声明写法
+
+| 写法 | 说明 |
+|---|---|
+| `mini: ./model.yaml` 或 `models` 下内联映射 | 相对 Model 文件或内联定义 |
+| `mini: models.dev:openai/gpt-4o-mini` | 在 `models` 中引用目录条目，自动补全端点与价格 |
+| `openai/gpt-4o-mini`（直接写在 `base.model` / `matrix.model`） | 简写，等价于 `models.dev:openai/gpt-4o-mini` |
+
+### 自定义 Model 字段
+
+```yaml
+# model-gateway.yaml
+provider: deepseek
+protocol: openai
+id: deepseek-flash
+base_url: https://api.deepseek.com
+api_key_env: DEEPSEEK_API_KEY
+headers:
+  X-Tenant: evals
+params:
+  temperature: 0
+  max_tokens: 8192
+limits:
+  context: 1048576
+  output: 32768
+cost:
+  input: 0.15
+  output: 0.60
+```
+
+| 字段 | 类型 / 取值 | 必填 / 默认值 | 说明与约束 |
+|---|---|---|---|
+| `provider` | string | 否 | `models.dev` provider ID，用于自动补全端点、密钥变量与成本 |
+| `protocol` | `openai`、`anthropic`、`google`、`mock` | 否，按 provider 推导 | 其他值报 `unsupported protocol` |
+| `id` | string | `protocol` 非 `mock` 时必填 | 上游模型 ID |
+| `base_url` | string | 否，按 provider 解析 | 上游接口根地址 |
+| `api_key_env` | 环境变量名 | 否，按 provider 解析 | 读取 API Key 的变量名 |
+| `headers` | map | 否 | 附加到每个模型请求的 HTTP 头 |
+| `params.temperature` | number，`0` 到 `2` | 否 | 越界报错 |
+| `params.max_tokens` | int，`>= 0` | 否 | 优先于 `limits.output` |
+| `limits.context` | int，`>= 0` | 否 | 上下文窗口大小 |
+| `limits.output` | int，`>= 0` | 否 | 输出 token 上限 |
+| `cost.input` | number，`>= 0` | 否，`0` | USD / 1M input tokens |
+| `cost.output` | number，`>= 0` | 否，`0` | USD / 1M output tokens |
+| `script` | list | `protocol: mock` 时至少一项 | 脚本化步骤列表 |
+
+不使用 `models.dev:` 且省略 `provider` 时，必须同时填写 `protocol`、`base_url`（私有网关一般还需填写 `api_key_env`）。
+
+### 脚本化模型（`protocol: mock`）
+
+`protocol: mock` 不访问 `models.dev`，也不需要 API Key，用于 `init` 脚手架、自测与零密钥演练：
+
+```yaml
+# model-mock.yaml
+protocol: mock
+script:
+  - tool: read_file
+    args:
+      path: answer.txt
+  - text: "42"
+```
+
+| 步骤字段 | 类型 | 必填 | 说明 |
+|---|---|---|---|
+| `tool` | string | 与 `text` 互斥二选一 | 触发一次工具调用 |
+| `args` | map | 否 | 工具调用参数 |
+| `text` | string | 与 `tool` 互斥二选一 | 返回最终回答文本 |
+
+- 仅配 Model 维度时，框架按顺序记录步骤并取最后一个 `text` 作为回答（不真正执行工具）。
+- 搭配 `builtin` Agent 时，内置 ReAct 循环在进程内消费脚本响应并真正执行工具调用。
+- 搭配 `cli` Agent 时，脚本经本地 LLM Proxy 转为标准模型响应，交外部 Agent 执行工具。
+
+### 解析优先级、目录缓存与计价
+
+**解析优先级**：
+
+1. `Model` 文件里的显式字段优先（`base_url`、`protocol`、`api_key_env`、`limits`、`cost`、`headers`、`params`）。
+2. 缺失字段按 `provider` 从 `models.dev` 目录补全。
+3. 两层后仍缺少 `base_url` 或 `protocol` 时解析失败（`inspect` 会明确指出缺哪一项）。
+
+**目录缓存**：
+
+| 项目 | 行为 |
+|---|---|
+| 拉取地址 | `https://models.dev/api.json` |
+| 缓存位置与有效期 | 用户缓存目录，有效期 24 小时 |
+| 手动查询与刷新 | `agore-eval models show [provider/model]`、`agore-eval models refresh` |
+| 离线与网络失败 | `--offline` 仅读本地缓存；网络失败自动回退磁盘缓存；自定义 Model 不依赖目录缓存 |
+
+**成本与 Provider 兼容说明**：
+
+- `cost.input` 与 `cost.output` 单位为 **USD / 1M tokens**。Agent 上报了 token 但未报成本时，框架按解析后的 Model 单价自动补算；LLM 裁判成本单独计算后累加到同一结果。
+- DeepSeek 的 OpenAI 兼容接口会忽略 `max_completion_tokens`（默认输出上限 64K）。因此 `builtin` Agent 对 `deepseek-*` 模型会自动改用 `max_tokens`（取 `params.max_tokens` 或 `limits.output`）传递上限，其他 OpenAI 兼容 provider 沿用 `max_completion_tokens`；直连 Model driver 始终发送 `max_tokens`。

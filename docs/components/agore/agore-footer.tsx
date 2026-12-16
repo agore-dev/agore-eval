@@ -1,6 +1,6 @@
 import * as React from 'react';
 import Link from 'next/link';
-import { AgoreMark } from '@/components/agore/agore-mark';
+import { AgoreIcon } from '@/components/agore/agore-mark';
 
 export interface AgoreFooterLink { label: string; href: string; external?: boolean }
 export interface AgoreFooterProps extends React.ComponentProps<'footer'> {
@@ -24,13 +24,13 @@ export function AgoreFooter({
         <div className="grid gap-10 lg:grid-cols-[1.1fr_2fr]">
           <div className="max-w-sm">
             <Link href={homeHref} aria-label="Agore home" className="inline-flex items-center gap-2.5 rounded-md transition-opacity hover:opacity-80">
-              <AgoreMark className="size-7" />
-              <span className="inline-flex items-baseline gap-2">
-                <span className="text-[1.42rem] leading-none font-semibold tracking-[-0.055em]">agore</span>
+              <AgoreIcon className="size-7" />
+              <span className="inline-flex items-center gap-2.5">
+                <span className="text-[1.25rem] leading-none font-semibold tracking-[-0.045em] -translate-y-[0.5px]">agore</span>
                 {product ? (
                   <>
-                    <span aria-hidden className="h-3 w-px self-center bg-foreground/25" />
-                    <span className="text-[0.72rem] leading-none font-bold tracking-[0.22em] text-primary">{product}</span>
+                    <span aria-hidden className="h-3.5 w-px bg-foreground/20" />
+                    <span className="text-[0.72rem] leading-none font-bold tracking-[0.2em] translate-y-[0.5px] text-primary">{product}</span>
                   </>
                 ) : null}
               </span>

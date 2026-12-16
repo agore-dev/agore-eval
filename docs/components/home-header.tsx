@@ -14,9 +14,10 @@ export function HomeHeader({ lang }: { lang: string }) {
   const pathname = usePathname() ?? '';
   const zh = lang === 'zh';
   const navItems = [
-    { label: zh ? '用户文档' : 'User docs', href: `/${lang}/docs/user` },
-    { label: zh ? '贡献者文档' : 'Contributor docs', href: `/${lang}/docs/contributor` },
-  ].map((item) => ({ ...item, active: pathname === item.href || pathname.startsWith(`${item.href}/`) }));
+    { label: zh ? '快速开始' : 'Quickstart', href: `/${lang}/docs/quickstart` },
+    { label: zh ? '文档' : 'Docs', href: `/${lang}/docs` },
+    { label: zh ? 'CLI 参考' : 'CLI reference', href: `/${lang}/docs/reference/cli` },
+  ].map((item) => ({ ...item, active: pathname === item.href || (item.href !== `/${lang}/docs` && pathname.startsWith(`${item.href}/`)) }));
   return (
     <AgoreHeader homeHref={`/${lang}`} product={{ label: 'EVAL', className: 'text-primary' }}
       navLabel={zh ? '主导航' : 'Main'} menuLabel={zh ? '打开菜单' : 'Open menu'} navItems={navItems}

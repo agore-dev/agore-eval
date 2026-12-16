@@ -1,0 +1,151 @@
+---
+title: Core concepts
+description: Why agore-eval splits Benchmarks from Evaluations, how matrix runs and dual gateways work, what black-box observation covers, and why tinyMMLU is the default demo.
+icon: Compass
+---
+
+`agore-eval` is designed around one core goal: **keep "what to test" completely decoupled from "what you are testing," while collecting reproducible evidence without touching the subject's code.**
+
+## Why split Benchmark and Evaluation
+
+Evaluation tasks and tested subjects change on completely different cadences. Benchmark authors maintain tasks, scorers, and metrics; experiment runners swap agents, models, skills, and MCP servers. Putting both in one YAML file forces you to duplicate tasks whenever you switch models, and any edit to a task drifts silently across historical runs.
+
+The simplest alternative is a single file—it saves one reference, at the cost of copying tasks everywhere and losing confidence that two runs used the same grading ruler. Splitting them cleanly solves this:
+
+<ImageZoom
+  src="/docs/diagrams/eval-benchmark.svg"
+  width={868}
+  height={398}
+  alt="The division of labor between Evaluation and Benchmark"
+  caption="An Evaluation declares what to test and combine; a Benchmark declares tasks and grading rules"
+/>
+
+- **Benchmark** defines how to test: cases, datasets, scorers, and metrics.
+- **Evaluation** defines who to test: definition references, pinned baseline axes, and matrix axes to compare.
+
+The same Benchmark evaluates both agents and bare models with zero modifications.
+
+## Why the execution path derives from axes
+
+A Benchmark never declares whether it targets an Agent or a Model. The execution path derives strictly from the Evaluation's axes:
+
+- When an `agent` axis is present: the framework runs the `builtin` loop or spawns an external `cli` process according to `driver`.
+- When only a `model` axis is present: the framework calls the model protocol directly.
+
+See [Evaluation & Model config](/en/docs/reference/evaluation-config) for the full axis rules.
+
+If Benchmarks also declared a target type, conflicting declarations would break validation and lock tasks to a single subject kind. Deriving the path from axes makes that contradiction impossible by construction, at the small cost of keeping tasks and scorers subject-neutral.
+
+## Comparing variables with `base` and `matrix`
+
+Evaluation is almost always about comparison rather than an isolated number:
+
+- How does the same agent perform across different underlying models?
+- Does attaching a Skill improve completion rate?
+- How do two MCP servers affect tool success and latency?
+- Which agent is more reliable across repeated trials?
+
+Hand-copying config files for every combination explodes combinatorially and invites silent parameter drift. `agore-eval` pins invariants under `base` and expands variables under `matrix`:
+
+```mermaid
+flowchart LR
+  B["base: pinned invariants<br/>Benchmark, Agent, grading rules"]
+  M["matrix: expanded variables<br/>only the axes being compared"]
+  C["Cells<br/>each combination varies only the target axis"]
+  R["Side-by-side metrics<br/>attribute deltas directly to the variable"]
+  B --> C
+  M --> C
+  C --> R
+```
+
+Each expanded combination is a **Cell**. Reports aggregate side by side by Cell out of the box. The trade-off is that matrix axes must combine independently; dependent conditions belong in separate Evaluations.
+
+## Five config kinds and two local gateways
+
+### Five definition kinds
+
+Configurations stay scoped to five entities: **Evaluation, Benchmark, Agent, Model, and MCP**. Skills point straight to directories containing `SKILL.md`, and Model gateway settings live inline in the Model config.
+
+Every extra entity kind adds another top-level definition map, more validation rules in `inspect`, and more metadata to align in reports. Prompt files, standalone gateway providers, and runtime images are intentionally omitted. The trade-off is occasional YAML duplication (such as repeating custom gateway headers across two models) in exchange for short, legible reference chains.
+
+### Two loopback gateways
+
+Observing token usage, recording tool calls, and enforcing budgets on a black-box agent—without SDKs or code patches—relies on two local loopback gateways:
+
+- **LLM Proxy**: Intercepts model requests from `cli` agents, records requests, responses, tool calls, and token usage, and enforces `max_steps` and `max_usd` budgets in real time.
+- **MCP Gateway**: Hosts stdio and HTTP MCP servers behind a uniform local HTTP endpoint and records every `tools/call` and `tools/result`.
+
+Neither gateway requires changes inside the agent. The trade-off is strict boundary visibility: if an agent bypasses the proxy to talk directly to an upstream API, those calls and costs will not appear in the recording.
+
+## The black-box boundary
+
+Both the strengths and limits of black-box evaluation stem from one rule: **observe only deliverables and traffic at the boundary; never instrument internals.**
+
+<ImageZoom
+  src="/docs/diagrams/blackbox-boundary.svg"
+  width={848}
+  height={448}
+  alt="The black-box boundary: four observable channels and the unobservable interior"
+  caption="Evidence flows through four boundary channels; internal reasoning stays invisible"
+/>
+
+### Four evidence channels
+
+| Channel | Evidence collected | Purpose |
+|---|---|---|
+| Process behavior | Exit code, stdout, stderr, duration | Determines completion and preserves failure context |
+| LLM Proxy | Model requests, responses, token usage, cost | Tracks usage/budgets and surfaces model-side errors |
+| MCP Gateway | MCP tool arguments, return values, duration | Verifies tool trajectories and isolates tool issues |
+| File system | Files created in the isolated workspace | Checked by `file` and `command` scorers |
+
+### Three things outside the boundary
+
+- Internal reasoning chains and private tool calls, unless exposed through model traffic, MCP calls, or output files.
+- Network traffic that bypasses the local proxies (e.g., direct calls to an internal service).
+- Unreported internal state maintained by the agent across turns or sessions.
+
+These are deliberate trade-offs backing three hard rules: no SDK integration required, no runtime modifications, and no proxy inserted on direct Model evaluation paths (which would distort latency and error profiles).
+
+Non-intrusive observation still produces structured sessions: `builtin` agents map tool calls into semantic records, and `cli` proxy traffic is parsed into model, tool, and usage events that `trajectory` scorers can grade.
+
+### Execution isolation and interpreting scores
+
+Every Case, Cell, and Trial executes inside its own temporary workspace so runs cannot contaminate one another:
+
+- Skills are copied into the temporary workspace; source directories remain untouched.
+- `session`-scoped MCP servers start fresh per combination; `run`-scoped servers share one instance across the run.
+- Temporary workspaces are cleaned up automatically; pass `--keep-workspace` to `eval` when debugging.
+
+Keep three rules in mind when interpreting scores:
+
+1. **Grades reflect boundary evidence only**: right reasoning with a wrong final output still fails.
+2. **Cost covers proxied traffic only**: calls bypassing the LLM Proxy are absent from reported `cost_usd`.
+3. **Trajectories include boundary-visible calls only**: local shell commands spawned internally by an agent will not appear in `trajectory` unless written to files or stdout.
+
+## Why CI gating is separate from `eval`
+
+`agore-eval eval` records results objectively and **does not exit non-zero just because cases failed**. Whether a run blocks a PR merge is decided separately by `agore-eval ci gate` and a repository policy file.
+
+Thresholds belong to repo workflow stage—smoke checks, main-branch regression, release gates—not to the evaluation record itself. Decoupling execution from gating keeps historical runs neutral and lets teams evolve policies without rerunning evaluations.
+
+## Why tinyMMLU is the default demo
+
+The repository's default real-model demo is [tinyMMLU](https://github.com/agore-dev/agore-eval/tree/main/examples/tiny-mmlu) (100 four-choice questions across 46 MMLU subjects). It was chosen over harder sets like MathArena Apex for practical reasons:
+
+- **Deterministic grading**: `choice` extraction + `exact` match requires no judge model and adds zero grading cost.
+- **Fast and inexpensive**: 100 questions × 1 trial measured 75,155 input tokens and 35,212 output tokens (median 83 output tokens per question), completing in `1m16s` at concurrency 4 for `$0.0324` off-peak (~`$0.0648` peak) with 93 passed / 7 failed / 0 errors.
+- **Broad signal**: 46 diverse subjects quickly catch prompt, data-mapping, and extraction bugs.
+
+By contrast, MathArena Apex has 12 hard math problems that routinely generate 50,000–90,000 reasoning tokens per question and specify 16 trials (~$13–$16 peak)—ideal for reasoning stress tests, not a one-minute walkthrough.
+
+> [!NOTE]
+> tinyMMLU with `trials: 1` is a demo and smoke-test setup, not a leaderboard protocol. Model sampling has variance; increase `trials` and watch `pass@k` / `pass^k` (or run full datasets) for reliable rankings. Thinking mode also counts toward output tokens, and `limits.output` acts as a cost guardrail rather than a target length.
+
+## Scope boundaries
+
+The scope stays focused; anything beyond matrix execution and grading belongs in external scripts:
+
+- **Five definitions, four axes**: short reference chains, accepting minor config repetition over extra indirection.
+- **Two agent paths**: `builtin` and `cli`—no embedded in-process SDK agents.
+- **Four model protocols**: OpenAI, Anthropic, Google, and `mock`—other protocols connect via compatible gateways.
+- **Out of scope**: OTLP export, human annotation UIs, and standalone prompt registries.

@@ -16,8 +16,8 @@ Black-box evaluation for Agents, Models, Skills, and MCP: run a reusable Benchma
 
 <!-- Re-record: ./dx demo (vhs script demo/demo.tape; dependencies in demo/README.md) -->
 
-Documentation site: [`docs/`](docs/) (Fumadocs, Chinese by default).
-Documentation is currently in Chinese. User guide: [`/zh/docs/user`](docs/content/docs/zh/user) · Contributor guide: [`/zh/docs/contributor`](docs/content/docs/zh/contributor)
+Documentation site: [eval.agore.dev](https://eval.agore.dev/en) (bilingual English / 中文, source in [`docs/`](docs/)).
+Docs: [English](https://eval.agore.dev/en/docs) · [中文](https://eval.agore.dev/zh/docs) · Quickstart: [English](https://eval.agore.dev/en/docs/quickstart) · [中文](https://eval.agore.dev/zh/docs/quickstart) · Contributing: [English](https://eval.agore.dev/en/docs/contributing/dev-setup) · [中文](https://eval.agore.dev/zh/docs/contributing/dev-setup)
 
 ## Core model
 
@@ -74,7 +74,7 @@ agore-eval report latest --format html -o report.html
 
 `init` generates a single minimal `eval.yaml` with inline Agent, Model, and Benchmark definitions. The default Agent uses the `builtin` driver and the default Model is a scripted `mock`. It runs a full Agent loop (prompt → LLM → tool call → tool result → final) without an API key or external Agent. `eval` writes `report.html`, `report.md`, and `summary.json` into every run directory.
 
-More runnable examples are in [Examples](#examples) below. For the full getting-started path, see the [user tutorial](docs/content/docs/zh/user/tutorials/first-eval.mdx).
+More runnable examples are in [Examples](#examples) below. For the full getting-started path, see the [quickstart](docs/content/docs/en/quickstart.mdx).
 
 ## CLI
 
@@ -121,7 +121,7 @@ Global flags: `--out` and `--no-color`. `eval` exits 0 even when cases fail; CI 
 - **Scorers**: `exact`, `regex`, `file`, `trajectory`, `llm_judge`, and `command`. `trajectory` supports subset argument matching, `$contains:`, `$regex:`, and `forbidden`.
 - **Metrics**: `pass_rate`, `pass@k`, `pass^k`, `mean_score`, `cost_usd`, `latency_ms`, `error_rate`, and `scorer.<id>`. The display layer uses a 100-point scale.
 - **Data-driven cases**: local JSONL or HuggingFace datasets-server; `{{ .Row }}` / `{{ .RowIndex }}` expand into cases.
-- **Templates**: Agent `driver.command`, `driver.env`, and Scorer `args` support `{{ .Case }}`, `{{ .Model }}`, `{{ .Skill }}`, `{{ .MCP }}`, `{{ .Cell }}`, and other context values.
+- **Templates**: Agent `command`, `env`, and Scorer `args` support `{{ .Case }}`, `{{ .Model }}`, `{{ .Skill }}`, `{{ .MCP }}`, `{{ .Cell }}`, and other context values.
 - **Reports**: Markdown, HTML, JSON, and JUnit. JSON preserves raw `[0,1]` values for scripted decisions.
 - **models.dev**: `models refresh` and `models show`, with a 24-hour cache that remains available offline.
 
@@ -160,4 +160,4 @@ Commit discipline is described in [`AGENTS.md`](AGENTS.md): local commits only; 
 
 ## License
 
-See [`LICENSE`](LICENSE).
+Apache License 2.0 — see [`LICENSE`](LICENSE).

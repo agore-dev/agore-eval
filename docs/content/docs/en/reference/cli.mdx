@@ -1,0 +1,225 @@
+---
+title: CLI
+description: Every agore-eval command, subcommand, flag default, runtime behavior, and exit code.
+icon: Terminal
+---
+
+Help, usage, and error output are rendered by [fang](https://github.com/charmbracelet/fang). `--version` is available globally with build-injected version and commit metadata.
+
+## Command overview
+
+| Command | Purpose | Subcommands |
+|---|---|---|
+| `init` | Scaffold a runnable zero-key starter Evaluation | None |
+| `inspect <evaluation.yaml>` | Read-only validation of configs, lockfiles, and models | None |
+| `eval <evaluation.yaml>` | Run evaluations and persist results and recordings | None |
+| `report <run-id\|run-dir\|latest>` | Print a Markdown summary or export report files | None |
+| `ci` | Enforce PR gate policies and post/update GitHub comments | `gate`, `comment` |
+| `benchmark` | Check dataset/file drift or seal lockfiles | `sync` |
+| `models` | Inspect `models.dev` catalog entries or refresh local cache | `show`, `refresh` |
+| `completion` | Generate shell completion scripts | None |
+| `version` | Print version, commit hash, and build date | None |
+
+## Global flags
+
+| Flag | Default | Description |
+|---|---|---|
+| `--out` | `runs` | Root directory for evaluation run outputs |
+| `--no-color` | `false` | Disable ANSI color output |
+
+## `init`
+
+Scaffold a runnable zero-key starter configuration in the current directory.
+
+```bash
+agore-eval init [--force]
+```
+
+| Flag | Default | Description |
+|---|---|---|
+| `--force` | `false` | Overwrite existing files |
+
+**Behavior**: Writes a single inline `eval.yaml` using a `builtin` Agent, a scripted `mock` Model (including one `list_dir` tool call), and an inline Benchmark, then prints `inspect`, `eval`, and `report` next steps.
+
+**Exit codes**: `0` on success; `2` on invalid flags, existing files without `--force`, or write errors.
+
+## `eval`
+
+Execute an evaluation and persist results, recordings, and workspace snapshots.
+
+```bash
+agore-eval eval <evaluation.yaml> [flags]
+```
+
+| Flag | Default | Description |
+|---|---|---|
+| `--concurrency` | CPU count, capped at 8 | Maximum parallel jobs |
+| `--trials` | Evaluation's `trials` | Override trial count per case and cell |
+| `--filter` | Empty | Regex matching case ID or `tags` |
+| `--limit` | `0` | Run only the first N cases after filtering (smoke tests only) |
+| `--replay` | Empty | Re-score from an existing run (`run-id`, directory, or `latest`) without running the subject |
+| `--offline` | `false` | Use local catalog cache only; custom Models still run without cache |
+| `--keep-workspace` | `false` | Preserve per-case temporary workspaces on disk |
+| `--quiet` | `false` | Suppress per-result progress logs |
+
+**Behavior**: On a TTY, `eval` renders inline Charm v2 live progress on stderr (spinner, progress bar, per-Cell table); non-TTY runs or `--quiet` degrade to plain single-line logs on stderr. After completion it prints the summary table, run directory, and next steps to stdout, and writes `summary.json`, `report.md`, and a self-contained offline interactive `report.html` into every run directory. Use `report --format json` for script consumption.
+
+**Exit codes**: `0` when the run finishes (including when cases are `failed` or `error`); `1` on runtime execution error; `2` on flag or config error.
+
+## `inspect`
+
+Validate an Evaluation and its environment without running any subject.
+
+```bash
+agore-eval inspect <evaluation.yaml> [flags]
+```
+
+| Flag | Default | Description |
+|---|---|---|
+| `--format` | `text` | Output format: `text`, `json`, `sarif`, or `markdown` |
+| `--output`, `-o` | stdout | Write output to a file |
+| `--strict` | `false` | Treat warnings as failures |
+| `--offline` | `false` | Do not contact `models.dev` or remote datasets |
+| `--verbose` | `false` | Show stable check IDs in text tables |
+
+**Behavior**: Validates the Evaluation schema, top-level definition maps, axes, drivers, Skills, MCP servers, scorers, and metrics; expands datasets, checks benchmark lockfiles, and resolves every Model. `json` conforms to `inspect/v1` (`environment`, `validation`, `summary`, `checks`); `sarif` conforms to SARIF 2.1.0 for GitHub Code Scanning.
+
+**Exit codes**: `0` with no errors; `1` on errors (or warnings under `--strict`); `2` on argument, read, or rendering error.
+
+## `report`
+
+Print a stored run summary or export report files.
+
+```bash
+agore-eval report <run-id|run-dir|latest> [flags]
+```
+
+| Flag | Default | Description |
+|---|---|---|
+| `--format` | `md` | `md`, `html`, `json`, or `junit` (aliases `markdown` and `xml` accepted) |
+| `--output`, `-o` | stdout | Output file path (a directory appends a default filename); Markdown files include per-case Details |
+
+**Behavior**: With no `-o`, `report` writes the selected format to stdout. `md` on stdout is a summary (Overview, Summary, Scorers, Case Matrix, Failures); `md` with `-o` includes full per-case Details. `html` produces a single self-contained offline-interactive report with metric cards, Cell matrix, status/Cell/tag/keyword filters, and per-case detail panels (Input, Final, Answer, Scores, Tool Calls, Turns, Workspace Diff). The same HTML file is written automatically to `<run-dir>/report.html` by `eval`.
+
+**Exit codes**: `0` on success; `2` on load or render error.
+
+## `ci`
+
+Evaluate PR gate policies and post/update GitHub PR comments. See [CI integration & PR gates](/en/docs/guides/ci-integration).
+
+```bash
+agore-eval ci gate [run] [flags]
+agore-eval ci comment [run] [flags]
+```
+
+**Shared flags**:
+
+| Flag | Default | Description |
+|---|---|---|
+| `--runs-dir` | Global `--out` | Run output directory |
+| `--repo` | Detected CI repo | `owner/name`; enables GitHub reporting when set |
+| `--sha` | Event or CI env | Commit SHA |
+| `--pr` | Event, CI env, or API lookup | Pull request number |
+| `--run-url` | Event or CI env | Link to the CI run |
+| `--event` | `GITHUB_EVENT_PATH` | Path to GitHub event JSON |
+| `--token-env` | `GITHUB_TOKEN` | Env var holding the auth token |
+| `--api-url` | `GITHUB_API_URL` | GitHub API base URL |
+
+**`ci gate` flags**:
+
+| Flag | Default | Description |
+|---|---|---|
+| `--policy` | `.agore/gate.yaml` | Gate policy file path |
+| `--check-name` | Policy's `check.name` | GitHub Check Run name |
+| `--check-run-id` | `0` | Existing Check Run ID to update |
+| `--format` | `text` | Output format: `text` or `json` |
+
+**`ci comment` flags**:
+
+| Flag | Default | Description |
+|---|---|---|
+| `--marker` | `<!-- agore-eval-report:v1 -->` | Hidden marker used to locate and update existing comments |
+| `--report-url` | Empty | External link to the full report |
+| `--max-failures` | `5` | Maximum failed cases listed in the comment |
+| `--dry-run` | `false` | Render comment only without calling GitHub |
+| `--output` | Empty | Write rendered comment to a file |
+
+**Exit codes**:
+
+- `ci gate`: `0` pass; `1` error-level violation; `2` run, policy, or API config error.
+- `ci comment`: `0` success; `1` GitHub API error; `2` flag or read error.
+
+## `benchmark`
+
+Verify dataset/file drift against a benchmark lockfile or reseal it.
+
+```bash
+agore-eval benchmark sync <path> [flags]
+```
+
+| Flag | Description |
+|---|---|
+| `--offline` | Check local files and lock records only without network access |
+| `--apply` | Recompute HuggingFace data and local file hashes and write `benchmark.lock.json` |
+
+**Behavior**: `<path>` is a local benchmark file or directory containing `benchmark.yaml`; relative paths are resolved from the current directory. `--apply` re-fetches HuggingFace data at the lockfile's recorded revision (when applicable) and rewrites `benchmark.lock.json` with local file hashes. It never bumps the upstream revision or edits `benchmark.yaml`.
+
+```bash
+agore-eval benchmark sync ./my-benchmark
+agore-eval benchmark sync --offline ./my-benchmark
+agore-eval benchmark sync --apply ./my-benchmark
+```
+
+**Exit codes**: `0` clean check or successful apply; `1` drift detected; `2` argument, read, or write error.
+
+## `models`
+
+Query the `models.dev` catalog for models, context windows, and pricing, or refresh local cache.
+
+```bash
+agore-eval models show [query] [--provider ID] [--limit N]
+agore-eval models refresh
+```
+
+| Flag | Default | Description |
+|---|---|---|
+| `--provider` | Empty | Filter by provider ID |
+| `--limit` | `50` | Maximum table rows (`0` for all) |
+
+**Behavior**: `show` prints provider, model, context, and input/output pricing (USD per 1M tokens); an exact `provider/model` query prints detailed metadata. `refresh` fetches the catalog and updates the disk cache.
+
+**Exit codes**: `0` on success; `2` on invalid flags or unavailable catalog.
+
+## `completion`
+
+Generate shell completion scripts covering all commands, flags, and enum values.
+
+```bash
+agore-eval completion [bash|zsh|fish|powershell]
+```
+
+Load into the current zsh session:
+
+```bash
+source <(agore-eval completion zsh)
+```
+
+Install persistently for bash:
+
+```bash
+agore-eval completion bash > ~/.local/share/bash-completion/completions/agore-eval
+```
+
+**Exit codes**: `0` (prints help and returns `0` if shell is omitted or unrecognized).
+
+## `version`
+
+Print build-injected version, commit hash, and build date (`agore-eval <version> (commit <hash>, built <date>)`). Exits `0`.
+
+## Exit code summary
+
+| Code | Meaning |
+|---|---|
+| `0` | Command succeeded (`eval` still returns `0` when cases fail or error) |
+| `1` | Execution error, `inspect` failure, `ci gate` violation, or `benchmark sync` drift |
+| `2` | Invalid CLI arguments, config validation error, or I/O failure |

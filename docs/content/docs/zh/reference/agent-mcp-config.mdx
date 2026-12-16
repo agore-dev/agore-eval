@@ -1,0 +1,103 @@
+---
+title: Agent 与 MCP 配置
+description: Agent、MCP 与 Skill 目录的字段类型、默认值、安装契约与生命周期约束参考。
+icon: Blocks
+---
+
+Evaluation 在 `eval.yaml` 顶层直接定义 Agent、MCP 与 Skill 资源（Model 配置见 [Evaluation 与 Model 配置](/zh/docs/reference/evaluation-config)）。每个映射条目支持内联映射或相对 Evaluation 文件的路径引用。
+
+```yaml
+# eval.yaml 局部配置
+agents:
+  solver: ./agent.yaml
+mcps:
+  memory: ./mcp.yaml
+skills:
+  pdf: ./skills/pdf
+```
+
+## Agent
+
+Agent 定义声明执行驱动、工具集、Skill/MCP 挂载契约以及运行预算上限。定义采用严格 YAML 映射，不再包含版本、kind 或 metadata 包装。
+
+```yaml
+# agent.yaml
+driver: cli
+command:
+  - my-agent
+  - --prompt
+  - "{{ .Input }}"
+env:
+  OPENAI_BASE_URL: "{{ .Model.BaseURL }}"
+skills:
+  install: .agent/skills
+  env: AGENT_SKILL_DIR
+mcp:
+  config: .mcp.json
+  env: AGENT_MCP_CONFIG
+limits:
+  timeout_s: 300
+  max_steps: 50
+  max_usd: 1.0
+```
+
+| 字段 | 类型 / 取值 | 必填 / 默认值 | 说明与约束 |
+|---|---|---|---|
+| `driver` | `builtin` 或 `cli` | 是 | 其他值报 `unsupported driver` |
+| `command` | string list | `cli` 必填 | 子进程 argv 数组，每个元素支持 Go 模板 |
+| `env` | map | 否 | 注入的环境变量，值支持 Go 模板，键不支持 |
+| `instruction` | string | 否 | 仅 `builtin`，系统提示词（不参与模板渲染） |
+| `tools` | `read_file`、`write_file`、`list_dir`、`shell`、`none` | 否，`[read_file, write_file, list_dir]` | 仅 `builtin`，`none` 不可与其他工具混写 |
+| `temperature` | number，`0` 到 `2` | 否 | 仅 `builtin`，越界报错 |
+| `skills.install` | string | 否，`.agore-eval/skills` | 相对工作区的安装目录，禁止逃逸出工作区 |
+| `skills.env` | 环境变量名 | 否 | 额外写入已安装 Skill 绝对路径的变量名 |
+| `mcp.config` | string | 否，`.mcp.json` | 相对工作区生成的 MCP 客户端配置路径 |
+| `mcp.env` | 环境变量名 | 否 | 额外写入 MCP 配置文件绝对路径的变量名 |
+| `limits.timeout_s` | int（秒） | 否，`300` | 单个用例的总超时（含 `setup`） |
+| `limits.max_steps` | int | 否，`0`（不限） | 最大 LLM 调用步数 |
+| `limits.max_usd` | number | 否，`0`（不限） | 最大美元预算上限 |
+
+- `builtin` 通过统一的 `internal/llm` 客户端运行原生 ReAct 工具循环，必须配合 Model 维度使用。
+- `cli` 以子进程启动外部命令，并自动经本地 LLM Proxy 录制模型请求、工具调用与用量，实时执行 `max_steps` 和 `max_usd` 限制。
+
+## MCP
+
+MCP 定义声明本地 stdio Server 或远端 HTTP Server，以及 Gateway 的托管生命周期。`mcps` 下的映射键名就是 Server 名称（工具轨迹前缀为 `mcp:<name>/<tool>`）。
+
+```yaml
+# mcp.yaml（stdio）
+command:
+  - python3
+  - "{{ .Workspace }}/mcp_server.py"
+env:
+  LOG_LEVEL: info
+lifecycle: session
+```
+
+| 字段 | 类型 / 取值 | 必填 / 默认值 | 说明与约束 |
+|---|---|---|---|
+| `transport` | `stdio` 或 `http` | 否，自动推断 | 可选的显式传输类型提示 |
+| `command` | string list | 与 `url` 互斥二选一 | 本地 stdio Server 的 argv，支持 Go 模板，首项不能为空 |
+| `env` | map | 否 | 启动 stdio Server 时附加的环境变量 |
+| `url` | string | 与 `command` 互斥二选一 | 远端 HTTP Server 地址，须以 `http://` 或 `https://` 开头 |
+| `headers` | map | 否 | 访问远端 HTTP Server 时附加的请求头 |
+| `lifecycle` | `session` 或 `run` | 否，`session` | `session` 按结果独立启动并跨轮次保活；`run` 在整次运行内共享 |
+
+同时设置 `command` 和 `url` 会直接报错。运行时 MCP Gateway 托管连接并暴露标准本地 HTTP 端点：`builtin` Agent 自动注册全部工具，`cli` Agent 读取自动生成的 `.mcp.json`（或 `mcp.config` 指定路径）。
+
+## Skill 目录
+
+Skill 没有单独的 YAML 包装文件，直接在顶层 `skills` 下指向本地目录：
+
+```yaml
+# eval.yaml 局部配置
+skills:
+  pdf: ./skills/pdf
+```
+
+| 校验项 | 要求 |
+|---|---|
+| 目录路径 | 必须存在且为目录（相对 Evaluation 文件解析） |
+| `SKILL.md` frontmatter `name` | 若目录内存在 `SKILL.md`，其 `name` 必须与 `skills` 键名一致 |
+
+运行时框架将目录复制到 `<workspace>/<skills.install>/<skill-name>`，并把该绝对路径写入 `AGORE_EVAL_SKILL_DIR` 以及 Agent 声明的 `skills.env`。

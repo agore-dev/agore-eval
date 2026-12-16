@@ -1,0 +1,186 @@
+---
+title: 接入 CI
+description: 在 GitHub Actions 中拆分评测与上报两个工作流，用 .agore/gate.yaml 卡住指标阈值并自动更新 PR 评论。
+icon: GitBranch
+---
+
+`agore-eval eval` 只负责客观跑评测，不会因为有用例失败就返回非零退出码。PR 能不能合并，由 `agore-eval ci gate` 读取仓库策略决定；PR 里的汇总评论，由 `agore-eval ci comment` 自动生成和原地更新。
+
+开始前确认你已有：
+
+- 启用了 GitHub Actions 的仓库。
+- 本地能正常跑通 `agore-eval eval` 的配置文件。
+- 已存入仓库 Secrets 的模型 API Key。
+
+<Steps>
+
+<Step>
+
+## 编写门禁策略 `.agore/gate.yaml`
+
+在仓库根目录新建 `.agore/gate.yaml`。`level: error` 违规会让 Check 失败并阻塞合并，`level: warning` 只标为中性提醒：
+
+```yaml
+# .agore/gate.yaml
+version: 1
+
+check:
+  name: agore-eval / gate
+
+rules:
+  - metric: errors
+    op: "=="
+    value: 0
+    level: error
+
+  - metric: pass_rate
+    op: ">="
+    value: 0.9
+    level: error
+    message: 通过率低于 90%
+
+  - metric: mean_score
+    op: ">="
+    value: 0.65
+    level: warning
+
+  - metric: scorer.answer-exact
+    op: ">="
+    value: "80%"
+    level: error
+```
+
+- `metric` 读取聚合摘要：计数指标（`results`、`passed`、`failed`、`errors`、`skipped`）、比例指标（`pass_rate`、`pass@k`、`pass^k`、`error_rate`、`mean_score`、`scorer.<id>`）与数值指标（`cost_usd`、`latency_ms`）。
+- 可选字段 `cell` 用于按组合标签定向卡某个 Cell。
+- 比例指标阈值统一使用 `[0, 1]` 浮点数，或显式百分比字符串如 `"80%"`（等价于 `0.8`）；非比例指标按原单位填写。完整指标口径见 [驱动、评分器与指标](/zh/docs/reference/drivers-and-scorers)。
+
+</Step>
+
+<Step>
+
+## 添加评测工作流（无写权限）
+
+第一个工作流只监听 `pull_request`，权限收紧到 `contents: read`，跑完评测后把 `--out` 目录上传为 workflow artifact：
+
+```yaml
+# .github/workflows/agore-eval.yml
+name: agore-eval
+
+on: pull_request
+
+permissions:
+  contents: read
+
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - run: brew install agore-dev/tap/agore-eval
+
+      - run: agore-eval eval eval.yaml --out eval-out --quiet
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: agore-eval-report
+          path: eval-out/
+          retention-days: 7
+```
+
+注意让 `--out` 目录名和下游上报工作流保持一致。在 CI 这种非 TTY 环境下，加上 `--quiet` 可以避免逐条进度刷屏；模型密钥环境变量按你实际用的 Model 配置填写。
+
+</Step>
+
+<Step>
+
+## 添加上报工作流（安全读主干策略）
+
+第二个工作流由 `workflow_run` 触发，检出默认分支上的 `.agore/gate.yaml`，拥有写权限但不执行 PR 里的代码，从根源上防止 fork PR 篡改门禁阈值：
+
+```mermaid
+flowchart TD
+  EW["eval workflow<br/>pull_request · 产出 artifact"] -- 上传 --> A["artifact<br/>--out 产物目录"]
+  A -- workflow_run --> RW["report workflow<br/>workflow_run completed"]
+  P["默认分支 policy<br/>.agore/gate.yaml"] -- 读取 policy --> RW
+  RW --> CR["Check Run<br/>上报检查结果"]
+  RW --> PR["PR 评论<br/>汇总并原地更新"]
+  RW --> G["gate 退出码<br/>0 通过 · 1 违规"]
+```
+
+```yaml
+# .github/workflows/agore-eval-report.yml
+name: agore-eval report
+
+on:
+  workflow_run:
+    workflows:
+      - agore-eval
+    types:
+      - completed
+
+permissions:
+  contents: read
+  checks: write
+  pull-requests: write
+
+jobs:
+  report:
+    if: github.event.workflow_run.event == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: agore-eval-report
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: eval-out
+
+      - run: brew install agore-dev/tap/agore-eval
+
+      - run: agore-eval ci gate --out eval-out --policy .agore/gate.yaml
+
+      - run: agore-eval ci comment --out eval-out
+```
+
+`checks: write` 和 `pull-requests: write` 分别是上报 Check Run 和发布 PR 评论所需的最小权限。
+
+</Step>
+
+<Step>
+
+## 本地先验证门禁策略
+
+推到远端前，先拿本地跑出来的产物目录试跑一遍：
+
+```bash
+agore-eval ci gate --out eval-out --policy .agore/gate.yaml
+agore-eval ci comment --out eval-out
+```
+
+本地模式下两条命令只打印文本，不调用 GitHub API：
+
+- `ci gate` 退出码：`0` 全部通过，`1` 存在 `error` 级违规，`2` 产物、策略或 API 配置错误。
+- 推送并提 PR 后，检查列表会出现 `check.name` 对应的检查项，PR 下方会生成一条汇总评论；后续再推送 commit 时，评论会按 marker 原地更新，不会刷屏。
+
+</Step>
+
+</Steps>
+
+## 本地模式与其他 CI 平台
+
+CI 环境探测只有两种模式：**GitHub Actions**（通过 `GITHUB_ACTIONS` 或 GitHub 事件负载识别）以及其余环境的**本地模式**。
+
+- 本地模式下，两条命令只打印文本或 JSON，绝不调用 GitHub API；退出码加 JSON 构成稳定接口，可直接用于 GitLab CI、Jenkins 等平台。
+- 用 `agore-eval ci gate --format json` 拿机器可读的门禁结论。
+- 用 `agore-eval ci comment --output comment.md` 把评论正文写进文件，再由流水线发到 MR 评论或构建摘要。
+- 如果要在其他 CI 平台往 GitHub 上报，显式传入 `--repo owner/name`、`--sha`、`--pr`，并通过 `--token-env`（默认 `GITHUB_TOKEN`）提供令牌。
+
+完整参数见 [CLI 命令与退出码](/zh/docs/reference/cli)。

@@ -1,0 +1,168 @@
+---
+title: Environment
+description: Injected environment variables, Go text/template namespaces, built-in template helpers, and rendering failure rules.
+icon: Braces
+---
+
+Runtime metadata reaches configs in two ways: environment variables injected into Agent processes, and Go `text/template` fields rendered per turn (`command`, `env` values) or at grading time (scorer `args`).
+
+## Injected environment variables
+
+Agents inherit the parent environment, layered in this precedence order (later wins):
+
+1. Framework-injected `AGORE_EVAL_*` variables
+2. Agent custom variables (`skills.env`, `mcp.env`)
+3. `env` (highest precedence)
+
+### Run, Case & Cell
+
+| Variable | Value |
+|---|---|
+| `AGORE_EVAL_RUN_ID` | Current Run ID |
+| `AGORE_EVAL_CASE_ID` | Current Case ID |
+| `AGORE_EVAL_CELL` | Cell label, e.g. `agent=solver model=mini mcp=memory` |
+| `AGORE_EVAL_WORKSPACE` | Absolute path to the case's temporary workspace |
+
+### Model
+
+| Variable | Value |
+|---|---|
+| `AGORE_EVAL_MODEL` | Model axis value in the Evaluation |
+| `AGORE_EVAL_MODEL_PROVIDER` | Provider ID |
+| `AGORE_EVAL_MODEL_ID` | Upstream model ID |
+| `AGORE_EVAL_MODEL_PROTOCOL` | `openai`, `anthropic`, `google`, or `mock` |
+| `AGORE_EVAL_MODEL_BASE_URL` | Upstream base URL |
+| `AGORE_EVAL_MODEL_API_KEY_ENV` | API key env var name |
+| `AGORE_EVAL_MODEL_API_KEY` | Resolved API key value (injected only when resolved) |
+
+### Skill & MCP
+
+| Variable | Value |
+|---|---|
+| `AGORE_EVAL_SKILL` | Active Skill name |
+| `AGORE_EVAL_SKILL_DIR` | Installed Skill directory path |
+| `AGORE_EVAL_MCP` | Active MCP server name |
+| `AGORE_EVAL_MCP_URL` | Local MCP Gateway HTTP endpoint |
+| `AGORE_EVAL_MCP_CONFIG` | Absolute path to the generated MCP client config |
+
+`AGORE_EVAL_MODEL*` is omitted when no Model axis is present; Skill and MCP variables (both built-in and custom) are omitted when the axis value is `none`.
+
+## Go template context
+
+`command`, `env` values, and string fields inside scorer `args` evaluate as Go `text/template`. Missing keys fail rendering and mark the result `error`.
+
+<Tabs items={['Case & Run', 'Cell', 'Model', 'Skill', 'MCP']}>
+<Tab>
+
+| Key | Meaning |
+|---|---|
+| `.Case.ID` | Current case ID |
+| `.Case.Input` | Case input |
+| `.Case.Workspace` | Case fixture directory |
+| `.Case.Expected.<key>` | Value under `expected` |
+| `.Case.Tags` | Case tag list |
+| `.Case.Metadata.<key>` | Value under `metadata` |
+| `.Workspace` | Absolute temporary workspace path |
+| `.Turn` | 1-based turn index |
+| `.SessionID` | Session ID for this `(Case, Cell, Trial)` |
+| `.Input` | Current turn input |
+| `.Run.ID` | Current Run ID |
+| `.Agent.Name` | Active Agent name |
+| `.Benchmark.Name` | Active Benchmark name |
+| `.Env.NAME` | Process environment variable `NAME` |
+
+</Tab>
+<Tab>
+
+| Key | Meaning |
+|---|---|
+| `.Cell.Agent` | `agent` axis value |
+| `.Cell.Model` | `model` axis value |
+| `.Cell.Skill` | `skill` axis value (`none` if unset) |
+| `.Cell.MCP` | `mcp` axis value (`none` if unset) |
+| `.Cell.Benchmark` | `benchmark` axis value |
+
+</Tab>
+<Tab>
+
+| Key | Meaning |
+|---|---|
+| `.Model.Provider` | Provider ID |
+| `.Model.ID` | Upstream model ID |
+| `.Model.Ref` | Model axis value in the Evaluation |
+| `.Model.Protocol` | `openai`, `anthropic`, `google`, or `mock` |
+| `.Model.BaseURL` | Upstream base URL |
+| `.Model.APIKey` | Resolved secret key (handle with care) |
+| `.Model.APIKeyEnv` | Env var name holding the key |
+| `.Model.Context` | Context window (`limits.context`) |
+| `.Model.Output` | Output cap (`limits.output`) |
+
+</Tab>
+<Tab>
+
+| Key | Meaning |
+|---|---|
+| `.Skill.Name` | Active Skill name |
+| `.Skill.Dir` | Installed Skill directory path |
+
+</Tab>
+<Tab>
+
+| Key | Meaning |
+|---|---|
+| `.MCP.Name` | Active MCP name |
+| `.MCP.URL` | Local MCP Gateway endpoint |
+| `.MCP.ConfigPath` | Absolute path to generated MCP config |
+
+</Tab>
+</Tabs>
+
+- For `cli` agents, `command` and `env` re-render on every turn (`.Turn` starts at `1`).
+- `instruction` on `builtin` agents is **not** template-rendered.
+- `env` renders values only, never keys.
+
+## Template helpers
+
+| Helper | Input | Output |
+|---|---|---|
+| `letter` | Integer or numeric string `0`–`25` | Uppercase `A`–`Z` (non-numeric or out-of-range values pass through unchanged) |
+
+```yaml
+# benchmark.yaml excerpt
+expected:
+  answer: "{{ letter .Row.answer }}"   # 3 -> D
+```
+
+## Examples
+
+```yaml
+# agent.yaml excerpt
+driver: cli
+command:
+  - my-agent
+  - --prompt
+  - "{{ .Input }}"
+  - --model
+  - "{{ .Model.ID }}"
+env:
+  WORKSPACE: "{{ .Workspace }}"
+  SKILL_DIR: "{{ .Skill.Dir }}"
+  MCP_CONFIG: "{{ .MCP.ConfigPath }}"
+```
+
+```yaml
+# benchmark.yaml excerpt
+scorers:
+  - ref: exact
+    args:
+      value: "{{ .Case.Expected.answer }}"
+  - ref: file
+    args:
+      path: "{{ .Case.Expected.output_file }}"
+```
+
+Unconfigured namespaces (e.g., `.Skill` when no Skill axis is configured) are empty and dereferencing their fields fails rendering.
+
+<Callout title="Secret handling" type="warn">
+  `.Model.APIKey` contains a plaintext secret. Never interpolate it into command arguments that may appear in logs or process lists.
+</Callout>

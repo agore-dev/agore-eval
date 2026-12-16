@@ -1,0 +1,95 @@
+---
+title: Replay & reports
+description: Control concurrency and case subsets, re-grade existing runs at zero model cost with --replay, and export Markdown, HTML, JSON, and JUnit reports.
+icon: RotateCcw
+---
+
+Every `agore-eval eval` run automatically records complete sessions, tool calls, and workspace snapshots with no extra flag. You can tune execution flags for fast iteration, re-score recorded runs at zero model cost with `--replay`, and export results in four formats.
+
+## Controlling runs: concurrency, trials, and filters
+
+Override execution settings from the CLI without editing `eval.yaml`:
+
+```bash
+agore-eval eval eval.yaml --concurrency 4 --trials 3 --filter smoke
+```
+
+- `--concurrency`: parallel result count (defaults to CPU count, capped at 8).
+- `--trials`: overrides `trials` from the Evaluation file.
+- `--filter`: regular expression matching case IDs or `tags`; `--limit N` caps cases after filtering.
+- `--out`: root directory for run outputs (defaults to `runs/`).
+- `--keep-workspace`: preserves each case's temporary workspace directory for post-run inspection.
+
+> [!NOTE]
+> Use `--filter` and `--limit` for smoke checks and debugging, not for official benchmark numbers.
+
+On a TTY, `eval` renders inline Charm v2 progress on stderr (spinner, progress bar, per-Cell table), then prints the static summary on stdout. Non-TTY runs or `--quiet` write plain single-line progress logs to stderr. Interrupted runs keep all already-completed results on disk.
+
+## Re-scoring with `--replay`
+
+When you tweak a deterministic scorer, refine an LLM judge rubric, or change `metrics`, you do not need to re-run your agent or pay for model calls again. Replay re-scores directly from a previous run's recordings:
+
+<ImageZoom
+  src="/docs/diagrams/record-replay.svg"
+  width={900}
+  height={300}
+  alt="Two swimlanes comparing a live run and a replay run: live executes the subject, replay loads recorded sessions and restores the workspace, and both feed into a new run"
+  caption="Replay starts from the same config, skips executing the subject, restores workspace snapshots, and re-runs scorers"
+/>
+
+1. Complete a normal run (recordings and workspace snapshots are captured automatically):
+
+```bash
+agore-eval eval eval.yaml
+```
+
+2. Update `scorers`, judge rubrics, or `metrics` in `benchmark.yaml`.
+3. Replay against a run ID, run directory, or `latest`:
+
+```bash
+agore-eval eval eval.yaml --replay latest
+```
+
+Inspect the re-scored run with `agore-eval report latest`. Subject model calls stay at zero, incurring no extra execution cost (aside from any uncached `llm_judge` changes).
+
+### Alignment and workspace restoration
+
+- Replay aligns strictly on `(Case, Cell, Trial)`. Every result expanded by your current config must exist in the source run; any missing entry fails the replay. If you modified cases or matrix axes, switch back to the matching config before replaying.
+- File-based scorers (`file`, `command`) run against files restored from the latest recorded workspace snapshot.
+
+## Comparing cells and exporting reports
+
+To compare agents, models, skills, or MCP servers side by side, place the variables under `matrix` in `eval.yaml`; `agore-eval report` aggregates every Cell into a single comparison table.
+
+Print the Markdown summary or export the self-contained HTML report anytime:
+
+```bash
+agore-eval report latest
+agore-eval report latest --format html -o report.html
+```
+
+`eval` already writes `report.html`, `report.md`, and `summary.json` into each run directory; `report.html` is a single self-contained offline-interactive page with metric cards, a Cell matrix, status/Cell/tag/keyword filters, and per-case Input, Final, Answer, Scores, Tool Calls, Turns, and Workspace Diff panels.
+
+Export any run by ID, directory, or `latest` for sharing or downstream tooling:
+
+```bash
+agore-eval report latest -o report.md
+agore-eval report <run-id> --format html -o report.html
+agore-eval report latest --format json -o report.json
+agore-eval report latest --format junit -o report.xml
+```
+
+| Format | Contents | Best for |
+|---|---|---|
+| `md` | Summary on stdout; full report with per-case Details when written via `-o` | Archiving and PR sharing |
+| `html` | Self-contained offline-interactive report page | Browser viewing and sharing |
+| `json` | Full structured aggregation | Scripts, cross-run diffs, and custom analytics |
+| `junit` | Standard `testsuite` grouped by Cell | CI test-result panels |
+
+Full Markdown files written with `-o` include Input, Final, Answer, Scores, Rationales, Session, Turns, Trajectory, and Artifacts for every result. For automated cross-run diffs or trend tracking, export `--format json` and compare in your scripts.
+
+## Next steps
+
+- Wire run outputs into PR gates and comments: [CI integration & PR gates](/en/docs/guides/ci-integration)
+- Check every `eval` and `report` flag and exit code: [CLI commands & exit codes](/en/docs/reference/cli)
+- Live progress and HTML report details: [Drivers, scorers & metrics](/en/docs/reference/drivers-and-scorers)

@@ -1,6 +1,0 @@
-{
-  "title": "用户文档",
-  "description": "用户文档说明如何安装、配置并运行评测。",
-  "root": true,
-  "pages": ["index", "tutorials", "how-to-guides", "reference", "explanation"]
-}

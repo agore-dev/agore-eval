@@ -1,0 +1,315 @@
+---
+title: 快速开始
+description: 安装 agore-eval，一分钟跑通零密钥示例，再用 tinyMMLU 与 --limit 3 做真实模型冒烟和完整评测。
+icon: Play
+---
+
+这一页带你从安装二进制开始，先在离线零密钥环境下跑通 `init → inspect → eval → report` 完整闭环，再切换到真实的 100 题 tinyMMLU 数据集，体验低成本冒烟和正式评测。
+
+## 安装 agore-eval
+
+任选一种方式安装单二进制可执行文件：
+
+- **Homebrew**：
+
+```bash
+brew install agore-dev/tap/agore-eval
+```
+
+- **预编译归档**：从 [GitHub Releases](https://github.com/agore-dev/agore-eval/releases) 下载对应系统与架构的压缩包，解压后把 `agore-eval` 放进 `PATH`。
+
+确认安装成功：
+
+```bash
+agore-eval version
+```
+
+命令打印版本号、commit 与构建日期，说明二进制已就绪。
+
+## 一、零密钥跑通第一份报告
+
+先找一个空目录，不需要 API Key，也不用联网，大约一分钟就能拿到第一份 `100.0%` 通过率的完整报告。
+
+<Steps>
+
+<Step>
+
+### 初始化配置
+
+在空目录里运行 `init`，生成一套可直接执行的最小配置：
+
+```bash
+agore-eval init
+```
+
+它会在当前目录写入单个 `eval.yaml`，并提示下一步命令：
+
+```files
+.
+└── eval.yaml
+```
+
+<ImageZoom
+  src="/docs/terminal/workflow-init.gif"
+  width={860}
+  height={620}
+  alt="agore-eval init 的实际输出"
+  caption="init 生成单个可运行的 eval.yaml 并打印后续命令"
+/>
+
+`eval.yaml` 内联了 Agent、Model 与 Benchmark 定义：
+
+```yaml
+# eval.yaml
+name: first-eval
+version: "1"
+description: My first agore-eval evaluation
+trials: 1
+agents:
+  solver:
+    driver: builtin
+    instruction: |
+      You are an evaluation agent. Work only in the workspace.
+      Use tools when needed. When finished, output the final answer only.
+    tools: [read_file, write_file, list_dir]
+    limits:
+      timeout_s: 120
+      max_steps: 10
+models:
+  mock:
+    protocol: mock
+    script:
+      - tool: list_dir
+        args: {path: "."}
+      - text: "workspace listed"
+benchmark:
+  name: first
+  cases:
+    - id: list-workspace
+      input: "List the workspace, then report that it was listed."
+  scorers:
+    - ref: contains
+      args: {text: "workspace listed"}
+  metrics: [pass_rate, mean_score, latency_ms]
+base:
+  agent: solver
+  model: mock
+```
+
+这里 `base` 为每个维度固定了一个取值，没有配 `matrix`，所以展开后只有 1 个测评组合（Cell）。
+
+</Step>
+
+<Step>
+
+### 看懂单个文件怎么配合
+
+`eval.yaml` 采用无兼容包袱的单文件 schema，分为四块。顶层 `agents`、`models`、`skills`、`mcps` 支持直接内联映射；`benchmark` 可以是内联映射，也可以指向相对路径 `./benchmark.yaml`。需要跨评测复用时，任意定义也都可以写成相对 `./file.yaml` 引用。
+
+- `agents.solver` 声明内置 `builtin` Agent 和开放的工具。
+- `models.mock` 用两步脚本模拟离线模型响应。
+- `benchmark` 声明单道题目、判分规则和报告指标。
+- `base` 固定本次运行的 Agent 与 Model 维度。
+
+运行时，各段配置按以下顺序咬合：
+
+| 顺序 | 发生的事 | 对应配置 |
+|---|---|---|
+| 1 | Agent 收到 `input` 里的题目 | `benchmark.cases[0].input` |
+| 2 | Mock 模型返回第一步脚本：调用 `list_dir` | `models.mock.script[0]` |
+| 3 | 内置 Agent 在独立工作区里执行 `list_dir` | `agents.solver.tools` |
+| 4 | Mock 模型返回第二步脚本：最终文本 `workspace listed` | `models.mock.script[1].text` |
+| 5 | `contains` 检查输出包含 `workspace listed`，判定通过 | `benchmark.scorers` |
+
+</Step>
+
+<Step>
+
+### 校验配置
+
+先跑 `inspect`，只检查配置和模型解析，不真正启动 Agent：
+
+```bash
+agore-eval inspect eval.yaml
+```
+
+<ImageZoom
+  src="/docs/terminal/workflow-inspect.gif"
+  width={860}
+  height={620}
+  alt="agore-eval inspect 的实际输出"
+  caption="inspect 列出属性表、展开后的组合与校验状态"
+/>
+
+重点看三处：
+
+- `cases` 为 `1`，说明题目已经展开。
+- `cells` 为 `1`，说明维度组合符合预期。
+- 结果行显示 `✓ valid`，说明配置合法。
+
+</Step>
+
+<Step>
+
+### 运行评测并查看实时进度
+
+正式跑一次评测：
+
+```bash
+agore-eval eval eval.yaml
+```
+
+在 TTY 下，`eval` 会在 stderr 渲染非全屏的 Charm v2 实时进度：旋转指示器、进度条、任务计数，以及按 Cell 实时更新的通过率、平均分、延迟和成本表格。非 TTY 或加上 `--quiet` 时退化为单行纯文本。
+
+运行结束后，终端打印静态汇总表、`run:` 目录路径和下一步提示：
+
+- `RESULTS` 为 `1`，与用例和组合数一致。
+- `pass_rate` 为 `100.0%`，`contains` 判定通过。
+- 底部状态行为 `1 passed`，没有 `failed` 或 `error`。
+
+<ImageZoom
+  src="/docs/terminal/workflow-eval.gif"
+  width={860}
+  height={620}
+  alt="agore-eval eval 的实际运行录屏"
+  caption="eval 显示行内实时进度，结束后打印静态摘要与运行目录"
+/>
+
+每次运行都会生成唯一的运行 ID（出现在 `run:` 路径中），后续查看报告或回放都靠它定位。`eval` 还会在每个运行目录中自动写入 `report.html`、`report.md` 与 `summary.json`。
+
+</Step>
+
+<Step>
+
+### 回看与导出报告
+
+`eval` 退出后，所有结果和会话录制已经落盘。`report` 默认把 Markdown 摘要输出到 stdout；加上 `-o` 会写出包含逐条用例详情的完整报告：
+
+```bash
+agore-eval report latest
+agore-eval report latest --format html -o report.html
+```
+
+你也可以传入具体运行 ID 或目录。
+
+HTML 导出是单个自包含文件，离线即可在浏览器打开。它包含指标卡、Cell 矩阵、按状态/Cell/tag/关键词筛选，以及每条用例的 Input、Final、Answer、Scores、Tool Calls、Turns 与 Workspace Diff 详情。`eval` 已经自动在每个运行目录写入同一份可交互的 `report.html`，可以直接打开，不必重复导出。
+
+<ImageZoom
+  src="/docs/terminal/workflow-report.gif"
+  width={860}
+  height={620}
+  alt="agore-eval report latest 的实际运行录屏"
+  caption="report latest 打印 Markdown 摘要；--format html 写出自包含可交互报告"
+/>
+
+需要把报告发给同事或交给脚本处理时，按格式导出到文件：
+
+```bash
+agore-eval report latest -o report.md
+agore-eval report latest --format html -o report.html
+agore-eval report latest --format json -o report.json
+agore-eval report latest --format junit -o report.xml
+```
+
+`--format` 支持 `md`、`html`、`json` 和 `junit`，四种格式共用同一份聚合结果。
+
+</Step>
+
+</Steps>
+
+## 二、跑真实数据集：tinyMMLU 冒烟与全量
+
+走通离线闭环后，换上公开的 100 题 tinyMMLU 数据集和真实的 DeepSeek 模型，看看真实采样下的通过率、成本和延迟。开始前准备好一个 DeepSeek API Key，并确保能访问 HuggingFace。
+
+### 1. 准备示例并写入 API Key
+
+下载 [tinyMMLU 示例](https://github.com/agore-dev/agore-eval/tree/main/examples/tiny-mmlu) 到本地目录并进入该目录：
+
+<Files>
+  <File name="eval.yaml" />
+  <File name="benchmark.yaml" />
+  <File name="agent-solver.yaml" />
+  <File name="model-deepseek-flash.yaml" />
+</Files>
+
+目录内附带了 Benchmark 锁文件，运行时会校验数据集和本地文件哈希，确保每次跑的题目完全一致。
+
+把 DeepSeek API Key 写入当前 shell（不回显、不进命令历史）：
+
+<ApiKeySetup env="DEEPSEEK_API_KEY" provider="DeepSeek" note="tinyMMLU 使用 HuggingFace 公开数据集，首次运行需要联网，不需要 HF_TOKEN。变量只对当前 shell 生效。" />
+
+### 2. 校验数据与版本锁定
+
+用 `inspect` 拉取数据集并核对哈希，这一步不调用模型：
+
+```bash
+agore-eval inspect eval.yaml
+```
+
+<ImageZoom
+  src="/docs/terminal/tiny-inspect.gif"
+  width={760}
+  height={380}
+  alt="tinyMMLU 校验的实际输出"
+  caption="inspect 展开 100 个用例并验证锁文件哈希匹配"
+/>
+
+确认 `cases` 为 `100` 且状态为 `✓ valid`。拉下来的数据集会缓存在本地，后续运行不再重复下载。
+
+### 3. 先用 `--limit 3` 做低成本冒烟
+
+在花钱跑满 100 题之前，先用 3 题串行验证密钥、数据映射、答案抽取和评分链路是否通畅（费用不到 1 美分）：
+
+```bash
+agore-eval eval eval.yaml \
+  --limit 3 \
+  --concurrency 1
+```
+
+`--limit 3` 只取前 3 道题，专门用来冒烟验证，不要当成正式分数；`--concurrency 1` 让请求串行发出，报错时更容易定位。跑完后用 `agore-eval report latest` 看摘要：
+
+<Terminal title="冒烟报告摘要（示例输出）">{"EVALUATION      RESULTS  pass_rate  mean_score  cost_usd  latency_ms\ndeepseek-flash        3     100.0%        1.00   $0.0003         520\nTOTAL                 3     100.0%        1.00   $0.0003         520\n\nrun: runs/20260412-103508-f21b\n\n✓ 3 passed · 0 failed · 0 errors"}</Terminal>
+
+冒烟只看一条标准：**0 个 `error`**。只要没有执行、抽取或判分异常，就可以放心跑全量。
+
+### 4. 跑完整 100 题并下钻排查
+
+去掉 `--limit`，直接跑完 100 题（耗时约 1 至 2 分钟，off-peak 单价成本约 $0.03，peak 时段约两倍）：
+
+```bash
+agore-eval eval eval.yaml
+```
+
+运行结束后，终端打印完整摘要：
+
+<Terminal title="全量运行摘要（示例输出）">{"EVALUATION      RESULTS  pass_rate  mean_score  cost_usd  latency_ms\ndeepseek-flash      100      81.0%        0.81   $0.0084         640\nTOTAL               100      81.0%        0.81   $0.0084         640\n\nrun: runs/20260412-104215-a8c3\n\nnext:\n  → agore-eval report latest --format html -o report.html\n  → edit eval.yaml (try trials: 3) and run eval again\n\n✓ 81 passed · 19 failed · 0 errors"}</Terminal>
+
+用浏览器打开最新运行目录中的自包含 `report.html`（或用 `agore-eval report latest --format html -o report.html` 重新导出）：
+
+- **多维筛选**：按 `Status`、Cell、tag 或关键词筛选，快速筛出答错的题（例如 7 条失败结果）。
+- **用例详情**：点开任意结果，查看 Input、Final、Answer、Scores 与判分依据、Tool Calls、Turns 与 Workspace Diff。
+- **按需导出**：`eval` 已自动写入 `report.html`、`report.md` 与 `summary.json`，`report` 也可以随时导出任意格式：
+
+```bash
+agore-eval report latest --format md -o report.md
+agore-eval report latest --format html -o report.html
+agore-eval report latest --format json -o report.json
+agore-eval report latest --format junit -o report.xml
+```
+
+## 常见报错排查
+
+| 现象 | 原因与处理 |
+|---|---|
+| `401 Unauthorized` | `DEEPSEEK_API_KEY` 未设置或无效。重新写入环境变量后重试。 |
+| `402 Payment Required` | DeepSeek 账户余额不足。充值后重新运行。 |
+| `data hash ... does not match` 或本地文件不匹配 | 数据或 Benchmark 文件与锁文件不一致。先运行 `agore-eval benchmark sync ./` 看差异，确认无误后再用 `--apply` 更新锁文件。 |
+| `response output did not contain text or tool content` | 模型的 reasoning 占满了输出上限。调大 Model 配置里的 `limits.output` 后重试。 |
+| 摘要里出现 `error` | 依次检查 API Key、网络连通性、数据集拉取状态以及 `answer` 抽取规则是否匹配模型输出。 |
+
+## 下一步
+
+- 搞清楚框架为什么把 Evaluation 和 Benchmark 拆开，以及黑盒观测的边界：[核心概念与设计边界](/zh/docs/concepts)
+- 把你自己的 Agent 或模型接进评测矩阵：[评测 Agent 与模型](/zh/docs/guides/evaluate-agents-models)
+- 自己写一套带数据集和评分器的 Benchmark：[编写 Benchmark 与数据集](/zh/docs/guides/authoring-benchmarks)
+- 浏览仓库里更多可直接运行的示例（如 MathArena Apex）：[示例索引与术语表](/zh/docs/reference/examples-and-glossary)

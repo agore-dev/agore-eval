@@ -1,0 +1,161 @@
+---
+title: 扩展驱动与评分器
+description: 在 internal/drivers 接入新的 Agent 执行驱动，或在 internal/graders 注册新的内置评分器并补齐校验与测试。
+icon: Plug
+---
+
+需要支持新的 Agent 执行路径或新的内置评分器时，分别修改 `internal/drivers` 与 `internal/graders`。
+
+## 新增内置 Driver
+
+以一个直接回显输入的最小 `echo` Driver 为例，完整接入包含五步：实现接口、注册工厂、配置放行、端到端验证和单元测试。
+
+### 1. 在 `internal/drivers` 实现 `Driver` 接口
+
+`Driver` 接口只有 `Name() string` 和 `Run(ctx context.Context, rc *Context) (*core.Outcome, error)` 两个方法：
+
+```go
+package drivers
+
+import (
+	"context"
+	"time"
+
+	"github.com/agore-dev/agore-eval/internal/core"
+)
+
+type Echo struct{}
+
+func (Echo) Name() string { return "echo" }
+
+func (Echo) Run(ctx context.Context, rc *Context) (*core.Outcome, error) {
+	start := time.Now()
+	return &core.Outcome{
+		Final: rc.Case.Input,
+		Usage: core.Usage{LatencyMS: time.Since(start).Milliseconds()},
+	}, nil
+}
+```
+
+实现时守住三条边界：
+
+- 只读写当前工作区内的文件（`rc.Command` 和 `rc.Env` 已由 runner 预先渲染好，子进程环境用 `MergeEnv` 叠加，模型流量录制复用 `internal/planes/llmproxy`）。
+- 被测对象自身的非零退出、超时或上游报错写入 `Outcome.Error`；只有框架自身异常才返回 Go `error`。
+- 需要写会话记录时，调用包内方法 `rc.record(rec)` 或 `rc.recordPayload(rec, payload)`。
+
+### 2. 注册到 `drivers.New` 并放行配置白名单
+
+在 `internal/drivers/driver.go` 的 `drivers.New` 中添加分支：
+
+```go
+case "echo":
+	return Echo{}, nil
+```
+
+在 `internal/config/load.go` 的 `validateAgent` 白名单中放行新 `driver` 取值（未放行时 `./dx inspect` 会报 `unsupported driver`；注意多轮用例目前仅支持 `builtin` 与 `cli`）：
+
+```go
+switch kind {
+case "builtin", "cli", "echo":
+```
+
+### 3. 端到端验证与补齐单元测试
+
+建一个临时目录放三份最小配置（`agent.yaml` 配 `driver: echo`、`benchmark.yaml` 配 `exact: hello`、`eval.yaml` 通过顶层 `agents` / `benchmark` / `base` 串起两者），在仓库根目录运行验证：
+
+```bash
+./dx inspect tmp-driver-check/eval.yaml
+./dx eval eval tmp-driver-check/eval.yaml
+rm -rf tmp-driver-check
+```
+
+在 `internal/drivers` 添加单元测试，然后跑 `./dx test ./internal/drivers && ./dx check`：
+
+```go
+func TestEcho(t *testing.T) {
+	got, err := (Echo{}).Run(context.Background(), &Context{
+		Case: core.CaseSpec{Input: "hello"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Final != "hello" {
+		t.Fatalf("final = %q", got.Final)
+	}
+}
+```
+
+---
+
+## 新增内置 Scorer
+
+如果外部脚本满足不了需求、需要内置新的评分器，在 `internal/graders` 中完成以下四步。
+
+### 1. 注册名称与必填参数校验
+
+在 `internal/graders/validate.go` 的 `known` map 中加入新 `ref`，并在 `ValidateSpec` 的 `switch` 里声明必填参数（注册前 `./dx inspect` 会报 `unknown grader`）：
+
+```go
+var known = map[string]struct{}{
+	// ...
+	"my_scorer": {},
+}
+
+// ValidateSpec 中
+case "my_scorer":
+	return require("value")
+```
+
+### 2. 在 `Builtin.Grade` 实现评分逻辑
+
+在 `internal/graders/graders.go` 的 `switch` 中增加分支：
+
+```go
+case "my_scorer":
+	want := argString(b.Args, "value")
+	pass = strings.TrimSpace(graderText(gc)) == strings.TrimSpace(want)
+	rationale = "answer == " + want
+```
+
+- `graderText(gc)` 在配置了答案抽取时优先读取 `gc.Result.Answer`，否则读取 `gc.Final`。
+- `gc` 还暴露了 `Case`、`Usage`、`Workspace`、`BaseDir`、`Records`、`Pricing` 和 `Trajectory`。
+- 基础 `core.Score` 默认带 `Status: "scored"` 与 `Confidence: 1`：通过设 `Value = 1, Label = "pass"`；失败设 `Label = "fail"`；运行出错返回 Go `error`（由 `RunSpecs` 转为 `Status: "error"`）；缺少运行前置条件时将 `Status` 和 `Label` 均设为 `skipped`。
+
+### 3. 按需调整 `Kind` 与 `Dimensions`
+
+程序化 `correctness` 评分器直接命中 `default` 分支无需修改；仅当新评分器归属 `trajectory`、`quality` 或调用裁判模型时，才更新 `Builtin.Kind()` 和 `Builtin.Dimensions()`。
+
+### 4. 补测试与用户文档
+
+在 `internal/graders/graders_test.go` 覆盖参数校验、通过/失败分支与 `Kind`/`Dimension` 断言：
+
+```go
+func TestMyScorer(t *testing.T) {
+	if err := ValidateSpec(core.GraderSpec{Ref: "my_scorer"}); err == nil {
+		t.Fatal("missing value should fail validation")
+	}
+	cases := []struct {
+		final string
+		value float64
+		label string
+	}{
+		{"hello", 1, "pass"},
+		{"bye", 0, "fail"},
+	}
+	for _, tc := range cases {
+		g := Builtin{Ref: "my_scorer", Args: map[string]any{"value": "hello"}}
+		s, err := g.Grade(context.Background(), &core.GradeContext{Final: tc.final})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if s.Value != tc.value || s.Label != tc.label {
+			t.Fatalf("final %q: score = %+v", tc.final, s)
+		}
+		if s.Kind != string(core.GraderProgrammatic) || s.Dimension != "correctness" {
+			t.Fatalf("final %q: kind/dimension = %s/%s", tc.final, s.Kind, s.Dimension)
+		}
+	}
+}
+```
+
+运行 `./dx test ./internal/graders && ./dx check` 确认全部通过，并同步把新 `ref`、参数与判定逻辑补到 [驱动、评分器与指标](/zh/docs/reference/drivers-and-scorers)。

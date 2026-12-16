@@ -16,8 +16,8 @@
 
 <!-- 重新录制：./dx demo（vhs 脚本 demo/demo.tape，依赖说明见 demo/README.md） -->
 
-文档站：[`docs/`](docs/)（Fumadocs，中文默认）
-用户文档：[`/zh/docs/user`](docs/content/docs/zh/user) · 贡献者文档：[`/zh/docs/contributor`](docs/content/docs/zh/contributor)
+文档站：[`docs/`](docs/)（Fumadocs，中英文双语）
+文档：[English](https://eval.agore.dev/en/docs) · [中文](https://eval.agore.dev/zh/docs) · 快速开始：[中文](https://eval.agore.dev/zh/docs/quickstart) · [English](https://eval.agore.dev/en/docs/quickstart) · 参与贡献：[中文](https://eval.agore.dev/zh/docs/contributing/dev-setup) · [English](https://eval.agore.dev/en/docs/contributing/dev-setup)
 
 ## 核心模型
 
@@ -74,7 +74,7 @@ agore-eval report latest --format html -o report.html
 
 `init` 在当前目录生成单个极简 `eval.yaml`，内联 Agent、Model 与 Benchmark 定义。默认 Agent 使用 `builtin` driver，默认模型是脚本化 `mock`。它走完整 Agent 循环（prompt → LLM → tool call → tool result → final），但不需要 API Key 或外部 Agent。`eval` 会在每个运行目录自动写入 `report.html`、`report.md` 与 `summary.json`。
 
-更多可运行示例见下文[示例](#示例)。完整上手路径见[用户教程](docs/content/docs/zh/user/tutorials/first-eval.mdx)。
+更多可运行示例见下文[示例](#示例)。完整上手路径见[快速开始](docs/content/docs/zh/quickstart.mdx)。
 
 ## CLI
 
@@ -121,7 +121,7 @@ agore-eval
 - **Scorers**：`exact`、`regex`、`file`、`trajectory`、`llm_judge`、`command`。`trajectory` 支持子集参数匹配、`$contains:`、`$regex:` 与 `forbidden`。
 - **Metrics**：`pass_rate`、`pass@k`、`pass^k`、`mean_score`、`cost_usd`、`latency_ms`、`error_rate` 与 `scorer.<id>`。展示层使用 100 分制。
 - **数据驱动**：本地 JSONL 或 HuggingFace datasets-server，`{{ .Row }}` / `{{ .RowIndex }}` 展开成 cases。
-- **模板**：Agent `driver.command`、`driver.env` 与 Scorer `args` 支持 `{{ .Case }}`、`{{ .Model }}`、`{{ .Skill }}`、`{{ .MCP }}`、`{{ .Cell }}` 等上下文。
+- **模板**：Agent `command`、`env` 与 Scorer `args` 支持 `{{ .Case }}`、`{{ .Model }}`、`{{ .Skill }}`、`{{ .MCP }}`、`{{ .Cell }}` 等上下文。
 - **报告**：Markdown、HTML、JSON、JUnit。JSON 保留 `[0,1]` 原始值，供脚本判定。
 - **models.dev**：`models refresh` 与 `models show`，缓存 24 小时，离线可复用。
 
@@ -160,4 +160,4 @@ curl https://mise.run | sh
 
 ## 许可
 
-见 [`LICENSE`](LICENSE)。
+Apache License 2.0，详见 [`LICENSE`](LICENSE)。

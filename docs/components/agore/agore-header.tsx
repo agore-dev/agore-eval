@@ -3,7 +3,7 @@
 import * as React from 'react';
 import Link from 'next/link';
 import { ArrowUpRight, Menu, X } from 'lucide-react';
-import { AgoreMark } from '@/components/agore/agore-mark';
+import { AgoreIcon } from '@/components/agore/agore-mark';
 
 export interface AgoreHeaderNavItem { label: string; href: string; active?: boolean }
 export interface AgoreHeaderCta { label: string; href: string; external?: boolean }
@@ -45,13 +45,13 @@ export function AgoreHeader({
 
   const brand = (
     <span className="inline-flex items-center gap-2.5">
-      <AgoreMark className="size-7 translate-y-1" />
-      <span className="inline-flex items-baseline gap-2.5">
-        <span className="text-[1.42rem] leading-none font-semibold tracking-[-0.055em]">{brandName}</span>
+      <AgoreIcon className="size-7" />
+      <span className="inline-flex items-center gap-2.5">
+        <span className="text-[1.25rem] leading-none font-semibold tracking-[-0.045em] -translate-y-[0.5px]">{brandName}</span>
         {product ? (
           <>
-            <span aria-hidden className="h-3 w-px self-center translate-y-1 bg-foreground/25" />
-            <span className={['text-[0.72rem] leading-none font-bold tracking-[0.22em]', product.className ?? 'text-muted-foreground'].join(' ')}>
+            <span aria-hidden className="h-3.5 w-px bg-foreground/20" />
+            <span className={['text-[0.72rem] leading-none font-bold tracking-[0.2em] translate-y-[0.5px]', product.className ?? 'text-muted-foreground'].join(' ')}>
               {product.label}
             </span>
           </>

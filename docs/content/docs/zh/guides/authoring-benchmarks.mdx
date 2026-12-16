@@ -1,0 +1,191 @@
+---
+title: 编写 Benchmark
+description: 编写单轮、多轮和带工作区夹具的评测用例，接入本地 JSONL 或 HuggingFace 数据集，并用 benchmark sync 锁定版本。
+icon: Database
+---
+
+Benchmark 决定怎么测：题目从哪来、输入怎么组织、工作区怎么准备，以及如何锁定数据防止漂移。你可以直接手写少量 `cases`，也可以从本地 JSONL 或 HuggingFace 数据集按行展开。
+
+## 编写评测用例（Cases）
+
+### 单轮问答
+
+最小形态就是一个 `turns` 元素配一个确定性评分器：
+
+```yaml
+# benchmark.yaml
+name: capitals
+cases:
+  - id: capital-france
+    turns:
+      - input: "法国的首都是哪里？只回答城市名。"
+    expected:
+      answer: "巴黎"
+scorers:
+  - ref: exact
+    args:
+      value: "{{ .Case.Expected.answer }}"
+```
+
+- `turns` 按顺序逐轮发给被测对象；单轮就是只含一个元素的列表（也可以简写为用例级 `input`）。
+- `expected` 的字段结构由评分器约定，`exact` 通过 `{{ .Case.Expected.answer }}` 读取期望答案。
+- `id` 和 `tags` 用于报告定位与 `--filter` 过滤。跑 `agore-eval inspect eval.yaml` 看到 `cases 1`，说明用例已正常展开。
+
+### 多轮对话与工具轨迹
+
+把后续提问依次放进 `turns`，被测对象会在同一会话内连续执行，保留前面轮次的上下文：
+
+```yaml
+# benchmark.yaml 局部配置
+cases:
+  - id: two-turns
+    turns:
+      - input: "先查看目录"
+        trajectory:
+          - tool: list_dir
+            args:
+              path: "."
+      - input: "再总结"
+scorers:
+  - ref: trajectory
+    args:
+      match: in_order
+```
+
+- `trajectory` 写在每个 turn 下时逐轮比对，写在 case 级时与全部轮次合并后的工具调用序列比对。
+- 多轮评测要求配置 `builtin` 或 `cli` Agent；只配 Model 维度会在加载阶段直接报错。
+
+### 工作区初始文件与 `setup`
+
+如果任务需要读写文件，用 `workspace` 指定夹具目录，用 `setup` 在执行前准备环境：
+
+```yaml
+# benchmark.yaml 局部配置
+cases:
+  - id: fix-bug
+    workspace: ./fixtures/broken-app
+    setup:
+      - "mkdir -p out"
+    turns:
+      - input: "修复 config.py 中的语法错误，把结论写入 out/result.txt"
+scorers:
+  - ref: file
+    args:
+      path: "out/result.txt"
+      contains: "syntax"
+```
+
+- 运行时，框架会把 `workspace` 复制进独立的临时工作区，复制完成后由 runner 统一执行一次 `setup`（对所有 driver 生效），然后再启动 Agent。
+- 评分器的文件路径相对该临时工作区解析。
+- 临时工作区默认跑完即删；排查问题时给 `eval` 加上 `--keep-workspace` 保留现场。
+
+### 统一题目指令与答案抽取
+
+`prompt` 负责统一提示词前缀，`answer` 负责从原始输出里抽取出待判分的答案，两者独立配置：
+
+```yaml
+# benchmark.yaml 局部配置
+prompt: |
+  Put your final answer within \boxed{}.
+answer:
+  extract: boxed
+  fallback: last_integer
+```
+
+`prompt` 会拼接在每个用例首轮输入之前；`answer` 只作用于判分阶段，不改变发给被测对象的文本。完整抽取规则见 [Benchmark 配置](/zh/docs/reference/benchmark-config)。
+
+## 接入外部数据集（Data）
+
+题目数量一多，用 `data` 声明行数据源，再用 `cases` 模板把每一行渲染成独立用例。
+
+### 本地 JSONL 文件
+
+```yaml
+# benchmark.yaml
+name: jsonl-echo
+data:
+  source: file
+  path: ./data.jsonl
+cases:
+  - id: "{{ .Row.id }}"
+    turns:
+      - input: "{{ .Row.question }}"
+    expected:
+      answer: "{{ .Row.answer }}"
+scorers:
+  - ref: regex
+    args:
+      pattern: "{{ .Case.Expected.answer }}"
+```
+
+`data.path` 相对 Benchmark 文件解析。本地文件每次直接读取、不走缓存，改完即生效。
+
+### HuggingFace 数据集
+
+```yaml
+# benchmark.yaml 局部配置
+data:
+  source: huggingface
+  repo: google/boolq
+  split: validation
+  limit: 100
+```
+
+- 通过 HuggingFace datasets-server 分页接口拉取，结果自动缓存在本地用户缓存目录，离线可复用。
+- 公开数据集无需认证，gated 数据集设置 `HF_TOKEN`；需要自建镜像时通过 `HF_ENDPOINT` 覆盖。
+
+### 行模板与 `letter` 辅助函数
+
+在 `cases` 的字符串字段中，可用 `.Row`（当前行，所有字段已转成字符串）和 `.RowIndex`（从 0 开始的行号）。注意：**评分器的 `args` 在判分阶段渲染，那里用 `.Case` 而不是 `.Row`**，例如 `{{ .Case.Expected.answer }}`。
+
+如果不写 `id`，框架会自动生成 `case-N` 或 `row-N`，重复 ID 会追加 `#2`、`#3` 后缀；建议用模板生成稳定唯一的 ID，方便报告定位。
+
+遇到 MMLU 这类用整数 `0..3` 表示选项的数据集，可以直接用内置函数 `letter` 转成大写字母 `A..Z`（非数字或越界值原样返回）：
+
+```yaml
+# benchmark.yaml 局部配置
+expected:
+  answer: "{{ letter .Row.answer }}"   # 3 -> D
+```
+
+## 用 `benchmark sync` 锁定数据与脚本版本
+
+上游数据集和外部评分脚本会随时间变动。没有版本锁定时，两次跑分差了几个点，你根本分不清是模型变了还是题目变了。
+
+```mermaid
+flowchart TD
+  U["上游或本地改动<br/>数据集 · grader · 文件"] --> S["benchmark sync<br/>只读检查 · 漂移退出码 1"]
+  S -- 一致 --> OK["正常跑评测<br/>lock 校验通过"]
+  S -- 漂移 --> D["人工核对 diff"]
+  D --> A["sync --apply<br/>更新版本 · 重算 hash · 写回 lock"]
+  A --> OK
+```
+
+Benchmark 锁文件会固定两类内容：
+
+1. HuggingFace 数据集的 revision、行数与内容哈希。
+2. 本地 Benchmark 文件（`benchmark.yaml`）及 `grader/` 脚本的内容哈希。
+
+启用锁定后：
+
+- 数据集的 `config` 与 `split` 可省略，运行时以锁文件为准。
+- 实际拉取的数据或本地文件与锁文件不匹配时，`inspect` 和 `eval` 会直接失败，绝不静默切换新数据（校验完整数据时请不要设置 `data.limit`）。
+
+常用维护命令：
+
+```bash
+agore-eval benchmark sync ./my-benchmark           # 只读检查，发生漂移时退出码 1
+agore-eval benchmark sync --offline ./my-benchmark # 只检查本地文件，不联网
+agore-eval benchmark sync --apply ./my-benchmark   # 重新封存 benchmark.lock.json
+```
+
+> [!NOTE]
+> `--apply` 按锁文件里已有的 revision 重新拉取、重算哈希并写入 `benchmark.lock.json`，不会擅自把上游 revision 升级到最新，也不会改写 `benchmark.yaml`。
+
+`benchmark sync` 的路径写法见 [CLI 命令与退出码](/zh/docs/reference/cli)，锁文件内部 JSON 结构见 [架构、会话产物格式与 UI 组件](/zh/docs/contributing/architecture)。
+
+## 下一步
+
+- 为用例配齐评分器、LLM 裁判与指标：[评分器、LLM 裁判与指标](/zh/docs/guides/scorers-and-metrics)
+- 查看完整字段定义：[Benchmark 配置](/zh/docs/reference/benchmark-config)
+- 浏览真实数据集示例：[数据示例](https://github.com/agore-dev/agore-eval/tree/main/examples/data)、[tinyMMLU](https://github.com/agore-dev/agore-eval/tree/main/examples/tiny-mmlu) 与 [MathArena Apex](https://github.com/agore-dev/agore-eval/tree/main/examples/matharena-apex)
