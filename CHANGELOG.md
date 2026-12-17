@@ -40,6 +40,8 @@
 
 ### Changed
 
+- Docs English tree is brought to full parity with the Chinese source: the `version` command in the CLI reference gains its command block, the result-status precedence list in Drivers & scorers gets its lead-in sentence, the `command` scorer section in Scorers & metrics gains the missing cross-reference to the grader protocol, and the `inspect` command-overview row says "environment" instead of "models" to match the zh source. No zh files change.
+
 - Docs quickstart drops the API key entry step: the second section retitles to "Prepare the tinyMMLU example", the `read -rs`/`read -rsp` block that wrote and exported `DEEPSEEK_API_KEY` plus the no-echo/no-history wording are removed, an info Callout before the smoke-test step now states that the evaluation commands expect the variable to be set in advance (obtaining and exporting the key is left to the reader), and the 401 troubleshooting row now says to confirm the variable is set and valid; applied identically to zh and en.
 
 - Docs quickstart embeds a real HTML report demo: a real run of the zero-key mock example (`init`, then `eval --trials 3`) produces a self-contained `report.html` published with the docs site at `/docs/demo-report.html`, and the bilingual quickstart gains a prominent "view the demo report" link where it introduces the HTML report; adds five real screenshots (metric-card Overview, Case × Cell matrix, multi-dimensional filtering, case detail drawer, and the Scores rationale tab) under `docs/public/docs/report/` at 2880×1800.

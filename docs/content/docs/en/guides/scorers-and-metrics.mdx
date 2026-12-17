@@ -110,7 +110,7 @@ scorers:
         - grader/grade.py
 ```
 
-External programs inherit only base environment variables—**never your model API keys**. When `command[0]` contains a path separator it resolves relative to the Benchmark directory; bare command names resolve via `PATH`.
+External programs inherit only base environment variables—**never your model API keys**. When `command[0]` contains a path separator it resolves relative to the Benchmark directory; bare command names resolve via `PATH`. See [Drivers, scorers & metrics](/en/docs/reference/drivers-and-scorers) for the JSON protocol and exit-code details.
 
 ### Combining scorers with custom `id`
 
