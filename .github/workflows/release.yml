@@ -78,6 +78,16 @@ jobs:
         run: |
           test -f dist/checksums.txt
           find dist -maxdepth 1 -type f -printf '%f\n' | sort
+      - name: Verify Homebrew tap token is configured
+        if: github.event_name == 'push' || github.event.inputs.dry_run == 'false'
+        env:
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${HOMEBREW_TAP_TOKEN}" ]; then
+            echo "HOMEBREW_TAP_TOKEN secret is not configured" >&2
+            exit 1
+          fi
       - name: Run GoReleaser (publish)
         if: github.event_name == 'push' || github.event.inputs.dry_run == 'false'
         uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
@@ -87,3 +97,4 @@ jobs:
           args: release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}

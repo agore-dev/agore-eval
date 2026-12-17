@@ -63,7 +63,7 @@ matrix:
 
 ```bash
 # Install
-brew install agore-dev/tap/agore-eval
+brew install --cask agore-dev/tap/agore-eval
 
 # Scaffold a runnable single-file Evaluation and run inspect → eval → report
 agore-eval init

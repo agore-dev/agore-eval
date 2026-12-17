@@ -27,10 +27,10 @@
 - [ ] Branches：`main` 分支保护（要求 PR + 状态检查通过）
 - [ ] [CII Best Practices](https://www.bestpractices.dev/) 申请徽章，通过后在 README 添加徽章
 - [ ] 首次发布后核对 Release 产物包含 `.sig` / `.pem` 签名文件
+- [ ] Settings → Secrets and variables → Actions：配置 `HOMEBREW_TAP_TOKEN`（对 `agore-dev/homebrew-tap` 具有 contents write 权限，供 goreleaser 发布 Homebrew cask）
 - [ ] 若 README 演示有变化，确认 `demo/demo.gif` 与 `docs/public/demo.gif` 已重新录制并同步
 
 ## 后续项
 
 - [ ] SBOM：goreleaser `sboms:`（需引入 syft）
 - [ ] govulncheck / osv-scanner 周期扫描 workflow
-- [ ] Homebrew tap（goreleaser `brews:`）
