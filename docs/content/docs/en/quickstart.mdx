@@ -296,7 +296,7 @@ agore-eval eval eval.yaml \
 
 `--limit 3` takes only the first 3 cases after filtering—use it for smoke checks, never for official scores. `--concurrency 1` serializes requests so any failure is easy to trace. Inspect the summary with `agore-eval report latest`:
 
-<Terminal title="Smoke test summary (sample output)">{"EVALUATION      RESULTS  pass_rate  mean_score  cost_usd  latency_ms\ndeepseek-flash        3     100.0%        1.00   $0.0003         520\nTOTAL                 3     100.0%        1.00   $0.0003         520\n\nrun: runs/20260412-103508-f21b\n\n✓ 3 passed · 0 failed · 0 errors"}</Terminal>
+<Terminal title="Smoke test summary (sample output)">{" EVALUATION                          RESULTS  pass_rate  mean_score  cost_usd  latency_ms\n──────────────────────────────────────────────────────────────────────────────────────────\n agent=solver model=deepseek-flash        3     100.0%       100.0   $0.0010    2980 ms\n TOTAL                                    3     100.0%       100.0   $0.0010    2980 ms\n\nrun: runs/run_20261124T092654c83e11\n\nnext:\n  → agore-eval report latest --format html -o report.html\n  → edit eval.yaml (try trials: 3) and run eval again\n\n✓ 3 passed"}</Terminal>
 
 The only acceptance criterion for a smoke test is **0 errors**—meaning model calls, extraction, and grading all succeeded.
 
@@ -310,7 +310,7 @@ agore-eval eval eval.yaml
 
 After the run completes, the terminal prints the full summary:
 
-<Terminal title="Full run summary (sample output)">{"EVALUATION      RESULTS  pass_rate  mean_score  cost_usd  latency_ms\ndeepseek-flash      100      81.0%        0.81   $0.0084         640\nTOTAL               100      81.0%        0.81   $0.0084         640\n\nrun: runs/20260412-104215-a8c3\n\nnext:\n  → agore-eval report latest --format html -o report.html\n  → edit eval.yaml (try trials: 3) and run eval again\n\n✓ 81 passed · 19 failed · 0 errors"}</Terminal>
+<Terminal title="Full run summary (sample output)">{" EVALUATION                          RESULTS  pass_rate  mean_score  cost_usd  latency_ms\n──────────────────────────────────────────────────────────────────────────────────────────\n agent=solver model=deepseek-flash      100      93.0%        93.0   $0.0324    3040 ms\n TOTAL                                  100      93.0%        93.0   $0.0324    3040 ms\n\nrun: runs/run_20261124T09332857fc06f7\n\nnext:\n  → agore-eval report latest --format html -o report.html\n  → edit eval.yaml (try trials: 3) and run eval again\n\n✗ 93 passed · 7 failed"}</Terminal>
 
 Open the self-contained `report.html` in the latest run directory (or export it with `agore-eval report latest --format html -o report.html`). The actual filter and detail views look like this:
 

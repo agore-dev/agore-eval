@@ -11,7 +11,7 @@ Help, usage, and error output are rendered by [fang](https://github.com/charmbra
 | Command | Purpose | Subcommands |
 |---|---|---|
 | `init` | Scaffold a runnable zero-key starter Evaluation | None |
-| `inspect <evaluation.yaml>` | Read-only validation of configs, lockfiles, and models | None |
+| `inspect <evaluation.yaml>` | Read-only validation of configs, lockfiles, and environment | None |
 | `eval <evaluation.yaml>` | Run evaluations and persist results and recordings | None |
 | `report <run-id\|run-dir\|latest>` | Print a Markdown summary or export report files | None |
 | `ci` | Enforce PR gate policies and post/update GitHub comments | `gate`, `comment` |
@@ -215,7 +215,13 @@ agore-eval completion bash > ~/.local/share/bash-completion/completions/agore-ev
 
 ## `version`
 
-Print build-injected version, commit hash, and build date (`agore-eval <version> (commit <hash>, built <date>)`). Exits `0`.
+Print the build-injected version, commit hash, and build date.
+
+```bash
+agore-eval version
+```
+
+Output format: `agore-eval <version> (commit <hash>, built <date>)`. Exits `0`.
 
 ## Exit code summary
 

@@ -200,6 +200,8 @@ Default `metrics` when omitted: `pass_rate`, `mean_score`, `cost_usd`, `latency_
 
 ### Result status precedence
 
+The final status of each result follows the first matching rule:
+
 1. Driver error or any scorer error → `error`
 2. All scorers `skipped` or `pending` → `skipped`
 3. Any scored scorer `fail` → `failed`
