@@ -40,11 +40,11 @@
 
 ### Changed
 
-- 文档站 quickstart 移除 API Key 录入步骤：第二节标题改为「准备 tinyMMLU 示例」，删除 `read -rs`/`read -rsp` 写入并 export `DEEPSEEK_API_KEY` 的代码块与不回显/不进历史等表述，改为在依赖该变量的冒烟步骤前放置 Callout（密钥的获取与设置由用户自理），401 排查项同步改为确认变量已设置且有效，zh/en 双语一致。
+- Docs quickstart drops the API key entry step: the second section retitles to "Prepare the tinyMMLU example", the `read -rs`/`read -rsp` block that wrote and exported `DEEPSEEK_API_KEY` plus the no-echo/no-history wording are removed, an info Callout before the smoke-test step now states that the evaluation commands expect the variable to be set in advance (obtaining and exporting the key is left to the reader), and the 401 troubleshooting row now says to confirm the variable is set and valid; applied identically to zh and en.
 
-- 文档站 quickstart 嵌入真实 HTML 报告演示：用零密钥 mock 示例（`init` 后 `eval --trials 3`）真实运行生成自包含 `report.html`，随站点发布于 `/docs/demo-report.html` 并在双语 quickstart 讲到 HTML 报告处加入醒目的在线查看链接；新增 Overview 指标卡、Case × Cell 矩阵、多维筛选、用例详情抽屉与 Scores 判分依据五张真实截图（`docs/public/docs/report/`，2880×1800）。
+- Docs quickstart embeds a real HTML report demo: a real run of the zero-key mock example (`init`, then `eval --trials 3`) produces a self-contained `report.html` published with the docs site at `/docs/demo-report.html`, and the bilingual quickstart gains a prominent "view the demo report" link where it introduces the HTML report; adds five real screenshots (metric-card Overview, Case × Cell matrix, multi-dimensional filtering, case detail drawer, and the Scores rationale tab) under `docs/public/docs/report/` at 2880×1800.
 
-- 文档终端快照窗口按内容收紧：`demo/docs/split.py` 支持分段 `# @height`/`# @width` 覆盖主磁带几何，workflow 四段 GIF 由统一的 860×940 逐一收紧为 init 300 / inspect 810 / eval 340 / report 640；report 段在 Markdown 摘要展示后清屏再执行 HTML 导出，保证末帧完整不裁顶；quickstart 内嵌 GIF 的宽高属性同步修正（tiny-inspect 修正为 920×720）。
+- Docs terminal snapshots tighten windows to fit content: `demo/docs/split.py` supports per-segment `# @height`/`# @width` overrides of the master tape geometry, and the four workflow GIFs shrink from a shared 860×940 to init 300 / inspect 810 / eval 340 / report 640; the report segment clears the screen after the Markdown summary before running the HTML export so the settled frame stays complete; the GIF width/height attributes embedded in quickstart are corrected to match (tiny-inspect fixed to 920×720).
 
 - 文档站英文树由占位页扩为完整英文版：user 与 contributor 两套共 48 个正文页全部对照中文源翻译，术语遵循《术语表》英文口径，frontmatter、Mermaid 图与代码块注释同步英文化。
 
