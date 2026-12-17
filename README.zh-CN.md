@@ -74,6 +74,7 @@
 | [核心概念](https://eval.agore.dev/zh/docs/concepts) | Benchmark 与 Evaluation 分工、双网关录制机制与黑盒观测边界 |
 | [Skill 与 MCP 评测](https://eval.agore.dev/zh/docs/guides/evaluate-skills-mcp) | 挂载 AgentSkills 目录与 MCP Server，对照空白基线量化收益 |
 | [评分器与指标](https://eval.agore.dev/zh/docs/guides/scorers-and-metrics) | 内置确定性与 LLM 评分器、pass@k/pass^k 指标与成本统计 |
+| [接入 CI 与 GitHub Action](https://eval.agore.dev/zh/docs/guides/ci-integration) | 可复用复合 Action 的输入输出、PR 门禁与可信上报工作流 |
 | [CLI 命令参考](https://eval.agore.dev/zh/docs/reference/cli) | 全部命令契约、退出码与多格式报告规范 |
 | [AI / Agent 文档（`llms.txt`）](https://eval.agore.dev/llms.txt) | 面向 AI Agent 的全站 Markdown 页面索引 |
 

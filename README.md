@@ -74,6 +74,7 @@ Visit **[eval.agore.dev](https://eval.agore.dev/en)** for full feature guides, i
 | [Core Concepts](https://eval.agore.dev/en/docs/concepts) | Benchmark/Evaluation split, dual loopback gateways, and black-box boundaries |
 | [Skills & MCP Guide](https://eval.agore.dev/en/docs/guides/evaluate-skills-mcp) | Mount AgentSkills directories and MCP servers for clean A/B lift measurement |
 | [Scorers & Metrics](https://eval.agore.dev/en/docs/guides/scorers-and-metrics) | Built-in deterministic and LLM scorers, pass@k/pass^k metrics, and cost tracking |
+| [CI Integration & GitHub Action](https://eval.agore.dev/en/docs/guides/ci-integration) | Reusable composite Action inputs/outputs, PR gates, and trusted reporting workflows |
 | [CLI Reference](https://eval.agore.dev/en/docs/reference/cli) | Complete command contracts, exit codes, and report formats |
 | [AI / Agent Docs (`llms.txt`)](https://eval.agore.dev/llms.txt) | Machine-readable Markdown index of every documentation page |
 

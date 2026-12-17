@@ -112,6 +112,8 @@ All `./dx` commands run from the repo root; commands with `<args...>` forward ar
 
 | Path | Responsibility |
 |---|---|
+| `action.yml` | Reusable GitHub Action metadata defining inputs and outputs and invoking `scripts/action/` |
+| `scripts/action/` | Action binary installer/verifier and command runner scripts |
 | `cmd/agore-eval` | CLI entrypoint delegating to `internal/cli` |
 | `internal/` | All Go packages |
 | `examples/` | 9 runnable evaluation examples |

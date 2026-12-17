@@ -112,6 +112,8 @@ curl https://mise.run | sh
 
 | 路径 | 职责 |
 |---|---|
+| `action.yml` | 可复用 GitHub Action 元数据，定义输入输出并调用 `scripts/action/` |
+| `scripts/action/` | Action 的二进制安装校验与命令执行脚本 |
 | `cmd/agore-eval` | CLI 入口，调用 `internal/cli` |
 | `internal/` | 全部 Go 业务包 |
 | `examples/` | 9 个可独立运行的评测示例 |
