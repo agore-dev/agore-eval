@@ -4,9 +4,16 @@ on:
   push:
     tags:
       - "v*"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Build snapshot artifacts only (no publish, no signing)"
+        type: boolean
+        default: true
 
 permissions:
-  contents: read
+  contents: write
+  id-token: write
 
 jobs:
   check:
@@ -18,13 +25,21 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Verify tag is on release branch
+      - name: Verify tag is reachable from release branch or main
+        if: github.event_name == 'push'
         # Full validation already ran on the PR into `release`; publishing a
-        # tag only proves the commit came through that branch.
+        # tag only proves the commit came through that branch. Repositories
+        # without a `release` branch fall back to `main`.
         run: |
           set -euo pipefail
-          git fetch --no-tags origin release
-          git merge-base --is-ancestor "$GITHUB_SHA" origin/release
+          if git ls-remote --exit-code --heads origin release >/dev/null; then
+            base_ref=release
+          else
+            echo "origin/release not found; falling back to origin/main" >&2
+            base_ref=main
+          fi
+          git fetch --no-tags origin "$base_ref"
+          git merge-base --is-ancestor "$GITHUB_SHA" "origin/$base_ref"
 
   goreleaser:
     needs: check
@@ -38,11 +53,37 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - uses: jdx/mise-action@c37c93293d6b742fc901e1406b8f764f6fb19dac # v2.4.4
-      - uses: sigstore/cosign-installer@d58896d6a1865668819e1d91763c7751a165e159 # v3.9.2
-      - uses: goreleaser/goreleaser-action@e435ccd777264be153ace6237001ef4d979d3a7a # v6.4.0
+        with:
+          cache: true
+      - name: Install cosign
+        # Tag pushes and an explicit dry_run=false dispatch publish normally.
+        # A manual run defaults to dry_run=true and never touches OIDC/cosign.
+        if: github.event_name == 'push' || github.event.inputs.dry_run == 'false'
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v2.6.6
+      - name: Run GoReleaser (snapshot dry run)
+        # Anything other than an explicit "false" dispatch is a dry run, so a
+        # missing/unsupported inputs value can never publish by accident.
+        if: github.event_name == 'workflow_dispatch' && github.event.inputs.dry_run != 'false'
+        uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
           distribution: goreleaser
-          version: v2.20.2
+          version: "2.20.3"
+          args: release --snapshot --clean --skip=publish,sign
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: List snapshot artifacts (dry run)
+        if: github.event_name == 'workflow_dispatch' && github.event.inputs.dry_run != 'false'
+        run: |
+          test -f dist/checksums.txt
+          find dist -maxdepth 1 -type f -printf '%f\n' | sort
+      - name: Run GoReleaser (publish)
+        if: github.event_name == 'push' || github.event.inputs.dry_run == 'false'
+        uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          distribution: goreleaser
+          version: "2.20.3"
           args: release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
