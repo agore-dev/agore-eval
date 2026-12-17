@@ -11,8 +11,6 @@ permissions:
 jobs:
   analyze:
     name: Analyze (go)
-    # Code scanning 仅对公开仓库免费；私有期间跳过，仓库公开后自动生效。
-    if: github.event.repository.private == false
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -22,12 +20,11 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - uses: github/codeql-action/init@9418214df1f2c4b8128c770156c409013b07d6b9 # v3.39.3
+      - uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           languages: go
-      - uses: github/codeql-action/autobuild@9418214df1f2c4b8128c770156c409013b07d6b9 # v3.39.3
+      - uses: github/codeql-action/autobuild@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
       - name: Analyze (upload to code scanning)
-        id: analyze
         uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           category: "/language:go"
