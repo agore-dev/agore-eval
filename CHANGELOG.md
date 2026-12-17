@@ -40,7 +40,9 @@
 
 ### Changed
 
-- Docs English tree is brought to full parity with the Chinese source: the `version` command in the CLI reference gains its command block, the result-status precedence list in Drivers & scorers gets its lead-in sentence, the `command` scorer section in Scorers & metrics gains the missing cross-reference to the grader protocol, and the `inspect` command-overview row says "environment" instead of "models" to match the zh source. No zh files change.
+- Docs English tree is brought to full parity with the Chinese source: the `version` command in the CLI reference gains its command block, the result-status precedence list in Drivers & scorers gets its lead-in sentence, the `command` scorer section in Scorers & metrics gains the missing cross-reference to the grader protocol, and the `inspect` command-overview row says "environment" instead of "models" to match the zh source.
+
+- Docs zh extending guide aligns the driver walkthrough lead-in with its three subsections: it now says "三步" (three steps) and groups the enumerated work as implementing the `Driver` interface, registering the factory and allowlisting the driver, then end-to-end verification with unit tests.
 
 - Docs quickstart drops the API key entry step: the second section retitles to "Prepare the tinyMMLU example", the `read -rs`/`read -rsp` block that wrote and exported `DEEPSEEK_API_KEY` plus the no-echo/no-history wording are removed, an info Callout before the smoke-test step now states that the evaluation commands expect the variable to be set in advance (obtaining and exporting the key is left to the reader), and the 401 troubleshooting row now says to confirm the variable is set and valid; applied identically to zh and en.
 
