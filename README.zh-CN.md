@@ -1,163 +1,82 @@
-# Agore Eval
+<div align="center">
 
-<p align="center">
-  <a href="https://github.com/agore-dev/agore-eval/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/agore-dev/agore-eval/actions/workflows/ci.yml/badge.svg"></a>
-  <a href="https://github.com/agore-dev/agore-eval/releases"><img alt="Release" src="https://img.shields.io/github/v/release/agore-dev/agore-eval"></a>
-  <a href="https://github.com/agore-dev/agore-eval/blob/main/go.mod"><img alt="Go version" src="https://img.shields.io/github/go-mod/go-version/agore-dev/agore-eval"></a>
-  <a href="https://github.com/agore-dev/agore-eval/blob/main/LICENSE"><img alt="License" src="https://img.shields.io/github/license/agore-dev/agore-eval"></a>
-  <a href="https://github.com/agore-dev/agore-eval/actions/workflows/codeql.yml"><img alt="CodeQL" src="https://github.com/agore-dev/agore-eval/actions/workflows/codeql.yml/badge.svg"></a>
-</p>
+<a href="https://eval.agore.dev/zh">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/banner-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset=".github/assets/banner-light.svg" />
+    <img alt="agore-eval: 无侵入式 Agent 评测框架" src=".github/assets/banner-dark.svg" width="100%" />
+  </picture>
+</a>
 
-<p align="center"><a href="./README.md">English</a> · <a href="./README.zh-CN.md">简体中文</a></p>
+<br />
 
-黑盒评测 Agent、Model、Skill 与 MCP：用一个可复用的 Benchmark，把四个轴组成矩阵逐格运行，按统一评分器打分，并保存可复现的评测运行。
+[English](README.md) | **简体中文**
 
-![Agore Eval 终端演示](demo/demo.gif)
+<br />
 
-<!-- 重新录制：./dx demo（vhs 脚本 demo/demo.tape，依赖说明见 demo/README.md） -->
+[![CI](https://img.shields.io/github/actions/workflow/status/agore-dev/agore-eval/ci.yml?branch=main&style=flat-square&logo=githubactions&logoColor=white&label=CI)](https://github.com/agore-dev/agore-eval/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/agore-dev/agore-eval?style=flat-square&logo=github&label=Release&color=0B6B4B)](https://github.com/agore-dev/agore-eval/releases/latest)
+[![Go Version](https://img.shields.io/github/go-mod/go-version/agore-dev/agore-eval?style=flat-square&logo=go&logoColor=white&label=Go&color=007D9C)](go.mod)
+[![Platforms](https://img.shields.io/badge/Platforms-macOS%20%7C%20Linux%20%7C%20Windows-152D4F?style=flat-square&logo=linux&logoColor=white)](.goreleaser.yaml)
+[![License](https://img.shields.io/github/license/agore-dev/agore-eval?style=flat-square&color=5146B8)](LICENSE)
 
-文档站：[`docs/`](docs/)（Fumadocs，中英文双语）
-文档：[English](https://eval.agore.dev/en/docs) · [中文](https://eval.agore.dev/zh/docs) · 快速开始：[中文](https://eval.agore.dev/zh/docs/quickstart) · [English](https://eval.agore.dev/en/docs/quickstart) · 参与贡献：[中文](https://eval.agore.dev/zh/docs/contributing/dev-setup) · [English](https://eval.agore.dev/en/docs/contributing/dev-setup)
+[![Docs](https://img.shields.io/badge/Docs-eval.agore.dev-0B6B4B?style=flat-square&logo=readthedocs&logoColor=white)](https://eval.agore.dev/zh/docs)
+[![Stars](https://img.shields.io/github/stars/agore-dev/agore-eval?style=flat-square&logo=github&color=D97706)](https://github.com/agore-dev/agore-eval)
+[![PRs Welcome](https://img.shields.io/badge/PRs-welcome-0B6B4B?style=flat-square&logo=github&logoColor=white)](CONTRIBUTING.md)
+[![AAIF AgentSkills Spec](https://img.shields.io/badge/Spec-AAIF%20AgentSkills-5146B8?style=flat-square)](https://agentskills.io)
+[![X @yufeiminds](https://img.shields.io/badge/X-@yufeiminds-111318?style=flat-square&logo=x&logoColor=white)](https://x.com/yufeiminds)
 
-## 核心模型
+<p><strong>无侵入、黑盒式的 Agent、Model、Skill 与 MCP 评测框架。</strong></p>
 
-采用无兼容包袱的极简单文件 YAML，把评测协议与受测对象分开：
+[在线文档](https://eval.agore.dev/zh/docs) · [快速开始](https://eval.agore.dev/zh/docs/quickstart) · [录屏演示](#录屏演示) · [CLI 参考](https://eval.agore.dev/zh/docs/reference/cli) · [X @yufeiminds](https://x.com/yufeiminds)
 
-- **Evaluation**：顶层 `name`、`agents`、`models`、`skills`、`mcps`、`benchmark`、`trials`，用 `base` 固定维度、`matrix` 展开维度。维度有 `agent`、`model`、`skill`、`mcp`。
-- **定义**：`agents`、`models`、`skills`、`mcps` 与 `benchmark` 支持直接内联映射或相对文件引用（Skill 直接指向含 `SKILL.md` 的目录）。
-- **执行路径**：有 `agent` 维度时由 Agent 执行，否则由 Model 执行。`skill` 或 `mcp` 不是 `none` 时必须配置 Agent。
-- **双 Agent 驱动**：`builtin` 原生 ReAct 循环与 `cli` 外部命令行 Agent，共享统一协议客户端。
-- **双网关**：LLM Proxy 录制 `cli` Agent 模型流量并实时执行 `max_steps`/`max_usd` 熔断；MCP Gateway 托管标准 Streamable HTTP 的 stdio 与 HTTP 后端并录制工具调用。
-- **统一 `internal/llm`**：纯 `net/http` 实现 OpenAI 兼容、Anthropic Messages、Google Gemini 三种协议与唯一的脚本化 `mock` 后端。
+</div>
 
-```yaml
-name: mcp-skill-matrix
-trials: 1
-agents:
-  solver:
-    driver: builtin
-    tools: [read_file, write_file, list_dir, shell]
-    limits:
-      max_steps: 12
-      max_usd: 0.50
-models:
-  mini: models.dev:openai/gpt-4o-mini
-  mock:
-    protocol: mock
-    script:
-      - text: "final answer"
-skills:
-  pdf: ./skills/pdf
-mcps:
-  memory: ./mcp.yaml
-benchmark: ./benchmark.yaml
-base:
-  agent: solver
-matrix:
-  model: [mini]
-  skill: [none, pdf]
-  mcp: [none, memory]
-```
+---
 
-## 快速开始
+## 简介
 
-```bash
-# 安装
-brew install --cask agore-dev/tap/agore-eval
+**`agore-eval`** 是一个单二进制、无侵入的黑盒评测命令行框架，面向 **Agent**、**Model**、**Skill** 与 **MCP** 评测场景。框架无需修改受测代码或接入 SDK，即可基于可复用的 Benchmark 按四维矩阵（`agent × model × skill × mcp`）逐格运行，使用统一评分器打分并产出可复现、可比较的评测报告。
 
-# 生成可运行的极简单文件 Evaluation，并跑通 inspect → eval → report
-agore-eval init
-agore-eval inspect eval.yaml
-agore-eval eval eval.yaml
-agore-eval report latest --format html -o report.html
-```
+框架将评测方法（**Benchmark**）与受测对象（**Evaluation**）彻底解耦，切换模型、Agent、[AAIF AgentSkills](https://agentskills.io) 或 MCP Server 时无需改动题目与判分规则。
 
-`init` 在当前目录生成单个极简 `eval.yaml`，内联 Agent、Model 与 Benchmark 定义。默认 Agent 使用 `builtin` driver，默认模型是脚本化 `mock`。它走完整 Agent 循环（prompt → LLM → tool call → tool result → final），但不需要 API Key 或外部 Agent。`eval` 会在每个运行目录自动写入 `report.html`、`report.md` 与 `summary.json`。HTML 报告默认采用 shadcn/ui + Recharts 单文件分析看板（源码见 [`web/report/`](web/report/README.md)），支持全局联动筛选、Cell 对比、Case × Cell 矩阵与多 Trial 下钻。
+## 录屏演示
 
-更多可运行示例见下文[示例](#示例)。完整上手路径见[快速开始](docs/content/docs/zh/quickstart.mdx)。
+<div align="center">
+  <img src="demo/demo.gif" alt="agore-eval 端到端 VHS 终端录屏：初始化、校验、运行与报告导出" width="100%" />
+  <p><em>端到端离线闭环：生成初始 Evaluation、校验四维矩阵、实时展示多轮评测进度并导出单文件离线 HTML 报告。</em></p>
+</div>
 
-## CLI
+<details>
+<summary><strong>更多录屏：</strong>矩阵校验与报告导出</summary>
 
-```text
-agore-eval
-├── init                                  # 生成可运行的初始 Evaluation
-├── inspect <evaluation.yaml>             # 检查环境与校验结果
-├── eval <evaluation.yaml> [flags]        # 运行评测并保存结果
-├── report <run-id|run-dir|latest> [--format md|html|json|junit] [-o FILE]
-├── ci
-│   ├── gate [run]                        # 按 gate policy 判定并上报 Check Run
-│   └── comment [run]                     # 创建或更新 PR 评论
-├── benchmark
-│   └── sync [--offline] [--apply] <path> # 检查或重封 benchmark.lock.json
-├── models
-│   ├── show [query] [--provider ID] [--limit N]
-│   └── refresh
-├── completion [bash|zsh|fish|powershell] # 生成 shell 补全脚本
-└── version
-```
+<br />
 
-`eval` 参数：
+<div align="center">
+  <img src="docs/public/docs/terminal/workflow-inspect.gif" alt="agore-eval inspect：环境状态、矩阵树与配置校验面板" width="100%" />
+  <p><em>矩阵校验：在执行前核对受测对象定义、维度展开结构与运行环境状态。</em></p>
+  <br />
+  <img src="docs/public/docs/terminal/workflow-report.gif" alt="agore-eval report：终端摘要与单文件离线 HTML 看板导出" width="100%" />
+  <p><em>报告导出：基于持久化运行记录渲染终端摘要与交互式离线 HTML 分析看板。</em></p>
+</div>
 
-| 参数 | 默认 | 说明 |
-|---|---|---|
-| `--concurrency` | CPU 数，最多 8 | 并行结果数。 |
-| `--trials` | Evaluation 的 `trials` | 覆盖重复次数。 |
-| `--filter` | 空 | 正则匹配 case ID 或 tags。 |
-| `--limit` | `0` | 过滤后只运行前 N 个 case。 |
-| `--replay` | 空 | 用已有 run 的录制结果重新评分，不执行受测对象。 |
-| `--offline` | `false` | 只用缓存目录。没有缓存时自定义 Model 仍可运行。 |
-| `--keep-workspace` | `false` | 保留 case 工作目录。 |
-| `--quiet` | `false` | 不打印逐条进度。 |
+</details>
 
-全局参数：`--out` 与 `--no-color`。`eval` 即使有 case 失败也以 0 退出，CI 判定交给 `ci gate`。TTY 下 `eval` 显示行内 Charm v2 进度（旋转指示、进度条、按 Cell 表格），非 TTY 或 `--quiet` 下降级为 stderr 单行纯文本。执行层错误退出 1，参数或配置错误退出 2。
+> 访问 [eval.agore.dev](https://eval.agore.dev/zh) 查看完整指南、运行示例与终端录屏。
 
-## 内置能力
+## 文档与社区
 
-- **Agent drivers**：`builtin` 内置 Agent 与 `cli` 外部命令行 Agent。
-- **LLM Proxy**：录制 `cli` Agent 的模型请求、响应、工具调用与用量，实时执行 `max_steps` 与 `max_usd`。
-- **MCP Gateway**：stdio 与 HTTP MCP Server 统一暴露为本地 HTTP 端点，支持 `session` 与 `run` 生命周期。
-- **Model 协议**：OpenAI（含兼容端点）、Anthropic Messages、Google Generative Language 与 mock。
-- **Model 解析优先级**：Model 显式字段 → models.dev → 报错。
-- **Scorers**：`exact`、`regex`、`file`、`trajectory`、`llm_judge`、`command`。`trajectory` 支持子集参数匹配、`$contains:`、`$regex:` 与 `forbidden`。
-- **Metrics**：`pass_rate`、`pass@k`、`pass^k`、`mean_score`、`cost_usd`、`latency_ms`、`error_rate` 与 `scorer.<id>`。展示层使用 100 分制。
-- **数据驱动**：本地 JSONL 或 HuggingFace datasets-server，`{{ .Row }}` / `{{ .RowIndex }}` 展开成 cases。
-- **模板**：Agent `command`、`env` 与 Scorer `args` 支持 `{{ .Case }}`、`{{ .Model }}`、`{{ .Skill }}`、`{{ .MCP }}`、`{{ .Cell }}` 等上下文。
-- **报告**：Markdown、HTML、JSON、JUnit。JSON 保留 `[0,1]` 原始值，供脚本判定。
-- **models.dev**：`models refresh` 与 `models show`，缓存 24 小时，离线可复用。
+前往官方网站 **[eval.agore.dev](https://eval.agore.dev/zh)** 了解完整特性、安装方式、快速开始与技术文档：
 
-## 示例
+| 文档入口 | 内容说明 |
+| --- | --- |
+| [快速开始](https://eval.agore.dev/zh/docs/quickstart) | 安装 CLI，一分钟跑通零密钥端到端评测闭环 |
+| [核心概念](https://eval.agore.dev/zh/docs/concepts) | Benchmark 与 Evaluation 分工、双网关录制机制与黑盒观测边界 |
+| [Skill 与 MCP 评测](https://eval.agore.dev/zh/docs/guides/evaluate-skills-mcp) | 挂载 AgentSkills 目录与 MCP Server，对照空白基线量化收益 |
+| [评分器与指标](https://eval.agore.dev/zh/docs/guides/scorers-and-metrics) | 内置确定性与 LLM 评分器、pass@k/pass^k 指标与成本统计 |
+| [CLI 命令参考](https://eval.agore.dev/zh/docs/reference/cli) | 全部命令契约、退出码与多格式报告规范 |
+| [AI / Agent 文档（`llms.txt`）](https://eval.agore.dev/llms.txt) | 面向 AI Agent 的全站 Markdown 页面索引 |
 
-| 目录 | 内容 |
-|---|---|
-| [`examples/tiny-mmlu`](examples/tiny-mmlu) | **推荐默认演示**：tinyMMLU 100 题，单次约 $0.03 off-peak 或 $0.06 peak |
-| [`examples/model`](examples/model) | 自定义 Model 与内联网关参数，Model 评测 |
-| [`examples/data`](examples/data) | 本地 JSONL 展开 cases |
-| [`examples/skill`](examples/skill) | Skill 目录安装与 `SKILL_DIR` 注入 |
-| [`examples/mcp`](examples/mcp) | stdio MCP Server、跨轮次调用与 MCP 工具轨迹 |
-| [`examples/trajectory`](examples/trajectory) | 多轮 case + 工具轨迹匹配，零成本 |
-| [`examples/workspace`](examples/workspace) | 文件 workspace 与轨迹匹配 |
-| [`examples/matharena-apex`](examples/matharena-apex) | MathArena Apex 2025：12 道极难题 |
-| [`examples/github-actions`](examples/github-actions) | GitHub Actions 工作流模板（CI 示例，不是可运行的 Evaluation） |
+**社区交流**：[参与贡献](CONTRIBUTING.md) · [安全策略](SECURITY.md) · [问题反馈](https://github.com/agore-dev/agore-eval/issues) · [版本发布](https://github.com/agore-dev/agore-eval/releases) · [X @yufeiminds](https://x.com/yufeiminds) · [agore.dev](https://agore.dev)
 
-## 从源码开发
-
-所有工程命令经根目录 `./dx` 执行。工具链由 [mise](https://mise.jdx.dev) 按 `mise.toml` 供给。
-
-```bash
-curl https://mise.run | sh
-
-./dx build
-./dx inspect examples/trajectory/eval.yaml
-./dx eval eval examples/mcp/eval.yaml
-./dx report latest
-./dx models show openai
-./dx check          # vet + test + build
-./dx release-check  # 发布前检查（含文档、示例、lock、skills）
-./dx docs-dev       # http://localhost:3000
-```
-
-提交纪律见 [`AGENTS.md`](AGENTS.md)：只允许本地提交，推送与发布由维护者执行。
-
-## 许可
-
-Apache License 2.0，详见 [`LICENSE`](LICENSE)。
+**许可证**：[Apache-2.0](LICENSE) © 2026 Agore。
