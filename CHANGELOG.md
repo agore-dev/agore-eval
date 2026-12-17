@@ -40,6 +40,12 @@
 
 ### Changed
 
+- Docs quickstart drops the API key entry step: the second section retitles to "Prepare the tinyMMLU example", the `read -rs`/`read -rsp` block that wrote and exported `DEEPSEEK_API_KEY` plus the no-echo/no-history wording are removed, an info Callout before the smoke-test step now states that the evaluation commands expect the variable to be set in advance (obtaining and exporting the key is left to the reader), and the 401 troubleshooting row now says to confirm the variable is set and valid; applied identically to zh and en.
+
+- Docs quickstart embeds a real HTML report demo: a real run of the zero-key mock example (`init`, then `eval --trials 3`) produces a self-contained `report.html` published with the docs site at `/docs/demo-report.html`, and the bilingual quickstart gains a prominent "view the demo report" link where it introduces the HTML report; adds five real screenshots (metric-card Overview, Case × Cell matrix, multi-dimensional filtering, case detail drawer, and the Scores rationale tab) under `docs/public/docs/report/` at 2880×1800.
+
+- Docs terminal snapshots tighten windows to fit content: `demo/docs/split.py` supports per-segment `# @height`/`# @width` overrides of the master tape geometry, and the four workflow GIFs shrink from a shared 860×940 to init 300 / inspect 810 / eval 340 / report 640; the report segment clears the screen after the Markdown summary before running the HTML export so the settled frame stays complete; the GIF width/height attributes embedded in quickstart are corrected to match (tiny-inspect fixed to 920×720).
+
 - 文档站英文树由占位页扩为完整英文版：user 与 contributor 两套共 48 个正文页全部对照中文源翻译，术语遵循《术语表》英文口径，frontmatter、Mermaid 图与代码块注释同步英文化。
 
 - 文档终端快照改为一次录全再按命令切分：新增自包含主磁带 `demo/docs/workflow.tape`（init → inspect → eval → report，mock 模型零 Key），`demo/docs/split.py` 按 `# @segment` 标记切成每个命令一段，各片段离屏重跑前置命令后从干净提示符开录。教程 `first-eval` 的每个命令步骤嵌入对应片段，「回看历史报告」一节的静态截图替换为 `report latest` 实录。原 `first-*` 三盘磁带退役。录制产物按消费场景只保留 GIF，不再冗余存储未引用的 MP4。

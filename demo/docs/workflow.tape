@@ -67,23 +67,31 @@ Enter
 Show
 
 # --- The workflow -------------------------------------------------------------
-# One `# @segment <name>` marker per command; split.py cuts here.
+# One `# @segment <name>` marker per command; split.py cuts here. Segments pin
+# their own `# @height` so each clip's window fits its actual output instead of
+# the master's full-flow frame.
 
 # @segment init
+# @height 300
 Type "agore-eval init" Enter
 Sleep 2s
 
 # @segment inspect
+# @height 810
 Type "agore-eval inspect eval.yaml" Enter
 Sleep 3s
 
 # @segment eval
+# @height 340
 Type "agore-eval eval eval.yaml" Enter
 # Inline Charm v2 progress finishes on its own and prints the static summary.
 Sleep 3s
 
 # @segment report
+# @height 640
 Type "agore-eval report latest" Enter
 Sleep 2s
+Type "clear" Enter
+Sleep 300ms
 Type "agore-eval report latest --format html -o report.html" Enter
 Sleep 1500ms
