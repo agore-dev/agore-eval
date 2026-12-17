@@ -49,24 +49,30 @@ jobs:
 
           go=false
           docs=false
+          action=false
           if [ -z "$changed" ]; then
-            # Manual dispatch or an unknown diff base: validate both sides.
+            # Manual dispatch or an unknown diff base: validate all sides.
             go=true
             docs=true
+            action=true
           else
             while IFS= read -r file; do
               [ -z "$file" ] && continue
               case "$file" in
                 docs/*) docs=true ;;
+                action.yml|scripts/action/*) action=true ;;
                 .github/ISSUE_TEMPLATE/*) ;;
                 README*|CHANGELOG*|LICENSE*|*.md) ;;
                 *) go=true ;;
               esac
             done <<< "$changed"
           fi
-          echo "go=$go" >> "$GITHUB_OUTPUT"
-          echo "docs=$docs" >> "$GITHUB_OUTPUT"
-          printf 'changed scope: go=%s docs=%s\n' "$go" "$docs"
+          {
+            echo "go=$go"
+            echo "docs=$docs"
+            echo "action=$action"
+          } >> "$GITHUB_OUTPUT"
+          printf 'changed scope: go=%s docs=%s action=%s\n' "$go" "$docs" "$action"
 
       - uses: jdx/mise-action@c37c93293d6b742fc901e1406b8f764f6fb19dac # v2.4.4
         with:
@@ -87,3 +93,28 @@ jobs:
       - name: Docs typecheck
         if: steps.changes.outputs.docs == 'true'
         run: ./dx docs-types
+
+      - name: Reusable GitHub Action smoke test
+        id: action-eval
+        if: steps.changes.outputs.action == 'true'
+        uses: ./
+        with:
+          version: v0.1.0
+          command: eval
+          evaluation: examples/data/eval.yaml
+          out: action-runs
+
+      - name: Verify GitHub Action outputs
+        if: steps.changes.outputs.action == 'true'
+        shell: bash
+        env:
+          ACTION_VERSION: ${{ steps.action-eval.outputs.version }}
+          ACTION_RUN_ID: ${{ steps.action-eval.outputs.run-id }}
+          ACTION_RUN_DIR: ${{ steps.action-eval.outputs.run-dir }}
+        run: |
+          set -euo pipefail
+          test "$ACTION_VERSION" = "v0.1.0"
+          test -n "$ACTION_RUN_ID"
+          test -f "$ACTION_RUN_DIR/report.html"
+          test -f "$ACTION_RUN_DIR/summary.json"
+          grep -q '"results": 3' "$ACTION_RUN_DIR/summary.json"
