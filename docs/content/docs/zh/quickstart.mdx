@@ -219,9 +219,9 @@ agore-eval report latest --format junit -o report.xml
 
 ## 二、跑真实数据集：tinyMMLU 冒烟与全量
 
-走通离线闭环后，换上公开的 100 题 tinyMMLU 数据集和真实的 DeepSeek 模型，看看真实采样下的通过率、成本和延迟。开始前准备好一个 DeepSeek API Key，并确保能访问 HuggingFace。
+走通离线闭环后，换上公开的 100 题 tinyMMLU 数据集和真实的 DeepSeek 模型，看看真实采样下的通过率、成本和延迟。开始前确保能访问 HuggingFace。
 
-### 1. 准备示例并写入 API Key
+### 1. 准备 tinyMMLU 示例
 
 下载 [tinyMMLU 示例](https://github.com/agore-dev/agore-eval/tree/main/examples/tiny-mmlu) 到本地目录并进入该目录：
 
@@ -233,10 +233,6 @@ agore-eval report latest --format junit -o report.xml
 </Files>
 
 目录内附带了 Benchmark 锁文件，运行时会校验数据集和本地文件哈希，确保每次跑的题目完全一致。
-
-把 DeepSeek API Key 写入当前 shell（不回显、不进命令历史）：
-
-<ApiKeySetup env="DEEPSEEK_API_KEY" provider="DeepSeek" note="tinyMMLU 使用 HuggingFace 公开数据集，首次运行需要联网，不需要 HF_TOKEN。变量只对当前 shell 生效。" />
 
 ### 2. 校验数据与版本锁定
 
@@ -257,6 +253,10 @@ agore-eval inspect eval.yaml
 确认 `cases` 为 `100` 且状态为 `✓ valid`。拉下来的数据集会缓存在本地，后续运行不再重复下载。
 
 ### 3. 先用 `--limit 3` 做低成本冒烟
+
+<Callout type="info">
+本节的评测命令依赖已设置好的 `DEEPSEEK_API_KEY` 环境变量，密钥的获取与设置由用户自行完成。
+</Callout>
 
 在花钱跑满 100 题之前，先用 3 题串行验证密钥、数据映射、答案抽取和评分链路是否通畅（费用不到 1 美分）：
 
@@ -301,7 +301,7 @@ agore-eval report latest --format junit -o report.xml
 
 | 现象 | 原因与处理 |
 |---|---|
-| `401 Unauthorized` | `DEEPSEEK_API_KEY` 未设置或无效。重新写入环境变量后重试。 |
+| `401 Unauthorized` | `DEEPSEEK_API_KEY` 未设置或无效。确认已设置且有效后重试。 |
 | `402 Payment Required` | DeepSeek 账户余额不足。充值后重新运行。 |
 | `data hash ... does not match` 或本地文件不匹配 | 数据或 Benchmark 文件与锁文件不一致。先运行 `agore-eval benchmark sync ./` 看差异，确认无误后再用 `--apply` 更新锁文件。 |
 | `response output did not contain text or tool content` | 模型的 reasoning 占满了输出上限。调大 Model 配置里的 `limits.output` 后重试。 |

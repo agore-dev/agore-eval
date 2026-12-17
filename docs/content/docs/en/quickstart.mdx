@@ -219,9 +219,9 @@ agore-eval report latest --format junit -o report.xml
 
 ## 2. Real dataset run: tinyMMLU smoke test and full eval
 
-Once the offline loop works, run a real model against the public 100-question tinyMMLU dataset. You need a DeepSeek API key and network access to HuggingFace.
+Once the offline loop works, run a real model against the public 100-question tinyMMLU dataset and watch real-sampling pass rate, cost, and latency. Network access to HuggingFace is required.
 
-### 1. Download the example and set your API key
+### 1. Download the tinyMMLU example
 
 Clone or download the [tinyMMLU example](https://github.com/agore-dev/agore-eval/tree/main/examples/tiny-mmlu) and enter its directory:
 
@@ -233,10 +233,6 @@ Clone or download the [tinyMMLU example](https://github.com/agore-dev/agore-eval
 </Files>
 
 The directory ships with a benchmark lockfile so every run verifies dataset and local file hashes.
-
-Export your DeepSeek key into the current shell without echoing it or saving it to shell history:
-
-<ApiKeySetup env="DEEPSEEK_API_KEY" provider="DeepSeek" note="tinyMMLU pulls a public HuggingFace dataset on first run; no HF_TOKEN is needed. The variable applies only to the current shell." />
 
 ### 2. Validate dataset and lockfile
 
@@ -257,6 +253,10 @@ agore-eval inspect eval.yaml
 Confirm `cases` is `100` and status is `✓ valid`. Downloaded data is cached locally for subsequent runs.
 
 ### 3. Run a 3-case smoke test first
+
+<Callout type="info">
+The evaluation commands in this section expect the `DEEPSEEK_API_KEY` environment variable to be set in advance. Obtaining and exporting the key is up to you.
+</Callout>
 
 Before spending tokens on all 100 questions, verify credentials, dataset mapping, answer extraction, and grading serially on 3 cases (cost under one cent):
 
@@ -301,7 +301,7 @@ agore-eval report latest --format junit -o report.xml
 
 | Symptom | Cause and fix |
 |---|---|
-| `401 Unauthorized` | `DEEPSEEK_API_KEY` is missing or invalid. Re-export the key and retry. |
+| `401 Unauthorized` | `DEEPSEEK_API_KEY` is missing or invalid. Confirm it is set and valid, then retry. |
 | `402 Payment Required` | Insufficient DeepSeek account balance. Top up and retry. |
 | `data hash ... does not match` or modified local files | Dataset or benchmark files drifted from the lockfile. Run `agore-eval benchmark sync ./` to inspect diffs, then apply with `--apply` if intended. |
 | `response output did not contain text or tool content` | Reasoning tokens filled the output budget. Increase `limits.output` in your Model config and retry. |
