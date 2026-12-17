@@ -24,7 +24,8 @@ builds:
       - -X github.com/agore-dev/agore-eval/internal/cli.Date={{.Date}}
 
 archives:
-  - formats: [tar.gz]
+  - id: agore-eval
+    formats: [tar.gz]
     format_overrides:
       - goos: windows
         formats: [zip]
@@ -49,6 +50,33 @@ signs:
       - --output-certificate=${certificate}
       - ${artifact}
       - --yes
+
+homebrew_casks:
+  - name: agore-eval
+    ids:
+      - agore-eval
+    binaries:
+      - agore-eval
+    repository:
+      owner: agore-dev
+      name: homebrew-tap
+      branch: main
+      token: "{{ .Env.HOMEBREW_TAP_TOKEN }}"
+    directory: Casks
+    homepage: https://eval.agore.dev
+    description: "Black-box evaluation CLI for agents, models, skills, and MCP servers"
+    license: Apache-2.0
+    skip_upload: auto
+    hooks:
+      post:
+        install_steps: |
+          on_macos do
+            run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ .StagedPath }}/agore-eval"]
+          end
+    commit_author:
+      name: agore-dev
+      email: agore-dev@users.noreply.github.com
+    commit_msg_template: "Cask update for {{ .ProjectName }} version {{ .Tag }}"
 
 changelog:
   sort: asc

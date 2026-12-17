@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   test:
-    runs-on: [self-hosted, linux, agore-local]
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -26,13 +26,13 @@ jobs:
           persist-credentials: false
       - uses: jdx/mise-action@c37c93293d6b742fc901e1406b8f764f6fb19dac # v2.4.4
         with:
-          cache: false
+          cache: true
       - run: ./dx vet
       - run: ./dx test -race ./...
       - run: ./dx build
 
   integration:
-    runs-on: [self-hosted, linux, agore-local]
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -40,7 +40,7 @@ jobs:
           persist-credentials: false
       - uses: jdx/mise-action@c37c93293d6b742fc901e1406b8f764f6fb19dac # v2.4.4
         with:
-          cache: false
+          cache: true
       - run: ./dx build
       - name: Validate example definitions
         run: |
@@ -76,7 +76,7 @@ jobs:
 
   docs:
     name: Docs site
-    runs-on: [self-hosted, linux, agore-local]
+    runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
       # Keep this in sync with docs/.nvmrc and the Cloudflare Pages project's
@@ -89,7 +89,7 @@ jobs:
           persist-credentials: false
       - uses: jdx/mise-action@c37c93293d6b742fc901e1406b8f764f6fb19dac # v2.4.4
         with:
-          cache: false
+          cache: true
       - name: Show toolchain
         run: node --version && pnpm --version
       - run: ./dx docs-types

@@ -63,7 +63,7 @@ matrix:
 
 ```bash
 # 安装
-brew install agore-dev/tap/agore-eval
+brew install --cask agore-dev/tap/agore-eval
 
 # 生成可运行的极简单文件 Evaluation，并跑通 inspect → eval → report
 agore-eval init
