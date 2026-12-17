@@ -40,6 +40,12 @@
 
 ### Changed
 
+- 文档站 quickstart 移除 API Key 录入步骤：第二节标题改为「准备 tinyMMLU 示例」，删除 `read -rs`/`read -rsp` 写入并 export `DEEPSEEK_API_KEY` 的代码块与不回显/不进历史等表述，改为在依赖该变量的冒烟步骤前放置 Callout（密钥的获取与设置由用户自理），401 排查项同步改为确认变量已设置且有效，zh/en 双语一致。
+
+- 文档站 quickstart 嵌入真实 HTML 报告演示：用零密钥 mock 示例（`init` 后 `eval --trials 3`）真实运行生成自包含 `report.html`，随站点发布于 `/docs/demo-report.html` 并在双语 quickstart 讲到 HTML 报告处加入醒目的在线查看链接；新增 Overview 指标卡、Case × Cell 矩阵、多维筛选、用例详情抽屉与 Scores 判分依据五张真实截图（`docs/public/docs/report/`，2880×1800）。
+
+- 文档终端快照窗口按内容收紧：`demo/docs/split.py` 支持分段 `# @height`/`# @width` 覆盖主磁带几何，workflow 四段 GIF 由统一的 860×940 逐一收紧为 init 300 / inspect 810 / eval 340 / report 640；report 段在 Markdown 摘要展示后清屏再执行 HTML 导出，保证末帧完整不裁顶；quickstart 内嵌 GIF 的宽高属性同步修正（tiny-inspect 修正为 920×720）。
+
 - 文档站英文树由占位页扩为完整英文版：user 与 contributor 两套共 48 个正文页全部对照中文源翻译，术语遵循《术语表》英文口径，frontmatter、Mermaid 图与代码块注释同步英文化。
 
 - 文档终端快照改为一次录全再按命令切分：新增自包含主磁带 `demo/docs/workflow.tape`（init → inspect → eval → report，mock 模型零 Key），`demo/docs/split.py` 按 `# @segment` 标记切成每个命令一段，各片段离屏重跑前置命令后从干净提示符开录。教程 `first-eval` 的每个命令步骤嵌入对应片段，「回看历史报告」一节的静态截图替换为 `report latest` 实录。原 `first-*` 三盘磁带退役。录制产物按消费场景只保留 GIF，不再冗余存储未引用的 MP4。
