@@ -72,7 +72,7 @@ agore-eval eval eval.yaml
 agore-eval report latest --format html -o report.html
 ```
 
-`init` 在当前目录生成单个极简 `eval.yaml`，内联 Agent、Model 与 Benchmark 定义。默认 Agent 使用 `builtin` driver，默认模型是脚本化 `mock`。它走完整 Agent 循环（prompt → LLM → tool call → tool result → final），但不需要 API Key 或外部 Agent。`eval` 会在每个运行目录自动写入 `report.html`、`report.md` 与 `summary.json`。
+`init` 在当前目录生成单个极简 `eval.yaml`，内联 Agent、Model 与 Benchmark 定义。默认 Agent 使用 `builtin` driver，默认模型是脚本化 `mock`。它走完整 Agent 循环（prompt → LLM → tool call → tool result → final），但不需要 API Key 或外部 Agent。`eval` 会在每个运行目录自动写入 `report.html`、`report.md` 与 `summary.json`。HTML 报告默认采用 shadcn/ui + Recharts 单文件分析看板（源码见 [`web/report/`](web/report/README.md)），支持全局联动筛选、Cell 对比、Case × Cell 矩阵与多 Trial 下钻。
 
 更多可运行示例见下文[示例](#示例)。完整上手路径见[快速开始](docs/content/docs/zh/quickstart.mdx)。
 

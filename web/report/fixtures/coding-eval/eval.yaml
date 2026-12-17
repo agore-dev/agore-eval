@@ -1,0 +1,123 @@
+name: coding-assistant-eval
+version: "2.1.0"
+description: Multi-cell coding assistant benchmark covering file edits, multi-turn tool trajectories, flaky refactors, and step-limit failures.
+trials: 3
+
+agents:
+  solver:
+    driver: builtin
+    instruction: |
+      You are a senior coding agent. Work only in the workspace.
+      Inspect files before editing. Output a concise summary when done.
+    tools: [read_file, write_file, list_dir]
+    limits:
+      timeout_s: 30
+      max_steps: 8
+  loopy:
+    driver: builtin
+    instruction: You keep listing the directory forever.
+    tools: [list_dir]
+    limits:
+      timeout_s: 10
+      max_steps: 2
+  patcher:
+    driver: cli
+    command:
+      - bash
+      - -c
+      - |
+        # Real trial-dependent patcher: uses the per-result session ID suffix as the trial seed.
+        n=$(printf '%s' "{{ .SessionID }}" | tail -c 2)
+        if [ "$((10#$n % 3))" -eq 0 ]; then
+          printf 'def add(a, b):\n    return a - b\n' > math_utils.py
+          echo "patched math_utils.py (subtraction)"
+        else
+          printf 'def add(a, b):\n    return a + b\n' > math_utils.py
+          echo "patched math_utils.py (addition)"
+        fi
+
+models:
+  nova-fast:
+    protocol: mock
+    cost: {input: 0.15, output: 0.60}
+    script:
+      - tool: list_dir
+        args: {path: "."}
+      - tool: read_file
+        args: {path: "config.json"}
+      - tool: write_file
+        args:
+          path: config.json
+          content: "{\n  \"name\": \"agore-service\",\n  \"port\": 9090,\n  \"debug\": false\n}\n"
+      - text: "Updated config.json to port 9090 with debug disabled."
+  nova-pro:
+    protocol: mock
+    cost: {input: 1.25, output: 5.00}
+    script:
+      - tool: list_dir
+        args: {path: "."}
+      - tool: read_file
+        args: {path: "config.json"}
+      - tool: write_file
+        args:
+          path: config.json
+          content: "{\n  \"name\": \"agore-service\",\n  \"port\": 9090,\n  \"debug\": false\n}\n"
+      - text: "Updated config.json: port=9090, debug=false."
+
+skills:
+  pdf: ./skills/pdf
+
+benchmark:
+  name: repo-tasks
+  version: "1.0.0"
+  description: Realistic repository maintenance tasks executed in isolated workspaces.
+  cases:
+    - id: configure-port
+      tags: [smoke, files]
+      workspace: ./workspace
+      input: "Change the service port in config.json to 9090 and disable debug."
+      expected:
+        contains: "9090"
+        output: "unused"
+    - id: read-release-notes
+      tags: [smoke, multi-turn]
+      workspace: ./workspace
+      turns:
+        - input: "List the workspace files."
+          trajectory:
+            - tool: list_dir
+              args: {path: "."}
+        - input: "Read NOTES.txt and summarize the release requirement."
+          trajectory:
+            - tool: read_file
+              args: {path: "NOTES.txt"}
+      expected:
+        contains: "release"
+        output: "unused"
+    - id: fix-addition
+      tags: [regression, files]
+      input: "Implement add(a, b) in math_utils.py and confirm addition."
+      expected:
+        contains: "addition"
+        output: "unused"
+    - id: strict-output
+      tags: [reasoning]
+      input: "Reply with the exact release codename."
+      expected:
+        contains: "unused"
+        output: "aurora"
+    - id: skipped-case
+      tags: [triage]
+      input: "Investigate intermittent timeout on staging."
+  scorers:
+    - id: trajectory_match
+      ref: trajectory
+      args: {match: in_order}
+    - id: task_rubric
+      ref: command
+      args: {command: ["bash", "grade.sh"]}
+  metrics: [pass_rate, pass@k, pass^k, mean_score, error_rate, cost_usd, latency_ms, scorer.task_rubric, scorer.trajectory_match]
+
+matrix:
+  agent: [solver, patcher, loopy]
+  model: [nova-fast, nova-pro]

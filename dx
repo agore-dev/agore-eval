@@ -63,6 +63,10 @@ cmd_release_check() {
   if ! git diff --exit-code -- docs/public/docs/diagrams; then
     die "generated diagrams differ from the committed ones; commit the output of ./dx diagrams"
   fi
+  cmd_report_web_check
+  if ! git diff --exit-code -- internal/report/template.html; then
+    die "embedded report template differs from the SPA build; commit the output of ./dx report-web-build"
+  fi
   cmd_docs_types
   cmd_docs_build
   git diff --check
@@ -228,6 +232,32 @@ cmd_docs_dev()     { (cd docs && ensure_docs_deps && pnpm run dev); }
 cmd_docs_build()   { (cd docs && ensure_docs_deps && pnpm run build); }
 cmd_docs_types()   { (cd docs && ensure_docs_deps && pnpm run typecheck); }
 
+# ---------- Report SPA (web/report) ----------
+
+ensure_report_web_deps() {
+  if [ ! -e web/report/node_modules/.modules.yaml ] || [ web/report/pnpm-lock.yaml -nt web/report/node_modules/.modules.yaml ]; then
+    echo "dx: pnpm install --frozen-lockfile (web/report dependencies missing or pnpm-lock.yaml changed)" >&2
+    (cd web/report && pnpm install --frozen-lockfile)
+  fi
+}
+
+cmd_report_web_install() { (cd web/report && pnpm install); }
+cmd_report_web_dev()     { ensure_report_web_deps; (cd web/report && pnpm run dev); }
+cmd_report_web_build() {
+  ensure_report_web_deps
+  (cd web/report && pnpm run build && node scripts/sync-template.mjs)
+}
+cmd_report_web_types()   { ensure_report_web_deps; (cd web/report && pnpm run typecheck); }
+cmd_report_web_test()    { ensure_report_web_deps; (cd web/report && pnpm run test); }
+cmd_report_web_sample()  { ensure_build; (cd web/report && node scripts/generate-sample.mjs); }
+cmd_report_web_e2e()     { ensure_report_web_deps; (cd web/report && node scripts/e2e-smoke.mjs "$@"); }
+cmd_report_web_check() {
+  cmd_report_web_types
+  cmd_report_web_test
+  cmd_report_web_build
+  echo "dx: report-web-check passed (types + test + single-file build)"
+}
+
 cmd_diagrams() {
   node docs/scripts/render-diagrams.mjs
 }
@@ -268,6 +298,16 @@ Docs site
   dx docs-build      production static export (writes docs/out)
   dx docs-types      type check (next typegen + tsc --noEmit)
 
+Report SPA (web/report)
+  dx report-web-install  install SPA dependencies (pnpm install)
+  dx report-web-dev      start SPA dev server (http://localhost:5173)
+  dx report-web-types    type-check the SPA (tsc --noEmit)
+  dx report-web-test     run SPA unit/interaction tests (vitest run)
+  dx report-web-build    build single-file SPA and sync it to internal/report/template.html (go:embed)
+  dx report-web-sample   regenerate real sample report payload from examples + fixtures
+  dx report-web-e2e      headless Chrome file:// smoke test + screenshots ([report.html] [out-dir])
+  dx report-web-check    SPA local CI rehearsal: types + test + single-file build
+
 Other
   dx clean           clean bin/ runs/ docs/.next docs/out
   dx help            show this help
@@ -281,7 +321,8 @@ CMD=${1:-help}
 
 case "$CMD" in
   build|test|vet|lint|fmt|check|release-check|eval|inspect|report|models) NEED=go ;;
-  docs-install|docs-dev|docs-build|docs-types|diagrams) NEED=node ;;
+  docs-install|docs-dev|docs-build|docs-types|diagrams|report-web-install|report-web-dev|report-web-types|report-web-test|report-web-build|report-web-check|report-web-e2e) NEED=node ;;
+  report-web-sample) NEED=node ;;
   demo) NEED=vhs ;;
   docs-snapshots) NEED=vhs ;;
   clean) cmd_clean; exit 0 ;;
@@ -315,4 +356,12 @@ case "$CMD" in
   docs-build)   cmd_docs_build ;;
   docs-types)   cmd_docs_types ;;
   diagrams)     cmd_diagrams ;;
+  report-web-install) cmd_report_web_install ;;
+  report-web-dev)     cmd_report_web_dev ;;
+  report-web-types)   cmd_report_web_types ;;
+  report-web-test)    cmd_report_web_test ;;
+  report-web-build)   cmd_report_web_build ;;
+  report-web-sample)  cmd_report_web_sample ;;
+  report-web-e2e)     cmd_report_web_e2e "$@" ;;
+  report-web-check)   cmd_report_web_check ;;
 esac

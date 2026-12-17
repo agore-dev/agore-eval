@@ -81,6 +81,37 @@ run = "./dx docs-build"
 description = "Type-check the docs site"
 run = "./dx docs-types"
 
+# ---------- Report SPA (web/report) ----------
+
+[tasks.report-web-install]
+description = "Install report SPA dependencies"
+run = "./dx report-web-install"
+
+[tasks.report-web-dev]
+description = "Start report SPA dev server (http://localhost:5173)"
+run = "./dx report-web-dev"
+
+[tasks.report-web-build]
+description = "Build self-contained single-file report SPA"
+run = "./dx report-web-build"
+
+[tasks.report-web-types]
+description = "Type-check the report SPA"
+run = "./dx report-web-types"
+
+[tasks.report-web-test]
+description = "Run report SPA tests"
+run = "./dx report-web-test"
+
+[tasks.report-web-e2e]
+description = "Headless Chrome file:// smoke test and screenshots"
+raw = true
+run = "./dx report-web-e2e"
+
+[tasks.report-web-check]
+description = "Report SPA local CI rehearsal: types + test + build"
+run = "./dx report-web-check"
+
 # ---------- Cleanup ----------
 
 [tasks.clean]

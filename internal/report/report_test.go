@@ -1,9 +1,14 @@
 package report
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -194,9 +199,28 @@ func TestHTMLInteractiveOfflineWithDiff(t *testing.T) {
 			t.Fatalf("html missing %q", want)
 		}
 	}
-	for _, unwanted := range []string{"__AGORE_REPORT_DATA__", "<script src=", "fonts.googleapis.com", "cdn."} {
+	for _, unwanted := range []string{"<script src=", "fonts.googleapis.com", "cdn."} {
 		if strings.Contains(html, unwanted) {
 			t.Fatalf("html unexpectedly contains %q", unwanted)
+		}
+	}
+	dataStart := strings.Index(html, `<script id="report-data" type="application/json">`)
+	dataEnd := strings.Index(html, "</script>")
+	if dataStart < 0 || dataEnd <= dataStart {
+		t.Fatal("html missing embedded report-data script")
+	}
+	embeddedJSON := html[dataStart+strings.Index(html[dataStart:], ">")+1 : dataEnd]
+	if strings.Contains(embeddedJSON, "__AGORE_REPORT_DATA__") || !strings.HasPrefix(embeddedJSON, `{"run":`) {
+		t.Fatalf("report-data script was not populated with JSON: %.80s", embeddedJSON)
+	}
+	for _, spaMarker := range []string{`<div id="root"></div>`, "Case × Cell Matrix", "Score Distribution"} {
+		if !strings.Contains(html, spaMarker) {
+			t.Fatalf("default HTML report missing SPA marker %q", spaMarker)
+		}
+	}
+	for _, legacyMarker := range []string{"tbody tr.clickable", "getElementById('filter-status')", "<h2>Matrix</h2>"} {
+		if strings.Contains(html, legacyMarker) {
+			t.Fatalf("default HTML report still contains legacy marker %q", legacyMarker)
 		}
 	}
 	// Embedded JSON payload must be valid and carry results with tags/tools/diff.
@@ -249,6 +273,195 @@ func TestHTMLInteractiveOfflineWithDiff(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("payload missing tool/diff detail: %s", raw[:min(len(raw), 500)])
+	}
+}
+
+var sourceHashMetaRE = regexp.MustCompile(`<meta\s+name="agore-report-source-hash"\s+content="([0-9a-f]{64})"\s*/?>`)
+
+func TestEmbeddedTemplateMatchesWebSource(t *testing.T) {
+	webRoot := filepath.Join("..", "..", "web", "report")
+	if info, err := os.Stat(webRoot); err != nil || !info.IsDir() {
+		t.Skip("web/report not present (vendored module)")
+	}
+	var relPaths []string
+	for _, f := range []string{"index.html", "package.json", "pnpm-lock.yaml", "tsconfig.json", "vite.config.ts"} {
+		if _, err := os.Stat(filepath.Join(webRoot, f)); err == nil {
+			relPaths = append(relPaths, f)
+		}
+	}
+	skipRe := regexp.MustCompile(`\.test\.(ts|tsx|mjs)$`)
+	err := filepath.WalkDir(filepath.Join(webRoot, "src"), func(p string, d fs.DirEntry, err error) error {
+		if err != nil { return err }
+		if d.IsDir() || skipRe.MatchString(d.Name()) { return nil }
+		rel, err := filepath.Rel(webRoot, p)
+		if err != nil { return err }
+		relPaths = append(relPaths, filepath.ToSlash(rel))
+		return nil
+	})
+	if err != nil { t.Fatal(err) }
+	sort.Strings(relPaths)
+
+	h := sha256.New()
+	for _, rel := range relPaths {
+		b, err := os.ReadFile(filepath.Join(webRoot, filepath.FromSlash(rel)))
+		if err != nil { t.Fatal(err) }
+		h.Write([]byte("web/report/" + rel + "\x00"))
+		h.Write(b)
+		h.Write([]byte("\x00"))
+	}
+	got := hex.EncodeToString(h.Sum(nil))
+	m := sourceHashMetaRE.FindStringSubmatch(htmlTemplate)
+	if len(m) != 2 {
+		t.Fatal("embedded template.html is missing agore-report-source-hash meta; run ./dx report-web-build")
+	}
+	if m[1] != got {
+		t.Fatalf("web/report source (%s) differs from embedded template.html (%s); run ./dx report-web-build to sync", got[:12], m[1][:12])
+	}
+}
+
+func TestDefaultEmbeddedTemplateIsSPA(t *testing.T) {
+	for _, want := range []string{`<div id="root"></div>`, `<script id="report-data" type="application/json">__AGORE_REPORT_DATA__</script>`, "filter-status", "Case × Cell Matrix", "Score Distribution", "Workspace Diff"} {
+		if !strings.Contains(htmlTemplate, want) {
+			t.Fatalf("embedded template.html is missing SPA marker %q; run ./dx report-web-build", want)
+		}
+	}
+	for _, unwanted := range []string{"<script src=", "fonts.googleapis.com", "cdn.", "tbody tr.clickable", "getElementById('filter-status')"} {
+		if strings.Contains(htmlTemplate, unwanted) {
+			t.Fatalf("embedded template.html contains forbidden/legacy marker %q", unwanted)
+		}
+	}
+}
+
+func TestHTMLWithTemplate(t *testing.T) {
+	run, results := sample()
+	results[0].Final = "cost is $100 and </script><script>alert(1)</script>"
+	s := Build(run, results)
+
+	// 1. Placeholder-based SPA template (e.g. Vite single-file build). The JS bundle
+	// also references the placeholder literal and must not be corrupted.
+	spaTpl := `<!doctype html><html><head><style>body{margin:0}</style></head><body><div id="root"></div><script>const PLACEHOLDER="__AGORE_REPORT_DATA__"</script><script id="report-data" type="application/json">__AGORE_REPORT_DATA__</script></body></html>`
+	out := string(HTMLWithTemplate(s, spaTpl))
+	if !strings.Contains(out, `const PLACEHOLDER="__AGORE_REPORT_DATA__"`) {
+		t.Fatal("placeholder inside bundled JS was overwritten")
+	}
+	if !strings.Contains(out, `"evaluation":"sample"`) {
+		t.Fatal("report-data script was not populated")
+	}
+	if strings.Contains(out, "</script><script>alert(1)") {
+		t.Fatal("unescaped </script> inside JSON payload")
+	}
+	if !strings.Contains(out, "$100") {
+		t.Fatal("dollar amount mangled")
+	}
+
+	// 2. Template with a pre-existing empty report-data script.
+	emptyTpl := `<!doctype html><html><body><script id="report-data" type="application/json"></script><script>console.log("$1")</script></body></html>`
+	out2 := string(HTMLWithTemplate(s, emptyTpl))
+	start := strings.Index(out2, `<script id="report-data" type="application/json">`)
+	end := strings.Index(out2, "</script>")
+	raw := strings.ReplaceAll(out2[start+strings.Index(out2[start:], ">")+1:end], `<\/`, `</`)
+	var payload struct {
+		Results []struct {
+			Final string `json:"final"`
+		} `json:"results"`
+	}
+	if err := json.Unmarshal([]byte(raw), &payload); err != nil {
+		t.Fatalf("embedded payload from empty script: %v", err)
+	}
+	found := false
+	for _, r := range payload.Results {
+		if r.Final == results[0].Final {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("final with dollar/sign script tags not preserved: %s", raw)
+	}
+	if !strings.Contains(out2, `console.log("$1")`) {
+		t.Fatal("dollar sequence outside payload was modified")
+	}
+}
+
+func decodeHTMLDiffs(t *testing.T, html string) map[string][]struct {
+	Path   string `json:"path"`
+	Op     string `json:"op"`
+	Before string `json:"before"`
+	After  string `json:"after"`
+} {
+	t.Helper()
+	start := strings.Index(html, `<script id="report-data" type="application/json">`)
+	end := strings.Index(html, "</script>")
+	if start < 0 || end <= start { t.Fatal("missing report-data script") }
+	raw := strings.ReplaceAll(html[start+strings.Index(html[start:], ">")+1:end], `<\/`, `</`)
+	var payload struct {
+		Results []struct {
+			CaseID string `json:"case_id"`
+			Diff   []struct {
+				Path   string `json:"path"`
+				Op     string `json:"op"`
+				Before string `json:"before"`
+				After  string `json:"after"`
+			} `json:"diff"`
+		} `json:"results"`
+	}
+	if err := json.Unmarshal([]byte(raw), &payload); err != nil { t.Fatal(err) }
+	out := map[string][]struct {
+		Path   string `json:"path"`
+		Op     string `json:"op"`
+		Before string `json:"before"`
+		After  string `json:"after"`
+	}{}
+	for _, r := range payload.Results { out[r.CaseID] = r.Diff }
+	return out
+}
+
+func TestHTMLSingleInitialSnapshotDoesNotMarkUnchangedFilesAdded(t *testing.T) {
+	run, results := sample()
+	ws := t.TempDir()
+	_ = os.WriteFile(filepath.Join(ws, "NOTES.txt"), []byte("ship it"), 0o644)
+	_ = os.WriteFile(filepath.Join(ws, "config.json"), []byte(`{"port":8080}`), 0o644)
+	sess, err := session.Create(filepath.Join(t.TempDir(), "sess"), session.Manifest{SessionID: "ses_init_only"})
+	if err != nil { t.Fatal(err) }
+	tree, err := sess.Workspace.Snapshot(ws)
+	if err != nil { t.Fatal(err) }
+	// Only the runner's Turn 0 pre-run snapshot exists (agent errored before any turn snapshot).
+	_, _ = sess.Append(session.Record{Type: session.TypeWorkspaceSnapshot, Turn: 0, Attrs: map[string]any{session.AttrWorkspaceTree: tree}})
+	_ = sess.Close()
+
+	results[0].SessionID = "ses_init_only"
+	s := Build(run, results)
+	s.Sessions = map[string]*session.Session{"ses_init_only": sess}
+	diffs := decodeHTMLDiffs(t, string(HTML(s)))
+	if len(diffs["c1"]) != 0 {
+		t.Fatalf("unchanged initial files must not be reported as added: %+v", diffs["c1"])
+	}
+}
+
+func TestHTMLWorkspaceChangeFallbackLoadsBlob(t *testing.T) {
+	run, results := sample()
+	ws := t.TempDir()
+	_ = os.WriteFile(filepath.Join(ws, "out.txt"), []byte("written in turn 1"), 0o644)
+	sess, err := session.Create(filepath.Join(t.TempDir(), "sess"), session.Manifest{SessionID: "ses_blob_fallback"})
+	if err != nil { t.Fatal(err) }
+	tree, err := sess.Workspace.Snapshot(ws)
+	if err != nil { t.Fatal(err) }
+	snapTree, err := sess.Workspace.LoadTree(tree)
+	if err != nil { t.Fatal(err) }
+	ref := snapTree.Entries["out.txt"].Blob
+	// Identical turn snapshot + final snapshot yield zero tree diff; explicit change carries the blob.
+	_, _ = sess.Append(session.Record{Type: session.TypeWorkspaceSnapshot, Turn: 1, Attrs: map[string]any{session.AttrWorkspaceTree: tree}})
+	_, _ = sess.Append(session.Record{Type: session.TypeWorkspaceSnapshot, Turn: 1, Attrs: map[string]any{session.AttrWorkspaceTree: tree}})
+	_, _ = sess.Append(session.Record{Type: session.TypeWorkspaceChange, Turn: 1, Attrs: session.ChangeAttrs(session.Change{
+		Op: "write", Path: "out.txt", Entry: session.Entry{Type: "file", Blob: ref},
+	})})
+	_ = sess.Close()
+
+	results[0].SessionID = "ses_blob_fallback"
+	s := Build(run, results)
+	s.Sessions = map[string]*session.Session{"ses_blob_fallback": sess}
+	diffs := decodeHTMLDiffs(t, string(HTML(s)))
+	if len(diffs["c1"]) != 1 || diffs["c1"][0].Path != "out.txt" || diffs["c1"][0].After != "written in turn 1" {
+		t.Fatalf("workspace.change fallback missing blob content: %+v", diffs["c1"])
 	}
 }
 

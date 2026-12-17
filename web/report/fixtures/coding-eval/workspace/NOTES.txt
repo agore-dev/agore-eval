@@ -1,0 +1,1 @@
+Release checklist: run ./dx check before tagging. ship it.

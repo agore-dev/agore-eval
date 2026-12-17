@@ -1,0 +1,215 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+/* Bundle only the Latin variable subsets so the offline single-file report stays lean. */
+@font-face {
+  font-family: "Inter Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("@fonts/inter-latin.woff2") format("woff2-variations");
+}
+
+@font-face {
+  font-family: "JetBrains Mono Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 800;
+  src: url("@fonts/jetbrains-mono-latin.woff2") format("woff2-variations");
+}
+
+@custom-variant dark (&:is(.dark *));
+
+/*
+ * Agore shared brand tokens (aligned with docs/styles/agore-tokens.css),
+ * tuned for a high-density analytical report surface.
+ */
+:root {
+  --brand-ink: #152d4f;
+  --brand-sand: #fbfcff;
+  --brand-mint: #68e0b4;
+  --brand-periwinkle: #8a8ff0;
+  --brand-gray: #7187a7;
+  --brand-night: #0b1017;
+  --brand-mint-soft: #e7fbf3;
+  --brand-periwinkle-soft: #eef0ff;
+  --brand-mint-ink: #0b6b4b;
+  --brand-periwinkle-ink: #5146b8;
+
+  --background: #f8fafd;
+  --foreground: #152d4f;
+  --card: #ffffff;
+  --card-foreground: #152d4f;
+  --popover: #ffffff;
+  --popover-foreground: #152d4f;
+  --primary: #5146b8;
+  --primary-foreground: #ffffff;
+  --secondary: #eef2f8;
+  --secondary-foreground: #152d4f;
+  --muted: #f1f4f9;
+  --muted-foreground: #5c7191;
+  --accent: #eef0ff;
+  --accent-foreground: #1c1a4d;
+  --destructive: #c43d4b;
+  --destructive-foreground: #ffffff;
+  --border: #e2eaf4;
+  --input: #dbe5f2;
+  --ring: #6c63d9;
+  --radius: 0.625rem;
+
+  --chart-1: #5146b8;
+  --chart-2: #0b6b4b;
+  --chart-3: #1677ff;
+  --chart-4: #d9822b;
+  --chart-5: #c43d4b;
+
+  --status-passed: #0b6b4b;
+  --status-passed-bg: #e7fbf3;
+  --status-failed: #c43d4b;
+  --status-failed-bg: #fdf0f2;
+  --status-error: #c2570a;
+  --status-error-bg: #fff4e8;
+  --status-skipped: #64748b;
+  --status-skipped-bg: #f1f5f9;
+
+  --sidebar: #f4f7fc;
+  --sidebar-foreground: #334a6b;
+  --sidebar-primary: #5146b8;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #eef0ff;
+  --sidebar-accent-foreground: #1c1a4d;
+  --sidebar-border: #e2eaf4;
+  --sidebar-ring: #6c63d9;
+}
+
+.dark {
+  --background: #0b1017;
+  --foreground: #eef3fa;
+  --card: #111925;
+  --card-foreground: #eef3fa;
+  --popover: #111925;
+  --popover-foreground: #eef3fa;
+  --primary: #8a8ff0;
+  --primary-foreground: #0b1017;
+  --secondary: #1a2534;
+  --secondary-foreground: #eef3fa;
+  --muted: #151f2c;
+  --muted-foreground: #9cafc7;
+  --accent: #26283f;
+  --accent-foreground: #e0e2ff;
+  --destructive: #e45b69;
+  --destructive-foreground: #1a0509;
+  --border: #223047;
+  --input: #2a3b55;
+  --ring: #8a8ff0;
+
+  --chart-1: #8a8ff0;
+  --chart-2: #68e0b4;
+  --chart-3: #4da3ff;
+  --chart-4: #f2b36b;
+  --chart-5: #f87171;
+
+  --status-passed: #68e0b4;
+  --status-passed-bg: #102a24;
+  --status-failed: #f87171;
+  --status-failed-bg: #30171d;
+  --status-error: #fbbf24;
+  --status-error-bg: #2e2212;
+  --status-skipped: #94a3b8;
+  --status-skipped-bg: #1a2534;
+
+  --sidebar: #0d141e;
+  --sidebar-foreground: #c4d2e6;
+  --sidebar-primary: #8a8ff0;
+  --sidebar-primary-foreground: #0b1017;
+  --sidebar-accent: #16232f;
+  --sidebar-accent-foreground: #e0e2ff;
+  --sidebar-border: #1d2a3c;
+  --sidebar-ring: #8a8ff0;
+}
+
+@theme inline {
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", "PingFang SC", "Noto Sans SC", sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --color-brand-ink: var(--brand-ink);
+  --color-brand-mint: var(--brand-mint);
+  --color-brand-periwinkle: var(--brand-periwinkle);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-status-passed: var(--status-passed);
+  --color-status-passed-bg: var(--status-passed-bg);
+  --color-status-failed: var(--status-failed);
+  --color-status-failed-bg: var(--status-failed-bg);
+  --color-status-error: var(--status-error);
+  --color-status-error-bg: var(--status-error-bg);
+  --color-status-skipped: var(--status-skipped);
+  --color-status-skipped-bg: var(--status-skipped-bg);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply font-sans antialiased;
+    scrollbar-gutter: stable;
+  }
+  body {
+    @apply bg-background text-foreground;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+  html > body[data-scroll-locked] {
+    margin-right: 0px !important;
+    --removed-body-scroll-bar-size: 0px !important;
+  }
+  ::selection {
+    background: color-mix(in oklab, var(--brand-periwinkle) 35%, transparent);
+  }
+}
+
+@utility tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+@utility scrollbar-thin {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}

@@ -98,8 +98,9 @@ agore-eval report <run-id|run-dir|latest> [flags]
 |---|---|---|
 | `--format` | `md` | `md`, `html`, `json`, or `junit` (aliases `markdown` and `xml` accepted) |
 | `--output`, `-o` | stdout | Output file path (a directory appends a default filename); Markdown files include per-case Details |
+| `--template` | built-in template | Path to a custom self-contained HTML template (with `__AGORE_REPORT_DATA__` or a `<script id="report-data">` element); applies only to `--format html` |
 
-**Behavior**: With no `-o`, `report` writes the selected format to stdout. `md` on stdout is a summary (Overview, Summary, Scorers, Case Matrix, Failures); `md` with `-o` includes full per-case Details. `html` produces a single self-contained offline-interactive report with metric cards, Cell matrix, status/Cell/tag/keyword filters, and per-case detail panels (Input, Final, Answer, Scores, Tool Calls, Turns, Workspace Diff). The same HTML file is written automatically to `<run-dir>/report.html` by `eval`.
+**Behavior**: With no `-o`, `report` writes the selected format to stdout. `md` on stdout is a summary (Overview, Summary, Scorers, Case Matrix, Failures); `md` with `-o` includes full per-case Details. By default, `html` produces a self-contained offline shadcn/ui + Recharts dashboard with sidebar views (Overview, Dimensions, Cases, Failures, Results), cross-filtering, multi-level dimension drill-down (group → Cell/Case → Trial), a Case × Cell matrix, and a per-case drawer (Input, Final, Answer, Scores, Tool Calls, Turns, Workspace Diff, and multi-trial switching). The same HTML file is written automatically to `<run-dir>/report.html` by `eval`.
 
 **Exit codes**: `0` on success; `2` on load or render error.
 

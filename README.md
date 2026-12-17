@@ -72,7 +72,7 @@ agore-eval eval eval.yaml
 agore-eval report latest --format html -o report.html
 ```
 
-`init` generates a single minimal `eval.yaml` with inline Agent, Model, and Benchmark definitions. The default Agent uses the `builtin` driver and the default Model is a scripted `mock`. It runs a full Agent loop (prompt → LLM → tool call → tool result → final) without an API key or external Agent. `eval` writes `report.html`, `report.md`, and `summary.json` into every run directory.
+`init` generates a single minimal `eval.yaml` with inline Agent, Model, and Benchmark definitions. The default Agent uses the `builtin` driver and the default Model is a scripted `mock`. It runs a full Agent loop (prompt → LLM → tool call → tool result → final) without an API key or external Agent. `eval` writes `report.html`, `report.md`, and `summary.json` into every run directory. The HTML report is a self-contained shadcn/ui + Recharts dashboard (source in [`web/report/`](web/report/README.md)) with global filters, Cell comparisons, a Case × Cell matrix, and per-trial drill-down.
 
 More runnable examples are in [Examples](#examples) below. For the full getting-started path, see the [quickstart](docs/content/docs/en/quickstart.mdx).
 

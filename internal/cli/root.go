@@ -155,7 +155,7 @@ base:
 `
 
 func newReportCmd() *cobra.Command {
-	var format, output string
+	var format, output, templatePath string
 	cmd := &cobra.Command{Use: "report <run-id|run-dir|latest>", Short: "Render a report from a stored run", Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			st := store.New(outDir(cmd))
@@ -172,7 +172,11 @@ func newReportCmd() *cobra.Command {
 					b = report.MarkdownSummary(summary)
 				} else { b = report.Markdown(summary) }
 			case "html":
-				b = report.HTML(summary)
+				if templatePath != "" {
+					tpl, err := os.ReadFile(templatePath)
+					if err != nil { return fmt.Errorf("read html template: %w", err) }
+					b = report.HTMLWithTemplate(summary, string(tpl))
+				} else { b = report.HTML(summary) }
 			case "json":
 				if b, err = report.JSON(summary); err != nil { return err }
 			case "junit", "xml":
@@ -191,6 +195,7 @@ func newReportCmd() *cobra.Command {
 		}}
 	cmd.Flags().StringVar(&format, "format", "md", "output format: md, html, json, junit")
 	cmd.Flags().StringVarP(&output, "output", "o", "", "write to a file instead of stdout")
+	cmd.Flags().StringVar(&templatePath, "template", "", "custom self-contained HTML template for --format html (e.g. web/report/dist/index.html)")
 	return cmd
 }
 func extFor(format string) string {

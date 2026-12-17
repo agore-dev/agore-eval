@@ -6,6 +6,7 @@ import (
 	"github.com/agore-dev/agore-eval/internal/core"
 	"github.com/agore-dev/agore-eval/internal/session"
 	"github.com/agore-dev/agore-eval/internal/trajectory"
+	"regexp"
 	"strings"
 )
 
@@ -46,6 +47,14 @@ type htmlDiff struct {
 }
 
 func HTML(s *Summary) []byte {
+	return HTMLWithTemplate(s, htmlTemplate)
+}
+
+var reportDataScriptRE = regexp.MustCompile(`(?i)(<script[^>]*\bid=["']report-data["'][^>]*>)[\s\S]*?(</script>)`)
+
+// HTMLWithTemplate renders s into a self-contained single-file HTML template.
+// The template may contain __AGORE_REPORT_DATA__ or an existing <script id="report-data"> element.
+func HTMLWithTemplate(s *Summary, templateHTML string) []byte {
 	payload := htmlPayload{Run: s.Run, Metrics: s.Metrics, Total: s.Total, Cells: s.Cells}
 	for _, r := range s.Results {
 		hr := htmlResult{
@@ -67,20 +76,41 @@ func HTML(s *Summary) []byte {
 	raw, err := json.Marshal(payload)
 	if err != nil { return []byte("<!doctype html><p>report error</p>") }
 	safe := strings.ReplaceAll(string(raw), "</", "<\\/")
-	return []byte(strings.Replace(htmlTemplate, "__AGORE_REPORT_DATA__", safe, 1))
+	// Prefer the dedicated <script id="report-data"> element first: bundled SPA
+	// JavaScript may itself reference the "__AGORE_REPORT_DATA__" literal.
+	if loc := reportDataScriptRE.FindStringSubmatchIndex(templateHTML); loc != nil {
+		// Splice by byte offsets so '$' sequences inside JSON are never expanded.
+		var b strings.Builder
+		b.Grow(len(templateHTML) + len(safe))
+		b.WriteString(templateHTML[:loc[0]])
+		b.WriteString(templateHTML[loc[2]:loc[3]])
+		b.WriteString(safe)
+		b.WriteString(templateHTML[loc[4]:loc[5]])
+		b.WriteString(templateHTML[loc[1]:])
+		return []byte(b.String())
+	}
+	if strings.Contains(templateHTML, "__AGORE_REPORT_DATA__") { return []byte(strings.Replace(templateHTML, "__AGORE_REPORT_DATA__", safe, 1)) }
+	return []byte(templateHTML)
 }
 func workspaceDiff(sess *session.Session, records []session.Record) []htmlDiff {
 	var first, last string
 	snapshots := 0
+	initialOnly := false
 	for _, rec := range records {
 		if rec.Type != session.TypeWorkspaceSnapshot { continue }
 		tree, _ := rec.Attrs[session.AttrWorkspaceTree].(string)
 		if tree == "" { continue }
-		if snapshots == 0 { first = tree }
+		if snapshots == 0 {
+			first = tree
+			initialOnly = rec.Turn <= 0
+		}
 		last = tree
 		snapshots++
 	}
-	if snapshots > 0 {
+	// A lone Turn 0 snapshot is only the pre-run state (e.g. the agent errored before
+	// completing a turn). Diffing it against an empty tree would falsely mark untouched
+	// initial files as added, so fall back to explicit workspace.change records.
+	if snapshots > 0 && !(snapshots == 1 && initialOnly) {
 		parent := first
 		if snapshots == 1 { parent = "" }
 		beforeTree, _ := sess.Workspace.LoadTree(parent)
@@ -99,11 +129,20 @@ func workspaceDiff(sess *session.Session, records []session.Record) []htmlDiff {
 		}
 	}
 	var out []htmlDiff
+	var lastTree session.Tree
+	if last != "" { lastTree, _ = sess.Workspace.LoadTree(last) }
 	for _, rec := range records {
 		if rec.Type != session.TypeWorkspaceChange { continue }
 		path, _ := rec.Attrs[session.AttrWorkspacePath].(string)
 		op, _ := rec.Attrs[session.AttrWorkspaceOp].(string)
-		if path != "" { out = append(out, htmlDiff{Path: path, Op: op}) }
+		if path == "" { continue }
+		d := htmlDiff{Path: path, Op: op}
+		if blob, _ := rec.Attrs[session.AttrWorkspaceBlob].(string); blob != "" {
+			d.After = blobText(sess, blob)
+		} else if entry, ok := lastTree.Entries[path]; ok && entry.Type == "file" {
+			d.After = blobText(sess, entry.Blob)
+		}
+		out = append(out, d)
 	}
 	return out
 }

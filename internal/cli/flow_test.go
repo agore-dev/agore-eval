@@ -80,4 +80,26 @@ func TestInitInspectEvalReportHTMLFlow(t *testing.T) {
 	if !strings.Contains(string(auto), "list-workspace") {
 		t.Fatalf("auto report.html missing case id")
 	}
+	if !strings.Contains(string(auto), `<div id="root">`) || strings.Contains(string(auto), "tbody tr.clickable") {
+		t.Fatalf("eval must write the SPA report.html by default")
+	}
+
+	tplPath := filepath.Join(dir, "spa-template.html")
+	if err := os.WriteFile(tplPath, []byte(`<!doctype html><div id="root"></div><script id="report-data" type="application/json">__AGORE_REPORT_DATA__</script>`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	spaOut := filepath.Join(dir, "spa-report.html")
+	spaCmd := NewRootCmd()
+	spaCmd.SetOut(&bytes.Buffer{})
+	spaCmd.SetArgs([]string{"--out", "runs", "report", "latest", "--format", "html", "--template", tplPath, "-o", spaOut})
+	if err := spaCmd.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	spaData, err := os.ReadFile(spaOut)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(spaData), "list-workspace") || strings.Contains(string(spaData), "__AGORE_REPORT_DATA__") {
+		t.Fatalf("custom template report missing data")
+	}
 }

@@ -1,0 +1,5 @@
+{
+  "name": "agore-service",
+  "port": 8080,
+  "debug": true
+}
