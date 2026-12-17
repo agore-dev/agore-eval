@@ -8,6 +8,10 @@ of workspace setup. For segment N the emitted tape hides the setup followed
 by segments 1..N-1 (re-run off-camera), so every clip starts at a clean
 prompt with the workspace in the correct state.
 
+Segments may override recording geometry with `# @height <px>` / `# @width <px>`
+directive lines inside the segment body, so each clip's window fits its actual
+content instead of inheriting the master's (typically taller) frame.
+
 Usage (from the repository root, so `$PWD/bin` resolves in the tapes):
 
     python3 demo/docs/split.py demo/docs/workflow.tape \
@@ -22,6 +26,7 @@ import sys
 from pathlib import Path
 
 SEGMENT_RE = re.compile(r"^#\s*@segment\s+([a-z0-9-]+)\s*$")
+GEOMETRY_RE = re.compile(r"^#\s*@(height|width)\s+(\d+)\s*$")
 
 
 def parse_tape(lines):
@@ -53,23 +58,37 @@ def parse_tape(lines):
     segments = []
     for pos, (start, name) in enumerate(markers):
         end = markers[pos + 1][0] if pos + 1 < len(markers) else len(lines)
-        body = lines[start + 1 : end]
+        body = []
+        geometry = {}
+        for line in lines[start + 1 : end]:
+            if m := GEOMETRY_RE.match(line):
+                geometry[m.group(1)] = int(m.group(2))
+                continue
+            body.append(line)
         if not any(line.strip() and not line.startswith("#") for line in body):
             sys.exit(f"split.py: segment `{name}` has no commands")
-        segments.append((name, body))
+        segments.append((name, body, geometry))
     return settings, setup, segments
 
 
 def emit(out_prefix, gen_dir, settings, setup, segments, mp4=False):
     gen_dir.mkdir(parents=True, exist_ok=True)
     written = []
-    for i, (name, body) in enumerate(segments):
-        prior = [line for _, prior_body in segments[:i] for line in prior_body]
+    for i, (name, body, geometry) in enumerate(segments):
+        prior = [line for _, prior_body, _ in segments[:i] for line in prior_body]
+        # vhs honours only the first `Set <key>` line, so a segment override
+        # replaces the preamble value instead of appending a duplicate.
+        segment_settings = []
+        for line in settings:
+            m = re.match(r"^Set (Height|Width) \d+$", line)
+            if m and geometry.get(m.group(1).lower()) is not None:
+                line = f"Set {m.group(1)} {geometry[m.group(1).lower()]}"
+            segment_settings.append(line)
         outputs = [f'Output "{out_prefix}-{name}.gif"'] + (
             [f'Output "{out_prefix}-{name}.mp4"'] if mp4 else []
         )
         tape = [
-            *settings,
+            *segment_settings,
             *outputs,
             "",
             "Hide",
@@ -113,7 +132,7 @@ def main():
     settings, setup, segments = parse_tape(lines)
     gen_dir = args.gen_dir or args.tape.parent / ".generated"
     written = emit(args.out, gen_dir, settings, setup, segments, mp4=args.mp4)
-    names = ", ".join(name for name, _ in segments)
+    names = ", ".join(name for name, _, _ in segments)
     print(f"split.py: {args.tape} -> {len(written)} segment tapes ({names}) in {gen_dir}")
 
     if args.render:
