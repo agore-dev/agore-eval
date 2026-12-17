@@ -1,163 +1,80 @@
-# Agore Eval
-
 <p align="center">
-  <a href="https://github.com/agore-dev/agore-eval/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/agore-dev/agore-eval/actions/workflows/ci.yml/badge.svg"></a>
-  <a href="https://github.com/agore-dev/agore-eval/releases"><img alt="Release" src="https://img.shields.io/github/v/release/agore-dev/agore-eval"></a>
-  <a href="https://github.com/agore-dev/agore-eval/blob/main/go.mod"><img alt="Go version" src="https://img.shields.io/github/go-mod/go-version/agore-dev/agore-eval"></a>
-  <a href="https://github.com/agore-dev/agore-eval/blob/main/LICENSE"><img alt="License" src="https://img.shields.io/github/license/agore-dev/agore-eval"></a>
-  <a href="https://github.com/agore-dev/agore-eval/actions/workflows/codeql.yml"><img alt="CodeQL" src="https://github.com/agore-dev/agore-eval/actions/workflows/codeql.yml/badge.svg"></a>
+  <a href="https://eval.agore.dev/en">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="./.github/assets/banner-dark.svg" />
+      <source media="(prefers-color-scheme: light)" srcset="./.github/assets/banner-light.svg" />
+      <img alt="agore-eval — Non-intrusive Evaluation for Agentic AI" src="./.github/assets/banner-dark.svg" width="100%" />
+    </picture>
+  </a>
 </p>
 
-<p align="center"><a href="./README.md">English</a> · <a href="./README.zh-CN.md">简体中文</a></p>
+<p align="center">
+  <strong>English</strong> &nbsp;|&nbsp; <a href="./README.zh-CN.md">简体中文</a>
+</p>
 
-Black-box evaluation for Agents, Models, Skills, and MCP: run a reusable Benchmark across a matrix of four axes, score every cell with unified scorers, and store reproducible evaluation runs.
+<p align="center">
+  <a href="https://github.com/agore-dev/agore-eval/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/agore-dev/agore-eval/ci.yml?branch=main&style=flat-square&logo=githubactions&logoColor=white&label=CI" /></a>
+  <a href="https://github.com/agore-dev/agore-eval/actions/workflows/release-gate.yml"><img alt="Release Gate" src="https://img.shields.io/github/actions/workflow/status/agore-dev/agore-eval/release-gate.yml?style=flat-square&logo=githubactions&logoColor=white&label=Release%20Gate" /></a>
+  <a href="https://github.com/agore-dev/agore-eval/actions/workflows/codeql.yml"><img alt="CodeQL" src="https://img.shields.io/github/actions/workflow/status/agore-dev/agore-eval/codeql.yml?style=flat-square&logo=github&logoColor=white&label=CodeQL" /></a>
+  <a href="https://github.com/agore-dev/agore-eval/actions/workflows/scorecard.yml"><img alt="Scorecard CI" src="https://img.shields.io/github/actions/workflow/status/agore-dev/agore-eval/scorecard.yml?style=flat-square&logo=githubactions&logoColor=white&label=Scorecard%20CI" /></a>
+  <a href="https://securityscorecards.dev/viewer/?uri=github.com/agore-dev/agore-eval"><img alt="OpenSSF Scorecard" src="https://img.shields.io/ossf-scorecard/github.com/agore-dev/agore-eval?style=flat-square&label=OpenSSF%20Scorecard" /></a>
+  <a href="https://github.com/agore-dev/agore-eval/commits/main"><img alt="Main Checks" src="https://img.shields.io/github/check-runs/agore-dev/agore-eval/main?style=flat-square&logo=github&logoColor=white&label=Checks" /></a>
+  <a href="https://eval.agore.dev/en"><img alt="Website Status" src="https://img.shields.io/website?url=https%3A%2F%2Feval.agore.dev&style=flat-square&label=eval.agore.dev" /></a>
+  <br />
+  <a href="https://github.com/agore-dev/agore-eval/blob/main/go.mod"><img alt="Go Version" src="https://img.shields.io/github/go-mod/go-version/agore-dev/agore-eval?style=flat-square&logo=go&logoColor=white&color=00ADD8" /></a>
+  <a href="https://github.com/agore-dev/agore-eval"><img alt="Top Language" src="https://img.shields.io/github/languages/top/agore-dev/agore-eval?style=flat-square&logo=go&logoColor=white&color=00ADD8" /></a>
+  <a href="https://github.com/agore-dev/agore-eval"><img alt="Languages" src="https://img.shields.io/github/languages/count/agore-dev/agore-eval?style=flat-square&color=152D4F" /></a>
+  <a href="https://github.com/agore-dev/agore-eval/blob/main/LICENSE"><img alt="License" src="https://img.shields.io/github/license/agore-dev/agore-eval?style=flat-square&logo=apache&logoColor=white&color=5146B8" /></a>
+  <a href="https://github.com/agore-dev/agore-eval/blob/main/.goreleaser.yaml"><img alt="Platforms" src="https://img.shields.io/badge/Platforms-macOS%20%7C%20Linux%20%7C%20Windows-152D4F?style=flat-square" /></a>
+  <a href="https://github.com/agore-dev/agore-eval/blob/main/.goreleaser.yaml"><img alt="Architectures" src="https://img.shields.io/badge/Arch-amd64%20%7C%20arm64-152D4F?style=flat-square" /></a>
+  <a href="https://github.com/agore-dev/agore-eval/blob/main/.goreleaser.yaml"><img alt="Signed with Cosign" src="https://img.shields.io/badge/Signed%20with-Cosign-8A8FF0?style=flat-square" /></a>
+  <a href="https://github.com/agore-dev/agore-eval/blob/main/.github/dependabot.yml"><img alt="Dependabot" src="https://img.shields.io/badge/Dependabot-enabled-025E8C?style=flat-square&logo=dependabot&logoColor=white" /></a>
+  <a href="https://github.com/agore-dev/agore-eval/blob/main/SECURITY.md"><img alt="Security Policy" src="https://img.shields.io/badge/Security-Policy-0B6B4B?style=flat-square" /></a>
+  <br />
+  <a href="https://github.com/agore-dev/agore-eval"><img alt="GitHub Stars" src="https://img.shields.io/github/stars/agore-dev/agore-eval?style=flat-square&logo=github&color=8A8FF0" /></a>
+  <a href="https://github.com/agore-dev/agore-eval/forks"><img alt="GitHub Forks" src="https://img.shields.io/github/forks/agore-dev/agore-eval?style=flat-square&logo=github&color=8A8FF0" /></a>
+  <a href="https://github.com/agore-dev/agore-eval"><img alt="GitHub Watchers" src="https://img.shields.io/github/watchers/agore-dev/agore-eval?style=flat-square&logo=github&color=8A8FF0" /></a>
+  <a href="https://github.com/agore-dev/agore-eval/issues"><img alt="Open Issues" src="https://img.shields.io/github/issues/agore-dev/agore-eval?style=flat-square&logo=github&color=0B6B4B" /></a>
+  <a href="https://github.com/agore-dev/agore-eval/pulls"><img alt="Open Pull Requests" src="https://img.shields.io/github/issues-pr/agore-dev/agore-eval?style=flat-square&logo=github&color=0B6B4B" /></a>
+  <a href="https://github.com/agore-dev/agore-eval/pulls?q=is%3Apr+is%3Aclosed"><img alt="Closed Pull Requests" src="https://img.shields.io/github/issues-pr-closed/agore-dev/agore-eval?style=flat-square&logo=github&color=5146B8" /></a>
+  <a href="https://github.com/agore-dev/agore-eval/graphs/contributors"><img alt="Contributors" src="https://img.shields.io/github/contributors/agore-dev/agore-eval?style=flat-square&logo=github&color=5146B8" /></a>
+  <a href="https://github.com/agore-dev/agore-eval/commits/main"><img alt="Last Commit" src="https://img.shields.io/github/last-commit/agore-dev/agore-eval?style=flat-square&logo=git&logoColor=white&color=0B6B4B" /></a>
+  <a href="https://github.com/agore-dev/agore-eval/graphs/commit-activity"><img alt="Commit Activity" src="https://img.shields.io/github/commit-activity/m/agore-dev/agore-eval?style=flat-square&logo=git&logoColor=white&color=0B6B4B" /></a>
+  <a href="https://github.com/agore-dev/agore-eval"><img alt="Repo Size" src="https://img.shields.io/github/repo-size/agore-dev/agore-eval?style=flat-square&color=152D4F" /></a>
+  <a href="https://github.com/agore-dev/agore-eval"><img alt="Code Size" src="https://img.shields.io/github/languages/code-size/agore-dev/agore-eval?style=flat-square&color=152D4F" /></a>
+  <br />
+  <a href="https://eval.agore.dev/en/docs"><img alt="Documentation" src="https://img.shields.io/badge/Docs-eval.agore.dev%2Fdocs-5146B8?style=flat-square&logo=readthedocs&logoColor=white" /></a>
+  <a href="https://eval.agore.dev/en/docs/quickstart"><img alt="Quickstart" src="https://img.shields.io/badge/Quickstart-1%20min%20guide-0B6B4B?style=flat-square" /></a>
+  <a href="https://agore.dev"><img alt="Agore Ecosystem" src="https://img.shields.io/badge/Ecosystem-agore.dev-152D4F?style=flat-square" /></a>
+  <a href="https://github.com/agore-dev/agore-eval/blob/main/CONTRIBUTING.md"><img alt="PRs Welcome" src="https://img.shields.io/badge/PRs-welcome-68E0B4?style=flat-square" /></a>
+  <a href="https://github.com/agore-dev/agore-eval/blob/main/CODE_OF_CONDUCT.md"><img alt="Contributor Covenant 2.1" src="https://img.shields.io/badge/Contributor%20Covenant-2.1-8A8FF0?style=flat-square" /></a>
+</p>
 
-![Agore Eval terminal demo](demo/demo.gif)
+<p align="center">
+  <strong>agore-eval</strong> is a single-binary, non-intrusive CLI framework for black-box evaluation of <strong>Agents</strong>, <strong>Models</strong>, <strong>Skills</strong>, and <strong>MCP servers</strong>.<br />
+  Run reusable Benchmarks across any combination of the four axes with zero code changes or SDK instrumentation, score every cell uniformly, and produce reproducible, comparable reports.
+</p>
 
-<!-- Re-record: ./dx demo (vhs script demo/demo.tape; dependencies in demo/README.md) -->
+<br />
 
-Documentation site: [eval.agore.dev](https://eval.agore.dev/en) (bilingual English / 中文, source in [`docs/`](docs/)).
-Docs: [English](https://eval.agore.dev/en/docs) · [中文](https://eval.agore.dev/zh/docs) · Quickstart: [English](https://eval.agore.dev/en/docs/quickstart) · [中文](https://eval.agore.dev/zh/docs/quickstart) · Contributing: [English](https://eval.agore.dev/en/docs/contributing/dev-setup) · [中文](https://eval.agore.dev/zh/docs/contributing/dev-setup)
+<p align="center">
+  <a href="https://eval.agore.dev/en"><img alt="Visit Official Website" src="https://img.shields.io/badge/Website-eval.agore.dev-5146B8?style=for-the-badge" /></a>
+  &nbsp;
+  <a href="https://eval.agore.dev/en/docs/quickstart"><img alt="Quickstart Guide" src="https://img.shields.io/badge/Quickstart-Get%20Started-0B6B4B?style=for-the-badge" /></a>
+  &nbsp;
+  <a href="https://eval.agore.dev/en/docs"><img alt="Read the Documentation" src="https://img.shields.io/badge/Documentation-Read%20Docs-152D4F?style=for-the-badge&logo=readthedocs&logoColor=white" /></a>
+</p>
 
-## Core model
-
-A single clean-break YAML schema separates evaluation protocol from subjects:
-
-- **Evaluation**: top-level `name`, `agents`, `models`, `skills`, `mcps`, `benchmark`, `trials`, with `base` fixing axes and `matrix` expanding axes. Axes are `agent`, `model`, `skill`, and `mcp`.
-- **Definitions**: `agents`, `models`, `skills`, `mcps`, and `benchmark` accept inline mappings or relative file references (a Skill points directly at a directory containing `SKILL.md`).
-- **Execution path**: when the `agent` axis is present, the Agent executes; otherwise the Model executes. A `skill` or `mcp` other than `none` requires an Agent.
-- **Two Agent drivers**: `builtin` (native ReAct loop over the unified protocol-neutral LLM client) and `cli` (external command-line Agent).
-- **Two gateways**: the LLM Proxy records `cli` Agent model traffic and enforces live `max_steps`/`max_usd` circuit breaking; the MCP Gateway hosts standard Streamable HTTP stdio and HTTP backends and records tool calls.
-- **Unified `internal/llm`**: OpenAI-compatible, Anthropic Messages, and Google Gemini protocols over plain `net/http`, plus the single scripted `mock` backend.
-
-```yaml
-name: mcp-skill-matrix
-trials: 1
-agents:
-  solver:
-    driver: builtin
-    tools: [read_file, write_file, list_dir, shell]
-    limits:
-      max_steps: 12
-      max_usd: 0.50
-models:
-  mini: models.dev:openai/gpt-4o-mini
-  mock:
-    protocol: mock
-    script:
-      - text: "final answer"
-skills:
-  pdf: ./skills/pdf
-mcps:
-  memory: ./mcp.yaml
-benchmark: ./benchmark.yaml
-base:
-  agent: solver
-matrix:
-  model: [mini]
-  skill: [none, pdf]
-  mcp: [none, memory]
-```
-
-## Quick start
-
-```bash
-# Install
-brew install agore-dev/tap/agore-eval
-
-# Scaffold a runnable single-file Evaluation and run inspect → eval → report
-agore-eval init
-agore-eval inspect eval.yaml
-agore-eval eval eval.yaml
-agore-eval report latest --format html -o report.html
-```
-
-`init` generates a single minimal `eval.yaml` with inline Agent, Model, and Benchmark definitions. The default Agent uses the `builtin` driver and the default Model is a scripted `mock`. It runs a full Agent loop (prompt → LLM → tool call → tool result → final) without an API key or external Agent. `eval` writes `report.html`, `report.md`, and `summary.json` into every run directory. The HTML report is a self-contained shadcn/ui + Recharts dashboard (source in [`web/report/`](web/report/README.md)) with global filters, Cell comparisons, a Case × Cell matrix, and per-trial drill-down.
-
-More runnable examples are in [Examples](#examples) below. For the full getting-started path, see the [quickstart](docs/content/docs/en/quickstart.mdx).
-
-## CLI
-
-```text
-agore-eval
-├── init                                  # Scaffold a runnable starter Evaluation
-├── inspect <evaluation.yaml>             # Inspect the environment and validation results
-├── eval <evaluation.yaml> [flags]        # Run an evaluation and persist its results
-├── report <run-id|run-dir|latest> [--format md|html|json|junit] [-o FILE]
-├── ci
-│   ├── gate [run]                        # Judge by gate policy and report a Check Run
-│   └── comment [run]                     # Create or update a pull request comment
-├── benchmark
-│   └── sync [--offline] [--apply] <path> # Check or reseal benchmark.lock.json
-├── models
-│   ├── show [query] [--provider ID] [--limit N]
-│   └── refresh
-├── completion [bash|zsh|fish|powershell] # Generate a shell completion script
-└── version
-```
-
-`eval` flags:
-
-| Flag | Default | Description |
-|---|---|---|
-| `--concurrency` | CPU count, at most 8 | Number of parallel results. |
-| `--trials` | Evaluation `trials` | Overrides the repeat count. |
-| `--filter` | empty | Regex matching case IDs or tags. |
-| `--limit` | `0` | Runs only the first N cases after filtering. |
-| `--replay` | empty | Re-scores recorded results from an existing run without executing the subject. |
-| `--offline` | `false` | Uses only the cache directory. Custom Models can still run without a cache. |
-| `--keep-workspace` | `false` | Keeps case working directories. |
-| `--quiet` | `false` | Suppresses per-case progress. |
-
-Global flags: `--out` and `--no-color`. `eval` exits 0 even when cases fail; CI decisions belong to `ci gate`. On a TTY, `eval` shows inline Charm v2 progress (spinner, progress bar, per-Cell table); non-TTY or `--quiet` degrades to single-line plain text on stderr. Execution-layer errors exit 1, and argument or configuration errors exit 2.
-
-## Built-in capabilities
-
-- **Agent drivers**: the `builtin` in-process Agent and the `cli` external command-line Agent.
-- **LLM Proxy**: records `cli` Agent model requests, responses, tool calls, and usage, and enforces `max_steps` and `max_usd` in real time.
-- **MCP Gateway**: exposes stdio and HTTP MCP servers through a unified local HTTP endpoint with `session` and `run` lifecycles.
-- **Model protocols**: OpenAI (including compatible endpoints), Anthropic Messages, Google Generative Language, and mock.
-- **Model resolution order**: explicit Model fields → models.dev → error.
-- **Scorers**: `exact`, `regex`, `file`, `trajectory`, `llm_judge`, and `command`. `trajectory` supports subset argument matching, `$contains:`, `$regex:`, and `forbidden`.
-- **Metrics**: `pass_rate`, `pass@k`, `pass^k`, `mean_score`, `cost_usd`, `latency_ms`, `error_rate`, and `scorer.<id>`. The display layer uses a 100-point scale.
-- **Data-driven cases**: local JSONL or HuggingFace datasets-server; `{{ .Row }}` / `{{ .RowIndex }}` expand into cases.
-- **Templates**: Agent `command`, `env`, and Scorer `args` support `{{ .Case }}`, `{{ .Model }}`, `{{ .Skill }}`, `{{ .MCP }}`, `{{ .Cell }}`, and other context values.
-- **Reports**: Markdown, HTML, JSON, and JUnit. JSON preserves raw `[0,1]` values for scripted decisions.
-- **models.dev**: `models refresh` and `models show`, with a 24-hour cache that remains available offline.
-
-## Examples
-
-| Directory | Contents |
-|---|---|
-| [`examples/tiny-mmlu`](examples/tiny-mmlu) | **Recommended default demo**: 100 tinyMMLU questions, about $0.03 off-peak or $0.06 peak per run |
-| [`examples/model`](examples/model) | Custom Model and internal gateway parameters; Model evaluation |
-| [`examples/data`](examples/data) | Expand cases from local JSONL |
-| [`examples/skill`](examples/skill) | Skill directory installation and `SKILL_DIR` injection |
-| [`examples/mcp`](examples/mcp) | stdio MCP Server, cross-turn calls, and MCP tool trajectories |
-| [`examples/trajectory`](examples/trajectory) | Multi-turn cases plus tool trajectory matching, at zero cost |
-| [`examples/workspace`](examples/workspace) | File workspace and trajectory matching |
-| [`examples/matharena-apex`](examples/matharena-apex) | MathArena Apex 2025: 12 very hard problems |
-| [`examples/github-actions`](examples/github-actions) | GitHub Actions workflow templates (CI example, not a runnable Evaluation) |
-
-## Development
-
-All engineering commands run through `./dx` at the repository root. The toolchain is supplied by [mise](https://mise.jdx.dev) from `mise.toml`.
-
-```bash
-curl https://mise.run | sh
-
-./dx build
-./dx inspect examples/trajectory/eval.yaml
-./dx eval eval examples/mcp/eval.yaml
-./dx report latest
-./dx models show openai
-./dx check          # vet + test + build
-./dx release-check  # pre-release checks (docs, examples, lock, skills)
-./dx docs-dev       # http://localhost:3000
-```
-
-Commit discipline is described in [`AGENTS.md`](AGENTS.md): local commits only; pushing and releasing are performed by maintainers.
-
-## License
-
-Apache License 2.0 — see [`LICENSE`](LICENSE).
+<p align="center">
+  <a href="https://eval.agore.dev/en">Official Website</a>
+  &nbsp;·&nbsp;
+  <a href="https://eval.agore.dev/en/docs">Documentation</a>
+  &nbsp;·&nbsp;
+  <a href="https://eval.agore.dev/en/docs/quickstart">Quickstart</a>
+  &nbsp;·&nbsp;
+  <a href="https://eval.agore.dev/en/docs/concepts">Core Concepts</a>
+  &nbsp;·&nbsp;
+  <a href="https://eval.agore.dev/en/docs/reference/cli">CLI Reference</a>
+  &nbsp;·&nbsp;
+  <a href="https://eval.agore.dev/en/docs/contributing/dev-setup">Contributing</a>
+</p>

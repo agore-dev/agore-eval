@@ -1,0 +1,191 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="340" viewBox="0 0 1200 340" role="img" aria-labelledby="title desc">
+  <title id="title">agore-eval — Non-intrusive Evaluation for Agentic AI</title>
+  <desc id="desc">Dark hero banner for agore-eval featuring the Agore mark, brand lockup, and a 4-axis evaluation matrix card covering agent, model, skill, and MCP.</desc>
+  <defs>
+    <clipPath id="card-clip">
+      <rect x="1" y="1" width="1198" height="338" rx="20" />
+    </clipPath>
+
+    <linearGradient id="bg-grad" x1="0" y1="0" x2="1200" y2="340" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0A0F17" />
+      <stop offset="55%" stop-color="#0D1420" />
+      <stop offset="100%" stop-color="#090E16" />
+    </linearGradient>
+
+    <radialGradient id="glow-periwinkle" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(300 20) rotate(22) scale(520 260)">
+      <stop offset="0%" stop-color="#8A8FF0" stop-opacity="0.28" />
+      <stop offset="55%" stop-color="#8A8FF0" stop-opacity="0.06" />
+      <stop offset="100%" stop-color="#8A8FF0" stop-opacity="0" />
+    </radialGradient>
+
+    <radialGradient id="glow-mint" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(1060 320) rotate(-18) scale(440 240)">
+      <stop offset="0%" stop-color="#68E0B4" stop-opacity="0.20" />
+      <stop offset="55%" stop-color="#68E0B4" stop-opacity="0.04" />
+      <stop offset="100%" stop-color="#68E0B4" stop-opacity="0" />
+    </radialGradient>
+
+    <linearGradient id="accent-text" x1="60" y1="140" x2="540" y2="190" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#8A8FF0" />
+      <stop offset="52%" stop-color="#C7CAFF" />
+      <stop offset="100%" stop-color="#68E0B4" />
+    </linearGradient>
+
+    <linearGradient id="bar-highlight" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#8A8FF0" />
+      <stop offset="100%" stop-color="#68E0B4" />
+    </linearGradient>
+
+    <linearGradient id="border-sheen" x1="0" y1="0" x2="1200" y2="340" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#8A8FF0" stop-opacity="0.38" />
+      <stop offset="45%" stop-color="#223047" stop-opacity="0.7" />
+      <stop offset="100%" stop-color="#68E0B4" stop-opacity="0.38" />
+    </linearGradient>
+
+    <pattern id="grid" width="48" height="48" patternUnits="userSpaceOnUse">
+      <path d="M 48 0 L 0 0 0 48" fill="none" stroke="#FFFFFF" stroke-opacity="0.045" stroke-width="1" />
+    </pattern>
+  </defs>
+
+  <!-- Clipped Canvas -->
+  <g clip-path="url(#card-clip)">
+    <rect width="1200" height="340" fill="url(#bg-grad)" />
+    <rect width="1200" height="340" fill="url(#grid)" />
+
+    <!-- Subtle highlighted grid tiles (echoing eval.agore.dev hero pattern) -->
+    <rect x="96" y="48" width="48" height="48" fill="#8A8FF0" fill-opacity="0.045" />
+    <rect x="432" y="0" width="48" height="48" fill="#8A8FF0" fill-opacity="0.055" />
+    <rect x="576" y="192" width="48" height="48" fill="#68E0B4" fill-opacity="0.045" />
+    <rect x="192" y="288" width="48" height="48" fill="#68E0B4" fill-opacity="0.04" />
+    <rect x="1104" y="48" width="48" height="48" fill="#8A8FF0" fill-opacity="0.05" />
+
+    <!-- Ambient brand glows -->
+    <rect width="1200" height="340" fill="url(#glow-periwinkle)" />
+    <rect width="1200" height="340" fill="url(#glow-mint)" />
+
+    <!-- Signature watermark -->
+    <text x="-12" y="295" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="210" font-weight="800" letter-spacing="-8" fill="#8A8FF0" fill-opacity="0.055">EVAL</text>
+
+    <!-- Left Column: Brand Lockup -->
+    <g transform="translate(60 48)">
+      <!-- Official Agore App Icon -->
+      <rect width="54" height="54" rx="12" fill="#111318" />
+      <rect x="1" y="1" width="52" height="52" rx="11" fill="none" stroke="#FFFFFF" stroke-opacity="0.16" stroke-width="1.5" />
+      <g transform="translate(8 8) scale(0.38)">
+        <path d="M22 74 L48 22" fill="none" stroke="#68E0B4" stroke-width="15" stroke-linecap="round" />
+        <path d="M56 43 L79 75" fill="none" stroke="#8A8FF0" stroke-width="15" stroke-linecap="round" />
+        <circle cx="49" cy="76" r="7.5" fill="#F7F7F2" />
+        <circle cx="22" cy="74" r="2.8" fill="#F7F7F2" />
+      </g>
+
+      <!-- Wordmark: agore | EVAL -->
+      <text x="70" y="38" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="34" font-weight="700" letter-spacing="-1.2" fill="#F4F7FC">agore</text>
+      <line x1="172" y1="15" x2="172" y2="41" stroke="#FFFFFF" stroke-opacity="0.22" stroke-width="1.5" />
+      <text x="187" y="35" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="16" font-weight="700" letter-spacing="4.2" fill="#8A8FF0">EVAL</text>
+    </g>
+
+    <!-- Headline -->
+    <text x="60" y="168" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="45" font-weight="800" letter-spacing="-1.3" fill="url(#accent-text)">Non-intrusive Evaluation</text>
+    <text x="60" y="218" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="45" font-weight="800" letter-spacing="-1.3" fill="#F4F7FC">for Agentic AI</text>
+
+    <!-- Crisp Feature Pills -->
+    <g transform="translate(60 252)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="600">
+      <g>
+        <rect width="120" height="34" rx="17" fill="#131C2B" stroke="#68E0B4" stroke-opacity="0.45" stroke-width="1" />
+        <circle cx="18" cy="17" r="3.5" fill="#68E0B4" />
+        <text x="31" y="21.5" fill="#D6FFF0">Black-Box</text>
+      </g>
+      <g transform="translate(132 0)">
+        <rect width="138" height="34" rx="17" fill="#131C2B" stroke="#8A8FF0" stroke-opacity="0.45" stroke-width="1" />
+        <circle cx="18" cy="17" r="3.5" fill="#8A8FF0" />
+        <text x="31" y="21.5" fill="#E0E2FF">Reproducible</text>
+      </g>
+      <g transform="translate(282 0)">
+        <rect width="142" height="34" rx="17" fill="#131C2B" stroke="#FFFFFF" stroke-opacity="0.18" stroke-width="1" />
+        <circle cx="18" cy="17" r="3.5" fill="#9CAFC7" />
+        <text x="31" y="21.5" fill="#C4D2E6">Single Binary</text>
+      </g>
+    </g>
+
+    <!-- Right Column: 4-Axis Matrix Card -->
+    <g transform="translate(672 34)">
+      <!-- Card shell -->
+      <rect width="468" height="272" rx="16" fill="#101826" fill-opacity="0.94" stroke="#263650" stroke-width="1.2" />
+      <!-- Header bar -->
+      <path d="M 16 0 H 452 Q 468 0 468 16 V 40 H 0 V 16 Q 0 0 16 0 Z" fill="#152033" />
+      <line x1="0" y1="40" x2="468" y2="40" stroke="#263650" stroke-width="1" />
+
+      <!-- Window dots -->
+      <circle cx="20" cy="20" r="4.5" fill="#3B4D6B" />
+      <circle cx="35" cy="20" r="4.5" fill="#3B4D6B" />
+      <circle cx="50" cy="20" r="4.5" fill="#3B4D6B" />
+      <text x="72" y="24.5" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12.5" font-weight="600" fill="#9CAFC7">agore-eval · matrix</text>
+
+      <!-- Live status pill -->
+      <rect x="374" y="9" width="76" height="22" rx="11" fill="#113128" stroke="#68E0B4" stroke-opacity="0.6" stroke-width="1" />
+      <circle cx="388" cy="20" r="3.2" fill="#68E0B4" />
+      <text x="398" y="24" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11" font-weight="700" letter-spacing="0.8" fill="#68E0B4">READY</text>
+
+      <!-- 4 Composable Axes Row -->
+      <g transform="translate(20 56)" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12.5" font-weight="700">
+        <rect x="0" y="0" width="88" height="28" rx="7" fill="#1D2240" stroke="#8A8FF0" stroke-opacity="0.55" stroke-width="1" />
+        <text x="44" y="18.5" text-anchor="middle" fill="#C7CAFF">agent</text>
+
+        <text x="102" y="18.5" text-anchor="middle" fill="#5C7191" font-weight="600">×</text>
+
+        <rect x="116" y="0" width="88" height="28" rx="7" fill="#122E27" stroke="#68E0B4" stroke-opacity="0.55" stroke-width="1" />
+        <text x="160" y="18.5" text-anchor="middle" fill="#68E0B4">model</text>
+
+        <text x="218" y="18.5" text-anchor="middle" fill="#5C7191" font-weight="600">×</text>
+
+        <rect x="232" y="0" width="88" height="28" rx="7" fill="#1D2240" stroke="#8A8FF0" stroke-opacity="0.55" stroke-width="1" />
+        <text x="276" y="18.5" text-anchor="middle" fill="#C7CAFF">skill</text>
+
+        <text x="334" y="18.5" text-anchor="middle" fill="#5C7191" font-weight="600">×</text>
+
+        <rect x="348" y="0" width="80" height="28" rx="7" fill="#122E27" stroke="#68E0B4" stroke-opacity="0.55" stroke-width="1" />
+        <text x="388" y="18.5" text-anchor="middle" fill="#68E0B4">mcp</text>
+      </g>
+
+      <!-- Matrix Table Header -->
+      <g transform="translate(20 108)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="11" font-weight="700" letter-spacing="1.1" fill="#7D93B2">
+        <text x="0" y="0">CELL</text>
+        <text x="196" y="0">PASS RATE</text>
+        <text x="428" y="0" text-anchor="end">SCORE</text>
+        <line x1="0" y1="9" x2="428" y2="9" stroke="#223047" stroke-width="1" />
+      </g>
+
+      <!-- Row 1 -->
+      <g transform="translate(20 128)" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12.5">
+        <text x="0" y="17" fill="#9CAFC7">base · none</text>
+        <rect x="196" y="8" width="152" height="9" rx="4.5" fill="#1B283C" />
+        <rect x="196" y="8" width="102" height="9" rx="4.5" fill="#6C7BA0" />
+        <text x="428" y="17" text-anchor="end" font-weight="600" fill="#9CAFC7">68.0%</text>
+      </g>
+
+      <!-- Row 2 -->
+      <g transform="translate(20 160)" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12.5">
+        <text x="0" y="17" fill="#CBD7E8">base · +skill</text>
+        <rect x="196" y="8" width="152" height="9" rx="4.5" fill="#1B283C" />
+        <rect x="196" y="8" width="128" height="9" rx="4.5" fill="#8A8FF0" />
+        <text x="428" y="17" text-anchor="end" font-weight="600" fill="#C7CAFF">84.0%</text>
+      </g>
+
+      <!-- Row 3 (Highlighted Winner) -->
+      <g transform="translate(12 190)" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12.5">
+        <rect x="0" y="0" width="444" height="34" rx="8" fill="#132535" stroke="#68E0B4" stroke-opacity="0.5" stroke-width="1" />
+        <text x="10" y="21.5" font-weight="700" fill="#F4F7FC">base · +skill +mcp</text>
+        <rect x="204" y="12.5" width="152" height="9" rx="4.5" fill="#1B283C" />
+        <rect x="204" y="12.5" width="146" height="9" rx="4.5" fill="url(#bar-highlight)" />
+        <text x="436" y="21.5" text-anchor="end" font-weight="700" fill="#68E0B4">96.0%</text>
+      </g>
+
+      <!-- Card Footer -->
+      <line x1="20" y1="238" x2="448" y2="238" stroke="#1E2C42" stroke-width="1" />
+      <text x="20" y="258" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" fill="#8EA3C0">inspect → eval → report</text>
+      <text x="448" y="258" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#8A8FF0">eval.agore.dev</text>
+    </g>
+  </g>
+
+  <!-- Crisp outer border -->
+  <rect x="1" y="1" width="1198" height="338" rx="20" fill="none" stroke="url(#border-sheen)" stroke-width="1.5" />
+</svg>
