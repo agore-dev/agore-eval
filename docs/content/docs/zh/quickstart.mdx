@@ -296,7 +296,7 @@ agore-eval eval eval.yaml \
 
 `--limit 3` 只取前 3 道题，专门用来冒烟验证，不要当成正式分数；`--concurrency 1` 让请求串行发出，报错时更容易定位。跑完后用 `agore-eval report latest` 看摘要：
 
-<Terminal title="冒烟报告摘要（示例输出）">{"EVALUATION      RESULTS  pass_rate  mean_score  cost_usd  latency_ms\ndeepseek-flash        3     100.0%        1.00   $0.0003         520\nTOTAL                 3     100.0%        1.00   $0.0003         520\n\nrun: runs/20260412-103508-f21b\n\n✓ 3 passed · 0 failed · 0 errors"}</Terminal>
+<Terminal title="冒烟报告摘要（示例输出）">{" EVALUATION                          RESULTS  pass_rate  mean_score  cost_usd  latency_ms\n──────────────────────────────────────────────────────────────────────────────────────────\n agent=solver model=deepseek-flash        3     100.0%       100.0   $0.0010    2980 ms\n TOTAL                                    3     100.0%       100.0   $0.0010    2980 ms\n\nrun: runs/run_20261124T092654c83e11\n\nnext:\n  → agore-eval report latest --format html -o report.html\n  → edit eval.yaml (try trials: 3) and run eval again\n\n✓ 3 passed"}</Terminal>
 
 冒烟只看一条标准：**0 个 `error`**。只要没有执行、抽取或判分异常，就可以放心跑全量。
 
@@ -310,7 +310,7 @@ agore-eval eval eval.yaml
 
 运行结束后，终端打印完整摘要：
 
-<Terminal title="全量运行摘要（示例输出）">{"EVALUATION      RESULTS  pass_rate  mean_score  cost_usd  latency_ms\ndeepseek-flash      100      81.0%        0.81   $0.0084         640\nTOTAL               100      81.0%        0.81   $0.0084         640\n\nrun: runs/20260412-104215-a8c3\n\nnext:\n  → agore-eval report latest --format html -o report.html\n  → edit eval.yaml (try trials: 3) and run eval again\n\n✓ 81 passed · 19 failed · 0 errors"}</Terminal>
+<Terminal title="全量运行摘要（示例输出）">{" EVALUATION                          RESULTS  pass_rate  mean_score  cost_usd  latency_ms\n──────────────────────────────────────────────────────────────────────────────────────────\n agent=solver model=deepseek-flash      100      93.0%        93.0   $0.0324    3040 ms\n TOTAL                                  100      93.0%        93.0   $0.0324    3040 ms\n\nrun: runs/run_20261124T09332857fc06f7\n\nnext:\n  → agore-eval report latest --format html -o report.html\n  → edit eval.yaml (try trials: 3) and run eval again\n\n✗ 93 passed · 7 failed"}</Terminal>
 
 用浏览器打开最新运行目录中的自包含 `report.html`（或用 `agore-eval report latest --format html -o report.html` 重新导出）。多维筛选与用例详情的实际视图如下：
 
