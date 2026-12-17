@@ -64,16 +64,9 @@
 
 > 访问 [eval.agore.dev](https://eval.agore.dev/zh) 查看完整指南、运行示例与终端录屏。
 
-## 核心特性
-
-- **四维矩阵对照评测**：将 `agent`、`model`、`skill` 与 `mcp` 四个维度组合展开，复用同一套 Benchmark 完成公平对照而无需重复维护用例。
-- **原生适配 AAIF AgentSkills 与 MCP**：直接加载 [AAIF AgentSkills](https://agentskills.io) 目录（`SKILL.md`）与 stdio/HTTP MCP Server 对照 `none` 基线评估效果，与生产端工具 [`agore-skill`](https://github.com/agore-dev/agore-skill) 清晰协同。
-- **无侵入黑盒观测边界**：经由内置 LLM Proxy 与 MCP Gateway 完整录制对话、工具调用、工作区产出、耗时与成本，无需改动受测代码或绑定 SDK。
-- **可复现报告与 CI 门禁**：完整持久化每次运行以支持离线回放复核，产出单文件离线 HTML 看板以及用于 PR 门禁的 JSON 与 JUnit 报告。
-
 ## 文档与社区
 
-前往 **[eval.agore.dev](https://eval.agore.dev/zh)** 获取安装方式、快速开始指南与完整技术文档：
+前往官方网站 **[eval.agore.dev](https://eval.agore.dev/zh)** 了解完整特性、安装方式、快速开始与技术文档：
 
 | 文档入口 | 内容说明 |
 | --- | --- |

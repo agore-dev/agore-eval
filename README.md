@@ -64,16 +64,9 @@ It cleanly separates evaluation methodology (**Benchmark**) from evaluated subje
 
 > Explore all guides, examples, and terminal recordings on [eval.agore.dev](https://eval.agore.dev/en).
 
-## Key Features
-
-- **Four-Axis Matrix Evaluation** — Combine `agent`, `model`, `skill`, and `mcp` into clean A/B comparisons over reusable Benchmarks without duplicating test cases.
-- **AAIF AgentSkills & MCP Ready** — Evaluate [AAIF AgentSkills](https://agentskills.io) directories (`SKILL.md`) and stdio/HTTP MCP servers against `none` baselines, cleanly paired with standalone [`agore-skill`](https://github.com/agore-dev/agore-skill).
-- **True Black-Box Observation** — Capture conversations, tool calls, workspace artifacts, latency, and cost across built-in LLM Proxy and MCP Gateway boundaries with zero SDK instrumentation.
-- **Reproducible Reports & CI Gates** — Persist every run for offline replay, inspect results in a self-contained HTML dashboard, and export structured JSON or JUnit for pull request gating.
-
 ## Documentation & Community
 
-Visit **[eval.agore.dev](https://eval.agore.dev/en)** for installation instructions, the Quickstart guide, and complete documentation:
+Visit **[eval.agore.dev](https://eval.agore.dev/en)** for full feature guides, installation instructions, the Quickstart, and complete documentation:
 
 | Resource | Description |
 | --- | --- |
