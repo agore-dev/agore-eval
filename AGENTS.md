@@ -2,6 +2,10 @@
 
 本文件约束在本仓库工作的 AI 代理与自动化流程。与用户指令冲突时，先向用户澄清再行动。
 
+## Contribution language
+
+- All code, code comments, PR descriptions and PR comments, and changelog entries are written in English.
+
 ## 工程入口
 
 - 所有工程命令经根目录 `./dx` 执行（原子子命令，`./dx help` 查看全部）；工具链由 [mise](https://mise.jdx.dev) 按 `mise.toml` 供给，缺失时 `dx` 自动经 `mise x` 重入安装。
