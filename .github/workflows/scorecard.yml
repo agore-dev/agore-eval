@@ -10,6 +10,8 @@ permissions: read-all
 jobs:
   analysis:
     name: Scorecard analysis
+    # OpenSSF Scorecard 面向公开仓库；私有期间跳过，仓库公开后自动生效。
+    if: github.event.repository.private == false
     runs-on: ubuntu-latest
     permissions:
       security-events: write
@@ -29,8 +31,6 @@ jobs:
         with:
           results_file: results.sarif
           results_format: sarif
-          # 发布结果依赖公开仓库的 OpenSSF REST API；私有期间只生成本地 SARIF。
-          publish_results: ${{ !github.event.repository.private }}
       - name: Upload artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -39,8 +39,6 @@ jobs:
           retention-days: 5
           compression-level: 0
       - name: Upload to code-scanning
-        # 私有仓库未启用 GitHub Advanced Security 时无法上传 SARIF；产物仍由上一步保留。
-        if: ${{ !github.event.repository.private }}
         uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           sarif_file: results.sarif
