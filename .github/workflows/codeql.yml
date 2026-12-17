@@ -15,29 +15,16 @@ jobs:
     permissions:
       contents: read
       security-events: write
-      # analyze 通过 get-workflow-run 接口读取 workflow run 与 workflow
-      # 路径，用于生成 analysis key；私有仓库需要该权限。
       actions: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - uses: github/codeql-action/init@9418214df1f2c4b8128c770156c409013b07d6b9 # v3.39.3
+      - uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           languages: go
-      - uses: github/codeql-action/autobuild@9418214df1f2c4b8128c770156c409013b07d6b9 # v3.39.3
+      - uses: github/codeql-action/autobuild@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
       - name: Analyze (upload to code scanning)
-        id: analyze
         uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           category: "/language:go"
-          # 私有仓库未启用 GitHub Advanced Security 时，上传 SARIF 会被拒绝。
-          upload: ${{ !github.event.repository.private }}
-      - name: Upload SARIF artifact
-        # 私有期间保留分析产物；公开仓库改走 code scanning 上传。
-        if: ${{ github.event.repository.private }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: codeql-sarif
-          path: ${{ steps.analyze.outputs.sarif-output }}
-          retention-days: 5
