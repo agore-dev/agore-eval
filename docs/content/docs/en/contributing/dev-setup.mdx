@@ -52,7 +52,7 @@ curl https://mise.run | sh
 ./dx check
 ```
 
-`./dx check` runs `vet`, `test`, and `go build ./...`, printing `dx: check passed` on success. For the docs site:
+`./dx check` runs `vet`, `test`, `go build ./...`, and `action-check` (typecheck, build, and Node tests for the TypeScript Action, plus a bundle drift check), printing `dx: check passed (vet + test + build + action)` on success. For the docs site:
 
 ```bash
 ./dx docs-dev     # dev server at http://localhost:3000
@@ -76,7 +76,7 @@ All `./dx` commands run from the repo root; commands with `<args...>` forward ar
 | `./dx test [args...]` | Run `go test` (default `./...`) |
 | `./dx vet` / `./dx lint` | Run `go vet ./...` |
 | `./dx fmt` | Run `gofmt -w cmd internal` |
-| `./dx check` | Local CI rehearsal: `vet` + `test` + `go build ./...` |
+| `./dx check` | Local CI rehearsal: `vet` + `test` + `go build ./...` + `action-check` |
 | `./dx release-check` | 12-step pre-release gate (listed below) |
 | `./dx clean` | Remove `bin/`, `runs/`, `docs/.next`, `docs/out` |
 
@@ -105,6 +105,7 @@ All `./dx` commands run from the repo root; commands with `<args...>` forward ar
 | `./dx demo` | Record `demo/demo.gif` via vhs and sync to `docs/public/demo.gif` (zero API key, offline mock; needs `vhs`, `ffmpeg`, `ttyd`) |
 | `./dx docs-snapshots` | Split master tape via `demo/docs/split.py` and render GIFs into `docs/public/docs/terminal/` (`tiny-eval`/`smoke-eval` skip cleanly if `DEEPSEEK_API_KEY` is unset) |
 | `./dx docs-install` / `docs-dev` / `docs-build` / `docs-types` | Install deps, preview locally, export static HTML (with LFS pointer checks), and typecheck |
+| `./dx action-install` / `action-types` / `action-test` / `action-build` / `action-check` | Install Action deps, typecheck, run Node tests, bundle `action/dist/index.cjs`, and verify the committed bundle matches the TypeScript sources |
 
 ## Repository layout & Go packages
 
@@ -112,6 +113,8 @@ All `./dx` commands run from the repo root; commands with `<args...>` forward ar
 
 | Path | Responsibility |
 |---|---|
+| `action.yml` | GitHub Action metadata with Node 24 runtime entrypoint `action/dist/index.cjs` |
+| `action/` | TypeScript Action sources, Node tests, build script, lockfile, and committed bundle |
 | `cmd/agore-eval` | CLI entrypoint delegating to `internal/cli` |
 | `internal/` | All Go packages |
 | `examples/` | 9 runnable evaluation examples |

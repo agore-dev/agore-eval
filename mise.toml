@@ -113,6 +113,28 @@ run = "./dx report-web-e2e"
 description = "Report SPA local CI rehearsal: types + test + build"
 run = "./dx report-web-check"
 
+# ---------- GitHub Action (action/) ----------
+
+[tasks.action-install]
+description = "Install TypeScript action dependencies (pnpm install --frozen-lockfile)"
+run = "./dx action-install"
+
+[tasks.action-types]
+description = "Type-check the TypeScript action"
+run = "./dx action-types"
+
+[tasks.action-test]
+description = "Run Node tests for the TypeScript action"
+run = "./dx action-test"
+
+[tasks.action-build]
+description = "Bundle the TypeScript action into action/dist/index.cjs"
+run = "./dx action-build"
+
+[tasks.action-check]
+description = "TypeScript action CI rehearsal: typecheck + build + test + verify dist"
+run = "./dx action-check"
+
 # ---------- Cleanup ----------
 
 [tasks.clean]

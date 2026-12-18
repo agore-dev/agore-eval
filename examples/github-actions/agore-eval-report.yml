@@ -28,18 +28,22 @@ jobs:
           name: agore-eval-report
           run-id: ${{ github.event.workflow_run.id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
-          path: artifact/runs
-
-      - uses: actions/setup-go@v5
-        with:
-          go-version: "1.26.10"
-          cache: true
-
-      - name: Install agore-eval
-        run: go install github.com/agore-dev/agore-eval/cmd/agore-eval@v0.1.0
+          path: eval-out
 
       - name: Gate
-        run: agore-eval ci gate --runs-dir artifact/runs --policy .agore/gate.yaml
+        uses: agore-dev/agore-eval@main
+        with:
+          version: v0.1.0
+          command: ci-gate
+          out: eval-out
+          policy: .agore/gate.yaml
+          github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Comment
-        run: agore-eval ci comment --runs-dir artifact/runs
+        if: always()
+        uses: agore-dev/agore-eval@main
+        with:
+          version: v0.1.0
+          command: ci-comment
+          out: eval-out
+          github-token: ${{ secrets.GITHUB_TOKEN }}

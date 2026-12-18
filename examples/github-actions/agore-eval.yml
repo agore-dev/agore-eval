@@ -13,17 +13,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-go@v5
-        with:
-          go-version: "1.26.10"
-          cache: true
-
-      - name: Install agore-eval
-        run: go install github.com/agore-dev/agore-eval/cmd/agore-eval@v0.1.0
-
       - name: Inspect
         continue-on-error: true
-        run: agore-eval inspect eval.yaml --format sarif -o agore-eval.sarif
+        uses: agore-dev/agore-eval@main
+        with:
+          version: v0.1.0
+          command: inspect
+          evaluation: eval.yaml
+          format: sarif
+          output: agore-eval.sarif
 
       - name: Upload SARIF
         if: always()
@@ -33,16 +31,18 @@ jobs:
           sarif_file: agore-eval.sarif
 
       - name: Evaluate
-        run: agore-eval eval eval.yaml --out runs --quiet
-
-      - name: Export report summary
-        if: always()
-        run: agore-eval report latest --out runs --format json -o runs/summary.json
+        id: eval
+        uses: agore-dev/agore-eval@main
+        with:
+          version: v0.1.0
+          command: eval
+          evaluation: eval.yaml
+          out: eval-out
 
       - name: Upload run artifacts
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: agore-eval-report
-          path: runs/
+          path: eval-out/
           retention-days: 7

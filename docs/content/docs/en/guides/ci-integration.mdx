@@ -12,6 +12,45 @@ Prerequisites:
 - An Evaluation that runs cleanly locally via `agore-eval eval`.
 - Model API keys stored in repository Secrets.
 
+## Reusable GitHub Action
+
+`agore-dev/agore-eval` ships a GitHub Action implemented in TypeScript that resolves a release, verifies its SHA-256 checksum, adds `agore-eval` to `PATH` for later steps, and runs one CLI command. Linux and macOS runners are supported.
+
+Set `command` to select the operation:
+
+- `eval` (default) runs an Evaluation and writes a run directory containing `summary.json`, `report.md`, and `report.html`.
+- `inspect` validates an Evaluation and can emit `sarif` output for Code Scanning.
+- `report` renders `md`, `html`, `json`, or `junit` from a stored run.
+- `ci-gate` evaluates the gate policy and reports a Check Run.
+- `ci-comment` creates or updates the PR summary comment.
+- `version` prints CLI build metadata, and `none` only installs the binary.
+
+| Input | Default | Description |
+| --- | --- | --- |
+| `version` | `latest` | Release tag (`v0.1.0` or `0.1.0`) or `latest` resolved from GitHub Releases. |
+| `command` | `eval` | CLI operation to run. |
+| `evaluation` | `eval.yaml` | Evaluation YAML path for `eval` and `inspect`. |
+| `out` | `runs` | Run artifact directory for `eval`, `report`, `ci-gate`, and `ci-comment`. |
+| `run` | `latest` | Run reference for `report`: `latest`, a run ID, or a run directory. |
+| `format` | CLI default | Output format for `inspect` (`text`, `json`, `sarif`, `markdown`), `report` (`md`, `html`, `json`, `junit`), or `ci-gate` (`text`, `json`). |
+| `output` | stdout | Output file for `inspect`, `report`, or `ci-comment`. |
+| `policy` | `.agore/gate.yaml` | Gate policy path for `ci-gate`. |
+| `quiet` | `true` | Suppress per-result progress output for `eval`. |
+| `summary` | `true` | Append the resolved run's Markdown report to `GITHUB_STEP_SUMMARY`. |
+| `github-token` | empty | Token exported as `GITHUB_TOKEN` for `ci-gate` and `ci-comment` reporting. |
+| `args` | empty | Extra CLI arguments appended to the command, split with shell-style quotes. |
+
+| Output | Description |
+| --- | --- |
+| `version` | Resolved release tag installed by the Action. |
+| `bin` | Absolute path to the installed binary, which is also added to `PATH`. |
+| `run-id` | Run ID produced by `eval` or resolved by `report`. |
+| `run-dir` | Absolute path to that run directory. |
+
+<Callout type="info">
+Pin `uses` to a release tag that includes `action.yml` in production. The workflows below use `@main` because release `v0.1.0` predates the Action.
+</Callout>
+
 <Steps>
 
 <Step>
@@ -77,9 +116,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - run: brew install --cask agore-dev/tap/agore-eval
-
-      - run: agore-eval eval eval.yaml --out eval-out --quiet
+      - id: eval
+        uses: agore-dev/agore-eval@main
+        with:
+          version: v0.1.0
+          evaluation: eval.yaml
+          out: eval-out
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
 
@@ -91,7 +133,7 @@ jobs:
           retention-days: 7
 ```
 
-Keep `--out` consistent between both workflows. `--quiet` keeps non-TTY logs clean; pass whichever API key variable your Model config expects.
+Keep `out` consistent between both workflows. The Action passes `--quiet` by default and appends the Markdown run summary to the job summary; pass whichever API key variable your Model config expects. To upload validation diagnostics to Code Scanning, add an `inspect` step with `format: sarif` and `output: agore-eval.sarif`, then upload the file with `github/codeql-action/upload-sarif`.
 
 </Step>
 
@@ -143,14 +185,26 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: eval-out
 
-      - run: brew install --cask agore-dev/tap/agore-eval
+      - name: Gate
+        uses: agore-dev/agore-eval@main
+        with:
+          version: v0.1.0
+          command: ci-gate
+          out: eval-out
+          policy: .agore/gate.yaml
+          github-token: ${{ secrets.GITHUB_TOKEN }}
 
-      - run: agore-eval ci gate --out eval-out --policy .agore/gate.yaml
-
-      - run: agore-eval ci comment --out eval-out
+      - name: Comment
+        if: always()
+        uses: agore-dev/agore-eval@main
+        with:
+          version: v0.1.0
+          command: ci-comment
+          out: eval-out
+          github-token: ${{ secrets.GITHUB_TOKEN }}
 ```
 
-`checks: write` and `pull-requests: write` are the minimum permissions needed to publish the Check Run and PR comment.
+`checks: write` and `pull-requests: write` are the minimum permissions needed to publish the Check Run and PR comment. Pass `github-token` so `ci-gate` and `ci-comment` can call the GitHub API. The `if: always()` on the comment step keeps the PR summary updated even when the gate fails.
 
 </Step>
 
