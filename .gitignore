@@ -1,6 +1,7 @@
 runs/
 bin/
-dist/
+/dist/
+node_modules/
 /mockmcp
 /agore-eval
 .DS_Store

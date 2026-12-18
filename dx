@@ -54,7 +54,8 @@ cmd_check() {
   cmd_vet
   cmd_test
   go build ./...
-  echo "dx: check passed (vet + test + build)"
+  cmd_action_check
+  echo "dx: check passed (vet + test + build + action)"
 }
 
 cmd_release_check() {
@@ -262,6 +263,32 @@ cmd_diagrams() {
   node docs/scripts/render-diagrams.mjs
 }
 
+# ---------- GitHub Action (action/) ----------
+
+ensure_action_deps() {
+  if [ ! -e action/node_modules/.modules.yaml ] || [ action/pnpm-lock.yaml -nt action/node_modules/.modules.yaml ]; then
+    echo "dx: pnpm install --frozen-lockfile (action dependencies missing or pnpm-lock.yaml changed)" >&2
+    (cd action && pnpm install --frozen-lockfile)
+  fi
+}
+
+cmd_action_install() { (cd action && pnpm install --frozen-lockfile); }
+cmd_action_types()   { ensure_action_deps; (cd action && pnpm run typecheck); }
+cmd_action_test()    { ensure_action_deps; (cd action && pnpm run test); }
+cmd_action_build()   { ensure_action_deps; (cd action && pnpm run build); }
+cmd_action_check() {
+  cmd_action_types
+  cmd_action_build
+  cmd_action_test
+  if ! git ls-files --error-unmatch action/dist/index.cjs >/dev/null 2>&1; then
+    die "action/dist/index.cjs is not committed; commit the output of ./dx action-build"
+  fi
+  if ! git diff --exit-code -- action/dist/index.cjs >/dev/null; then
+    die "action/dist/index.cjs differs from the TypeScript build; commit the output of ./dx action-build"
+  fi
+  echo "dx: action-check passed (typecheck + build + test)"
+}
+
 # ---------- Other ----------
 
 cmd_clean() {
@@ -278,8 +305,9 @@ Build and quality
   dx test [args...]  go test (default ./...; e.g. dx test -race ./internal/planes/...)
   dx vet | dx lint   go vet ./...
   dx fmt             gofmt -w cmd internal
-  dx check           vet + test + build (local CI rehearsal)
-  dx release-check   pre-release checks: Go/diagrams/docs/examples/lock/skills/working tree
+  dx check           vet + test + build + action-check (local CI rehearsal)
+  dx release-check   pre-release checks: Go/action/diagrams/docs/examples/lock/skills/working tree
+  dx action-check    typecheck + build + test the TypeScript GitHub Action
 
 Evaluation
   dx eval <args...>  pass through to agore-eval subcommands (init/eval/inspect/report/ci/models/version)
@@ -308,6 +336,13 @@ Report SPA (web/report)
   dx report-web-e2e      headless Chrome file:// smoke test + screenshots ([report.html] [out-dir])
   dx report-web-check    SPA local CI rehearsal: types + test + single-file build
 
+GitHub Action (action/)
+  dx action-install  install action dependencies (pnpm install --frozen-lockfile)
+  dx action-types    type-check the TypeScript action
+  dx action-test     run Node tests for the action
+  dx action-build    bundle the action into action/dist/index.cjs
+  dx action-check    typecheck + build + test the action and verify dist is committed
+
 Other
   dx clean           clean bin/ runs/ docs/.next docs/out
   dx help            show this help
@@ -322,6 +357,7 @@ CMD=${1:-help}
 case "$CMD" in
   build|test|vet|lint|fmt|check|release-check|eval|inspect|report|models) NEED=go ;;
   docs-install|docs-dev|docs-build|docs-types|diagrams|report-web-install|report-web-dev|report-web-types|report-web-test|report-web-build|report-web-check|report-web-e2e) NEED=node ;;
+  action-install|action-types|action-test|action-build|action-check) NEED=node ;;
   report-web-sample) NEED=node ;;
   demo) NEED=vhs ;;
   docs-snapshots) NEED=vhs ;;
@@ -336,6 +372,15 @@ if ! need "$NEED"; then
     exec mise x -- bash "$0" "$CMD" "$@"
   fi
   die "missing ${NEED}. Install mise with: curl https://mise.run | sh (the toolchain comes from mise.toml), or install ${NEED} separately."
+fi
+
+if [ "$CMD" = "check" ] || [ "$CMD" = "release-check" ]; then
+  if ! need pnpm || ! need node; then
+    if need mise; then
+      exec mise x -- bash "$0" "$CMD" "$@"
+    fi
+    die "missing node or pnpm. Install mise with: curl https://mise.run | sh (the toolchain comes from mise.toml), or install Node.js and pnpm separately."
+  fi
 fi
 
 case "$CMD" in
@@ -364,4 +409,9 @@ case "$CMD" in
   report-web-sample)  cmd_report_web_sample ;;
   report-web-e2e)     cmd_report_web_e2e "$@" ;;
   report-web-check)   cmd_report_web_check ;;
+  action-install)     cmd_action_install ;;
+  action-types)       cmd_action_types ;;
+  action-test)        cmd_action_test ;;
+  action-build)       cmd_action_build ;;
+  action-check)       cmd_action_check ;;
 esac

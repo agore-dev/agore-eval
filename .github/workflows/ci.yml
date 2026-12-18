@@ -60,7 +60,7 @@ jobs:
               [ -z "$file" ] && continue
               case "$file" in
                 docs/*) docs=true ;;
-                action.yml|scripts/action/*) action=true ;;
+                action.yml|action/*|internal/action/*) action=true ;;
                 .github/ISSUE_TEMPLATE/*) ;;
                 README*|CHANGELOG*|LICENSE*|*.md) ;;
                 *) go=true ;;
@@ -93,6 +93,10 @@ jobs:
       - name: Docs typecheck
         if: steps.changes.outputs.docs == 'true'
         run: ./dx docs-types
+
+      - name: Action typecheck, test, and build
+        if: steps.changes.outputs.action == 'true'
+        run: ./dx action-check
 
       - name: Reusable GitHub Action smoke test
         id: action-eval

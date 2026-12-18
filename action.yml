@@ -51,50 +51,20 @@ inputs:
     required: false
     default: ""
   args:
-    description: "Additional CLI arguments appended to the selected command, split on whitespace."
+    description: "Additional CLI arguments appended to the selected command, split on whitespace with shell-style quotes."
     required: false
     default: ""
 
 outputs:
   version:
     description: "Resolved agore-eval release tag that was installed."
-    value: ${{ steps.install.outputs.version }}
   bin:
     description: "Absolute path to the installed agore-eval binary."
-    value: ${{ steps.install.outputs.bin }}
   run-id:
     description: "Run ID produced by eval or resolved by report."
-    value: ${{ steps.run.outputs.run-id }}
   run-dir:
     description: "Absolute path to the run directory produced by eval or resolved by report."
-    value: ${{ steps.run.outputs.run-dir }}
 
 runs:
-  using: composite
-  steps:
-    - name: Install agore-eval
-      id: install
-      shell: bash
-      env:
-        AGORE_EVAL_ACTION_PATH: ${{ github.action_path }}
-        AGORE_EVAL_VERSION: ${{ inputs.version }}
-      run: bash "$AGORE_EVAL_ACTION_PATH/scripts/action/install.sh"
-
-    - name: Run agore-eval
-      id: run
-      shell: bash
-      env:
-        AGORE_EVAL_ACTION_PATH: ${{ github.action_path }}
-        AGORE_EVAL_BIN: ${{ steps.install.outputs.bin }}
-        AGORE_EVAL_COMMAND: ${{ inputs.command }}
-        AGORE_EVAL_EVALUATION: ${{ inputs.evaluation }}
-        AGORE_EVAL_OUT: ${{ inputs.out }}
-        AGORE_EVAL_RUN: ${{ inputs.run }}
-        AGORE_EVAL_FORMAT: ${{ inputs.format }}
-        AGORE_EVAL_OUTPUT: ${{ inputs.output }}
-        AGORE_EVAL_POLICY: ${{ inputs.policy }}
-        AGORE_EVAL_QUIET: ${{ inputs.quiet }}
-        AGORE_EVAL_SUMMARY: ${{ inputs.summary }}
-        AGORE_EVAL_GITHUB_TOKEN: ${{ inputs['github-token'] }}
-        AGORE_EVAL_ARGS: ${{ inputs.args }}
-      run: bash "$AGORE_EVAL_ACTION_PATH/scripts/action/run.sh"
+  using: node24
+  main: action/dist/index.cjs
