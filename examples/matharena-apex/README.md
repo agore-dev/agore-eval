@@ -1,30 +1,30 @@
 # MathArena Apex 2025
 
-用真实的 [MathArena Apex 2025](https://matharena.ai/apex/) 数据集评测内置 `agore-eval` Agent，模型为 DeepSeek-V4.1-Flash，判分复用 MathArena 自己的答案解析与 sympy 等价判定。
+Evaluate the builtin `agore-eval` Agent on the real [MathArena Apex 2025](https://matharena.ai/apex/) dataset with the DeepSeek-V4.1-Flash model, reusing MathArena's own answer parsing and sympy equivalence check for grading.
 
-- 数据：HuggingFace [`MathArena/apex_2025`](https://huggingface.co/datasets/MathArena/apex_2025)，12 题
-- Agent：`driver: builtin`（新 schema 顶层 Agent 映射）
-- 模型：`deepseek-flash`，OpenAI 兼容协议
-- 评分：`\boxed{}` 抽取 + `benchmark/vendor` 中的 MathArena parser
-- 固定：`benchmark.lock.json` 记录数据 revision、行 hash、上游 parser commit、本地 grader hash
-- 运行次数：`trials: 16`，与 MathArena 官方平均成功率口径一致
+- Data: HuggingFace [`MathArena/apex_2025`](https://huggingface.co/datasets/MathArena/apex_2025), 12 questions
+- Agent: `driver: builtin` (top-level Agent mapping in the new schema)
+- Model: `deepseek-flash`, OpenAI-compatible protocol
+- Scoring: `\boxed{}` extraction + MathArena parser vendored under `benchmark/vendor`
+- Pinning: `benchmark.lock.json` records the dataset revision, row hashes, upstream parser commit, and local grader hashes
+- Run count: `trials: 16`, matching MathArena's official average success-rate protocol
 
-## 数据集
+## Dataset
 
-2026-11-24 通过 HuggingFace datasets-server 核实：
+Verified via HuggingFace datasets-server on 2026-11-24:
 
-| 项 | 值 |
+| Item | Value |
 |---|---|
-| 行数 | 12 |
-| 列 | `problem_idx`、`answer`、`source`、`problem` |
-| split | `train` |
-| 原始 / parquet 大小 | 7,291 B |
-| 题干总字符数 | 4,878 |
-| 标准答案总字符数 | 85 |
+| Rows | 12 |
+| Columns | `problem_idx`, `answer`, `source`, `problem` |
+| Split | `train` |
+| Raw / parquet size | 7,291 B |
+| Total problem characters | 4,878 |
+| Total answer characters | 85 |
 
-12 题来源：
+Sources of the 12 questions:
 
-| # | 来源 |
+| # | Source |
 |---|---|
 | 1 | All Russian 2025 11.8 |
 | 2 | Turkey TST 2025 P5 |
@@ -39,9 +39,9 @@
 | 11 | CMM 2025 Team P7 |
 | 12 | IMO 2025 P6 |
 
-`answer` 只进入 `expected` 和 grader，不会出现在模型输入里。
+`answer` is used only in `expected` and the grader and never appears in model input.
 
-## 文件
+## Files
 
 ```text
 examples/matharena-apex/
@@ -54,10 +54,10 @@ examples/matharena-apex/
     ├── apex_grader.py
     ├── pyproject.toml
     ├── uv.lock
-    └── vendor/matharena/   # parser.py + parse_manual.py，MIT
+    └── vendor/matharena/   # parser.py + parse_manual.py, MIT
 ```
 
-模型接入字段直接写在 `model-deepseek-flash.yaml`，不再使用独立的 Provider 文件：
+Model connection fields live directly in `model-deepseek-flash.yaml`; a separate Provider file is no longer used:
 
 ```yaml
 provider: deepseek
@@ -67,13 +67,13 @@ base_url: https://api.deepseek.com
 api_key_env: DEEPSEEK_API_KEY
 ```
 
-`eval.yaml` 使用新顶层 schema：`agents`、`models`、`benchmark`、`base` 与 `trials`，不再包含 `apiVersion`、`kind`、`metadata` 或 `definitions`。`base_url` 可替换为内联网关地址。网关需要额外请求头时，在同一 Model 定义中增加 `headers` 映射。密钥只由 `api_key_env` 指向的环境变量提供。
+`eval.yaml` uses the new top-level schema: `agents`, `models`, `benchmark`, `base`, and `trials`, with no `apiVersion`, `kind`, `metadata`, or `definitions`. `base_url` can be replaced with an internal gateway address. When a gateway requires extra request headers, add a `headers` mapping to the same Model definition. The key is provided only through the environment variable named by `api_key_env`.
 
-`grader/vendor` 只复制 MathArena 的答案解析代码，不安装它完整的 vLLM/CUDA 依赖。首次运行 `uv run --project grader` 会创建 `grader/.venv` 并安装 `sympy`、`regex`、`loguru`、`antlr4`。
+`grader/vendor` copies only MathArena's answer-parsing code and does not install its full vLLM/CUDA dependencies. The first `uv run --project grader` creates `grader/.venv` and installs `sympy`, `regex`, `loguru`, and `antlr4`.
 
-## 评分
+## Scoring
 
-`benchmark.yaml`：
+`benchmark.yaml`:
 
 ```yaml
 prompt: |
@@ -87,7 +87,7 @@ scorers:
       command: ["uv", "run", "--project", "grader", "python", "grader/apex_grader.py"]
 ```
 
-执行顺序：
+Execution order:
 
 ```text
 prompt + case.input → Agent → Final
@@ -95,112 +95,112 @@ Final → answer.extract → Answer
 Answer + Expected → command grader → Score
 ```
 
-`apex_grader.py` 使用 MathArena 的：
+`apex_grader.py` uses MathArena's:
 
-- `extract_answer(final, strict_parsing=False)`：取最后一个 `\boxed{}`，没有则取最后整数；
-- `parse_answer(gold)`：解析标准答案；
-- `check_answers`：sympy 等价判定，数值容差 `1e-10`。
+- `extract_answer(final, strict_parsing=False)`: takes the last `\boxed{}`, or the last integer if absent;
+- `parse_answer(gold)`: parses the reference answer;
+- `check_answers`: sympy equivalence check with numeric tolerance `1e-10`.
 
-因此 `\boxed{\frac{1980}{169}}` 与 `1980/169` 会被判为相等。
+As a result, `\boxed{\frac{1980}{169}}` and `1980/169` are judged equal.
 
-## 数据与上游固定
+## Data and upstream pinning
 
-`benchmark.lock.json` 记录：
+`benchmark.lock.json` records:
 
-- `data.repo`、`revision`、`config`、`split`、`rows`、`sha256`；
-- 本地 `benchmark.yaml`、grader 与 vendored parser 文件的 SHA-256。
+- `data.repo`, `revision`, `config`, `split`, `rows`, and `sha256`;
+- SHA-256 hashes of local `benchmark.yaml`, grader, and vendored parser files.
 
-检查与更新：
+Check and update:
 
 ```bash
-# 检查本地文件与 HuggingFace 数据 pin
+# Check local files and the HuggingFace data pin
 agore-eval benchmark sync ./examples/matharena-apex
 
-# 只检查本地文件，不联网
+# Check local files only, without network access
 agore-eval benchmark sync --offline ./examples/matharena-apex
 
-# 重新计算本地文件与数据 hash 并写入 benchmark.lock.json
+# Recompute local file and data hashes and write benchmark.lock.json
 agore-eval benchmark sync --apply --offline ./examples/matharena-apex
 ```
 
-`benchmark sync` 只处理本地路径与 HuggingFace row hash，不再解析远端 repo 引用或 `@version`，也不会改写 `benchmark.yaml` 的版本号。
+`benchmark sync` only handles local paths and HuggingFace row hashes. It no longer parses remote repo references or `@version`, and never rewrites the version in `benchmark.yaml`.
 
-## 运行
+## Run
 
 ```bash
 agore-eval inspect examples/matharena-apex/eval.yaml
 ```
 
-`DEEPSEEK_API_KEY` 由运行环境提供，不写入任何文件：
+`DEEPSEEK_API_KEY` is provided by the runtime environment and is never written to any file:
 
 ```bash
 export DEEPSEEK_API_KEY=...
 ```
 
-低成本冒烟：只跑最短的第 9 题，1 trial。
+Low-cost smoke test: run only the shortest question, #9, with 1 trial.
 
 ```bash
 agore-eval eval examples/matharena-apex/eval.yaml --filter apex-9 --trials 1
 ```
 
-全量 16 trials：
+Full 16 trials:
 
 ```bash
 agore-eval eval examples/matharena-apex/eval.yaml
 agore-eval report latest
 ```
 
-## 成本
+## Cost
 
-输入很小：12 题题干约 1.5K–1.8K tokens，加 prompt/模板约 3K，成本可忽略。成本几乎全部来自模型输出，尤其是 thinking mode 的 reasoning tokens。
+Input is tiny: the 12 problem statements are about 1.5K–1.8K tokens, plus about 3K for prompt/templates, so input cost is negligible. Cost comes almost entirely from model output, especially reasoning tokens in thinking mode.
 
-### 实测
+### Measurements
 
-2026-11-24 08:25 UTC 的 1 trial run（9 题完成，3 题因 402 余额不足未执行）：
+A 1-trial run at 2026-11-24 08:25 UTC (9 questions completed; 3 not executed due to insufficient balance, HTTP 402):
 
-| 指标 | 值 |
+| Metric | Value |
 |---|---:|
-| 完成调用 | 9 |
-| 输入 tokens | 1,855 |
-| 输出 tokens | 500,294 |
-| 单次输出中位数 | 51,695 |
-| 单次输出均值 | 55,588 |
-| 单次输出最大 | 90,231 |
-| 报告成本（off-peak 单价） | $0.3005 |
-| 实际 peak 成本（×2） | ≈ $0.6004 |
+| Completed calls | 9 |
+| Input tokens | 1,855 |
+| Output tokens | 500,294 |
+| Median output | 51,695 |
+| Mean output | 55,588 |
+| Max output | 90,231 |
+| Reported cost (off-peak pricing) | $0.3005 |
+| Actual peak cost (×2) | ≈ $0.6004 |
 
-该时段是 UTC 周二 08:25，属于 DeepSeek peak（06:00–10:00），实际账单约为报告 `cost_usd` 的两倍。报告使用 Model 配置里的固定单价，不会自动切换 peak/off-peak。
+That time was Tuesday 08:25 UTC, which falls in DeepSeek peak hours (06:00–10:00), so actual billing is about twice the reported `cost_usd`. Reports use the fixed pricing in the Model configuration and do not switch automatically between peak and off-peak.
 
-参考 `MathArena/apex_2025_outputs` 中 DeepSeek 的历史运行，单次输出中位数约 44K；本次 V4.1 Flash 更高，约 52K。
+For reference, historical DeepSeek runs in `MathArena/apex_2025_outputs` have a median output of about 44K; this V4.1 Flash run is higher at about 52K.
 
-### 16 trials 估算
+### 16-trial estimate
 
-按实测均值 55.6K/题：
+Using the measured mean of 55.6K per question:
 
 ```text
-12 题 × 16 trials × 55.6K ≈ 10.7M output tokens
+12 questions × 16 trials × 55.6K ≈ 10.7M output tokens
 off-peak: 10.7M × $0.60/M ≈ $6.4
 peak:     10.7M × $1.20/M ≈ $12.8
 ```
 
-最难的 3 题（10–12）通常会输出更多，peak 实际可能到 **$13–16**。单 trial 全量约 **$0.40 off-peak / $0.80 peak**。
+The 3 hardest questions (10–12) usually output more, so actual peak cost may reach **$13–16**. A full single-trial run is about **$0.40 off-peak / $0.80 peak**.
 
-建议先用 `--trials 1 --filter apex-9` 冒烟，再用 4 trials 估算，最后才跑 16 trials。
+Recommended sequence: smoke with `--trials 1 --filter apex-9`, estimate with 4 trials, and only then run 16 trials.
 
-## 已知限制
+## Known limitations
 
-- `trials: 16` 是官方口径；1 trial 方差很大。
-- vendored parser 更新会改变判分；`--apply` 只重算本地文件与数据 hash。
-- `benchmark sync` 仅支持本地路径。
-- 报告中的 `cost_usd` 使用 Model 配置的固定单价；peak 时段实际账单约为其两倍。
-- 为修复空 `content` 而启用 `max_tokens` 后，极难题目可能生成更长的 reasoning，成本上限也随之提高。
+- `trials: 16` is the official protocol; 1 trial has high variance.
+- Updating the vendored parser changes grading; `--apply` only recomputes local file and data hashes.
+- `benchmark sync` supports local paths only.
+- `cost_usd` in reports uses the fixed pricing in the Model configuration; actual peak billing is about twice that value.
+- After enabling `max_tokens` to fix empty `content`, very hard questions may generate longer reasoning, raising the cost ceiling as well.
 
-## 常见问题
+## Troubleshooting
 
-| 现象 | 处理 |
+| Symptom | Action |
 |---|---|
-| `local files differ from benchmark.lock.json` | `benchmark.yaml` 或 `grader/**` 改过但未封存；审查后用 `benchmark sync --offline --apply ./examples/matharena-apex` 重封 |
-| `data hash ... does not match` | 上游数据变了；审查后更新 lock revision，再 `--apply` |
-| `command grader failed` | 先 `uv sync --project grader`，再手动运行 `apex_grader.py` 做零成本自检 |
-| DeepSeek 401 | `DEEPSEEK_API_KEY` 未设置或无效 |
-| `402 Payment Required` | DeepSeek 余额不足；充值后重试，已完成的 run 会保留 |
+| `local files differ from benchmark.lock.json` | `benchmark.yaml` or `grader/**` changed without sealing; review, then reseal with `benchmark sync --offline --apply ./examples/matharena-apex` |
+| `data hash ... does not match` | Upstream data changed; review, update the lock revision, then run `--apply` |
+| `command grader failed` | Run `uv sync --project grader` first, then invoke `apex_grader.py` manually for a zero-cost self-check |
+| DeepSeek 401 | `DEEPSEEK_API_KEY` is unset or invalid |
+| `402 Payment Required` | Insufficient DeepSeek balance; top up and rerun, completed runs are preserved |

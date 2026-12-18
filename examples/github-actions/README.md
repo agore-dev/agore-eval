@@ -1,48 +1,48 @@
 # GitHub Actions
 
-两个可组合的工作流模板：
+Two composable workflow templates:
 
 ```text
-agore-eval.yml          # pull_request：运行 inspect 与 eval，上传 eval-out/
-agore-eval-report.yml   # workflow_run：下载 artifacts，执行 gate 与 comment
+agore-eval.yml          # pull_request: run inspect and eval, upload eval-out/
+agore-eval-report.yml   # workflow_run: download artifacts, run gate and comment
 ```
 
-两个模板都直接引用本仓库根目录的 TypeScript Action `agore-dev/agore-eval`。Action 使用 Node 24 运行时，会按 `version` 输入下载对应 Release 归档并校验 SHA-256，把已验证的 `agore-eval` 二进制加入 `PATH`，再执行 `command` 指定的 CLI 命令。使用 Action 不需要安装 Go，也不需要执行构建。
+Both templates reference the TypeScript Action `agore-dev/agore-eval` at the repository root directly. The Action runs on the Node 24 runtime, downloads the matching Release archive for the `version` input and verifies its SHA-256 checksum, adds the verified `agore-eval` binary to `PATH`, and then executes the CLI command selected by `command`. Using the Action requires neither Go nor a build step.
 
-使用方式：
+Usage:
 
-1. 把两个 YAML 文件放入仓库的 `.github/workflows/`。
-2. 把 `agore-dev/agore-eval@main` 改成包含 `action.yml` 的 release tag，以固定 Action 版本。当前示例指向 `main` 是因为 `v0.1.0` 早于该 Action。
-3. 按需要固定 `version` 输入（如 `v0.1.0`，或后续版本），Action 默认安装 `latest`。
-4. 把 `eval.yaml` 改成实际的 Evaluation 路径。
-5. 把 `gate.yaml` 放到 `.agore/gate.yaml`，或在 `ci-gate` 步骤中填写 `policy`。
-6. `ci-gate` 与 `ci-comment` 需要传入 `github-token: ${{ secrets.GITHUB_TOKEN }}` 才能上报 Check Run 与 PR 评论。
+1. Copy both YAML files into the repository's `.github/workflows/`.
+2. Replace `agore-dev/agore-eval@main` with a release tag that includes `action.yml` to pin the Action version. The examples currently point at `main` because `v0.1.0` predates the Action.
+3. Pin the `version` input as needed (for example `v0.1.0` or a later release); the Action installs `latest` by default.
+4. Change `eval.yaml` to the actual Evaluation path.
+5. Put `gate.yaml` at `.agore/gate.yaml`, or set `policy` on the `ci-gate` step.
+6. `ci-gate` and `ci-comment` require `github-token: ${{ secrets.GITHUB_TOKEN }}` to report Check Runs and PR comments.
 
-`ci-gate` 与 `ci-comment` 会自动识别 GitHub Actions 环境，读取事件中的 PR 编号与 head SHA，并在有 token 时上报。工作流不需要 `jq`，也不需要生成额外的 metadata 文件。
+`ci-gate` and `ci-comment` detect the GitHub Actions environment automatically, read the PR number and head SHA from the event, and report when a token is available. The workflows require no `jq` and generate no extra metadata files.
 
-## 为什么分成两个工作流
+## Why two workflows
 
-`pull_request` 工作流运行 PR 代码，主要负责评测与上传 artifact。示例额外申请 `security-events: write`，用于上传 `inspect --format sarif` 的结果。fork PR 的该权限可能受限，此时 SARIF 上传会跳过，评测仍继续。
+The `pull_request` workflow runs PR code and is responsible for evaluation and artifact upload. The example additionally requests `security-events: write` to upload `inspect --format sarif` results. That permission may be restricted on fork PRs, in which case the SARIF upload is skipped while evaluation continues.
 
-`workflow_run` 工作流运行在默认分支上下文，拥有 `checks: write` 与 `pull-requests: write`，只下载 artifact 与读取默认分支的 gate policy，不执行 PR 代码。
+The `workflow_run` workflow runs in the default-branch context with `checks: write` and `pull-requests: write`. It only downloads artifacts and reads the default-branch gate policy, without executing PR code.
 
-## Action 接口
+## Action interface
 
-Action 支持 `command: eval`、`inspect`、`report`、`ci-gate`、`ci-comment`、`version` 与 `none`（只安装二进制）。输出 `bin`、`version`、`run-id` 与 `run-dir`，完整输入输出说明见文档站的 CI 接入指南。
+The Action supports `command: eval`, `inspect`, `report`, `ci-gate`, `ci-comment`, `version`, and `none` (install the binary only). It outputs `bin`, `version`, `run-id`, and `run-dir`. See the CI integration guide on the documentation site for the complete input and output reference.
 
-## 本地模式
+## Local mode
 
-`ci` 只识别 GitHub Actions 与本地模式。非 GitHub 环境不调用 GitHub API，直接输出结果与退出码：
+`ci` recognizes only GitHub Actions and local mode. Non-GitHub environments never call the GitHub API and print results plus exit codes directly:
 
 ```bash
 agore-eval ci gate --runs-dir runs --policy .agore/gate.yaml --format json
 ```
 
-退出码 0 表示通过，1 表示策略违规，2 表示配置或读取失败。JSON 输出包含 `provider`（`local` 或 `github`），可交给其它流水线消费。需要上报到 GitHub 时传入 `--repo owner/name` 与 token，或提供 GitHub event 文件。
+Exit code 0 means pass, 1 means a policy violation, and 2 means a configuration or read failure. The JSON output includes `provider` (`local` or `github`) and can be consumed by other pipelines. To report to GitHub, pass `--repo owner/name` plus a token, or provide a GitHub event file.
 
-策略中比例型指标（`pass_rate`、`pass@k`、`pass^k`、`mean_score`、`error_rate`、`scorer.<id>`）统一使用 `[0, 1]` 浮点阈值，或显式百分比字符串（如 `"90%"`）。`cost_usd`、`latency_ms`、`errors` 等非比例指标使用原始数值。Check Run 不再生成指向 `gate.yaml` 的 annotation。
+Ratio metrics in policies (`pass_rate`, `pass@k`, `pass^k`, `mean_score`, `error_rate`, `scorer.<id>`) uniformly use `[0, 1]` float thresholds or explicit percentage strings (such as `"90%"`). Non-ratio metrics such as `cost_usd`, `latency_ms`, and `errors` use their native values. Check Runs no longer generate annotations pointing at `gate.yaml`.
 
-评论渲染也可以独立使用，正文直接复用 `internal/report` 的 Markdown 摘要：
+Comment rendering can also be used standalone; its body reuses the `internal/report` Markdown summary directly:
 
 ```bash
 agore-eval ci comment --runs-dir runs --dry-run --output comment.md
