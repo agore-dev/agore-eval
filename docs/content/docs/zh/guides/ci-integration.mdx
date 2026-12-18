@@ -14,7 +14,7 @@ icon: GitBranch
 
 ## 复用 GitHub Action
 
-`agore-dev/agore-eval` 提供复合 GitHub Action，负责解析 Release、校验 SHA-256 校验和、把 `agore-eval` 加入后续步骤的 `PATH`，并执行一条 CLI 命令。支持 Linux 与 macOS runner。
+`agore-dev/agore-eval` 提供 TypeScript 实现的 GitHub Action，负责解析 Release、校验 SHA-256 校验和、把 `agore-eval` 加入后续步骤的 `PATH`，并执行一条 CLI 命令。支持 Linux 与 macOS runner。
 
 `command` 用于选择操作：
 
@@ -38,7 +38,7 @@ icon: GitBranch
 | `quiet` | `true` | 关闭 `eval` 的逐条进度输出。 |
 | `summary` | `true` | 把解析到的运行记录 Markdown 摘要追加到 `GITHUB_STEP_SUMMARY`。 |
 | `github-token` | 空 | 导出为 `GITHUB_TOKEN`，供 `ci-gate` 与 `ci-comment` 上报 GitHub。 |
-| `args` | 空 | 追加到命令末尾的额外 CLI 参数，按空白字符拆分。 |
+| `args` | 空 | 追加到命令末尾的额外 CLI 参数，支持 shell 风格引号。 |
 
 | 输出 | 说明 |
 | --- | --- |

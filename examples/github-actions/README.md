@@ -7,7 +7,7 @@ agore-eval.yml          # pull_request：运行 inspect 与 eval，上传 eval-o
 agore-eval-report.yml   # workflow_run：下载 artifacts，执行 gate 与 comment
 ```
 
-两个模板都直接引用本仓库根目录的复合 Action `agore-dev/agore-eval`。Action 会按 `version` 输入下载对应 Release 归档并校验 SHA-256，把已验证的 `agore-eval` 二进制加入 `PATH`，再执行 `command` 指定的 CLI 命令。使用 Action 不需要安装 Go。
+两个模板都直接引用本仓库根目录的 TypeScript Action `agore-dev/agore-eval`。Action 使用 Node 24 运行时，会按 `version` 输入下载对应 Release 归档并校验 SHA-256，把已验证的 `agore-eval` 二进制加入 `PATH`，再执行 `command` 指定的 CLI 命令。使用 Action 不需要安装 Go，也不需要执行构建。
 
 使用方式：
 

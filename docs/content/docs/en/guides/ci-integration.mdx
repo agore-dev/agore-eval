@@ -14,7 +14,7 @@ Prerequisites:
 
 ## Reusable GitHub Action
 
-`agore-dev/agore-eval` ships a composite GitHub Action that resolves a release, verifies its SHA-256 checksum, adds `agore-eval` to `PATH` for later steps, and runs one CLI command. Linux and macOS runners are supported.
+`agore-dev/agore-eval` ships a GitHub Action implemented in TypeScript that resolves a release, verifies its SHA-256 checksum, adds `agore-eval` to `PATH` for later steps, and runs one CLI command. Linux and macOS runners are supported.
 
 Set `command` to select the operation:
 
@@ -38,7 +38,7 @@ Set `command` to select the operation:
 | `quiet` | `true` | Suppress per-result progress output for `eval`. |
 | `summary` | `true` | Append the resolved run's Markdown report to `GITHUB_STEP_SUMMARY`. |
 | `github-token` | empty | Token exported as `GITHUB_TOKEN` for `ci-gate` and `ci-comment` reporting. |
-| `args` | empty | Extra CLI arguments appended to the command, split on whitespace. |
+| `args` | empty | Extra CLI arguments appended to the command, split with shell-style quotes. |
 
 | Output | Description |
 | --- | --- |

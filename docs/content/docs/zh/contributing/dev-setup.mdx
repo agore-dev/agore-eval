@@ -52,7 +52,7 @@ curl https://mise.run | sh
 ./dx check
 ```
 
-`./dx check` 依次跑 `vet`、`test` 与 `go build ./...`，通过后打印 `dx: check passed`。要预览或校验文档站，执行：
+`./dx check` 依次跑 `vet`、`test`、`go build ./...` 与 `action-check`（TypeScript Action 的类型检查、构建、Node 测试与 bundle 漂移校验），通过后打印 `dx: check passed (vet + test + build + action)`。要预览或校验文档站，执行：
 
 ```bash
 ./dx docs-dev     # 启动 http://localhost:3000 开发服
@@ -76,7 +76,7 @@ curl https://mise.run | sh
 | `./dx test [args...]` | 运行 `go test`（默认 `./...`） |
 | `./dx vet` / `./dx lint` | 运行 `go vet ./...` |
 | `./dx fmt` | 运行 `gofmt -w cmd internal` |
-| `./dx check` | 本地 CI 预演：`vet` + `test` + `go build ./...` |
+| `./dx check` | 本地 CI 预演：`vet` + `test` + `go build ./...` + `action-check` |
 | `./dx release-check` | 12 步发版预检（见下） |
 | `./dx clean` | 清理 `bin/`、`runs/`、`docs/.next`、`docs/out` |
 
@@ -105,6 +105,7 @@ curl https://mise.run | sh
 | `./dx demo` | 用 vhs 录制 `demo/demo.gif` 并同步到 `docs/public/demo.gif`（零 API Key、离线 mock；需 `vhs`、`ffmpeg`、`ttyd`） |
 | `./dx docs-snapshots` | 用 `demo/docs/split.py` 切分主磁带并渲染 `docs/public/docs/terminal/` GIF（`tiny-eval`/`smoke-eval` 需 `DEEPSEEK_API_KEY`，缺失时自动跳过） |
 | `./dx docs-install` / `docs-dev` / `docs-build` / `docs-types` | 文档站依赖安装、开发预览、静态导出（含 LFS 指针检查）与类型检查 |
+| `./dx action-install` / `action-types` / `action-test` / `action-build` / `action-check` | Action 依赖安装、类型检查、Node 测试、打包 `action/dist/index.cjs` 与已提交 bundle 一致性校验 |
 
 ## 仓库目录与 Go 包结构
 
@@ -112,8 +113,8 @@ curl https://mise.run | sh
 
 | 路径 | 职责 |
 |---|---|
-| `action.yml` | 可复用 GitHub Action 元数据，定义输入输出并调用 `scripts/action/` |
-| `scripts/action/` | Action 的二进制安装校验与命令执行脚本 |
+| `action.yml` | GitHub Action 元数据，Node 24 运行时入口为 `action/dist/index.cjs` |
+| `action/` | TypeScript Action 源码、Node 测试、构建脚本、锁文件与已提交的 bundle |
 | `cmd/agore-eval` | CLI 入口，调用 `internal/cli` |
 | `internal/` | 全部 Go 业务包 |
 | `examples/` | 9 个可独立运行的评测示例 |
