@@ -1,54 +1,46 @@
 import * as React from 'react';
 
 /**
- * The Agore mark: one mint stroke, one periwinkle stroke and a dot.
+ * Theme-aware Agore symbol from the official Agore brand registry.
+ * The wrapper owns the accessible name so both theme variants expose the same label.
  */
-export function AgoreMark({ className, ...props }: React.ComponentProps<'svg'>) {
+export function AgoreMark({
+  className,
+  forceDark = false,
+  label = 'Agore',
+  ...props
+}: React.ComponentProps<'span'> & { forceDark?: boolean; label?: string }) {
   return (
-    <svg
-      viewBox="0 0 100 100"
+    <span
       role="img"
-      aria-label="Agore"
-      className={['shrink-0', className].filter(Boolean).join(' ')}
+      aria-label={label}
+      className={['inline-flex shrink-0', className].filter(Boolean).join(' ')}
       {...props}
     >
-      <path d="M22 74 L48 22" fill="none" stroke="#68E0B4" strokeWidth="13" strokeLinecap="round" />
-      <path d="M56 43 L79 75" fill="none" stroke="#8A8FF0" strokeWidth="13" strokeLinecap="round" />
-      <circle cx="49" cy="76" r="7.5" className="fill-foreground" />
-      <circle cx="22" cy="74" r="2.8" fill="#68E0B4" />
-    </svg>
+      <img
+        src="/brand/agore-symbol.svg"
+        alt=""
+        aria-hidden="true"
+        className={`h-full w-full ${forceDark ? 'hidden' : 'block dark:hidden'}`}
+      />
+      <img
+        src="/brand/agore-symbol-dark.svg"
+        alt=""
+        aria-hidden="true"
+        className={`h-full w-full ${forceDark ? 'block' : 'hidden dark:block'}`}
+      />
+    </span>
   );
 }
 
-/**
- * Official rounded-square Agore App Icon.
- */
-export function AgoreIcon({ className, ...props }: React.ComponentProps<'svg'>) {
+/** Official Agore app icon from the brand registry. */
+export function AgoreIcon({ className, alt = 'Agore', ...props }: React.ComponentProps<'img'>) {
   return (
-    <svg
-      viewBox="0 0 1024 1024"
-      role="img"
-      aria-label="Agore"
+    <img
+      src="/app-icon.svg"
+      alt={alt}
       className={['shrink-0', className].filter(Boolean).join(' ')}
       {...props}
-    >
-      <rect width="1024" height="1024" rx="220" fill="#111318" />
-      <rect
-        x="16"
-        y="16"
-        width="992"
-        height="992"
-        rx="204"
-        fill="none"
-        stroke="rgba(255,255,255,0.12)"
-        strokeWidth="32"
-      />
-      <g transform="translate(150 150) scale(7.24)">
-        <path d="M22 74 L48 22" fill="none" stroke="#68E0B4" strokeWidth="15" strokeLinecap="round" />
-        <path d="M56 43 L79 75" fill="none" stroke="#8A8FF0" strokeWidth="15" strokeLinecap="round" />
-        <circle cx="49" cy="76" r="7.5" fill="#F7F7F2" />
-        <circle cx="22" cy="74" r="2.8" fill="#F7F7F2" />
-      </g>
-    </svg>
+    />
   );
 }

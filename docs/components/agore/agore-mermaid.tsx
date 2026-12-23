@@ -86,17 +86,17 @@ export function AgoreMermaid({ chart, className, ariaLabel }: { chart: string; c
 
   const zh = typeof document !== 'undefined' && document.documentElement.lang.toLowerCase().startsWith('zh');
   return (
-    <figure className={['not-prose my-6 overflow-x-auto rounded-lg border bg-fd-card px-4 py-4 text-center', className].filter(Boolean).join(' ')}
+    <figure className={['not-prose my-6 overflow-x-auto rounded-none border border-foreground/20 bg-fd-card px-4 py-4 text-center', className].filter(Boolean).join(' ')}
       aria-label={ariaLabel} data-mermaid="">
       {error !== null ? (
         <div className="text-start">
           <p className="mb-2 text-sm font-medium text-fd-warning">
             {zh ? `Mermaid 图表渲染失败${error ? `: ${error}` : ''}，已回退到源码。` : `Mermaid diagram failed to render${error ? `: ${error}` : ''}; showing the source.`}
           </p>
-          <pre className="overflow-x-auto rounded-md bg-fd-muted p-3 text-xs text-fd-muted-foreground">{chart}</pre>
+          <pre role="region" tabIndex={0} aria-label={zh ? 'Mermaid 图表源码' : 'Mermaid diagram source'} className="overflow-x-auto rounded-none bg-fd-muted p-3 text-xs text-fd-muted-foreground">{chart}</pre>
         </div>
       ) : svg === null ? (
-        <div className="mx-auto h-24 w-full max-w-lg animate-pulse rounded-md bg-fd-muted" aria-hidden />
+        <div className="mx-auto h-24 w-full max-w-lg animate-pulse rounded-none bg-fd-muted motion-reduce:animate-none" aria-hidden />
       ) : (
         <div className="mx-auto [&_svg]:mx-auto [&_svg]:h-auto [&_svg]:max-w-full" dangerouslySetInnerHTML={{ __html: svg }} />
       )}

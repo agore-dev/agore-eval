@@ -15,10 +15,10 @@
   --popover: #ffffff; --popover-foreground: #152d4f;
   --primary: #152d4f; --primary-foreground: #fbfcff;
   --secondary: #eef2f8; --secondary-foreground: #152d4f;
-  --muted: #f1f4f9; --muted-foreground: #5c7191;
+  --muted: #f1f4f9; --muted-foreground: #4f6482;
   --accent: #e7fbf3; --accent-foreground: #0b3d2c;
   --destructive: #c43d4b; --destructive-foreground: #ffffff;
-  --border: #e2eaf4; --input: #dbe5f2; --ring: #8a8ff0; --radius: 0.75rem;
+  --border: #e2eaf4; --input: #dbe5f2; --ring: #8a8ff0; --radius: 0.375rem;
   --chart-1: #68e0b4; --chart-2: #8a8ff0; --chart-3: #1677ff; --chart-4: #4cc3ff; --chart-5: #f2b36b;
   --sidebar: #f4f7fc; --sidebar-foreground: #334a6b;
   --sidebar-primary: #152d4f; --sidebar-primary-foreground: #ffffff;

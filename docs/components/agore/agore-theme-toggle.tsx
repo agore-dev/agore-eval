@@ -20,7 +20,7 @@ export function AgoreThemeToggle({ labels, className }: AgoreThemeToggleProps) {
   const label = `${labels.toggle}: ${mounted ? names[current] : names.system}`;
   return (
     <button type="button" onClick={() => setTheme(next)} aria-label={label} title={label}
-      className={['inline-flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground', className].filter(Boolean).join(' ')}>
+      className={['inline-flex size-8 shrink-0 items-center justify-center rounded-none border border-transparent text-muted-foreground transition-colors hover:border-border hover:bg-muted hover:text-foreground', className].filter(Boolean).join(' ')}>
       {mounted ? (
         current === 'light' ? <Sun className="size-4" /> : current === 'dark' ? <Moon className="size-4" /> : <Monitor className="size-4" />
       ) : <Sun className="size-4 opacity-0" />}

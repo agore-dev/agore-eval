@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import { useInView, useMotionValue, useSpring } from 'motion/react';
+import { useInView, useMotionValue, useReducedMotion, useSpring } from 'motion/react';
 import { cn } from '@/lib/utils';
 
 interface NumberTickerProps {
@@ -26,6 +26,7 @@ export function NumberTicker({
   locale = 'en-US',
 }: NumberTickerProps) {
   const ref = useRef<HTMLSpanElement>(null);
+  const reduceMotion = useReducedMotion();
   const motionValue = useMotionValue(direction === 'down' ? value : 0);
   const springValue = useSpring(motionValue, {
     damping: 60,
@@ -34,14 +35,15 @@ export function NumberTicker({
   const isInView = useInView(ref, { once: true, margin: '0px' });
 
   useEffect(() => {
-    if (!isInView) return;
+    if (!isInView || reduceMotion) return;
     const timer = setTimeout(() => {
       motionValue.set(direction === 'down' ? 0 : value);
     }, delay * 1000);
     return () => clearTimeout(timer);
-  }, [motionValue, isInView, delay, value, direction]);
+  }, [motionValue, isInView, delay, value, direction, reduceMotion]);
 
   useEffect(() => {
+    if (reduceMotion) return;
     return springValue.on('change', (latest) => {
       if (!ref.current) return;
       const formatted = Intl.NumberFormat(locale, {
@@ -50,7 +52,7 @@ export function NumberTicker({
       }).format(Number(latest.toFixed(decimalPlaces)));
       ref.current.textContent = `${prefix}${formatted}${suffix}`;
     });
-  }, [springValue, decimalPlaces, locale, prefix, suffix]);
+  }, [springValue, decimalPlaces, locale, prefix, suffix, reduceMotion]);
 
   return (
     <span ref={ref} className={cn('inline-block tabular-nums tracking-wider', className)}>
