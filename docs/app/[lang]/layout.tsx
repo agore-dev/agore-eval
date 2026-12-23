@@ -9,6 +9,7 @@ import type { Metadata } from 'next';
 import { appName, siteUrl } from '@/lib/shared';
 import { translations } from '@/lib/layout.shared';
 import { i18n } from '@/lib/i18n';
+import { AgoreSearchDialog } from '@/components/agore/agore-search-dialog';
 
 export const metadata: Metadata = {
   // Static export bakes absolute OG URLs at build time. Set
@@ -33,7 +34,7 @@ export default async function Layout({
       <body className="flex min-h-screen flex-col">
         <RootProvider
           i18n={i18nProvider(translations, lang)}
-          search={{ options: { type: 'static' } }}
+          search={{ SearchDialog: AgoreSearchDialog, options: { type: 'static' } }}
         >
           {children}
         </RootProvider>

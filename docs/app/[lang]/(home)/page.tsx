@@ -8,17 +8,14 @@ import {
   GitBranch,
   RefreshCw,
   Scale,
-  Sparkles,
 } from 'lucide-react';
-import { AnimatedGridPattern } from '@/components/magicui/animated-grid-pattern';
 import { NumberTicker } from '@/components/magicui/number-ticker';
-import { ShimmerButton } from '@/components/ui/shimmer-button';
-import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { FlowAnimation } from '@/components/landing/flow-animation';
 import { BoundaryAnimation } from '@/components/landing/boundary-animation';
 import { AgoreLiveTerminal } from '@/components/agore/agore-live-terminal';
 import { AgoreFooter } from '@/components/agore/agore-footer';
+import { TactileCard } from '@/components/motion/tactile';
 import type { Metadata } from 'next';
 
 export async function generateMetadata(props: {
@@ -50,9 +47,8 @@ export default async function HomePage({ params }: PageProps<'/[lang]'>) {
   const isZh = lang === 'zh';
   const href = (path: string) => `/${lang}${path}`;
 
-  const eyebrow = (label: string) => (
-    <div className="mb-3 flex items-center gap-3 text-[11px] font-medium uppercase tracking-[0.3em] text-primary/80">
-      <span className="h-px w-8 bg-primary/40" />
+  const eyebrow = (label: string, onDeep = false) => (
+    <div className={cn('mb-3 font-mono text-[11px] font-medium uppercase tracking-[0.24em]', onDeep ? 'text-brand-periwinkle' : 'text-primary')}>
       {label}
     </div>
   );
@@ -61,42 +57,24 @@ export default async function HomePage({ params }: PageProps<'/[lang]'>) {
     <main className="flex flex-1 flex-col">
       {/* Hero: full-bleed brand-night, live-terminal theme */}
       <section>
-        <div className="relative overflow-hidden border-b border-white/8 bg-[#0a0f17] text-white">
-          <AnimatedGridPattern
-            className="text-white/[0.07]"
-            maxOpacity={0.18}
-            numSquares={40}
-            width={52}
-            height={52}
-            duration={6}
-          />
-          <div className="pointer-events-none absolute -top-48 left-1/2 h-[420px] w-[760px] -translate-x-1/2 rounded-full bg-[radial-gradient(closest-side,rgba(138,143,240,0.24),rgba(138,143,240,0.04),transparent)]" />
-          <div className="pointer-events-none absolute -right-40 top-1/3 size-[420px] rounded-full bg-[radial-gradient(closest-side,rgba(104,224,180,0.12),transparent)]" />
-          {/* Giant wordmark, anchored left */}
-          <div
-            aria-hidden
-            className="pointer-events-none absolute top-1/2 -left-10 hidden -translate-y-1/2 font-display text-[13rem] leading-none font-bold tracking-tighter text-brand-periwinkle/[0.06] select-none md:block"
-          >
-            EVAL
-          </div>
-
-          <div className="relative z-10 mx-auto flex max-w-3xl flex-col items-center px-6 pt-20 pb-14 text-center md:pt-24">
-            <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-white/12 bg-white/[0.045] px-3 py-1 text-xs text-white/70 backdrop-blur">
-              <Sparkles className="size-3.5 text-brand-periwinkle" />
+        <div className="surface-deep relative overflow-hidden border-b-2 border-brand-periwinkle text-white">
+          <div className="surface-grid pointer-events-none absolute inset-0 opacity-10" aria-hidden="true" />
+          <div className="relative z-10 mx-auto flex max-w-4xl flex-col items-center px-6 pt-20 pb-16 text-center md:pt-24">
+            <div className="mb-6 inline-flex items-center border border-brand-periwinkle bg-brand-periwinkle px-3 py-1.5 font-mono text-[11px] font-semibold text-[#111318] shadow-[4px_4px_0_rgba(255,255,255,0.28)] sm:px-4 sm:text-xs">
               {isZh ? '黑盒 · 可复现 · 可比较' : 'Black-box · Reproducible · Comparable'}
             </div>
 
             <h1 className="text-4xl md:text-6xl">
               {isZh ? (
                 <>
-                  <span className="gradient-text">无侵入式</span>
+                  <span className="text-brand-periwinkle">无侵入式</span>
                   <br />
                   Agent 评测框架
                 </>
               ) : (
                 <>
                   The{' '}
-                  <span className="gradient-text">non-intrusive</span>
+                  <span className="text-brand-periwinkle">non-intrusive</span>
                   <br />
                   agent evaluation framework
                 </>
@@ -110,26 +88,22 @@ export default async function HomePage({ params }: PageProps<'/[lang]'>) {
             </p>
 
             <div className="mt-10 flex flex-col items-center gap-3 sm:flex-row">
-              <ShimmerButton
-                className="h-11 px-6 text-sm font-medium text-white"
-                background="linear-gradient(135deg, #5146b8, #7a7ee8)"
-                shimmerColor="#e0e2ff"
-                onClick={undefined}
+              <Link
+                href={href('/docs/quickstart')}
+                className="inline-flex h-11 items-center rounded-none border border-brand-periwinkle bg-brand-periwinkle px-6 text-sm font-semibold text-[#111318] shadow-[4px_4px_0_rgba(255,255,255,0.28)] transition-[transform,box-shadow] hover:-translate-y-0.5 hover:shadow-[6px_6px_0_rgba(255,255,255,0.28)] active:translate-y-0 active:shadow-[2px_2px_0_rgba(255,255,255,0.28)]"
               >
-                <Link href={href('/docs/quickstart')} className="flex items-center gap-2">
-                  {isZh ? '快速开始' : 'Quickstart'}
-                  <ArrowRight className="size-4" />
-                </Link>
-              </ShimmerButton>
+                {isZh ? '快速开始' : 'Quickstart'}
+                <ArrowRight className="ml-2 size-4" />
+              </Link>
               <Link
                 href={href('/docs')}
-                className="inline-flex h-11 items-center rounded-lg border border-white/15 bg-white/[0.03] px-6 text-sm font-medium text-white transition-colors hover:bg-white/[0.08]"
+                className="inline-flex h-11 items-center rounded-none border border-white/35 bg-[#111925] px-6 text-sm font-medium text-white transition-[background-color,border-color] hover:border-brand-periwinkle hover:bg-white/[0.08]"
               >
                 {isZh ? '查看文档' : 'Read the docs'}
               </Link>
             </div>
 
-            <figure className="mt-14 w-full max-w-2xl">
+            <figure className="mt-14 w-full max-w-3xl pb-2 pr-2">
               {/* Live terminal: eval loop, real TUI output shape from the demo run */}
               <AgoreLiveTerminal
                 command="agore-eval eval eval.yaml --limit 3"
@@ -145,7 +119,7 @@ export default async function HomePage({ params }: PageProps<'/[lang]'>) {
                 ]}
                 summary="pass_rate 100.0% · latency 2s"
               />
-              <figcaption className="mt-2.5 text-xs text-white/50">
+              <figcaption className="mt-2.5 text-xs text-white/60">
                 {isZh ? '真实运行的输出形态：inspect → eval → report' : 'The shape of a real run: inspect → eval → report'}
               </figcaption>
             </figure>
@@ -153,7 +127,7 @@ export default async function HomePage({ params }: PageProps<'/[lang]'>) {
         </div>
 
         {/* Stats row */}
-        <div className="mx-auto grid max-w-6xl grid-cols-2 border-b md:grid-cols-4">
+        <div className="mx-auto grid max-w-6xl grid-cols-2 border-b-2 border-foreground/15 bg-card md:grid-cols-4">
           {[
             { value: 4, label: isZh ? '个可组合维度' : 'composable axes', hint: 'agent × model × skill × mcp' },
             { value: 6, label: isZh ? '个内置评分器' : 'built-in scorers', hint: 'deterministic + LLM' },
@@ -164,24 +138,24 @@ export default async function HomePage({ params }: PageProps<'/[lang]'>) {
               key={stat.label}
               className={cn(
                 'px-4 py-7 md:px-6',
-                index % 2 === 1 && 'border-l',
-                index >= 2 && 'border-t md:border-t-0',
-                index >= 2 && 'md:border-l',
+                index % 2 === 1 && 'border-l border-foreground/15',
+                index >= 2 && 'border-t border-foreground/15 md:border-t-0',
+                index >= 2 && 'md:border-l md:border-foreground/15',
               )}
             >
               <div className="flex items-baseline gap-0.5">
-                <span className="font-display text-3xl font-bold tracking-[-0.04em] md:text-[2.1rem]">
+                <span className="font-display text-3xl font-bold tracking-[-0.04em] text-brand-periwinkle-ink dark:text-brand-periwinkle md:text-[2.1rem]">
                   <NumberTicker value={stat.value} />
                 </span>
               </div>
               <p className="mt-1 text-[12.5px] font-medium text-foreground/80">{stat.label}</p>
-              <p className="mt-0.5 font-mono text-[10px] text-muted-foreground/70">{stat.hint}</p>
+              <p className="mt-0.5 font-mono text-[10px] tracking-[0.06em] text-muted-foreground uppercase">{stat.hint}</p>
             </div>
           ))}
         </div>
       </section>
 
-      <section className="border-t">
+      <section className="surface-panel border-y border-border">
         <div className="mx-auto w-full max-w-6xl px-6 py-20">
           <div className="mb-10 max-w-2xl">
             {eyebrow(isZh ? '现状困境' : 'The problem')}
@@ -194,7 +168,7 @@ export default async function HomePage({ params }: PageProps<'/[lang]'>) {
                 : 'The three most common difficulties when evaluating agents and models.'}
             </p>
           </div>
-          <div className="grid gap-4 md:grid-cols-3">
+          <div className="grid gap-px border border-foreground/25 bg-border shadow-[6px_6px_0_var(--brand-periwinkle)] md:grid-cols-3">
             {[
               {
                 icon: RefreshCw,
@@ -218,24 +192,29 @@ export default async function HomePage({ params }: PageProps<'/[lang]'>) {
                   : 'Comparing many subject combinations depends on manual bookkeeping that breaks easily.',
               },
             ].map((item) => (
-              <div key={item.title} className="rounded-2xl border bg-card p-6">
-                <item.icon className="size-5 text-primary" />
+              <TactileCard
+                key={item.title}
+                className="group bg-card p-6 transition-colors hover:bg-brand-periwinkle-soft/30 dark:hover:bg-brand-periwinkle/10"
+              >
+                <span className="flex size-9 items-center justify-center border border-primary bg-brand-periwinkle-soft text-primary transition-transform duration-200 group-hover:-translate-y-0.5 dark:bg-brand-periwinkle dark:text-[#111318]">
+                  <item.icon className="size-4.5" />
+                </span>
                 <h3 className="mt-4 font-semibold">{item.title}</h3>
                 <p className="mt-2 text-sm leading-6 text-muted-foreground">{item.body}</p>
-              </div>
+              </TactileCard>
             ))}
           </div>
         </div>
       </section>
 
-      <section className="border-t">
+      <section className="surface-deep border-y-2 border-brand-periwinkle text-white">
         <div className="mx-auto w-full max-w-6xl px-6 py-20">
           <div className="mb-10 max-w-2xl">
-            {eyebrow(isZh ? '工作方式' : 'How it works')}
-            <h2 className="text-3xl tracking-tight">
+            {eyebrow(isZh ? '工作方式' : 'How it works', true)}
+            <h2 className="text-3xl tracking-tight text-white">
               {isZh ? '两份配置，一次执行' : 'Two configs, one run'}
             </h2>
-            <p className="mt-3 text-muted-foreground">
+            <p className="mt-3 text-white/70">
               {isZh
                 ? 'Benchmark 声明题目与判分规则，Evaluation 声明被测对象与对比矩阵。换一批模型或 Agent，题目和判分一行不用改。'
                 : 'A Benchmark declares what to ask and how to grade. An Evaluation declares the subjects and the combinations to compare. Change the subjects, and the benchmark stays unchanged.'}
@@ -253,7 +232,7 @@ export default async function HomePage({ params }: PageProps<'/[lang]'>) {
               <Link
                 key={chip.href}
                 href={href(chip.href)}
-                className="rounded-full border bg-card px-4 py-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground"
+                className="rounded-none border border-white/25 bg-[#111925] px-4 py-1.5 font-mono text-xs text-white/75 transition-[transform,box-shadow,border-color,color] hover:-translate-y-px hover:border-brand-periwinkle hover:text-white hover:shadow-[3px_3px_0_var(--brand-periwinkle)] active:translate-y-0 active:shadow-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]"
               >
                 {chip.label}
               </Link>
@@ -262,7 +241,7 @@ export default async function HomePage({ params }: PageProps<'/[lang]'>) {
         </div>
       </section>
 
-      <section className="border-t">
+      <section className="border-t border-border">
         <div className="mx-auto grid w-full max-w-6xl gap-12 px-6 py-20 md:grid-cols-2 md:items-center">
           <div>
             {eyebrow(isZh ? '证据链' : 'Evidence')}
@@ -282,19 +261,19 @@ export default async function HomePage({ params }: PageProps<'/[lang]'>) {
                 isZh ? '评测的成本与耗时自动统计，无需手工对账。' : 'Cost and latency are tracked automatically, without manual accounting.',
               ].map((item) => (
                 <li key={item} className="flex items-start gap-2">
-                  <Check className="mt-0.5 size-4 text-brand-periwinkle" />
+                  <Check className="mt-0.5 size-4 text-brand-mint-ink dark:text-brand-mint" />
                   <span>{item}</span>
                 </li>
               ))}
             </ul>
           </div>
-          <div className="rounded-2xl border bg-card p-6">
+          <div className="rounded-none border border-foreground/25 bg-card p-4 shadow-[6px_6px_0_var(--brand-periwinkle)] sm:p-6">
             <BoundaryAnimation lang={isZh ? 'zh' : 'en'} />
           </div>
         </div>
       </section>
 
-      <section className="border-t">
+      <section className="surface-panel border-t border-border">
         <div className="mx-auto w-full max-w-6xl px-6 py-20">
           <div className="mb-10 max-w-2xl">
             {eyebrow(isZh ? '工程特性' : 'Engineering')}
@@ -302,7 +281,7 @@ export default async function HomePage({ params }: PageProps<'/[lang]'>) {
               {isZh ? '为工程流程而设计' : 'Built for engineering workflows'}
             </h2>
           </div>
-          <div className="grid gap-4 md:grid-cols-3">
+          <div className="grid gap-px border border-foreground/25 bg-border shadow-[6px_6px_0_var(--brand-periwinkle)] md:grid-cols-3">
             {[
               {
                 icon: Cpu,
@@ -324,37 +303,50 @@ export default async function HomePage({ params }: PageProps<'/[lang]'>) {
                   : 'Stable exit codes and JUnit output. Whether a failure blocks the merge is your call.',
               },
             ].map((item) => (
-              <div key={item.title} className="rounded-2xl border bg-card p-6">
-                <item.icon className="size-5 text-primary" />
+              <TactileCard
+                key={item.title}
+                className="group bg-card p-6 transition-colors hover:bg-brand-periwinkle-soft/30 dark:hover:bg-brand-periwinkle/10"
+              >
+                <span className="flex size-9 items-center justify-center border border-primary bg-brand-periwinkle-soft text-primary transition-transform duration-200 group-hover:-translate-y-0.5 dark:bg-brand-periwinkle dark:text-[#111318]">
+                  <item.icon className="size-4.5" />
+                </span>
                 <h3 className="mt-4 font-semibold">{item.title}</h3>
                 <p className="mt-2 text-sm leading-6 text-muted-foreground">{item.body}</p>
-              </div>
+              </TactileCard>
             ))}
           </div>
         </div>
       </section>
 
-      <section className="border-t py-20">
-        <div className="mx-auto flex w-full max-w-4xl flex-col items-center px-6 text-center">
-          <h2 className="text-3xl tracking-tight">
-            {isZh ? '开始第一次评测' : 'Ready to run your first eval?'}
-          </h2>
-          <p className="mt-3 max-w-xl text-muted-foreground">
-            {isZh
-              ? '一分钟跑通零密钥示例，拿到第一份完整报告，再接上你自己的 Agent、Model、Skill 或 MCP。'
-              : 'Start with a minimal Evaluation and get a complete report in about a minute — then plug in your own agent, model, skill, or MCP.'}
-          </p>
-          <div className="mt-8 flex flex-wrap justify-center gap-3">
-            <Button size="lg" render={<Link href={href('/docs/quickstart')} />} nativeButton={false}>
-              {isZh ? '快速开始' : 'Quickstart'}
-            </Button>
-            <Button variant="outline" size="lg" render={<Link href={href('/docs/reference/cli')} />} nativeButton={false}>
-              {isZh ? 'CLI 参考' : 'CLI reference'}
-            </Button>
+      <section>
+        <div className="surface-deep border-y-2 border-brand-periwinkle text-white">
+          <div className="mx-auto flex w-full max-w-3xl flex-col items-center px-6 py-20 text-center">
+            <h2 className="text-3xl tracking-tight">
+              {isZh ? '开始第一次评测' : 'Ready to run your first eval?'}
+            </h2>
+            <p className="mt-3 max-w-xl text-white/60">
+              {isZh
+                ? '一分钟跑通零密钥示例，拿到第一份完整报告，再接上你自己的 Agent、Model、Skill 或 MCP。'
+                : 'Start with a minimal Evaluation and get a complete report in about a minute — then plug in your own agent, model, skill, or MCP.'}
+            </p>
+            <div className="mt-8 flex flex-wrap justify-center gap-3">
+              <Link
+                href={href('/docs/quickstart')}
+                className="inline-flex h-10 items-center rounded-none border border-brand-periwinkle bg-brand-periwinkle px-5 text-sm font-semibold text-[#111318] shadow-[4px_4px_0_rgba(255,255,255,0.28)] transition-[transform,box-shadow] hover:-translate-y-0.5 hover:shadow-[6px_6px_0_rgba(255,255,255,0.28)] active:translate-y-0 active:shadow-[2px_2px_0_rgba(255,255,255,0.28)]"
+              >
+                {isZh ? '快速开始' : 'Quickstart'}
+              </Link>
+              <Link
+                href={href('/docs/reference/cli')}
+                className="inline-flex h-10 items-center rounded-none border border-white/35 bg-[#111925] px-5 text-sm font-medium text-white transition-[background-color,border-color] hover:border-brand-periwinkle hover:bg-white/[0.08]"
+              >
+                {isZh ? 'CLI 参考' : 'CLI reference'}
+              </Link>
+            </div>
+            <p className={cn('mt-6 font-mono text-xs text-white/60')}>
+              {isZh ? 'Apache-2.0 · 单二进制 · 可自托管' : 'Apache-2.0 · single binary · self-hosted'}
+            </p>
           </div>
-          <p className={cn('mt-6 text-xs text-muted-foreground')}>
-            {isZh ? 'Apache-2.0 · 单二进制 · 可自托管' : 'Apache-2.0 · single binary · self-hosted'}
-          </p>
         </div>
       </section>
 
@@ -364,6 +356,7 @@ export default async function HomePage({ params }: PageProps<'/[lang]'>) {
         productName="agore-eval"
         productLabel="EVAL"
         homeHref={`/${lang}`}
+        brandLabel={isZh ? 'Agore Eval 首页' : 'Agore Eval home'}
         tagline={
           isZh
             ? '无侵入、黑盒的 Agent 评测框架'
@@ -388,7 +381,7 @@ export default async function HomePage({ params }: PageProps<'/[lang]'>) {
                 href: 'https://github.com/agore-dev/agore-eval',
                 external: true,
               },
-              { label: 'agore.dev', href: 'https://agore.dev', external: true },
+              { label: 'agore.dev', href: `https://agore.dev/${lang}`, external: true, lang: isZh ? 'en' : undefined },
               {
                 label: 'agore-skill',
                 href: 'https://skill.agore.dev',

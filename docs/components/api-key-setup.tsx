@@ -27,9 +27,9 @@ export function ApiKeySetup({ env, provider, note }: ApiKeySetupProps) {
   ];
 
   return (
-    <div className="not-prose my-6 overflow-hidden rounded-xl border bg-muted/30">
-      <div className="flex flex-wrap items-center gap-2 border-b px-4 py-3">
-        <code className="rounded-md bg-emerald-500/10 px-2 py-1 font-mono text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+    <div className="not-prose my-6 overflow-hidden rounded-none border border-foreground/20 bg-muted/30">
+      <div className="flex flex-wrap items-center gap-2 border-b border-foreground/15 px-4 py-3">
+        <code className="rounded-none border border-brand-periwinkle bg-brand-periwinkle-soft px-2 py-1 font-mono text-xs font-semibold text-brand-periwinkle-ink">
           {env}
         </code>
         <span className="text-xs text-muted-foreground">
@@ -44,7 +44,12 @@ export function ApiKeySetup({ env, provider, note }: ApiKeySetupProps) {
             <div className="mb-1.5 text-xs font-medium text-muted-foreground">
               {shell.name}
             </div>
-            <pre className="m-0 overflow-x-auto whitespace-pre rounded-lg bg-zinc-950 px-3 py-2 font-mono text-xs leading-6 text-zinc-100">
+            <pre
+              role="region"
+              tabIndex={0}
+              aria-label={locale === 'zh' ? `${shell.name} 命令` : `${shell.name} command`}
+              className="m-0 overflow-x-auto whitespace-pre rounded-none border border-foreground/15 bg-[#0a0f17] px-3 py-2 font-mono text-xs leading-6 text-zinc-100"
+            >
               <code>{shell.command}</code>
             </pre>
           </div>

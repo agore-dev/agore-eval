@@ -3,7 +3,7 @@
 import Link from 'next/link';
 
 export interface AgoreLanguageItem {
-  value: string; label: string; href: string; hrefLang?: string; active?: boolean;
+  value: string; label: string; href: string; hrefLang?: string; lang?: string; active?: boolean;
 }
 export interface AgoreLanguageSwitcherProps {
   items: AgoreLanguageItem[]; ariaLabel?: string;
@@ -15,12 +15,13 @@ export function AgoreLanguageSwitcher({ items, ariaLabel = 'Language', onSelect,
   if (items.length < 2) return null;
   return (
     <div role="group" aria-label={ariaLabel}
-      className={['inline-flex items-center gap-0.5 rounded-full border border-border bg-card/60 p-0.5', className].filter(Boolean).join(' ')}>
+      className={['inline-flex shrink-0 items-center gap-0.5 rounded-none border border-border bg-card/60 p-0.5', className].filter(Boolean).join(' ')}>
       {items.map((item) => (
-        <Link key={item.value} href={item.href} hrefLang={item.hrefLang ?? item.value}
+        <Link key={item.value} href={item.href} prefetch={false} hrefLang={item.hrefLang ?? item.value}
+          lang={item.lang ?? item.value}
           aria-current={item.active ? 'true' : undefined} onClick={() => onSelect?.(item.value)}
-          className={['rounded-full px-2 py-1 text-[10px] leading-none font-medium transition-colors',
-            item.active ? 'bg-muted text-foreground' : 'text-muted-foreground hover:text-foreground'].join(' ')}>
+          className={['shrink-0 whitespace-nowrap rounded-none px-2 py-1 text-[10px] leading-none font-medium transition-colors',
+            item.active ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'].join(' ')}>
           {item.label}
         </Link>
       ))}
