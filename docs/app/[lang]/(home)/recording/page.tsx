@@ -12,6 +12,7 @@ import {
 import { BoundaryAnimation } from '@/components/landing/boundary-animation';
 import { AgoreCodeWindow } from '@/components/agore/agore-code-window';
 import { SiteFooter } from '@/components/agore/agore-site-footer';
+import { highlightCode } from '@/lib/highlight-code';
 import type { Metadata } from 'next';
 
 const btnPrimary =
@@ -63,13 +64,13 @@ export default async function RecordingPage({ params }: PageProps<'/[lang]'>) {
           </div>
           <h1 className="mt-6 text-4xl md:text-6xl">
             {isZh
-              ? '不改一行代码，也能看清 Agent 的每一步。'
-              : 'Inspect every step an agent took—without instrumenting it.'}
+              ? '评测挂了不猜原因，改评分器不重烧 API 费用。'
+              : 'Debug every failure from real traces—and re-grade without paying again.'}
           </h1>
           <p className="mt-6 max-w-2xl text-[18px] leading-[1.75] text-muted-foreground">
             {isZh
-              ? '黑盒评测最怕“只给一个分数，错了却不知道卡在哪”。Agore Eval 每次运行都会自动录下对话、模型请求、MCP 工具调用与工作区产物，随时回放复核，改完评分器还能零成本重算。'
-              : 'A pass rate alone never tells you why an agent failed. Every run automatically records model traffic, MCP tool calls, and workspace artifacts—so you can audit every failure and re-score with zero API spend.'}
+              ? '只看到“通过率 78%”根本没法下手优化。Agore Eval 在外部网关自动录下每一轮模型对话、MCP 工具调用与产出文件，随时回放排查失败现场；改完判分规则后，直接基于本地录制零成本重算。'
+              : 'A 78% pass rate alone doesn’t tell you what broke. Agore Eval automatically records every model turn, MCP tool call, and workspace file at the boundary—so you can audit failures and re-score locally with zero API spend.'}
           </p>
           <div className="mt-10 flex flex-col items-center gap-3 sm:flex-row">
             <a href="#replay" className={btnPrimary}>
@@ -105,21 +106,21 @@ export default async function RecordingPage({ params }: PageProps<'/[lang]'>) {
               {[
                 {
                   icon: Gauge,
-                  title: isZh ? '每轮模型流量完整留痕' : 'Full model traffic per turn',
+                  title: isZh ? '看清每轮模型对话与花费' : 'See every model turn and its cost',
                   body: isZh
                     ? '记录发给模型的完整请求、返回内容、Token 用量与响应耗时，成本自动统计。'
                     : 'Every request, response, token count, and latency is recorded, with cost tallied automatically.',
                 },
                 {
                   icon: Cable,
-                  title: isZh ? 'MCP 工具调用一目了然' : 'MCP tool calls at a glance',
+                  title: isZh ? '看清 MCP 工具传参与报错' : 'See MCP arguments and errors',
                   body: isZh
                     ? 'Agent 调了哪个工具、传了什么参数、返回了什么错误，全都能按时间线回看。'
                     : 'Which tool the agent called, with which arguments, and which errors came back—all on a timeline.',
                 },
                 {
                   icon: ShieldCheck,
-                  title: isZh ? '工作区产物直接作证' : 'Workspace artifacts as evidence',
+                  title: isZh ? '直接用产出文件判分，不解析日志' : 'Grade from workspace files, not logs',
                   body: isZh
                     ? 'Agent 在目录里生成或修改的文件直接留作判分依据，不必自己写正则解析日志。'
                     : 'Files the agent creates or modifies stay in the workspace as grading evidence—no log parsing.',
@@ -127,8 +128,8 @@ export default async function RecordingPage({ params }: PageProps<'/[lang]'>) {
               ].map((item) => (
                 <div key={item.title} className="brand-card p-6">
                   <div className="flex items-start gap-4">
-                    <span className="flex size-10 shrink-0 items-center justify-center border border-brand-periwinkle/30 bg-brand-periwinkle-soft text-brand-periwinkle-ink">
-                      <item.icon className="size-4.5" />
+                    <span className="block w-fit shrink-0 pt-1 text-brand-periwinkle-ink dark:text-brand-periwinkle [&_svg]:size-5">
+                      <item.icon />
                     </span>
                     <div>
                       <h3 className="text-lg font-semibold">{item.title}</h3>
@@ -148,7 +149,7 @@ export default async function RecordingPage({ params }: PageProps<'/[lang]'>) {
           <div className="mb-10 max-w-2xl">
             <p className="eyebrow">{isZh ? '零成本重评' : 'ZERO-COST REPLAY'}</p>
             <h2 className="mt-3 text-3xl tracking-tight">
-              {isZh ? '不必重跑昂贵的模型调用，秒级验证新评分器。' : 'Tune your scorers in seconds without paying for model calls again.'}
+              {isZh ? '调优评分规则，零 API 成本秒出新结果。' : 'Tune scoring rules and get new results in seconds—at zero API cost.'}
             </h2>
             <p className="lede mt-3">
               {isZh
@@ -193,7 +194,7 @@ export default async function RecordingPage({ params }: PageProps<'/[lang]'>) {
             <AgoreCodeWindow
               ariaLabel={isZh ? '回放与重评命令' : 'Replay and re-scoring commands'}
               title="zsh"
-              tabs={[{ id: 'replay', label: isZh ? '回放命令' : 'Replay', code: REPLAY_COMMANDS }]}
+              tabs={[{ id: 'replay', label: isZh ? '回放命令' : 'Replay', code: REPLAY_COMMANDS, body: await highlightCode(REPLAY_COMMANDS, 'bash') }]}
             />
           </div>
         </div>
@@ -205,7 +206,7 @@ export default async function RecordingPage({ params }: PageProps<'/[lang]'>) {
           <div className="mb-10 max-w-2xl">
             <p className="eyebrow">{isZh ? '审计与报告' : 'REPORTS & AUDIT'}</p>
             <h2 className="mt-3 text-3xl tracking-tight">
-              {isZh ? '本地看终端，发给团队看网页，接进流水线看机器格式。' : 'Read summaries in the terminal, share HTML with your team, feed JSON to CI.'}
+              {isZh ? '一份录制，覆盖排障、分享与 CI。' : 'One recording covers debugging, sharing, and CI.'}
             </h2>
           </div>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -240,8 +241,8 @@ export default async function RecordingPage({ params }: PageProps<'/[lang]'>) {
               },
             ].map((item) => (
               <div key={item.title} className="brand-card group p-6">
-                <span className="flex size-10 items-center justify-center border border-brand-periwinkle/30 bg-brand-periwinkle-soft text-brand-periwinkle-ink transition-transform duration-200 group-hover:-translate-y-0.5">
-                  <item.icon className="size-4.5" />
+                <span className="block w-fit text-brand-periwinkle-ink transition-transform duration-200 group-hover:-translate-y-0.5 dark:text-brand-periwinkle [&_svg]:size-5">
+                  <item.icon />
                 </span>
                 <h3 className="mt-4 text-lg font-semibold">{item.title}</h3>
                 <p className="mt-2 text-[15px] leading-7 text-muted-foreground">{item.body}</p>

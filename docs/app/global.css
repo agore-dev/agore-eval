@@ -371,3 +371,10 @@ pre[tabindex]:focus-visible,
  * 12px badges (text-xs). Keep the token name, raise the floor. Unlayered so
  * it wins over Tailwind's layered utilities. */
 .text-xs { font-size: 0.8125rem; }
+
+/* Shiki blocks inside charcoal evidence windows keep the window surface and
+ * symmetric padding; neutralise Shiki's own inline background. */
+.evidence-window pre.shiki,
+.evidence-window pre.shiki code,
+.evidence-window pre.shiki span { background: transparent !important; }
+.evidence-window pre.shiki { margin: 0; padding: 0; font-size: 0.9375rem; line-height: 1.75; }

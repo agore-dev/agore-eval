@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { AgoreCodeWindow } from '@/components/agore/agore-code-window';
 import { SiteFooter } from '@/components/agore/agore-site-footer';
+import { highlightCode } from '@/lib/highlight-code';
 import type { Metadata } from 'next';
 
 const btnPrimary =
@@ -96,13 +97,13 @@ export default async function EvaluatePage({ params }: PageProps<'/[lang]'>) {
           </div>
           <h1 className="mt-6 text-4xl md:text-6xl">
             {isZh
-              ? '写一次题目，横向对比所有 Agent、模型与工具。'
-              : 'Write your benchmark once. Compare any agent, model, or tool.'}
+              ? '改了 Prompt、换了模型，用硬数据看清到底有没有变好。'
+              : 'Know if your prompt, model, or Skill change actually improved things.'}
           </h1>
           <p className="mt-6 max-w-2xl text-[18px] leading-[1.75] text-muted-foreground">
             {isZh
-              ? '换一个模型就复制一遍脚本，最后谁也说不清用的是不是同一把尺子。Agore Eval 把“怎么考”和“考谁”拆成两份清晰的 YAML，让你不改一行被测代码，直接跑出可复现的对比矩阵。'
-              : 'Copying test scripts every time you swap a model makes comparisons meaningless. Agore Eval separates what you test from who you test into two clean YAML files—giving you reproducible matrices without touching target code.'}
+              ? '靠手感挑模型总有盲区，每次换配置重写测试脚本又没法对齐口径。Agore Eval 让你写一次评测基准，不改被测代码、不接 SDK，直接跑出多模型、多 Skill、多 MCP 的可复现对照表。'
+              : 'Gut feel misses regressions, and rewriting test scripts breaks comparability. Write your benchmark once and run reproducible side-by-side comparisons across agents, models, Skills, and MCP servers—with zero code changes or SDKs.'}
           </p>
           <div className="mt-10 flex flex-col items-center gap-3 sm:flex-row">
             <Link href={href('/quickstart')} className={btnPrimary}>
@@ -120,20 +121,20 @@ export default async function EvaluatePage({ params }: PageProps<'/[lang]'>) {
       <section className="border-t border-border">
         <div className="mx-auto w-full max-w-6xl px-6 py-20">
           <div className="mb-10 max-w-2xl">
-            <p className="eyebrow">{isZh ? '双配置解耦' : 'TWO-FILE DESIGN'}</p>
+            <p className="eyebrow">{isZh ? '同一把尺子' : 'ONE YARDSTICK'}</p>
             <h2 className="mt-3 text-3xl tracking-tight">
-              {isZh ? '题目归题目，被测对象归被测对象。' : 'Keep the yardstick separate from what you measure.'}
+              {isZh ? '换模型、换 Agent，考题和判分一行不用改。' : 'Swap agents or models without touching a single test case.'}
             </h2>
             <p className="lede mt-3">
               {isZh
-                ? '同一套考题，既可以拿来测完整 Agent，也可以直接测裸模型，或者对比挂上不同 Skill 与 MCP 之后的差距——题目和判分标准一行都不用改。'
-                : 'Run the exact same benchmark against a full agent, a raw model, or different Skill and MCP combinations—without rewriting a single case or scorer.'}
+                ? '把“考什么”（benchmark.yaml）和“考谁”（eval.yaml）自然分开。你只管维护一套锁好数据版本的考题，不管明天想测新模型、新 Skill 还是外部 CLI Agent，都能直接套上去公平对比。'
+                : 'Keep what you test (benchmark.yaml) separate from who you test (eval.yaml). Maintain one version-locked benchmark and reuse it fairly across every new model, Skill, or CLI agent.'}
             </p>
           </div>
           <div className="grid gap-4 md:grid-cols-2">
             <div className="brand-card p-6">
-              <span className="flex size-10 items-center justify-center border border-brand-periwinkle/30 bg-brand-periwinkle-soft text-brand-periwinkle-ink">
-                <FileText className="size-4.5" />
+              <span className="block w-fit text-brand-periwinkle-ink dark:text-brand-periwinkle [&_svg]:size-5">
+                <FileText />
               </span>
               <h3 className="mt-4 text-lg font-semibold">benchmark.yaml</h3>
               <p className="mt-2 text-[15px] leading-7 text-muted-foreground">
@@ -143,8 +144,8 @@ export default async function EvaluatePage({ params }: PageProps<'/[lang]'>) {
               </p>
             </div>
             <div className="brand-card p-6">
-              <span className="flex size-10 items-center justify-center border border-brand-periwinkle/30 bg-brand-periwinkle-soft text-brand-periwinkle-ink">
-                <Users className="size-4.5" />
+              <span className="block w-fit text-brand-periwinkle-ink dark:text-brand-periwinkle [&_svg]:size-5">
+                <Users />
               </span>
               <h3 className="mt-4 text-lg font-semibold">eval.yaml</h3>
               <p className="mt-2 text-[15px] leading-7 text-muted-foreground">
@@ -157,10 +158,12 @@ export default async function EvaluatePage({ params }: PageProps<'/[lang]'>) {
           <div className="mt-6">
             <AgoreCodeWindow
               ariaLabel={isZh ? 'benchmark.yaml 与 eval.yaml 精简示例' : 'Trimmed benchmark.yaml and eval.yaml examples'}
-              tabs={[
-                { id: 'benchmark', label: 'benchmark.yaml', code: BENCHMARK_YAML },
-                { id: 'eval', label: 'eval.yaml', code: EVAL_YAML },
-              ]}
+              tabs={await Promise.all(
+                [
+                  { id: 'benchmark', label: 'benchmark.yaml', code: BENCHMARK_YAML },
+                  { id: 'eval', label: 'eval.yaml', code: EVAL_YAML },
+                ].map(async (tab) => ({ ...tab, body: await highlightCode(tab.code, 'yaml') })),
+              )}
             />
           </div>
         </div>
@@ -170,14 +173,14 @@ export default async function EvaluatePage({ params }: PageProps<'/[lang]'>) {
       <section className="border-t border-border">
         <div className="mx-auto w-full max-w-6xl px-6 py-20">
           <div className="mb-10 max-w-2xl">
-            <p className="eyebrow">{isZh ? '多维矩阵' : 'COMPARISON MATRIX'}</p>
+            <p className="eyebrow">{isZh ? '多维对照' : 'COMPARISON MATRIX'}</p>
             <h2 className="mt-3 text-3xl tracking-tight">
-              {isZh ? '想比什么，就在矩阵里展开什么。' : 'Expand only the dimensions you want to compare.'}
+              {isZh ? '一次运行，看清每个变量带来的真实提分。' : 'Isolate the real lift of every variable in one run.'}
             </h2>
             <p className="lede mt-3">
               {isZh
-                ? '不需要写胶水代码去遍历排列组合。声明好维度，框架自动按你配置的组合推导执行路径，并汇总成同一张对比表。'
-                : 'No glue scripts to loop over combinations. Declare your dimensions and let the runner derive the execution path and tabulate every cell side by side.'}
+                ? '想验证新写的 Skill 到底帮了多少忙，或者换个更便宜的模型会不会掉点？在矩阵里展开对应维度并加上空白对照（none），结果自动并排汇总。'
+                : 'Wondering if a new Skill truly helps, or if a cheaper model holds quality? Expand those dimensions with a none baseline and read the comparison table side by side.'}
             </p>
           </div>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -212,8 +215,8 @@ export default async function EvaluatePage({ params }: PageProps<'/[lang]'>) {
               },
             ].map((item) => (
               <div key={item.title} className="brand-card group p-6">
-                <span className="flex size-10 items-center justify-center border border-brand-periwinkle/30 bg-brand-periwinkle-soft text-brand-periwinkle-ink transition-transform duration-200 group-hover:-translate-y-0.5">
-                  <item.icon className="size-4.5" />
+                <span className="block w-fit text-brand-periwinkle-ink transition-transform duration-200 group-hover:-translate-y-0.5 dark:text-brand-periwinkle [&_svg]:size-5">
+                  <item.icon />
                 </span>
                 <h3 className="mt-4 text-lg font-semibold">{item.title}</h3>
                 <p className="mt-2 text-[15px] leading-7 text-muted-foreground">{item.body}</p>
@@ -255,9 +258,9 @@ export default async function EvaluatePage({ params }: PageProps<'/[lang]'>) {
         <div className="mx-auto w-full max-w-6xl px-6 py-20">
           <div className="mb-10 flex flex-wrap items-end justify-between gap-6">
             <div className="max-w-2xl">
-              <p className="eyebrow">{isZh ? '评分与指标' : 'SCORERS & METRICS'}</p>
+              <p className="eyebrow">{isZh ? '可信判分' : 'TRUSTWORTHY GRADING'}</p>
               <h2 className="mt-3 text-3xl tracking-tight">
-                {isZh ? '能用规则算清楚的，绝不花一分额外 Token。' : 'Use deterministic checks first; reserve LLM judges for nuance.'}
+                {isZh ? '能算对错的零成本秒判，主观题再请 LLM 当裁判。' : 'Grade deterministically for free; use LLM judges only where nuance matters.'}
               </h2>
               <p className="lede mt-3">
                 {isZh
@@ -301,8 +304,8 @@ export default async function EvaluatePage({ params }: PageProps<'/[lang]'>) {
               },
             ].map((item) => (
               <div key={item.tag} className="brand-card p-6">
-                <span className="flex size-10 items-center justify-center border border-brand-periwinkle/30 bg-brand-periwinkle-soft text-brand-periwinkle-ink">
-                  <item.icon className="size-4.5" />
+                <span className="block w-fit text-brand-periwinkle-ink dark:text-brand-periwinkle [&_svg]:size-5">
+                  <item.icon />
                 </span>
                 <p className="mt-4 font-mono text-[13px] font-medium tracking-[0.08em] text-brand-periwinkle-ink uppercase dark:text-brand-periwinkle">
                   {item.tag}

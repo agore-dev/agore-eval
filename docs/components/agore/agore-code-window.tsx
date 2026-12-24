@@ -2,11 +2,15 @@
 
 import * as React from 'react';
 import { Check, Copy } from 'lucide-react';
+import { useHashTab } from '@/components/agore/use-hash-tab';
 
 export interface AgoreCodeWindowTab {
   id: string;
   label: string;
+  /** Raw source, used by the copy button. */
   code: string;
+  /** Pre-highlighted server-rendered body; falls back to plain `code`. */
+  body?: React.ReactNode;
 }
 
 export interface AgoreCodeWindowProps {
@@ -18,12 +22,13 @@ export interface AgoreCodeWindowProps {
 }
 
 /**
- * Single charcoal evidence window with in-window tab switching and a copy
- * button. Content is authored verbatim from repository configs and CLI docs;
- * the window stays static and readable without motion.
+ * Single charcoal evidence window with in-window tab switching, URL `#hash`
+ * anchoring, and a copy button. Tabs may carry build-time Shiki highlighting
+ * generated on the server; the window stays static and readable otherwise.
  */
 export function AgoreCodeWindow({ tabs, defaultTab, title, ariaLabel, className }: AgoreCodeWindowProps) {
-  const [activeId, setActiveId] = React.useState(defaultTab ?? tabs[0]?.id ?? '');
+  const ids = React.useMemo(() => tabs.map((tab) => tab.id), [tabs]);
+  const [activeId, select] = useHashTab(ids, defaultTab ?? tabs[0]?.id ?? '');
   const [copied, setCopied] = React.useState(false);
   const active = tabs.find((tab) => tab.id === activeId) ?? tabs[0];
   const copyTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -64,10 +69,11 @@ export function AgoreCodeWindow({ tabs, defaultTab, title, ariaLabel, className 
             tabs.map((tab) => (
               <button
                 key={tab.id}
+                id={`tab-${tab.id}`}
                 type="button"
                 role="tab"
                 aria-selected={tab.id === active.id}
-                onClick={() => setActiveId(tab.id)}
+                onClick={() => select(tab.id)}
                 className={[
                   'border px-2.5 py-1.5 font-mono text-[13px] leading-none transition-colors',
                   tab.id === active.id
@@ -79,7 +85,7 @@ export function AgoreCodeWindow({ tabs, defaultTab, title, ariaLabel, className 
               </button>
             ))
           ) : (
-            <span className="min-w-0 font-mono text-[13px] text-white/70">{title ?? tabs[0]?.label}</span>
+            <span id={`tab-${tabs[0].id}`} className="min-w-0 font-mono text-[13px] text-white/70">{title ?? tabs[0]?.label}</span>
           )}
         </div>
         <button
@@ -92,9 +98,9 @@ export function AgoreCodeWindow({ tabs, defaultTab, title, ariaLabel, className 
           {copied ? '已复制' : '复制'}
         </button>
       </div>
-      <pre className="m-0 overflow-x-auto px-4 py-4 font-mono text-[15px] leading-7 text-[#e5e5de]">
-        <code>{active.code}</code>
-      </pre>
+      <div className="overflow-x-auto px-6 py-4 font-mono text-[15px] leading-7 text-[#e5e5de]">
+        {active.body ?? <pre className="m-0 whitespace-pre">{active.code}</pre>}
+      </div>
     </div>
   );
 }

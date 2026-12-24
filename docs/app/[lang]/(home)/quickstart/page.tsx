@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { AgoreCodeWindow } from '@/components/agore/agore-code-window';
 import { SiteFooter } from '@/components/agore/agore-site-footer';
+import { highlightCode } from '@/lib/highlight-code';
 import { Walkthrough, type WalkthroughTab } from './walkthrough';
 import type { Metadata } from 'next';
 
@@ -32,6 +33,85 @@ rules:
     value: 0.9
     level: error`;
 
+const EVAL_YML = `# .github/workflows/eval.yml
+name: agore-eval
+
+on: pull_request
+
+permissions:
+  contents: read
+
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - id: eval
+        uses: agore-dev/agore-eval@main
+        with:
+          version: v0.1.0
+          evaluation: eval.yaml
+          out: eval-out
+        env:
+          OPENAI_API_KEY: \${{ secrets.OPENAI_API_KEY }}
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: agore-eval-report
+          path: eval-out/
+          retention-days: 7`;
+
+const EVAL_REPORT_YML = `# .github/workflows/eval-report.yml
+name: agore-eval report
+
+on:
+  workflow_run:
+    workflows:
+      - agore-eval
+    types:
+      - completed
+
+permissions:
+  contents: read
+  checks: write
+  pull-requests: write
+
+jobs:
+  report:
+    if: github.event.workflow_run.event == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: \${{ github.event.repository.default_branch }}
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: agore-eval-report
+          run-id: \${{ github.event.workflow_run.id }}
+          github-token: \${{ secrets.GITHUB_TOKEN }}
+          path: eval-out
+
+      - name: Gate
+        uses: agore-dev/agore-eval@main
+        with:
+          version: v0.1.0
+          command: ci-gate
+          out: eval-out
+          policy: .agore/gate.yaml
+          github-token: \${{ secrets.GITHUB_TOKEN }}
+
+      - name: Comment
+        if: always()
+        uses: agore-dev/agore-eval@main
+        with:
+          version: v0.1.0
+          command: ci-comment
+          out: eval-out
+          github-token: \${{ secrets.GITHUB_TOKEN }}`;
+
 export async function generateMetadata(props: {
   params: Promise<{ lang: string }>;
 }): Promise<Metadata> {
@@ -40,8 +120,8 @@ export async function generateMetadata(props: {
     title: 'Quickstart',
     description:
       lang === 'zh'
-        ? '一分钟离线跑通第一份报告，再接进真实模型与 CI。'
-        : 'Run your first offline report in a minute, then wire up real models and CI.',
+        ? '一分钟离线拿到首份报告，三步接进 PR 防回归。'
+        : 'Get your first offline report in a minute, then guard PRs in three steps.',
     alternates: {
       canonical: `/${lang}/quickstart`,
       languages: { en: '/en/quickstart', zh: '/zh/quickstart', 'x-default': '/en/quickstart' },
@@ -54,105 +134,128 @@ export default async function QuickstartPage({ params }: PageProps<'/[lang]'>) {
   const isZh = lang === 'zh';
   const href = (path: string) => `/${lang}${path}`;
 
+  const installTabs = await Promise.all(
+    [
+      { id: 'install-homebrew', label: isZh ? 'Homebrew（推荐）' : 'Homebrew (recommended)', code: INSTALL_HOMEBREW, lang: 'bash' as const },
+      { id: 'install-archive', label: isZh ? '预编译归档' : 'Prebuilt archive', code: INSTALL_ARCHIVE, lang: 'bash' as const },
+    ].map(async (tab) => ({ ...tab, body: await highlightCode(tab.code, tab.lang) })),
+  );
+
+  const localCode = 'mkdir first-eval && cd first-eval\nagore-eval init\nagore-eval inspect eval.yaml\nagore-eval eval eval.yaml\nagore-eval report latest';
+  const datasetCode = 'agore-eval inspect eval.yaml\nagore-eval eval eval.yaml --limit 3 --concurrency 1\nagore-eval report latest\nagore-eval eval eval.yaml';
+
   const walkthroughTabs: WalkthroughTab[] = [
     {
-      id: 'offline',
+      id: 'local',
       label: isZh ? '零密钥本地试跑' : 'Zero-key local run',
       windowTitle: 'zsh',
       ariaLabel: isZh ? '零密钥本地试跑命令' : 'Zero-key local run commands',
       steps: [
         {
+          title: isZh ? '初始化配置' : 'Scaffold the config',
           command: 'agore-eval init',
           body: isZh
             ? '在空目录生成一套可直接执行的最小配置（eval.yaml），内置 mock 模型，不需要任何 API Key。'
             : 'Scaffold a runnable minimal eval.yaml in an empty directory with a built-in mock model—no API key required.',
         },
         {
+          title: isZh ? '只读校验' : 'Validate read-only',
           command: 'agore-eval inspect eval.yaml',
           body: isZh
             ? '只读校验配置与模型解析，确认用例与组合数符合预期，不真正启动 Agent。'
             : 'Validate the config and model resolution read-only; no agent starts.',
         },
         {
+          title: isZh ? '运行评测' : 'Run the evaluation',
           command: 'agore-eval eval eval.yaml',
           body: isZh
             ? '跑通离线评测，进度与汇总直接打印在终端。'
             : 'Run the offline evaluation; progress and summary print in the terminal.',
         },
         {
+          title: isZh ? '回看报告' : 'Read the report',
           command: 'agore-eval report latest',
           body: isZh
             ? '拿到第一份 Markdown 对比报告，也可以导出 HTML 在浏览器打开。'
             : 'Print the first Markdown report, or export HTML for the browser.',
         },
       ],
-      code: 'mkdir first-eval && cd first-eval\nagore-eval init\nagore-eval inspect eval.yaml\nagore-eval eval eval.yaml\nagore-eval report latest',
+      windows: [{ id: 'local', label: 'zsh', code: localCode, body: await highlightCode(localCode, 'bash') }],
     },
     {
-      id: 'tinymmlu',
+      id: 'dataset',
       label: isZh ? '跑真实数据集' : 'Real dataset',
       windowTitle: 'zsh',
       ariaLabel: isZh ? 'tinyMMLU 冒烟与全量命令' : 'tinyMMLU smoke and full-run commands',
       steps: [
         {
-          command: 'examples/tiny-mmlu',
+          title: isZh ? '准备 tinyMMLU 示例' : 'Fetch the tinyMMLU example',
           body: isZh
-            ? '从仓库获取 tinyMMLU 示例：eval.yaml、benchmark.yaml、Agent 与 Model 定义，附 Benchmark 锁文件。'
+            ? '从仓库 examples/tiny-mmlu 获取 eval.yaml、benchmark.yaml、Agent 与 Model 定义，附 Benchmark 锁文件。'
             : 'Copy the tinyMMLU example from the repo: eval.yaml, benchmark.yaml, agent and model definitions, plus the benchmark lockfile.',
         },
         {
+          title: isZh ? '校验数据与锁文件' : 'Verify data and lockfile',
           command: 'agore-eval inspect eval.yaml',
           body: isZh
             ? '拉取数据集并核对锁文件哈希，这一步不调用模型。'
             : 'Fetch the dataset and verify lockfile hashes without calling the model.',
         },
         {
+          title: isZh ? '3 道题低成本冒烟' : 'Three-case smoke run',
           command: 'agore-eval eval eval.yaml --limit 3 --concurrency 1',
           body: isZh
             ? '先花几分钱冒烟 3 题，验证模型连接、数据映射与判分口径；只看一条标准：0 个 error。'
             : 'Smoke-test 3 cases for cents to verify connectivity, data mapping, and grading; the bar is zero errors.',
         },
         {
+          title: isZh ? '全量 100 题' : 'Full 100-question run',
           command: 'agore-eval eval eval.yaml',
           body: isZh
             ? '确认无误后去掉限制，跑完整 100 题并导出报告。'
             : 'Drop the limit and run the full 100-question set, then export the report.',
         },
       ],
-      code: 'agore-eval inspect eval.yaml\nagore-eval eval eval.yaml --limit 3 --concurrency 1\nagore-eval report latest\nagore-eval eval eval.yaml',
+      windows: [{ id: 'dataset', label: 'zsh', code: datasetCode, body: await highlightCode(datasetCode, 'bash') }],
     },
     {
       id: 'ci',
       label: isZh ? '接入 CI 门禁' : 'CI gate',
-      windowTitle: '.agore/gate.yaml',
-      ariaLabel: isZh ? 'GitHub Actions 门禁策略示例' : 'GitHub Actions gate policy example',
+      windowTitle: isZh ? '门禁策略与工作流' : 'Gate policy and workflows',
+      ariaLabel: isZh ? 'GitHub Actions 门禁策略与工作流' : 'GitHub Actions gate policy and workflows',
       steps: [
         {
-          command: '.agore/gate.yaml',
+          title: isZh ? '写好门禁策略（.agore/gate.yaml）' : 'Write the gate policy (.agore/gate.yaml)',
           body: isZh
-            ? '在仓库根目录写入门禁策略：level: error 阻塞合并，level: warning 只作提醒。'
-            : 'Add the gate policy at the repo root: level: error blocks merges, level: warning only nags.',
+            ? '在仓库根目录声明通过率、报错数等阈值：error 阻塞合并，warning 仅作提示。'
+            : 'Declare pass-rate and error-count thresholds at the repo root: error blocks merges, warning only nags.',
         },
         {
-          command: 'command: eval',
+          title: isZh ? '添加评测工作流（eval.yml）' : 'Add the eval workflow (eval.yml)',
           body: isZh
-            ? '评测工作流只监听 pull_request，权限收紧到 contents: read，产物上传为 artifact。'
-            : 'The eval workflow only listens to pull_request with contents: read, uploading the run directory as an artifact.',
+            ? '在 PR 触发时只赋予 contents: read 权限跑评测，并将运行产物上传为 Artifact。'
+            : 'On pull_request, run the evaluation with contents: read only and upload the run directory as an artifact.',
         },
         {
-          command: 'command: ci-gate / ci-comment',
+          title: isZh ? '添加安全门禁与评论工作流（eval-report.yml）' : 'Add the gate & comment workflow (eval-report.yml)',
           body: isZh
-            ? '上报工作流由 workflow_run 触发，读取默认分支上的策略，防止 fork PR 篡改阈值。'
-            : 'The report workflow triggers on workflow_run and reads the default-branch policy, so fork PRs cannot tamper with thresholds.',
+            ? '通过 workflow_run 读取主干上的 .agore/gate.yaml，防止 fork PR 篡改阈值，自动判定门禁并更新 PR 汇总评论。'
+            : 'Trigger on workflow_run, read .agore/gate.yaml from the default branch so fork PRs cannot tamper with thresholds, evaluate the gate, and update the aggregated PR comment.',
         },
         {
-          command: 'agore-eval ci gate / ci comment',
+          title: isZh ? '本地先跑一遍门禁验证' : 'Rehearse the gate locally',
           body: isZh
-            ? '本地可先验证：ci gate 按策略返回退出码，ci comment 生成 PR 汇总评论。'
-            : 'Verify locally first: ci gate returns an exit code from the policy, ci comment drafts the PR summary.',
+            ? '推送前可用 agore-eval ci gate 本地预演阈值规则，确认退出码符合预期。'
+            : 'Before pushing, rehearse the thresholds locally with agore-eval ci gate and confirm the exit code.',
         },
       ],
-      code: GATE_YAML,
+      windows: await Promise.all(
+        [
+          { id: 'gate', label: '.agore/gate.yaml', code: GATE_YAML, lang: 'yaml' as const },
+          { id: 'eval-yml', label: '.github/workflows/eval.yml', code: EVAL_YML, lang: 'yaml' as const },
+          { id: 'eval-report-yml', label: '.github/workflows/eval-report.yml', code: EVAL_REPORT_YML, lang: 'yaml' as const },
+        ].map(async (tab) => ({ ...tab, body: await highlightCode(tab.code, tab.lang) })),
+      ),
     },
   ];
 
@@ -168,13 +271,13 @@ export default async function QuickstartPage({ params }: PageProps<'/[lang]'>) {
           </div>
           <h1 className="mt-6 text-4xl md:text-6xl">
             {isZh
-              ? '一分钟离线跑通第一份报告，再接进真实模型与 CI。'
-              : 'Run your first offline report in a minute, then wire up real models and CI.'}
+              ? '一分钟离线拿到首份报告，三步接进 PR 防回归。'
+              : 'Get your first offline report in a minute, then guard PRs in three steps.'}
           </h1>
           <p className="mt-6 max-w-2xl text-[18px] leading-[1.75] text-muted-foreground">
             {isZh
-              ? '先不需要准备任何 API Key，在空目录里走完初始化、检查、运行与出报告的完整闭环；确认手感顺手后，再换上真实数据集和 GitHub Actions 门禁。'
-              : 'No API keys needed to start. Walk through init, inspect, eval, and report locally first, then plug in real benchmarks and GitHub Actions gates.'}
+              ? '不用先配 API Key，也不用折腾 Python 环境。先在空目录离线跑通完整闭环，再用 3 道题低成本冒烟真实模型，最后把门禁接进 GitHub Actions。'
+              : 'No API keys and no Python runtime needed. Run a complete offline loop in an empty folder, smoke-test a real model on three cases, then gate regressions in GitHub Actions.'}
           </p>
         </div>
       </section>
@@ -190,18 +293,7 @@ export default async function QuickstartPage({ params }: PageProps<'/[lang]'>) {
           </div>
           <AgoreCodeWindow
             ariaLabel={isZh ? '安装 agore-eval' : 'Install agore-eval'}
-            tabs={[
-              {
-                id: 'homebrew',
-                label: isZh ? 'Homebrew（推荐）' : 'Homebrew (recommended)',
-                code: INSTALL_HOMEBREW,
-              },
-              {
-                id: 'archive',
-                label: isZh ? '预编译归档' : 'Prebuilt archive',
-                code: INSTALL_ARCHIVE,
-              },
-            ]}
+            tabs={installTabs}
           />
           <p className="mt-4 text-[15px] leading-7 text-muted-foreground">
             {isZh
@@ -285,8 +377,8 @@ export default async function QuickstartPage({ params }: PageProps<'/[lang]'>) {
               },
             ].map((item) => (
               <Link key={item.href} href={item.href} className="brand-card group p-6">
-                <span className="flex size-10 items-center justify-center border border-brand-periwinkle/30 bg-brand-periwinkle-soft text-brand-periwinkle-ink transition-transform duration-200 group-hover:-translate-y-0.5">
-                  <item.icon className="size-4.5" />
+                <span className="block w-fit text-brand-periwinkle-ink dark:text-brand-periwinkle [&_svg]:size-5">
+                  <item.icon />
                 </span>
                 <h3 className="mt-4 flex items-center gap-1.5 text-lg font-semibold">
                   {item.title}

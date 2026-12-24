@@ -16,7 +16,7 @@ export function HomeHeader({ lang }: { lang: string }) {
     { label: zh ? '评估' : 'Evaluate', href: `/${lang}/evaluate` },
     { label: zh ? '流量录制' : 'Recording', href: `/${lang}/recording` },
     { label: zh ? '快速开始' : 'Quickstart', href: `/${lang}/quickstart` },
-    { label: zh ? '文档' : 'Docs', href: `/${lang}/docs` },
+    { label: zh ? '参考' : 'Reference', href: `/${lang}/docs` },
   ].map((item) => ({ ...item, active: pathname === item.href || (item.href !== `/${lang}/docs` && pathname.startsWith(`${item.href}/`)) }));
   return (
     <AgoreHeader homeHref={`/${lang}`} brandProduct="EVAL" brandLabel={zh ? 'Agore Eval 首页' : 'Agore Eval home'}

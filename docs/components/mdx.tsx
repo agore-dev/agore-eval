@@ -76,7 +76,7 @@ function Card({
   const content = (
     <>
       {icon ? (
-        <div className="mb-3 flex size-9 w-fit items-center justify-center border border-brand-periwinkle/30 bg-brand-periwinkle-soft text-brand-periwinkle-ink [&_svg]:size-4">
+        <div className="mb-3 w-fit text-brand-periwinkle-ink dark:text-brand-periwinkle [&_svg]:size-5">
           {icon}
         </div>
       ) : null}

@@ -154,7 +154,7 @@ export function baseOptions(
               active: 'url' as const,
             },
             {
-              text: isZh ? '文档' : 'Docs',
+              text: isZh ? '参考' : 'Reference',
               url: `/${locale}/docs`,
               active: 'nested-url' as const,
             },
