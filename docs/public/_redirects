@@ -1,46 +1,84 @@
 # Cloudflare Pages redirects for the static documentation export.
 # The bare root defaults to the English locale; the zh content stays under /zh.
 #
-# Only the legacy page prefixes are redirected. A catch-all `/docs/*` rule
-# would also match static assets such as /docs/terminal/*.gif and
+# Only the page namespaces are redirected. A catch-all `/docs/*` rule would
+# also match static assets such as /docs/terminal/*.gif and
 # /docs/diagrams/*.svg (Cloudflare follows redirects even when an asset
 # exists), so those assets would 404. Keep the rules scoped to the old page
-# namespaces; verify-site.mjs enforces this.
+# namespaces; verify-site.mjs and postbuild-export.mjs enforce this.
 / /en 302
 /docs /zh/docs 302
+
+# Flat IA -> feature pages (pages absorbed into the new feature pages)
+/zh/docs/quickstart /zh/quickstart 301
+/en/docs/quickstart /en/quickstart 301
+/zh/docs/concepts /zh/evaluate 301
+/en/docs/concepts /en/evaluate 301
+/zh/docs/guides /zh/docs 301
+/en/docs/guides /en/docs 301
+/zh/docs/guides/evaluate-agents-models /zh/evaluate 301
+/en/docs/guides/evaluate-agents-models /en/evaluate 301
+/zh/docs/guides/evaluate-skills-mcp /zh/evaluate 301
+/en/docs/guides/evaluate-skills-mcp /en/evaluate 301
+/zh/docs/guides/authoring-benchmarks /zh/evaluate 301
+/en/docs/guides/authoring-benchmarks /en/evaluate 301
+/zh/docs/guides/scorers-and-metrics /zh/evaluate 301
+/en/docs/guides/scorers-and-metrics /en/evaluate 301
+/zh/docs/guides/replay-and-compare /zh/recording 301
+/en/docs/guides/replay-and-compare /en/recording 301
+/zh/docs/guides/ci-integration /zh/quickstart 301
+/en/docs/guides/ci-integration /en/quickstart 301
+/zh/docs/guides/* /zh/evaluate 301
+/en/docs/guides/* /en/evaluate 301
+/zh/docs/reference/examples-and-glossary /zh/docs/reference/environment 301
+/en/docs/reference/examples-and-glossary /en/docs/reference/environment 301
+
+# Contributor docs moved back into the repository
+/zh/docs/contributing/architecture https://github.com/agore-dev/agore-eval/blob/main/docs/dev/architecture.md 301
+/en/docs/contributing/architecture https://github.com/agore-dev/agore-eval/blob/main/docs/dev/architecture.md 301
+/zh/docs/contributing/dev-setup https://github.com/agore-dev/agore-eval/blob/main/docs/dev/dev-setup.md 301
+/en/docs/contributing/dev-setup https://github.com/agore-dev/agore-eval/blob/main/docs/dev/dev-setup.md 301
+/zh/docs/contributing/docs-and-release https://github.com/agore-dev/agore-eval/blob/main/docs/dev/docs-and-release.md 301
+/en/docs/contributing/docs-and-release https://github.com/agore-dev/agore-eval/blob/main/docs/dev/docs-and-release.md 301
+/zh/docs/contributing/extending https://github.com/agore-dev/agore-eval/blob/main/docs/dev/extending.md 301
+/en/docs/contributing/extending https://github.com/agore-dev/agore-eval/blob/main/docs/dev/extending.md 301
+/zh/docs/contributing https://github.com/agore-dev/agore-eval/blob/main/CONTRIBUTING.md 301
+/en/docs/contributing https://github.com/agore-dev/agore-eval/blob/main/CONTRIBUTING.md 301
+/zh/docs/contributing/* https://github.com/agore-dev/agore-eval/blob/main/CONTRIBUTING.md 301
+/en/docs/contributing/* https://github.com/agore-dev/agore-eval/blob/main/CONTRIBUTING.md 301
 
 # Legacy unprefixed user & contributor routes
 /docs/user /zh/docs 301
 /docs/user/* /zh/docs 301
-/docs/contributor /zh/docs/contributing/dev-setup 301
-/docs/contributor/* /zh/docs/contributing/dev-setup 301
+/docs/contributor https://github.com/agore-dev/agore-eval/blob/main/CONTRIBUTING.md 301
+/docs/contributor/* https://github.com/agore-dev/agore-eval/blob/main/CONTRIBUTING.md 301
 
-# Legacy Chinese user routes -> flat IA
+# Legacy Chinese user routes -> new IA
 /zh/docs/user /zh/docs 301
-/zh/docs/user/tutorials /zh/docs/quickstart 301
-/zh/docs/user/tutorials/first-eval /zh/docs/quickstart 301
-/zh/docs/user/tutorials/tiny-mmlu /zh/docs/quickstart 301
-/zh/docs/user/explanation /zh/docs/concepts 301
-/zh/docs/user/explanation/design /zh/docs/concepts 301
-/zh/docs/user/explanation/black-box /zh/docs/concepts 301
-/zh/docs/user/explanation/default-demo /zh/docs/concepts 301
-/zh/docs/user/how-to-guides /zh/docs/guides/evaluate-agents-models 301
-/zh/docs/user/how-to-guides/evaluate /zh/docs/guides/evaluate-agents-models 301
-/zh/docs/user/how-to-guides/evaluate/evaluate-agent /zh/docs/guides/evaluate-agents-models 301
-/zh/docs/user/how-to-guides/evaluate/evaluate-model /zh/docs/guides/evaluate-agents-models 301
-/zh/docs/user/how-to-guides/evaluate/use-skills /zh/docs/guides/evaluate-skills-mcp 301
-/zh/docs/user/how-to-guides/evaluate/use-mcp /zh/docs/guides/evaluate-skills-mcp 301
-/zh/docs/user/how-to-guides/benchmarks /zh/docs/guides/authoring-benchmarks 301
-/zh/docs/user/how-to-guides/benchmarks/datasets /zh/docs/guides/authoring-benchmarks 301
-/zh/docs/user/how-to-guides/benchmarks/cases /zh/docs/guides/authoring-benchmarks 301
-/zh/docs/user/how-to-guides/benchmarks/write-scorers /zh/docs/guides/scorers-and-metrics 301
-/zh/docs/user/how-to-guides/benchmarks/llm-judge /zh/docs/guides/scorers-and-metrics 301
-/zh/docs/user/how-to-guides/benchmarks/metrics /zh/docs/guides/scorers-and-metrics 301
-/zh/docs/user/how-to-guides/operate /zh/docs/guides/replay-and-compare 301
-/zh/docs/user/how-to-guides/operate/record-replay /zh/docs/guides/replay-and-compare 301
-/zh/docs/user/how-to-guides/operate/run-and-report /zh/docs/guides/replay-and-compare 301
-/zh/docs/user/how-to-guides/operate/run-low-cost-smoke /zh/docs/quickstart 301
-/zh/docs/user/how-to-guides/operate/ci /zh/docs/guides/ci-integration 301
+/zh/docs/user/tutorials /zh/quickstart 301
+/zh/docs/user/tutorials/first-eval /zh/quickstart 301
+/zh/docs/user/tutorials/tiny-mmlu /zh/quickstart 301
+/zh/docs/user/explanation /zh/evaluate 301
+/zh/docs/user/explanation/design /zh/evaluate 301
+/zh/docs/user/explanation/black-box /zh/recording 301
+/zh/docs/user/explanation/default-demo /zh/quickstart 301
+/zh/docs/user/how-to-guides /zh/evaluate 301
+/zh/docs/user/how-to-guides/evaluate /zh/evaluate 301
+/zh/docs/user/how-to-guides/evaluate/evaluate-agent /zh/evaluate 301
+/zh/docs/user/how-to-guides/evaluate/evaluate-model /zh/evaluate 301
+/zh/docs/user/how-to-guides/evaluate/use-skills /zh/evaluate 301
+/zh/docs/user/how-to-guides/evaluate/use-mcp /zh/evaluate 301
+/zh/docs/user/how-to-guides/benchmarks /zh/evaluate 301
+/zh/docs/user/how-to-guides/benchmarks/datasets /zh/docs/reference/benchmark-config 301
+/zh/docs/user/how-to-guides/benchmarks/cases /zh/docs/reference/benchmark-config 301
+/zh/docs/user/how-to-guides/benchmarks/write-scorers /zh/evaluate 301
+/zh/docs/user/how-to-guides/benchmarks/llm-judge /zh/evaluate 301
+/zh/docs/user/how-to-guides/benchmarks/metrics /zh/docs/reference/drivers-and-scorers 301
+/zh/docs/user/how-to-guides/operate /zh/recording 301
+/zh/docs/user/how-to-guides/operate/record-replay /zh/recording 301
+/zh/docs/user/how-to-guides/operate/run-and-report /zh/recording 301
+/zh/docs/user/how-to-guides/operate/run-low-cost-smoke /zh/quickstart 301
+/zh/docs/user/how-to-guides/operate/ci /zh/quickstart 301
 /zh/docs/user/reference /zh/docs/reference/cli 301
 /zh/docs/user/reference/cli /zh/docs/reference/cli 301
 /zh/docs/user/reference/config /zh/docs/reference/evaluation-config 301
@@ -53,58 +91,40 @@
 /zh/docs/user/reference/runtime/scorers /zh/docs/reference/drivers-and-scorers 301
 /zh/docs/user/reference/runtime/metrics /zh/docs/reference/drivers-and-scorers 301
 /zh/docs/user/reference/runtime/models /zh/docs/reference/evaluation-config 301
-/zh/docs/user/reference/examples /zh/docs/reference/examples-and-glossary 301
-/zh/docs/user/reference/glossary /zh/docs/reference/examples-and-glossary 301
+/zh/docs/user/reference/examples /zh/docs/reference/environment 301
+/zh/docs/user/reference/glossary /zh/docs/reference/environment 301
 /zh/docs/user/* /zh/docs 301
 
-# Legacy Chinese contributor routes -> flat IA
-/zh/docs/contributor /zh/docs/contributing/dev-setup 301
-/zh/docs/contributor/tutorials /zh/docs/contributing/dev-setup 301
-/zh/docs/contributor/tutorials/dev-setup /zh/docs/contributing/dev-setup 301
-/zh/docs/contributor/reference/dx /zh/docs/contributing/dev-setup 301
-/zh/docs/contributor/reference/testing /zh/docs/contributing/dev-setup 301
-/zh/docs/contributor/reference/repository /zh/docs/contributing/dev-setup 301
-/zh/docs/contributor/explanation /zh/docs/contributing/architecture 301
-/zh/docs/contributor/explanation/architecture /zh/docs/contributing/architecture 301
-/zh/docs/contributor/explanation/docs-architecture /zh/docs/contributing/docs-and-release 301
-/zh/docs/contributor/reference/run-formats /zh/docs/contributing/architecture 301
-/zh/docs/contributor/reference/ui-components /zh/docs/contributing/architecture 301
-/zh/docs/contributor/how-to-guides /zh/docs/contributing/extending 301
-/zh/docs/contributor/how-to-guides/add-driver /zh/docs/contributing/extending 301
-/zh/docs/contributor/how-to-guides/add-scorer /zh/docs/contributing/extending 301
-/zh/docs/contributor/how-to-guides/change-docs /zh/docs/contributing/docs-and-release 301
-/zh/docs/contributor/how-to-guides/release /zh/docs/contributing/docs-and-release 301
-/zh/docs/contributor/reference /zh/docs/contributing/architecture 301
-/zh/docs/contributor/reference/docs-style /zh/docs/contributing/docs-and-release 301
-/zh/docs/contributor/reference/release-artifacts /zh/docs/contributing/docs-and-release 301
-/zh/docs/contributor/* /zh/docs/contributing/dev-setup 301
+# Legacy Chinese contributor routes -> repository docs
+/zh/docs/contributor https://github.com/agore-dev/agore-eval/blob/main/CONTRIBUTING.md 301
+/zh/docs/contributor/* https://github.com/agore-dev/agore-eval/blob/main/CONTRIBUTING.md 301
 
-# Legacy English user routes -> flat IA
+# Legacy English user routes -> new IA
 /en/docs/user /en/docs 301
-/en/docs/user/tutorials /en/docs/quickstart 301
-/en/docs/user/tutorials/first-eval /en/docs/quickstart 301
-/en/docs/user/tutorials/tiny-mmlu /en/docs/quickstart 301
-/en/docs/user/explanation /en/docs/concepts 301
-/en/docs/user/explanation/design /en/docs/concepts 301
-/en/docs/user/explanation/black-box /en/docs/concepts 301
-/en/docs/user/explanation/default-demo /en/docs/concepts 301
-/en/docs/user/how-to-guides /en/docs/guides/evaluate-agents-models 301
-/en/docs/user/how-to-guides/evaluate /en/docs/guides/evaluate-agents-models 301
-/en/docs/user/how-to-guides/evaluate/evaluate-agent /en/docs/guides/evaluate-agents-models 301
-/en/docs/user/how-to-guides/evaluate/evaluate-model /en/docs/guides/evaluate-agents-models 301
-/en/docs/user/how-to-guides/evaluate/use-skills /en/docs/guides/evaluate-skills-mcp 301
-/en/docs/user/how-to-guides/evaluate/use-mcp /en/docs/guides/evaluate-skills-mcp 301
-/en/docs/user/how-to-guides/benchmarks /en/docs/guides/authoring-benchmarks 301
-/en/docs/user/how-to-guides/benchmarks/datasets /en/docs/guides/authoring-benchmarks 301
-/en/docs/user/how-to-guides/benchmarks/cases /en/docs/guides/authoring-benchmarks 301
-/en/docs/user/how-to-guides/benchmarks/write-scorers /en/docs/guides/scorers-and-metrics 301
-/en/docs/user/how-to-guides/benchmarks/llm-judge /en/docs/guides/scorers-and-metrics 301
-/en/docs/user/how-to-guides/benchmarks/metrics /en/docs/guides/scorers-and-metrics 301
-/en/docs/user/how-to-guides/operate /en/docs/guides/replay-and-compare 301
-/en/docs/user/how-to-guides/operate/record-replay /en/docs/guides/replay-and-compare 301
-/en/docs/user/how-to-guides/operate/run-and-report /en/docs/guides/replay-and-compare 301
-/en/docs/user/how-to-guides/operate/run-low-cost-smoke /en/docs/quickstart 301
-/en/docs/user/how-to-guides/operate/ci /en/docs/guides/ci-integration 301
+/en/docs/user/tutorials /en/quickstart 301
+/en/docs/user/tutorials/first-eval /en/quickstart 301
+/en/docs/user/tutorials/tiny-mmlu /en/quickstart 301
+/en/docs/user/explanation /en/evaluate 301
+/en/docs/user/explanation/design /en/evaluate 301
+/en/docs/user/explanation/black-box /en/recording 301
+/en/docs/user/explanation/default-demo /en/quickstart 301
+/en/docs/user/how-to-guides /en/evaluate 301
+/en/docs/user/how-to-guides/evaluate /en/evaluate 301
+/en/docs/user/how-to-guides/evaluate/evaluate-agent /en/evaluate 301
+/en/docs/user/how-to-guides/evaluate/evaluate-model /en/evaluate 301
+/en/docs/user/how-to-guides/evaluate/use-skills /en/evaluate 301
+/en/docs/user/how-to-guides/evaluate/use-mcp /en/evaluate 301
+/en/docs/user/how-to-guides/benchmarks /en/evaluate 301
+/en/docs/user/how-to-guides/benchmarks/datasets /en/docs/reference/benchmark-config 301
+/en/docs/user/how-to-guides/benchmarks/cases /en/docs/reference/benchmark-config 301
+/en/docs/user/how-to-guides/benchmarks/write-scorers /en/evaluate 301
+/en/docs/user/how-to-guides/benchmarks/llm-judge /en/evaluate 301
+/en/docs/user/how-to-guides/benchmarks/metrics /en/docs/reference/drivers-and-scorers 301
+/en/docs/user/how-to-guides/operate /en/recording 301
+/en/docs/user/how-to-guides/operate/record-replay /en/recording 301
+/en/docs/user/how-to-guides/operate/run-and-report /en/recording 301
+/en/docs/user/how-to-guides/operate/run-low-cost-smoke /en/quickstart 301
+/en/docs/user/how-to-guides/operate/ci /en/quickstart 301
 /en/docs/user/reference /en/docs/reference/cli 301
 /en/docs/user/reference/cli /en/docs/reference/cli 301
 /en/docs/user/reference/config /en/docs/reference/evaluation-config 301
@@ -117,28 +137,10 @@
 /en/docs/user/reference/runtime/scorers /en/docs/reference/drivers-and-scorers 301
 /en/docs/user/reference/runtime/metrics /en/docs/reference/drivers-and-scorers 301
 /en/docs/user/reference/runtime/models /en/docs/reference/evaluation-config 301
-/en/docs/user/reference/examples /en/docs/reference/examples-and-glossary 301
-/en/docs/user/reference/glossary /en/docs/reference/examples-and-glossary 301
+/en/docs/user/reference/examples /en/docs/reference/environment 301
+/en/docs/user/reference/glossary /en/docs/reference/environment 301
 /en/docs/user/* /en/docs 301
 
-# Legacy English contributor routes -> flat IA
-/en/docs/contributor /en/docs/contributing/dev-setup 301
-/en/docs/contributor/tutorials /en/docs/contributing/dev-setup 301
-/en/docs/contributor/tutorials/dev-setup /en/docs/contributing/dev-setup 301
-/en/docs/contributor/reference/dx /en/docs/contributing/dev-setup 301
-/en/docs/contributor/reference/testing /en/docs/contributing/dev-setup 301
-/en/docs/contributor/reference/repository /en/docs/contributing/dev-setup 301
-/en/docs/contributor/explanation /en/docs/contributing/architecture 301
-/en/docs/contributor/explanation/architecture /en/docs/contributing/architecture 301
-/en/docs/contributor/explanation/docs-architecture /en/docs/contributing/docs-and-release 301
-/en/docs/contributor/reference/run-formats /en/docs/contributing/architecture 301
-/en/docs/contributor/reference/ui-components /en/docs/contributing/architecture 301
-/en/docs/contributor/how-to-guides /en/docs/contributing/extending 301
-/en/docs/contributor/how-to-guides/add-driver /en/docs/contributing/extending 301
-/en/docs/contributor/how-to-guides/add-scorer /en/docs/contributing/extending 301
-/en/docs/contributor/how-to-guides/change-docs /en/docs/contributing/docs-and-release 301
-/en/docs/contributor/how-to-guides/release /en/docs/contributing/docs-and-release 301
-/en/docs/contributor/reference /en/docs/contributing/architecture 301
-/en/docs/contributor/reference/docs-style /en/docs/contributing/docs-and-release 301
-/en/docs/contributor/reference/release-artifacts /en/docs/contributing/docs-and-release 301
-/en/docs/contributor/* /en/docs/contributing/dev-setup 301
+# Legacy English contributor routes -> repository docs
+/en/docs/contributor https://github.com/agore-dev/agore-eval/blob/main/CONTRIBUTING.md 301
+/en/docs/contributor/* https://github.com/agore-dev/agore-eval/blob/main/CONTRIBUTING.md 301

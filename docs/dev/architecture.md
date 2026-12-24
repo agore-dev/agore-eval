@@ -1,8 +1,6 @@
----
-title: Architecture
-description: Execution pipeline, unified internal/llm client, dual gateways, 11-stage runOne lifecycle, run directory and dual-projection session formats, plus HTML report and internal/ui contracts.
-icon: Workflow
----
+# Architecture
+
+> Contributor engineering docs. The user-facing documentation lives at [eval.agore.dev](https://eval.agore.dev/en/docs); these pages describe the repository itself.
 
 ## Execution architecture & lifecycle
 
@@ -27,13 +25,9 @@ flowchart LR
 
 Model traffic and MCP tool traffic cross separate local loopback gateways and converge into the same `session.jsonl`:
 
-<ImageZoom
-  src="/docs/diagrams/dual-gateway.svg"
-  width={868}
-  height={427}
-  alt="CLI model requests route via LLM Proxy to upstream models while MCP clients route via MCP Gateway to stdio or HTTP servers, both writing to the same session"
-  caption="Model traffic and MCP tool traffic use separate protocol gateways and merge into one session log"
-/>
+![CLI model requests route via LLM Proxy to upstream models while MCP clients route via MCP Gateway to stdio or HTTP servers, both writing to the same session](../public/docs/diagrams/dual-gateway.svg)
+
+*Model traffic and MCP tool traffic use separate protocol gateways and merge into one session log*
 
 | Gateway | Traffic handled | Records written | Lifecycle |
 |---|---|---|---|
@@ -46,13 +40,9 @@ Direct Model runs bypass the Proxy. Every execution path still re-checks `agent.
 
 `runner` owns job isolation and artifact persistence and dispatches execution through `internal/drivers`: `builtin` runs a native ReAct loop over the unified `internal/llm` client, while `cli` and direct model runs use the CLI subprocess and model protocol drivers in the same package:
 
-<ImageZoom
-  src="/docs/diagrams/job-lifecycle.svg"
-  width={1080}
-  height={300}
-  alt="Eleven stages of runOne: prepend prompt, prepare workspace, install Skill, write MCP config, render command and env, run setup, invoke driver or builtin, extract answer, run scorers, record snapshot, write result and clean up"
-  caption="Exact runner.runOne sequence: prompt prepending runs before workspace setup and driver dispatch so every path sees the same first-turn input"
-/>
+![Eleven stages of runOne: prepend prompt, prepare workspace, install Skill, write MCP config, render command and env, run setup, invoke driver or builtin, extract answer, run scorers, record snapshot, write result and clean up](../public/docs/diagrams/job-lifecycle.svg)
+
+*Exact runner.runOne sequence: prompt prepending runs before workspace setup and driver dispatch so every path sees the same first-turn input*
 
 - **Concurrency & cancellation**: `--concurrency` sizes the worker pool; each job owns an isolated temp workspace; `store` appends under a mutex. On cancellation, dispatch stops, completed results stay intact, and `finished_at` is omitted.
 - **TTY routing**: in a TTY, `eval` renders inline Charm v2 progress on stderr (Bubble Tea v2 without fullscreen, spinner, progress bar, per-Cell table), then prints the static summary on stdout. Non-TTY runs or `--quiet` write plain single-line logs to stderr. `report` prints a Markdown summary to stdout, and `eval` writes a self-contained offline-interactive `report.html` into every run directory.
@@ -63,7 +53,7 @@ Direct Model runs bypass the Proxy. Every execution path still re-checks `agent.
 
 All JSON files use deterministic field order and UTC timestamps. Run directories are immutable once written—`--replay` always creates a fresh run directory.
 
-```files
+```text
 runs/<run-id>/
 ├── run.json
 ├── results.jsonl
@@ -127,13 +117,9 @@ Shared by `eval` and `report --format json` (raw `[0, 1]` scores; 100-point scal
 
 `session.jsonl` keeps both raw `protocol` events (for replay/audit) and normalized semantic events (for trajectories/grading), sharing content-addressed `payloads/<sha256>` and `workspace/blobs/<sha256>` so large bodies are stored once:
 
-<ImageZoom
-  src="/docs/diagrams/session-dual.svg"
-  width={708}
-  height={368}
-  alt="Raw protocol records and semantic records in session.jsonl share content-addressed payloads"
-  caption="Two projections, one body: payloads and workspace blobs deduplicate by sha256"
-/>
+![Raw protocol records and semantic records in session.jsonl share content-addressed payloads](../public/docs/diagrams/session-dual.svg)
+
+*Two projections, one body: payloads and workspace blobs deduplicate by sha256*
 
 - **`manifest.json`**: `schema: "agore-eval.session/v1"`, `session_id`, `trace_id`, `protocol` (`builtin`/`cli`/`model`), `protocol_version`, `semconv: "gen-ai/1.42"`, `config_hash`.
 - **`session.jsonl`**: follows OpenTelemetry GenAI semantic conventions (`gen_ai.*` + internal `eval.*`) with `seq`, `ts`, `dur_ms`, `turn`, `type`, `span`, `parent`, `status`, `src`, `attrs`, `payload`.
@@ -181,6 +167,4 @@ All CLI output renders through `internal/ui` (initialized in `internal/cli/root.
 
 **`Status` marks**: `StatusSuccess` (`✓`), `StatusWarning` (`!`, yellow), `StatusFailure` (`✗`), `StatusError` (`!`, red), `StatusSkipped` (`-`), `StatusInfo` (`·`).
 
-<Callout title="Output discipline">
-  Place verdict lines at the bottom (`✓ ok`, `✓ 1 passed`). Never assemble statuses with `ui.Green` / `ui.Red` in CLI commands so piped and CI output remains clean and scriptable.
-</Callout>
+> **Output discipline**: Place verdict lines at the bottom (`✓ ok`, `✓ 1 passed`). Never assemble statuses with `ui.Green` / `ui.Red` in CLI commands so piped and CI output remains clean and scriptable.

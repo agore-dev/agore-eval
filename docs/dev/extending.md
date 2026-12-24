@@ -1,8 +1,6 @@
----
-title: Extending
-description: Add a new Agent execution driver in internal/drivers or register a new built-in scorer in internal/graders with validation and tests.
-icon: Plug
----
+# Extending
+
+> Contributor engineering docs. The user-facing documentation lives at [eval.agore.dev](https://eval.agore.dev/en/docs); these pages describe the repository itself.
 
 Use this guide when extending `agore-eval` with a new Agent execution driver (`internal/drivers`) or a new built-in scorer (`internal/graders`).
 
@@ -158,4 +156,4 @@ func TestMyScorer(t *testing.T) {
 }
 ```
 
-Run `./dx test ./internal/graders && ./dx check`, and document the new `ref`, parameters, and semantics in [Drivers, scorers & metrics](/en/docs/reference/drivers-and-scorers).
+Run `./dx test ./internal/graders && ./dx check`, and document the new `ref`, parameters, and semantics in [Drivers, scorers & metrics](https://eval.agore.dev/en/docs/reference/drivers-and-scorers).

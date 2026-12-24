@@ -30,7 +30,7 @@ export default async function Layout({
           </a>
         ),
       }}
-      {...baseOptions(lang, { links: false })}
+      {...baseOptions(lang, { links: true })}
     >
       <AgoreMobileSidebarGuard />
       <AgoreDocsLandmarks />

@@ -366,3 +366,8 @@ pre[tabindex]:focus-visible,
     display: block !important;
   }
 }
+
+/* The shared design system never renders below 13px; fumadocs chrome ships
+ * 12px badges (text-xs). Keep the token name, raise the floor. Unlayered so
+ * it wins over Tailwind's layered utilities. */
+.text-xs { font-size: 0.8125rem; }

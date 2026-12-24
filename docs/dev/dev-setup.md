@@ -1,18 +1,12 @@
----
-title: Dev setup
-description: Clone and build from source, ./dx engineering commands, Go package layout and dependency rules, and offline testing plus CI jobs.
-icon: Wrench
----
+# Dev setup
+
+> Contributor engineering docs. The user-facing documentation lives at [eval.agore.dev](https://eval.agore.dev/en/docs); these pages describe the repository itself.
 
 `./dx` is the single engineering entrypoint in this repository. Toolchains (Go 1.26.10 and Node 20) are declared in `mise.toml`; when a tool is missing and `mise` is available, `./dx` installs it via `mise x` and re-execs itself.
 
 ## Getting started from source
 
-<Steps>
-
-<Step>
-
-### Clone and verify toolchain
+Clone the repository and verify the toolchain:
 
 ```bash
 git clone https://github.com/agore-dev/agore-eval.git
@@ -21,13 +15,27 @@ curl https://mise.run | sh
 ./dx help
 ```
 
-<Terminal title="./dx help">{"dx - unified entry point for agore-eval engineering commands\n\nBuild and quality\n  dx build           build bin/agore-eval\n  dx test [args...]  go test (default ./...)\n  dx check           vet + test + build (local CI rehearsal)\n\nEvaluation\n  dx eval <args...>  pass through to agore-eval subcommands\n  dx inspect <file>  check the Evaluation environment and validation result\n\nDocs site\n  dx docs-dev        dev server at http://localhost:3000\n  dx docs-build      production static export (writes docs/out)\n  dx docs-types      type check (next typegen + tsc --noEmit)"}</Terminal>
+**`./dx help`**
 
-</Step>
+```text
+dx - unified entry point for agore-eval engineering commands
 
-<Step>
+Build and quality
+  dx build           build bin/agore-eval
+  dx test [args...]  go test (default ./...)
+  dx check           vet + test + build (local CI rehearsal)
 
-### Build the binary and run an offline example
+Evaluation
+  dx eval <args...>  pass through to agore-eval subcommands
+  dx inspect <file>  check the Evaluation environment and validation result
+
+Docs site
+  dx docs-dev        dev server at http://localhost:3000
+  dx docs-build      production static export (writes docs/out)
+  dx docs-types      type check (next typegen + tsc --noEmit)
+```
+
+Build the binary and run an offline example:
 
 ```bash
 ./dx build
@@ -39,11 +47,7 @@ curl https://mise.run | sh
 
 `examples/trajectory` uses a `mock` model and runs fully offline. Note the first `eval` after `./dx eval` is the CLI subcommand passed through to `bin/agore-eval`.
 
-</Step>
-
-<Step>
-
-### Run tests and build the docs site
+Run tests and build the docs site:
 
 ```bash
 ./dx test
@@ -59,10 +63,6 @@ curl https://mise.run | sh
 ./dx docs-types   # next typegen + tsc --noEmit
 ./dx docs-build   # static export into docs/out + asset verification
 ```
-
-</Step>
-
-</Steps>
 
 ## `./dx` command reference
 
@@ -120,7 +120,7 @@ All `./dx` commands run from the repo root; commands with `<args...>` forward ar
 | `examples/` | 9 runnable evaluation examples |
 | `demo/` | vhs tapes for README demo and docs terminal recordings |
 | `fixtures/` | Static test and example fixtures |
-| `docs/` | Fumadocs documentation site |
+| `docs/` | Fumadocs documentation site (website sources; contributor docs live in `docs/dev/`) |
 | `dx` | Unified engineering entrypoint |
 
 ### `internal/` package map

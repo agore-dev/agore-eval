@@ -13,7 +13,7 @@ import { NumberTicker } from '@/components/magicui/number-ticker';
 import { FlowAnimation } from '@/components/landing/flow-animation';
 import { BoundaryAnimation } from '@/components/landing/boundary-animation';
 import { AgoreLiveTerminal } from '@/components/agore/agore-live-terminal';
-import { AgoreFooter } from '@/components/agore/agore-footer';
+import { SiteFooter } from '@/components/agore/agore-site-footer';
 import { TactileCard } from '@/components/motion/tactile';
 import type { Metadata } from 'next';
 
@@ -140,7 +140,7 @@ export default async function HomePage({ params }: PageProps<'/[lang]'>) {
           </p>
 
           <div className="mt-10 flex flex-col items-center gap-3 sm:flex-row">
-            <Link href={href('/docs/quickstart')} className={btnPrimary}>
+            <Link href={href('/quickstart')} className={btnPrimary}>
               {isZh ? '快速开始' : 'Quickstart'}
               <ArrowRight className="ml-2 size-4" />
             </Link>
@@ -234,11 +234,11 @@ export default async function HomePage({ params }: PageProps<'/[lang]'>) {
           </div>
           <div className="mt-8 flex flex-wrap gap-3">
             {[
-              { label: isZh ? '编写 Benchmark' : 'Write a benchmark', href: '/docs/guides/authoring-benchmarks' },
-              { label: isZh ? '评测 Agent 与模型' : 'Evaluate agents & models', href: '/docs/guides/evaluate-agents-models' },
-              { label: isZh ? '评测 Skill 与 MCP' : 'Evaluate skills & MCP', href: '/docs/guides/evaluate-skills-mcp' },
-              { label: isZh ? '评分器与指标' : 'Scorers & metrics', href: '/docs/guides/scorers-and-metrics' },
-              { label: isZh ? '接入 CI 门禁' : 'CI PR gates', href: '/docs/guides/ci-integration' },
+              { label: isZh ? '双配置怎么分工' : 'Two-file design', href: '/evaluate' },
+              { label: isZh ? '四维对比矩阵' : 'Comparison matrix', href: '/evaluate' },
+              { label: isZh ? '评分器与指标' : 'Scorers & metrics', href: '/evaluate' },
+              { label: isZh ? '流量录制与回放' : 'Recording & replay', href: '/recording' },
+              { label: isZh ? '接入 CI 门禁' : 'CI PR gates', href: '/quickstart' },
             ].map((chip) => (
               <Link
                 key={chip.href}
@@ -278,6 +278,13 @@ export default async function HomePage({ params }: PageProps<'/[lang]'>) {
                 </li>
               ))}
             </ul>
+            <Link
+              href={href('/recording')}
+              className="mt-6 inline-flex items-center gap-1.5 border-b border-brand-periwinkle/50 pb-1 text-[15px] font-medium text-brand-periwinkle-ink transition-colors hover:border-brand-periwinkle hover:text-foreground dark:text-brand-periwinkle"
+            >
+              {isZh ? '了解流量录制与零成本回放' : 'Recording & zero-cost replay'}
+              <ArrowRight className="size-4" />
+            </Link>
           </div>
           <div className="brand-card p-4 sm:p-6">
             <BoundaryAnimation lang={isZh ? 'zh' : 'en'} />
@@ -322,7 +329,7 @@ export default async function HomePage({ params }: PageProps<'/[lang]'>) {
               : 'Start with a minimal Evaluation and get a complete report in about a minute — then plug in your own agent, model, skill, or MCP.'}
           </p>
           <div className="mt-8 flex flex-wrap justify-center gap-3">
-            <Link href={href('/docs/quickstart')} className={btnPrimary}>
+            <Link href={href('/quickstart')} className={btnPrimary}>
               {isZh ? '快速开始' : 'Quickstart'}
             </Link>
             <Link href={href('/docs/reference/cli')} className={btnOutline}>
@@ -336,45 +343,7 @@ export default async function HomePage({ params }: PageProps<'/[lang]'>) {
       </section>
 
       {/* Shared registry footer; every colour comes from this site's tokens. */}
-      <AgoreFooter
-        productName="Agore Eval"
-        productLabel="EVAL"
-        homeHref={`/${lang}`}
-        brandLabel={isZh ? 'Agore Eval 首页' : 'Agore Eval home'}
-        tagline={
-          isZh
-            ? '无侵入、黑盒的 Agent 评测框架'
-            : 'Non-intrusive, black-box agent evaluation'
-        }
-        note="Apache-2.0"
-        columns={[
-          {
-            title: isZh ? '文档' : 'Docs',
-            links: [
-              { label: isZh ? '快速开始' : 'Quickstart', href: href('/docs/quickstart') },
-              { label: isZh ? '文档概览' : 'Docs overview', href: href('/docs') },
-              { label: isZh ? 'CLI 参考' : 'CLI reference', href: href('/docs/reference/cli') },
-              { label: isZh ? '参与贡献' : 'Contributing', href: href('/docs/contributing/dev-setup') },
-            ],
-          },
-          {
-            title: isZh ? '生态' : 'Ecosystem',
-            links: [
-              {
-                label: 'GitHub',
-                href: 'https://github.com/agore-dev/agore-eval',
-                external: true,
-              },
-              { label: 'Agore', href: `https://agore.dev/${lang}`, external: true },
-              {
-                label: 'Agore Skill',
-                href: `https://skill.agore.dev/${lang}`,
-                external: true,
-              },
-            ],
-          },
-        ]}
-      />
+      <SiteFooter lang={lang} />
     </main>
   );
 }

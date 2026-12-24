@@ -4,8 +4,10 @@
 
 ## Start here
 
-- [Quickstart](https://eval.agore.dev/en/docs/quickstart.md): install the binary, complete the zero-key walkthrough, and run tinyMMLU.
-- [Docs overview](https://eval.agore.dev/en/docs.md): concepts, guides, config reference, and contributor docs.
+- [Quickstart](https://eval.agore.dev/en/quickstart): install the binary, complete the zero-key walkthrough, and run tinyMMLU.
+- [Evaluate](https://eval.agore.dev/en/evaluate): two-file design, comparison matrix, and scorers.
+- [Recording](https://eval.agore.dev/en/recording): black-box recording and zero-cost replay.
+- [Docs overview](https://eval.agore.dev/en/docs.md): CLI and config reference.
 - [CLI reference](https://eval.agore.dev/en/docs/reference/cli.md): every command, flag, exit code, and output format.
 - [中文](https://eval.agore.dev/zh.md)
 

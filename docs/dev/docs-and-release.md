@@ -1,29 +1,31 @@
----
-title: Docs & release
-description: Docs layout, bilingual Engineer-to-Engineer style checklist, terminal snapshot recording, ./dx release-check, and goreleaser artifacts.
-icon: Rocket
----
+# Docs & release
+
+> Contributor engineering docs. The user-facing documentation lives at [eval.agore.dev](https://eval.agore.dev/en/docs); these pages describe the repository itself.
 
 ## Maintaining the docs site
 
-Documentation lives under `docs/content/docs/{zh,en}/` in a flat two-level hierarchy mirrored across both locales:
+Documentation lives under `docs/content/docs/{zh,en}/` in a flat two-level hierarchy mirrored across both locales. Feature pages (`evaluate`, `recording`, `quickstart`) are React pages in `docs/app/[lang]/(home)/`, and contributor engineering docs live in `docs/dev/`:
 
-```files
+```text
 docs/content/docs/{zh,en}/
-├── index.mdx
-├── quickstart.mdx
-├── concepts.mdx
-├── guides/          # Core guides
-├── reference/       # CLI & config reference
-└── contributing/    # Contributor docs
+├── index.mdx        # Docs & reference overview
+└── reference/       # CLI & config reference (6 pages)
+
+docs/app/[lang]/(home)/
+├── page.tsx         # Landing page
+├── evaluate/        # Feature page: evaluation & matrix
+├── recording/       # Feature page: recording & replay
+└── quickstart/      # Feature page: quickstart walkthrough
+
+docs/dev/            # Contributor engineering docs (this directory)
 ```
 
 ### Adding or editing pages
 
-1. Create or update matching `.mdx` files under both `zh/` and `en/`, and keep each folder's `meta.json` in sync (every page needs `title`, `description`, and `icon` frontmatter).
-2. To re-record terminal GIFs, run `./dx docs-snapshots` (splits the master tape via `demo/docs/split.py` into `docs/public/docs/terminal/`; requires `vhs`, `ffmpeg`, `ttyd`). If a command produces no noteworthy output, state the expected outcome in one sentence instead of leaving empty `<Terminal>...</Terminal>` boxes.
+1. Create or update matching `.mdx` files under both `zh/` and `en/`, and keep each folder's `meta.json` in sync (every page needs `title`, `description`, and `icon` frontmatter). Feature pages are bilingual inside a single `page.tsx` (`isZh` branches).
+2. To re-record terminal GIFs, run `./dx docs-snapshots` (splits the master tape via `demo/docs/split.py` into `docs/public/docs/terminal/`; requires `vhs`, `ffmpeg`, `ttyd`). If a command produces no noteworthy output, state the expected outcome in one sentence instead of leaving empty terminal boxes.
 3. After editing Excalidraw sources, run `./dx diagrams` to regenerate `docs/public/docs/diagrams/*.svg`.
-4. Always verify before committing:
+4. When pages move, keep `docs/public/_redirects` in sync so old bookmarks 301 to the new routes, and always verify before committing:
 
 ```bash
 ./dx docs-types   # next typegen + tsc --noEmit
@@ -40,8 +42,8 @@ Write in a direct Engineer-to-Engineer voice, authoring each locale natively rat
 - **Consistent terms & formatting**:
   - Keep proper/technical names verbatim: `Agent`, `Benchmark`, `Evaluation`, `Skill`, `SKILL.md`, `MCP`, `Driver`, `Mock`, `CLI`, `YAML`, `JSON`, `HTML`, `CI`, `PR`, `models.dev`, `tinyMMLU`.
   - Avoid literal translations in English (use `failure context`, `stays focused`, `the simplest alternative`).
-  - Keep complete YAML snippets valid under `agore-eval inspect` (label partial snippets with `# <filename> excerpt`); use `<ApiKeySetup>` and `<Callout type="warn">` (never `:::warn`). Describe Charm v2 inline live progress and the self-contained offline `report.html` in prose instead of embedding interactive keymap components.
-- **Document the current release only**: keep internal paths and `./dx` in contributor docs so user docs strictly describe the installed `agore-eval` binary.
+  - Keep complete YAML snippets valid under `agore-eval inspect` (label partial snippets with `# <filename> excerpt`). Describe Charm v2 inline live progress and the self-contained offline `report.html` in prose instead of embedding interactive keymap components.
+- **Document the current release only**: keep internal paths and `./dx` in contributor docs (`docs/dev/`) so website docs strictly describe the installed `agore-eval` binary.
 
 ---
 

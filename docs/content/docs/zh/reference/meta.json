@@ -7,7 +7,6 @@
     "benchmark-config",
     "agent-mcp-config",
     "environment",
-    "drivers-and-scorers",
-    "examples-and-glossary"
+    "drivers-and-scorers"
   ]
 }

@@ -1,6 +1,6 @@
 ---
 title: Environment
-description: Injected environment variables, Go text/template namespaces, built-in template helpers, and rendering failure rules.
+description: Injected environment variables, Go text/template namespaces, built-in template helpers, a runnable example index, and the core glossary.
 icon: Braces
 ---
 
@@ -166,3 +166,57 @@ Unconfigured namespaces (e.g., `.Skill` when no Skill axis is configured) are em
 <Callout title="Secret handling" type="warn">
   `.Model.APIKey` contains a plaintext secret. Never interpolate it into command arguments that may appear in logs or process lists.
 </Callout>
+
+## Runnable example index
+
+The repository ships 9 complete runnable configurations under `examples/`, covering zero-key offline scaffolding, real-model benchmarks, multi-turn trajectories, workspace fixtures, and GitHub Actions PR gates.
+
+| Example | Data or task | Subject | `trials` | Credentials | Reference cost per run |
+|---|---|---|---:|---|---|
+| [tinyMMLU](https://github.com/agore-dev/agore-eval/tree/main/examples/tiny-mmlu) | tinyMMLU, 100 four-choice questions (default demo) | Agent | 1 | `DEEPSEEK_API_KEY` | ~$0.03 off-peak / $0.06 peak |
+| [MathArena Apex](https://github.com/agore-dev/agore-eval/tree/main/examples/matharena-apex) | MathArena Apex 2025, 12 hard math problems | Agent | 16 | `DEEPSEEK_API_KEY` | ~$0.60 per run at peak; $13–$16 for 16 trials |
+| [Data](https://github.com/agore-dev/agore-eval/tree/main/examples/data) | Local JSONL row-template expansion | Agent | 1 | None | $0 |
+| [Skill](https://github.com/agore-dev/agore-eval/tree/main/examples/skill) | Skill directory install with env injection | Agent | 1 | None | $0 |
+| [MCP](https://github.com/agore-dev/agore-eval/tree/main/examples/mcp) | stdio MCP server memory across turns | Agent | 1 | None | $0 |
+| [Trajectory](https://github.com/agore-dev/agore-eval/tree/main/examples/trajectory) | Multi-turn cases with tool-trajectory matching | Agent | 1 | None | $0 |
+| [Workspace](https://github.com/agore-dev/agore-eval/tree/main/examples/workspace) | Workspace folder fixtures and trajectory checks | Agent | 1 | None | $0 |
+| [Model](https://github.com/agore-dev/agore-eval/tree/main/examples/model) | Single arithmetic case over the OpenAI protocol | Model | 1 | `OPENAI_API_KEY` | Depends on model pricing |
+| [GitHub Actions](https://github.com/agore-dev/agore-eval/tree/main/examples/github-actions) | `.agore/gate.yaml` and the two-workflow template | Reuses the evaluation | Reuses config | Repo secrets | Depends on the evaluation |
+
+**Cost and version locking**:
+
+- Report `cost_usd` follows the Model `cost.input` / `cost.output` fields (DeepSeek examples use off-peak pricing; peak bills run about 2x).
+- Cost is dominated by output tokens: the tinyMMLU run emitted about 35,212 output tokens across 100 cases, while a single MathArena Apex case can reach tens of thousands of reasoning tokens.
+- `$0` means no remote model is called (local execution only).
+- `tiny-mmlu` and `matharena-apex` ship benchmark lockfiles verified at runtime; the GitHub Actions walkthrough lives in the [Quickstart](/en/quickstart).
+
+---
+
+## Glossary
+
+| Term | Identifier | Meaning | Related docs |
+|---|---|---|---|
+| Evaluation | `Evaluation` | Declares subject definitions (top-level `agents` / `models` / `skills` / `mcps`), pinned invariants (`base`), and compared variables (`matrix`) | [Evaluation config](/en/docs/reference/evaluation-config) |
+| Benchmark | `Benchmark` | Declares tasks/datasets, answer extraction, scorers, and metrics—independent of subjects | [Benchmark config](/en/docs/reference/benchmark-config) |
+| Subject under test | `subject` | The Agent or Model being evaluated, derived from Evaluation axes | [Evaluate](/en/evaluate) |
+| Axis | `axis` | One of four configurable dimensions in an Evaluation: `agent`, `model`, `skill`, `mcp` | [Evaluation config](/en/docs/reference/evaluation-config) |
+| Cell | `Cell` | One concrete combination expanded from `base` × `matrix` | [Evaluation config](/en/docs/reference/evaluation-config) |
+| Case | `Case` | Atomic task unit with single- or multi-turn prompts, optional workspace fixture, and expected outcomes | [Benchmark config](/en/docs/reference/benchmark-config) |
+| Turn | `Turn` | One user prompt sent to the subject; multi-turn cases execute turns sequentially in one session | [Benchmark config](/en/docs/reference/benchmark-config) |
+| Trial | `Trial` | One repetition of a `(Case, Cell)` pair to measure sampling variance | [Drivers & scorers](/en/docs/reference/drivers-and-scorers) |
+| Job | `Job` | Single execution unit `(Case, Cell, Trial)` producing one result row | [Evaluation config](/en/docs/reference/evaluation-config) |
+| Run | `Run` | One invocation of `agore-eval eval` together with all results, recordings, and summaries | [Recording](/en/recording) |
+| Scorer | `Scorer` | Grading rule (`exact`, `contains`, `regex`, `file`, `trajectory`, `llm_judge`, `command`) | [Drivers & scorers](/en/docs/reference/drivers-and-scorers) |
+| Grader | `Grader` | External scoring script invoked by the `command` scorer (commonly placed under `grader/`) | [Drivers & scorers](/en/docs/reference/drivers-and-scorers) |
+| Metric | `Metric` | Aggregated report column (`pass_rate`, `pass@k`, `pass^k`, `mean_score`, `cost_usd`, `latency_ms`, `error_rate`, `scorer.<id>`) | [Drivers & scorers](/en/docs/reference/drivers-and-scorers) |
+| Driver | `Driver` | Execution backend for subjects (`builtin` or `cli` for Agents; direct protocols for Models) | [Drivers & scorers](/en/docs/reference/drivers-and-scorers) |
+| LLM Proxy | `LLM Proxy` | Local loopback proxy intercepting `cli` agent traffic for recording and live budget enforcement | [Drivers & scorers](/en/docs/reference/drivers-and-scorers) |
+| MCP Gateway | `MCP Gateway` | Local loopback gateway hosting stdio/HTTP MCP servers and recording tool calls | [Agent & MCP config](/en/docs/reference/agent-mcp-config) |
+| Session | `Session` | Full execution recording for one result (conversation, tool calls, usage, workspace snapshots) | [Recording](/en/recording) |
+| Workspace | `Workspace` | Isolated temporary directory created per job for subject and scorer file I/O | [Benchmark config](/en/docs/reference/benchmark-config) |
+| Replay | `Replay` | Re-scoring a prior run from recorded sessions and workspace snapshots via `--replay` | [Recording](/en/recording) |
+| Benchmark lock | `Benchmark lock` | Hash lockfile pinning dataset revisions, upstream graders, and local files via `benchmark sync` | [Benchmark config](/en/docs/reference/benchmark-config) |
+| Judge model | `Judge model` | Model called by `llm_judge` for rubric-based scoring | [Drivers & scorers](/en/docs/reference/drivers-and-scorers) |
+| Mock | `Mock` | Scripted zero-key model (`protocol: mock`) for scaffolding and offline verification | [Evaluation config](/en/docs/reference/evaluation-config) |
+| models.dev | `models.dev` | Public model metadata catalog cached locally for endpoints, context limits, and pricing | [Evaluation config](/en/docs/reference/evaluation-config) |
+| tinyMMLU | `tinyMMLU` | 100-question MMLU subset from tinyBenchmarks used as the default real-model demo | [Quickstart](/en/quickstart) |

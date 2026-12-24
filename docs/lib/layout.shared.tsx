@@ -139,19 +139,24 @@ export function baseOptions(
       ? {
           links: [
             {
+              text: isZh ? '评估' : 'Evaluate',
+              url: `/${locale}/evaluate`,
+              active: 'url' as const,
+            },
+            {
+              text: isZh ? '流量录制' : 'Recording',
+              url: `/${locale}/recording`,
+              active: 'url' as const,
+            },
+            {
               text: isZh ? '快速开始' : 'Quickstart',
-              url: `/${locale}/docs/quickstart`,
+              url: `/${locale}/quickstart`,
               active: 'url' as const,
             },
             {
               text: isZh ? '文档' : 'Docs',
               url: `/${locale}/docs`,
               active: 'nested-url' as const,
-            },
-            {
-              text: isZh ? 'CLI 参考' : 'CLI reference',
-              url: `/${locale}/docs/reference/cli`,
-              active: 'url' as const,
             },
             {
               type: 'menu' as const,
