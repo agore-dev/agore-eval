@@ -382,3 +382,32 @@ pre[tabindex]:focus-visible,
 .evidence-window pre.shiki code,
 .evidence-window pre.shiki span { background: transparent !important; }
 .evidence-window pre.shiki { margin: 0; padding: 0; font-size: 0.9375rem; line-height: 1.75; }
+
+/* Agore Eval product signal: periwinkle overrides on top of the unified
+ * agore.dev registry tokens (styles/agore-tokens.css, kept pristine).
+ * The registry defaults to the mint signal; EVAL ships periwinkle. */
+:root {
+  --agore-signal: var(--brand-periwinkle);
+  --agore-signal-soft: var(--brand-periwinkle-soft);
+  --agore-signal-ink: var(--brand-periwinkle-ink);
+  --agore-signal-foreground: #ffffff;
+  --accent: var(--brand-periwinkle-soft);
+  --accent-foreground: var(--brand-periwinkle-ink);
+  --sidebar-accent: var(--brand-periwinkle-soft);
+  --sidebar-accent-foreground: var(--brand-periwinkle-ink);
+}
+
+.dark {
+  --agore-signal: var(--brand-periwinkle);
+  --agore-signal-soft: var(--brand-periwinkle-soft);
+  --agore-signal-ink: var(--brand-periwinkle-ink);
+  --agore-signal-foreground: #ffffff;
+  --primary: var(--brand-periwinkle);
+  --primary-foreground: #14161b;
+  --sidebar-primary: var(--brand-periwinkle);
+  --sidebar-primary-foreground: #14161b;
+  --accent: var(--brand-periwinkle-soft);
+  --accent-foreground: var(--brand-periwinkle-ink);
+  --sidebar-accent: var(--brand-periwinkle-soft);
+  --sidebar-accent-foreground: var(--brand-periwinkle-ink);
+}

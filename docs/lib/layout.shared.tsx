@@ -122,7 +122,7 @@ export function baseOptions(
         <AgoreLogo
           brandProduct="EVAL"
           href={null}
-          sizeClassName="h-[20px] w-auto sm:h-[24px]"
+          markClassName="size-6"
         />
       ),
       url: `/${locale}`,
