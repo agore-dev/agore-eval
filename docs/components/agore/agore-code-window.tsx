@@ -88,15 +88,17 @@ export function AgoreCodeWindow({ tabs, defaultTab, title, ariaLabel, className 
             <span id={`tab-${tabs[0].id}`} className="min-w-0 font-mono text-[13px] text-white/70">{title ?? tabs[0]?.label}</span>
           )}
         </div>
-        <button
-          type="button"
-          onClick={onCopy}
-          aria-label={copied ? '已复制' : '复制代码'}
-          className="inline-flex shrink-0 items-center gap-1.5 border border-white/10 px-2.5 py-1.5 font-mono text-[13px] leading-none text-white/60 transition-colors hover:border-white/25 hover:text-white"
-        >
-          {copied ? <Check className="size-3.5 text-[#b9bcff]" /> : <Copy className="size-3.5" />}
-          {copied ? '已复制' : '复制'}
-        </button>
+        {active.code ? (
+          <button
+            type="button"
+            onClick={onCopy}
+            aria-label={copied ? '已复制' : '复制代码'}
+            className="inline-flex shrink-0 items-center gap-1.5 border border-white/10 px-2.5 py-1.5 font-mono text-[13px] leading-none text-white/60 transition-colors hover:border-white/25 hover:text-white"
+          >
+            {copied ? <Check className="size-3.5 text-[#b9bcff]" /> : <Copy className="size-3.5" />}
+            {copied ? '已复制' : '复制'}
+          </button>
+        ) : null}
       </div>
       <div className="overflow-x-auto px-6 py-4 font-mono text-[15px] leading-7 text-[#e5e5de]">
         {active.body ?? <pre className="m-0 whitespace-pre">{active.code}</pre>}

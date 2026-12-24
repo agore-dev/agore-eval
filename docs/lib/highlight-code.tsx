@@ -1,6 +1,6 @@
 import { highlight } from 'fumadocs-core/highlight';
 
-export type CodeWindowLang = 'yaml' | 'bash' | 'json' | 'shell' | 'text';
+export type CodeWindowLang = 'yaml' | 'bash' | 'json' | 'shell' | 'text' | 'markdown' | 'xml';
 
 /**
  * Build-time Shiki highlighting for the charcoal evidence windows: the HTML

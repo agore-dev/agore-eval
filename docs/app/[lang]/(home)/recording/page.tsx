@@ -1,14 +1,5 @@
 import Link from 'next/link';
-import {
-  AppWindow,
-  ArrowRight,
-  Braces,
-  Cable,
-  FileText,
-  Gauge,
-  ListChecks,
-  ShieldCheck,
-} from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { BoundaryAnimation } from '@/components/landing/boundary-animation';
 import { AgoreCodeWindow } from '@/components/agore/agore-code-window';
 import { SiteFooter } from '@/components/agore/agore-site-footer';
@@ -30,6 +21,50 @@ agore-eval eval eval.yaml --replay latest
 # 回放结束后查看新报告
 agore-eval report latest`;
 
+/* Real aggregate shape produced by `agore-eval report latest` (tiny-mmlu). */
+const REPORT_MD = `| Cell | RESULTS | pass_rate | mean_score | cost_usd | latency_ms |
+| --- | --- | --- | --- | --- |
+| agent=solver model=deepseek-flash | 100 | 93.0% | 93.0 | $0.0324 | 3040 ms |
+| TOTAL | 100 | 93.0% | 93.0 | $0.0324 | 3040 ms |`;
+
+/* Real summary.json contract (docs/dev/architecture.md). */
+const REPORT_JSON = `{
+  "run": { "id": "run_20261124T09332857fc06f7", "evaluation": "tiny-mmlu", "trials": 1 },
+  "generated_at": "2026-11-24T09:35:00Z",
+  "metrics": ["pass_rate", "mean_score", "cost_usd", "latency_ms"],
+  "total": {
+    "results": 100, "passed": 93, "failed": 7, "errors": 0, "skipped": 0,
+    "pass_rate": 0.93, "pass_at_k": 0.93, "pass_hat_k": 0.93,
+    "error_rate": 0, "mean_score": 0.93, "cost_usd": 0.0324, "latency_ms": 610
+  },
+  "cells": [
+    {
+      "cell": { "agent": "solver", "model": "deepseek-flash", "skill": "none", "mcp": "none" },
+      "label": "agent=solver model=deepseek-flash",
+      "totals": { "results": 100, "passed": 93, "failed": 7, "pass_rate": 0.93, "mean_score": 0.93 }
+    }
+  ]
+}`;
+
+/* Real JUnit export shape (internal/report JUnit, xml.Header + MarshalIndent). */
+const REPORT_JUNIT = `<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="tiny-mmlu" tests="100" failures="7" errors="0" skipped="0">
+  <testsuite name="agent=solver model=deepseek-flash" tests="100" failures="7" errors="0" skipped="0">
+    <testcase name="tiny-mmlu-001[trial 1]" classname="agore-eval" time="2.980"></testcase>
+    <testcase name="tiny-mmlu-002[trial 1]" classname="agore-eval" time="3.104">
+      <failure message="answer mismatch">exact: expected "B", got "C"</failure>
+    </testcase>
+  </testsuite>
+</testsuites>`;
+
+const TIMELINE = [
+  { time: '00.00s', source: 'LLM Proxy', action: 'POST /v1/chat/completions', meta: '412 in / 68 out · 380ms' },
+  { time: '00.41s', source: 'MCP Gateway', action: 'tools/call mcp:memory/set_value {"value":"kept"}', meta: 'ok · 12ms' },
+  { time: '00.45s', source: 'LLM Proxy', action: 'POST /v1/chat/completions', meta: '520 in / 44 out · 310ms' },
+  { time: '00.78s', source: 'MCP Gateway', action: 'tools/call mcp:memory/get_value {}', meta: '"kept" · 9ms' },
+  { time: '00.81s', source: 'Workspace', action: 'diff: +1 file (output.md) · exit 0', meta: 'total $0.004' },
+];
+
 export async function generateMetadata(props: {
   params: Promise<{ lang: string }>;
 }): Promise<Metadata> {
@@ -38,8 +73,8 @@ export async function generateMetadata(props: {
     title: lang === 'zh' ? '流量录制' : 'Recording',
     description:
       lang === 'zh'
-        ? '不改一行代码，也能看清 Agent 的每一步。'
-        : 'Inspect every step an agent took—without instrumenting it.',
+        ? '过程全录制，评分零成本重跑。'
+        : 'Record every run. Re-score for free.',
     alternates: {
       canonical: `/${lang}/recording`,
       languages: { en: '/en/recording', zh: '/zh/recording', 'x-default': '/en/recording' },
@@ -52,6 +87,14 @@ export default async function RecordingPage({ params }: PageProps<'/[lang]'>) {
   const isZh = lang === 'zh';
   const href = (path: string) => `/${lang}${path}`;
 
+  const formatTabs = await Promise.all(
+    [
+      { id: 'format-md', label: 'Markdown', code: REPORT_MD, lang: 'markdown' as const },
+      { id: 'format-json', label: 'JSON', code: REPORT_JSON, lang: 'json' as const },
+      { id: 'format-junit', label: 'JUnit XML', code: REPORT_JUNIT, lang: 'xml' as const },
+    ].map(async (tab) => ({ ...tab, body: await highlightCode(tab.code, tab.lang) })),
+  );
+
   return (
     <main className="flex flex-1 flex-col">
       {/* Hero */}
@@ -63,82 +106,72 @@ export default async function RecordingPage({ params }: PageProps<'/[lang]'>) {
             {isZh ? '流量录制' : 'RECORDING'}
           </div>
           <h1 className="mt-6 text-4xl md:text-6xl">
-            {isZh
-              ? '评测挂了不猜原因，改评分器不重烧 API 费用。'
-              : 'Debug every failure from real traces—and re-grade without paying again.'}
+            {isZh ? '过程全录制，评分零成本重跑。' : 'Record every run. Re-score for free.'}
           </h1>
           <p className="mt-6 max-w-2xl text-[18px] leading-[1.75] text-muted-foreground">
             {isZh
-              ? '只看到“通过率 78%”根本没法下手优化。Agore Eval 在外部网关自动录下每一轮模型对话、MCP 工具调用与产出文件，随时回放排查失败现场；改完判分规则后，直接基于本地录制零成本重算。'
-              : 'A 78% pass rate alone doesn’t tell you what broke. Agore Eval automatically records every model turn, MCP tool call, and workspace file at the boundary—so you can audit failures and re-score locally with zero API spend.'}
+              ? '外部网关自动留痕每次模型与工具调用，随时复盘并离线重算评分。'
+              : 'Capture model calls, MCP traffic, and workspace files at the boundary—replay scoring offline.'}
           </p>
           <div className="mt-10 flex flex-col items-center gap-3 sm:flex-row">
             <a href="#replay" className={btnPrimary}>
-              {isZh ? '看如何零成本重评' : 'See zero-cost replay'}
+              {isZh ? '查看重评示例' : 'See replay example'}
               <ArrowRight className="ml-2 size-4" />
             </a>
             <Link href={href('/docs/reference/cli')} className={btnOutline}>
-              {isZh ? '查看报告导出参考' : 'Report export reference'}
+              {isZh ? 'CLI 参考' : 'CLI Reference'}
             </Link>
           </div>
         </div>
       </section>
 
-      {/* 01 · Observation boundary */}
+      {/* 01 · Session capture */}
       <section className="border-t border-border">
         <div className="mx-auto w-full max-w-6xl px-6 py-20">
           <div className="mb-10 max-w-2xl">
-            <p className="eyebrow">{isZh ? '黑盒边界' : 'OBSERVATION BOUNDARY'}</p>
+            <p className="eyebrow">{isZh ? '录制画面' : 'SESSION CAPTURE'}</p>
             <h2 className="mt-3 text-3xl tracking-tight">
-              {isZh ? '通过外围网关记录真实流量，内部实现完全不动。' : 'Capture real traffic at the boundary—zero changes inside the agent.'}
+              {isZh ? '不动代码，看清全过程' : 'Full trace, zero instrumentation'}
             </h2>
             <p className="lede mt-3">
               {isZh
-                ? '评测框架只站在 Agent 外部观察它的真实输入与输出：请求经过 LLM Proxy 与 MCP Gateway 时自动留痕，工作区里的产物直接作为证据落盘。'
-                : 'The harness observes strictly from the outside: LLM Proxy and MCP Gateway record every call in flight while workspace files are captured as verifiable evidence.'}
+                ? '请求经由本地 LLM Proxy 与 MCP Gateway 自动落盘。'
+                : 'Traffic passes through local LLM Proxy and MCP Gateway automatically.'}
             </p>
           </div>
-          <div className="grid gap-6 lg:grid-cols-2 lg:items-center">
+          <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
             <div className="brand-card p-4 sm:p-6">
               <BoundaryAnimation lang={isZh ? 'zh' : 'en'} />
             </div>
-            <div className="flex flex-col gap-4">
-              {[
-                {
-                  icon: Gauge,
-                  title: isZh ? '看清每轮模型对话与花费' : 'See every model turn and its cost',
-                  body: isZh
-                    ? '记录发给模型的完整请求、返回内容、Token 用量与响应耗时，成本自动统计。'
-                    : 'Every request, response, token count, and latency is recorded, with cost tallied automatically.',
-                },
-                {
-                  icon: Cable,
-                  title: isZh ? '看清 MCP 工具传参与报错' : 'See MCP arguments and errors',
-                  body: isZh
-                    ? 'Agent 调了哪个工具、传了什么参数、返回了什么错误，全都能按时间线回看。'
-                    : 'Which tool the agent called, with which arguments, and which errors came back—all on a timeline.',
-                },
-                {
-                  icon: ShieldCheck,
-                  title: isZh ? '直接用产出文件判分，不解析日志' : 'Grade from workspace files, not logs',
-                  body: isZh
-                    ? 'Agent 在目录里生成或修改的文件直接留作判分依据，不必自己写正则解析日志。'
-                    : 'Files the agent creates or modifies stay in the workspace as grading evidence—no log parsing.',
-                },
-              ].map((item) => (
-                <div key={item.title} className="brand-card p-6">
-                  <div className="flex items-start gap-4">
-                    <span className="block w-fit shrink-0 pt-1 text-brand-periwinkle-ink dark:text-brand-periwinkle [&_svg]:size-5">
-                      <item.icon />
-                    </span>
-                    <div>
-                      <h3 className="text-lg font-semibold">{item.title}</h3>
-                      <p className="mt-1.5 text-[15px] leading-7 text-muted-foreground">{item.body}</p>
-                    </div>
+            <figure className="brand-card overflow-hidden" aria-label={isZh ? '示例录制时间线' : 'Sample session trace'}>
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-5 py-3">
+                <p className="font-mono text-[13px] text-muted-foreground">session trace · case: remember-value</p>
+                <span className="inline-flex items-center gap-1.5 border border-brand-periwinkle/30 bg-brand-periwinkle-soft/60 px-2.5 py-1 font-mono text-[13px] text-brand-periwinkle-ink dark:bg-brand-periwinkle/10 dark:text-brand-periwinkle">
+                  {isZh ? '示例录制' : 'Sample trace'}
+                </span>
+              </div>
+              <div className="divide-y divide-border">
+                {TIMELINE.map((row) => (
+                  <div key={row.time + row.action} className="flex flex-wrap items-baseline gap-x-4 gap-y-1 px-5 py-3.5">
+                    <span className="shrink-0 font-mono text-[13px] font-medium text-muted-foreground tabular-nums">{row.time}</span>
+                    <span className="shrink-0 border border-border px-1.5 py-0.5 font-mono text-[13px] text-foreground">{row.source}</span>
+                    <span className="min-w-0 flex-1 break-all font-mono text-[13px] text-foreground">{row.action}</span>
+                    <span className="shrink-0 font-mono text-[13px] text-muted-foreground tabular-nums">{row.meta}</span>
                   </div>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+              <figcaption className="flex flex-wrap gap-x-5 gap-y-1 border-t border-border bg-muted/40 px-5 py-3 font-mono text-[13px] text-muted-foreground">
+                {(isZh
+                  ? ['模型对话与花费', 'MCP 传参与报错', '工作区文件直接判分']
+                  : ['Model turns & cost', 'MCP args & errors', 'Score workspace files directly']
+                ).map((chip) => (
+                  <span key={chip} className="inline-flex items-center gap-1.5">
+                    <span className="size-1 rounded-full bg-brand-periwinkle" aria-hidden="true" />
+                    {chip}
+                  </span>
+                ))}
+              </figcaption>
+            </figure>
           </div>
         </div>
       </section>
@@ -147,46 +180,25 @@ export default async function RecordingPage({ params }: PageProps<'/[lang]'>) {
       <section id="replay" className="scroll-mt-16 border-t border-border">
         <div className="mx-auto w-full max-w-6xl px-6 py-20">
           <div className="mb-10 max-w-2xl">
-            <p className="eyebrow">{isZh ? '零成本重评' : 'ZERO-COST REPLAY'}</p>
+            <p className="eyebrow">{isZh ? '离线重评' : 'ZERO-COST REPLAY'}</p>
             <h2 className="mt-3 text-3xl tracking-tight">
-              {isZh ? '调优评分规则，零 API 成本秒出新结果。' : 'Tune scoring rules and get new results in seconds—at zero API cost.'}
+              {isZh ? '改完评分，秒级重算' : 'Tune scorers, re-score in seconds'}
             </h2>
             <p className="lede mt-3">
               {isZh
-                ? '调优评分标准或补写正则时，最耗钱耗时的就是一遍遍重跑 Agent。加上 --replay，直接复用上次落盘的完整录制结果重新判分，几秒钟就能看到新结论。'
-                : 'Iterating on a scorer shouldn\'t mean re-running expensive agent sessions. Pass --replay to re-grade saved recordings locally in seconds.'}
+                ? '基于本地录制目录运行 --replay，不发任何外部模型请求。'
+                : 'Run --replay against recorded traces—zero model calls, instant diff.'}
             </p>
           </div>
-          <div className="grid gap-4 md:grid-cols-3">
+          <div className="grid gap-3 md:grid-cols-3">
             {[
-              {
-                step: '01',
-                title: isZh ? '跑一次评测自动录制' : 'Run once, record automatically',
-                body: isZh
-                  ? '无需额外开关，agore-eval eval 默认把每次会话、工具流量与产物写入运行目录。'
-                  : 'No extra flags: agore-eval eval writes every session, tool call, and artifact to the run directory by default.',
-              },
-              {
-                step: '02',
-                title: isZh ? '放心迭代评分规则' : 'Iterate on scoring rules',
-                body: isZh
-                  ? '修改 benchmark.yaml 里的答案抽取或评分器，甚至新增辅助指标列。'
-                  : 'Edit answer extraction or scorers in benchmark.yaml, or add new metric columns.',
-              },
-              {
-                step: '03',
-                title: isZh ? '--replay 零 API 成本重算' : '--replay re-scores for zero API cost',
-                body: isZh
-                  ? '直接复用本地录制重新打分并对比新旧结果，不发一次外部模型请求。'
-                  : 'Re-grade from local recordings and compare old vs. new results without a single external model call.',
-              },
+              { step: '01', title: isZh ? '首次运行自动落盘' : 'Auto-recorded on first run' },
+              { step: '02', title: isZh ? '修改 benchmark.yaml 评分器' : 'Update scorers in benchmark.yaml' },
+              { step: '03', title: isZh ? '--replay 零成本重算' : 'Re-score offline with --replay' },
             ].map((item) => (
-              <div key={item.step} className="brand-card p-6">
-                <p className="font-mono text-[13px] font-medium tracking-[0.08em] text-brand-periwinkle-ink uppercase dark:text-brand-periwinkle">
-                  {item.step}
-                </p>
-                <h3 className="mt-2 text-lg font-semibold">{item.title}</h3>
-                <p className="mt-2 text-[15px] leading-7 text-muted-foreground">{item.body}</p>
+              <div key={item.step} className="brand-card flex items-center gap-4 px-5 py-4">
+                <span className="font-mono text-[13px] font-semibold text-brand-periwinkle-ink dark:text-brand-periwinkle">{item.step}</span>
+                <span className="text-[15px] font-medium text-foreground">{item.title}</span>
               </div>
             ))}
           </div>
@@ -200,55 +212,34 @@ export default async function RecordingPage({ params }: PageProps<'/[lang]'>) {
         </div>
       </section>
 
-      {/* 03 · Reports & audit */}
+      {/* 03 · Report outputs */}
       <section className="border-t border-border">
         <div className="mx-auto w-full max-w-6xl px-6 py-20">
           <div className="mb-10 max-w-2xl">
-            <p className="eyebrow">{isZh ? '审计与报告' : 'REPORTS & AUDIT'}</p>
+            <p className="eyebrow">{isZh ? '报告形态' : 'REPORT OUTPUTS'}</p>
             <h2 className="mt-3 text-3xl tracking-tight">
-              {isZh ? '一份录制，覆盖排障、分享与 CI。' : 'One recording covers debugging, sharing, and CI.'}
+              {isZh ? '一份录制，四种导出形态' : 'One capture, four output formats'}
             </h2>
+            <p className="lede mt-3">
+              {isZh
+                ? '按场景导出终端摘要、网页报告或 CI 文件。'
+                : 'Export for terminals, browsers, scripts, or CI checks.'}
+            </p>
           </div>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {[
+          <AgoreCodeWindow
+            ariaLabel={isZh ? '报告导出形态预览' : 'Report output previews'}
+            tabs={[
+              formatTabs[0],
               {
-                icon: FileText,
-                title: isZh ? 'Markdown 摘要' : 'Markdown summary',
-                body: isZh
-                  ? '直接在终端打印清晰对比表，或贴进 PR 评论与周报。'
-                  : 'Print a clean comparison table in the terminal, or paste it into PR comments and reports.',
+                id: 'format-html',
+                label: 'HTML',
+                code: '',
+                body: <HtmlReportPreview />,
               },
-              {
-                icon: AppWindow,
-                title: isZh ? '交互式 HTML 报告' : 'Interactive HTML report',
-                body: isZh
-                  ? '单文件自包含，点开即可逐条回看模型对话、工具调用和失败现场。'
-                  : 'One self-contained file: reopen every model conversation, tool call, and failure in the browser.',
-              },
-              {
-                icon: Braces,
-                title: isZh ? '结构化 JSON' : 'Structured JSON',
-                body: isZh
-                  ? '保留每条用例的完整指标、耗时与成本，方便二次分析。'
-                  : 'Full per-case metrics, latency, and cost for downstream analysis.',
-              },
-              {
-                icon: ListChecks,
-                title: 'JUnit XML',
-                body: isZh
-                  ? '直接接入 GitHub Actions 或现有测试平台展示通过率趋势。'
-                  : 'Plug into GitHub Actions or any test platform to track pass-rate trends.',
-              },
-            ].map((item) => (
-              <div key={item.title} className="brand-card group p-6">
-                <span className="block w-fit text-brand-periwinkle-ink transition-transform duration-200 group-hover:-translate-y-0.5 dark:text-brand-periwinkle [&_svg]:size-5">
-                  <item.icon />
-                </span>
-                <h3 className="mt-4 text-lg font-semibold">{item.title}</h3>
-                <p className="mt-2 text-[15px] leading-7 text-muted-foreground">{item.body}</p>
-              </div>
-            ))}
-          </div>
+              formatTabs[1],
+              formatTabs[2],
+            ]}
+          />
         </div>
       </section>
 
@@ -262,9 +253,7 @@ export default async function RecordingPage({ params }: PageProps<'/[lang]'>) {
               </p>
               <h3 className="mt-2 text-xl font-semibold">{isZh ? '快速开始' : 'Quickstart'}</h3>
               <p className="mt-2 text-[15px] leading-7 text-muted-foreground">
-                {isZh
-                  ? '一分钟跑通零密钥示例，再接入真实数据集与 CI。'
-                  : 'Run a zero-key example in one minute, then wire up real datasets and CI.'}
+                {isZh ? '一分钟离线跑通，三步接入 PR。' : 'Run offline in one minute, gate PRs in three steps.'}
               </p>
             </div>
             <ArrowRight className="mt-1 size-5 shrink-0 text-brand-periwinkle-ink transition-transform duration-200 group-hover:translate-x-1 dark:text-brand-periwinkle" />
@@ -274,11 +263,9 @@ export default async function RecordingPage({ params }: PageProps<'/[lang]'>) {
               <p className="font-mono text-[13px] tracking-[0.08em] text-muted-foreground uppercase">
                 {isZh ? '深入参考' : 'REFERENCE'}
               </p>
-              <h3 className="mt-2 text-xl font-semibold">{isZh ? '环境变量与 CLI 参考' : 'Environment & CLI reference'}</h3>
+              <h3 className="mt-2 text-xl font-semibold">{isZh ? 'CLI 参考' : 'CLI Reference'}</h3>
               <p className="mt-2 text-[15px] leading-7 text-muted-foreground">
-                {isZh
-                  ? '查看完整命令选项、模板变量与退出码。'
-                  : 'Full command options, template variables, and exit codes.'}
+                {isZh ? '完整命令参数、退出码与运行目录说明。' : 'Full flags, exit codes, and run directory layout.'}
               </p>
             </div>
             <ArrowRight className="mt-1 size-5 shrink-0 text-brand-periwinkle-ink transition-transform duration-200 group-hover:translate-x-1 dark:text-brand-periwinkle" />
@@ -288,5 +275,41 @@ export default async function RecordingPage({ params }: PageProps<'/[lang]'>) {
 
       <SiteFooter lang={lang} />
     </main>
+  );
+}
+
+/** Light preview of the self-contained interactive report.html structure. */
+function HtmlReportPreview() {
+  return (
+    <div className="bg-[#f7f7f2] px-5 py-4 text-left font-mono text-[13px] leading-6 text-[#111318]">
+      <div className="flex flex-wrap gap-2">
+        {[
+          ['pass_rate', '93.0%'],
+          ['mean_score', '93.0'],
+          ['cost_usd', '$0.0324'],
+          ['latency_ms', '610'],
+        ].map(([name, value]) => (
+          <span key={name} className="border border-[#e2e1d8] bg-white px-2.5 py-1.5">
+            <span className="text-[#464c57]">{name} </span>
+            <span className="font-semibold tabular-nums">{value}</span>
+          </span>
+        ))}
+      </div>
+      <div className="mt-3 divide-y divide-[#e2e1d8] border border-[#e2e1d8] bg-white">
+        <details className="px-3 py-2">
+          <summary className="cursor-pointer list-none">
+            <span className="text-[#0a6b4a]">✓</span> tiny-mmlu-001 <span className="text-[#464c57]">· exact PASS · 2980 ms</span>
+          </summary>
+          <p className="mt-2 text-[#464c57]">turn 1 · choice → D · 1 tool call</p>
+        </details>
+        <details className="px-3 py-2">
+          <summary className="cursor-pointer list-none">
+            <span className="text-[#c43d4b]">✗</span> tiny-mmlu-002 <span className="text-[#464c57]">· exact FAIL · 3104 ms</span>
+          </summary>
+          <p className="mt-2 text-[#464c57]">expected &quot;B&quot;, got &quot;C&quot; · turns 1 · scores: exact=0.0</p>
+        </details>
+      </div>
+      <p className="mt-3 text-[#464c57]">report.html · single file · offline interactive</p>
+    </div>
   );
 }

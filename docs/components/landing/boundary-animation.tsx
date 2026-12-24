@@ -7,13 +7,13 @@ import { useReducedMotionFlag, useRevealState } from '@/components/motion/use-mo
 const copy = {
   en: {
     channels: [
-      { title: 'Process behavior', note: 'exit code · output · latency', x: 40, y: 70, path: 'M 210 105 L 258 158' },
-      { title: 'LLM Proxy', note: 'requests · tools · usage', x: 470, y: 70, path: 'M 470 105 L 422 158' },
-      { title: 'File system', note: 'files in the workspace', x: 40, y: 268, path: 'M 210 268 L 258 215' },
-      { title: 'MCP Gateway', note: 'tools · results · latency', x: 470, y: 268, path: 'M 470 268 L 422 215' },
+      { title: 'Process', note: 'exit · stdout · duration', x: 40, y: 70, path: 'M 210 105 L 258 158' },
+      { title: 'LLM Proxy', note: 'requests · tools · tokens', x: 470, y: 70, path: 'M 470 105 L 422 158' },
+      { title: 'Filesystem', note: 'workspace artifacts', x: 40, y: 268, path: 'M 210 268 L 258 215' },
+      { title: 'MCP Gateway', note: 'calls · results · latency', x: 470, y: 268, path: 'M 470 268 L 422 215' },
     ],
     boundary: 'Observable boundary of the framework',
-    agentNote: 'internal reasoning stays invisible',
+    agentNote: 'internal reasoning opaque',
     beyond: 'Beyond the boundary: internal chains of thought, unreported tokens and cost',
     aria: 'Black-box boundary animation: four observation channels and an unobservable interior',
   },
@@ -21,7 +21,7 @@ const copy = {
     channels: [
       { title: '进程行为', note: '退出码 · 输出 · 耗时', x: 40, y: 70, path: 'M 210 105 L 258 158' },
       { title: 'LLM Proxy', note: '请求 · 工具 · 用量', x: 470, y: 70, path: 'M 470 105 L 422 158' },
-      { title: '文件系统', note: '工作目录中的文件', x: 40, y: 268, path: 'M 210 268 L 258 215' },
+      { title: '文件系统', note: '工作目录产物', x: 40, y: 268, path: 'M 210 268 L 258 215' },
       { title: 'MCP Gateway', note: '工具 · 结果 · 耗时', x: 470, y: 268, path: 'M 470 268 L 422 215' },
     ],
     boundary: '评测框架可观察的边界',
