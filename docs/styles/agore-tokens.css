@@ -1,56 +1,60 @@
 /* Agore shared tokens: single source of truth for every Agore site.
- * Consumers import this file and override only their site accent. */
+ * Paper, ink and two measured product signals, in light and dark. */
 
 :root {
-  --brand-ink: #152d4f; --brand-sand: #fbfcff; --brand-mint: #68e0b4;
-  --brand-periwinkle: #8a8ff0; --brand-gray: #7187a7; --brand-night: #0b1017;
-  --brand-mint-soft: #e7fbf3; --brand-periwinkle-soft: #eef0ff;
-  --brand-mint-ink: #0b6b4b; --brand-periwinkle-ink: #5146b8;
-  --brand-font-display: 'Noto Serif', 'Noto Serif SC', 'Songti SC', 'STSong', 'SimSun', Georgia, 'Times New Roman', serif;
-  --brand-font-sans: 'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif;
-  --brand-font-mono: 'JetBrains Mono Variable', ui-monospace, SFMono-Regular, Menlo, 'PingFang SC', 'Microsoft YaHei', monospace;
+  --brand-paper: #f7f7f2; --brand-ink: #111318; --brand-sand: #f7f7f2;
+  --brand-mint: #68e0b4; --brand-mint-ink: #0a6b4a; --brand-mint-soft: #e7fbf3;
+  --brand-periwinkle: #8a8ff0; --brand-periwinkle-ink: #4c46b6; --brand-periwinkle-soft: #eef0ff;
+  --brand-gray: #464c57; --brand-night: #111318; --surface-grid-line: #e2e1d8;
+  --brand-font-display: 'Playfair Display', 'Noto Serif SC', 'Songti SC', 'Source Han Serif SC', 'STSong', Georgia, serif;
+  --brand-font-sans: 'Inter Variable', 'Inter', 'Noto Sans SC', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --brand-font-mono: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  --background: #fbfcff; --foreground: #152d4f;
-  --card: #ffffff; --card-foreground: #152d4f;
-  --popover: #ffffff; --popover-foreground: #152d4f;
-  --primary: #152d4f; --primary-foreground: #fbfcff;
-  --secondary: #eef2f8; --secondary-foreground: #152d4f;
-  --muted: #f1f4f9; --muted-foreground: #4f6482;
-  --accent: #e7fbf3; --accent-foreground: #0b3d2c;
+  --background: #f7f7f2; --foreground: #111318;
+  --card: #ffffff; --card-foreground: #111318;
+  --popover: #ffffff; --popover-foreground: #111318;
+  --primary: #111318; --primary-foreground: #f7f7f2;
+  --secondary: #efefe8; --secondary-foreground: #111318;
+  --muted: #efefe8; --muted-foreground: #464c57;
+  --accent: #eef0ff; --accent-foreground: #4c46b6;
   --destructive: #c43d4b; --destructive-foreground: #ffffff;
-  --border: #e2eaf4; --input: #dbe5f2; --ring: #8a8ff0; --radius: 0.375rem;
-  --chart-1: #68e0b4; --chart-2: #8a8ff0; --chart-3: #1677ff; --chart-4: #4cc3ff; --chart-5: #f2b36b;
-  --sidebar: #f4f7fc; --sidebar-foreground: #334a6b;
-  --sidebar-primary: #152d4f; --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #e7fbf3; --sidebar-accent-foreground: #0b3d2c;
-  --sidebar-border: #e2eaf4; --sidebar-ring: #8a8ff0;
+  --border: #e2e1d8; --input: #d6d5cb; --ring: #8a8ff0; --radius: 0.5rem;
+  --chart-1: #8a8ff0; --chart-2: #4c46b6; --chart-3: #111318; --chart-4: #aab3c2; --chart-5: #a78b62;
+  --sidebar: #efefe8; --sidebar-foreground: #111318;
+  --sidebar-primary: #111318; --sidebar-primary-foreground: #f7f7f2;
+  --sidebar-accent: #eef0ff; --sidebar-accent-foreground: #4c46b6;
+  --sidebar-border: #e2e1d8; --sidebar-ring: #8a8ff0;
 
-  --agore-mint: #68e0b4; --agore-mint-ink: #0b6b4b; --agore-mint-foreground: #06251a;
-  --agore-periwinkle: #8a8ff0; --agore-periwinkle-ink: #5146b8;
-  --agore-ink: #152d4f; --agore-surface: #fbfcff; --agore-primary-soft: #e7fbf3;
+  --agore-mint: #68e0b4; --agore-mint-ink: #0a6b4a; --agore-mint-foreground: #07241a;
+  --agore-periwinkle: #8a8ff0; --agore-periwinkle-ink: #4c46b6;
+  --agore-ink: #111318; --agore-surface: #f7f7f2; --agore-primary-soft: #eef0ff;
 }
 
 .dark {
-  --background: #0b1017; --foreground: #eef3fa;
-  --card: #111925; --card-foreground: #eef3fa;
-  --popover: #111925; --popover-foreground: #eef3fa;
-  --primary: #68e0b4; --primary-foreground: #06251a;
-  --secondary: #1a2534; --secondary-foreground: #eef3fa;
-  --muted: #151f2c; --muted-foreground: #9cafc7;
-  --accent: #16342c; --accent-foreground: #d6fff0;
+  --brand-gray: #aab3c2; --surface-grid-line: #2a2f3b;
+  --brand-mint-ink: #68e0b4; --brand-mint-soft: #132e26;
+  --brand-periwinkle-ink: #a7abff; --brand-periwinkle-soft: #1e1f38;
+  --background: #111318; --foreground: #f5f5f0;
+  --card: #181b22; --card-foreground: #f5f5f0;
+  --popover: #181b22; --popover-foreground: #f5f5f0;
+  --primary: #8a8ff0; --primary-foreground: #14161b;
+  --secondary: #1f232c; --secondary-foreground: #f5f5f0;
+  --muted: #1f232c; --muted-foreground: #aab3c2;
+  --accent: #1e1f38; --accent-foreground: #a7abff;
   --destructive: #e45b69; --destructive-foreground: #1a0509;
-  --border: #223047; --input: #2a3b55; --ring: #8a8ff0;
-  --chart-1: #68e0b4; --chart-2: #8a8ff0; --chart-3: #4da3ff; --chart-4: #4cc3ff; --chart-5: #f2b36b;
-  --sidebar: #0d141e; --sidebar-foreground: #c4d2e6;
-  --sidebar-primary: #68e0b4; --sidebar-primary-foreground: #06251a;
-  --sidebar-accent: #16232f; --sidebar-accent-foreground: #d6fff0;
-  --sidebar-border: #1d2a3c; --sidebar-ring: #8a8ff0;
-  --agore-surface: #0b1017; --agore-primary-soft: #16342c;
+  --border: #2a2f3b; --input: #343a47; --ring: #8a8ff0;
+  --chart-1: #8a8ff0; --chart-2: #a7abff; --chart-3: #f5f5f0; --chart-4: #68e0b4; --chart-5: #c3a87d;
+  --sidebar: #181b22; --sidebar-foreground: #f5f5f0;
+  --sidebar-primary: #8a8ff0; --sidebar-primary-foreground: #14161b;
+  --sidebar-accent: #1e1f38; --sidebar-accent-foreground: #a7abff;
+  --sidebar-border: #2a2f3b; --sidebar-ring: #8a8ff0;
+  --agore-mint-ink: #68e0b4; --agore-periwinkle-ink: #a7abff;
+  --agore-surface: #111318; --agore-primary-soft: #1e1f38;
 }
 
 h1, h2, h3, h4, h5, h6 {
   font-family: var(--brand-font-display);
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: -0.02em;
   text-wrap: balance;
 }
@@ -63,7 +67,7 @@ h1, h2, h3, h4, h5, h6 {
     .container-page { padding-inline: 2rem; }
   }
   .sticky-nav {
-    backdrop-filter: blur(14px) saturate(1.4);
-    background: color-mix(in srgb, var(--background) 78%, transparent);
+    backdrop-filter: blur(14px) saturate(1.15);
+    background: color-mix(in srgb, var(--background) 84%, transparent);
   }
 }

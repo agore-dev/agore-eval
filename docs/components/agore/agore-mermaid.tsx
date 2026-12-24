@@ -6,14 +6,14 @@ type Mode = 'light' | 'dark';
 const keys = ['--background', '--foreground', '--secondary', '--secondary-foreground', '--muted-foreground', '--border', '--accent'] as const;
 const fallbacks: Record<Mode, Record<string, string>> = {
   light: {
-    '--background': '#fbfcff', '--foreground': '#152d4f', '--secondary': '#eef2f8',
-    '--secondary-foreground': '#152d4f', '--muted-foreground': '#5c7191',
-    '--border': '#e2eaf4', '--accent': '#e7fbf3',
+    '--background': '#f7f7f2', '--foreground': '#111318', '--secondary': '#efefe8',
+    '--secondary-foreground': '#111318', '--muted-foreground': '#464c57',
+    '--border': '#e2e1d8', '--accent': '#eef0ff',
   },
   dark: {
-    '--background': '#0b1017', '--foreground': '#eef3fa', '--secondary': '#1a2534',
-    '--secondary-foreground': '#eef3fa', '--muted-foreground': '#9cafc7',
-    '--border': '#223047', '--accent': '#16342c',
+    '--background': '#111318', '--foreground': '#f5f5f0', '--secondary': '#1f232c',
+    '--secondary-foreground': '#f5f5f0', '--muted-foreground': '#aab3c2',
+    '--border': '#2a2f3b', '--accent': '#1e1f38',
   },
 };
 
@@ -93,7 +93,7 @@ export function AgoreMermaid({ chart, className, ariaLabel }: { chart: string; c
           <p className="mb-2 text-sm font-medium text-fd-warning">
             {zh ? `Mermaid 图表渲染失败${error ? `: ${error}` : ''}，已回退到源码。` : `Mermaid diagram failed to render${error ? `: ${error}` : ''}; showing the source.`}
           </p>
-          <pre role="region" tabIndex={0} aria-label={zh ? 'Mermaid 图表源码' : 'Mermaid diagram source'} className="overflow-x-auto rounded-none bg-fd-muted p-3 text-xs text-fd-muted-foreground">{chart}</pre>
+          <pre role="region" tabIndex={0} aria-label={zh ? 'Mermaid 图表源码' : 'Mermaid diagram source'} className="overflow-x-auto rounded-none bg-fd-muted p-3 text-[13px] text-fd-muted-foreground">{chart}</pre>
         </div>
       ) : svg === null ? (
         <div className="mx-auto h-24 w-full max-w-lg animate-pulse rounded-none bg-fd-muted motion-reduce:animate-none" aria-hidden />

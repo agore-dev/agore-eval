@@ -42,7 +42,7 @@ export function AgoreLiveTerminal({ command, rows, summary, title, accent, accen
         '--lt-accent-bright': accentBright,
         '--lt-progress': String(progress),
       } as CSSProperties}
-      className="lt overflow-hidden rounded-none border-2 border-[var(--lt-accent)] bg-[#0a0f17] text-left shadow-[8px_8px_0_var(--brand-periwinkle)]"
+      className="lt evidence-window overflow-hidden rounded-none text-left"
     >
       <style>{`
         .lt .lt-type { overflow: hidden; white-space: nowrap; animation: lt-type 0.9s steps(26) both; }
@@ -70,10 +70,10 @@ export function AgoreLiveTerminal({ command, rows, summary, title, accent, accen
           .lt .lt-fill { transform: scaleX(var(--lt-progress)); }
         }
       `}</style>
-      <div className="flex items-center border-b border-white/10 px-4 py-3">
-        <span className="font-mono text-[11px] text-white/70">{title}</span>
+      <div className="flex items-center border-b border-white/10 bg-white/[0.03] px-4 py-3">
+        <span className="font-mono text-[13px] text-white/70">{title}</span>
       </div>
-      <div className="p-5 font-mono text-[12px] leading-6">
+      <div className="p-5 font-mono text-[15px] leading-7">
         <div className="text-[var(--lt-accent)]">
           <span className="lt-type inline-block max-w-full align-bottom">
             $ <span className="text-white/85">{command}</span><span className="lt-caret">▌</span>
@@ -84,16 +84,16 @@ export function AgoreLiveTerminal({ command, rows, summary, title, accent, accen
             <div key={row.label} className="lt-row flex items-baseline gap-2" style={{ animationDelay: `${0.75 + i * 0.14}s` }}>
               <span className="text-white/60">{row.label}</span>
               <span className="flex-1 border-b border-dotted border-white/10" />
-              <span className={row.state.includes('✓') ? 'text-brand-mint' : 'text-[var(--lt-accent)]'}>{row.state}</span>
+              <span className={row.state.includes('✓') ? 'text-[var(--lt-accent-bright)]' : 'text-[var(--lt-accent)]'}>{row.state}</span>
             </div>
           ))}
         </div>
         <div className="mt-4 h-1 overflow-hidden bg-white/10" aria-hidden="true">
           <div className="lt-fill h-full bg-[var(--lt-accent)]" style={{ animationDelay: '1.35s' }} />
         </div>
-        <div className="lt-exit mt-3 flex items-center justify-between text-[11px]" style={{ animationDelay: '1.95s' }}>
+        <div className="lt-exit mt-3 flex items-center justify-between text-[13px]" style={{ animationDelay: '1.95s' }}>
           <span className="text-white/70">{summary}</span>
-          <span className="font-semibold text-brand-mint">exit 0</span>
+          <span className="font-semibold text-[var(--lt-accent-bright)]">exit 0</span>
         </div>
       </div>
     </div>

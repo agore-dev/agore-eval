@@ -11,10 +11,10 @@ export interface TerminalProps {
  */
 export function Terminal({ title, children }: TerminalProps) {
   return (
-    <div className="not-prose my-6 overflow-hidden rounded-none border-2 border-foreground/20 bg-[#0a0f17] shadow-[6px_6px_0_var(--brand-periwinkle)]">
+    <div className="not-prose evidence-window my-6 overflow-hidden rounded-none">
       <div className="flex items-center border-b border-white/10 bg-white/[0.03] px-4 py-2.5">
         {title ? (
-          <span className="min-w-0 break-words font-mono text-xs leading-tight font-medium text-white/70">
+          <span className="min-w-0 break-words font-mono text-[13px] leading-tight font-medium text-white/70">
             {title}
           </span>
         ) : null}
@@ -23,7 +23,7 @@ export function Terminal({ title, children }: TerminalProps) {
         role="region"
         tabIndex={0}
         aria-label={title ?? 'Terminal output'}
-        className="m-0 overflow-x-auto whitespace-pre px-4 py-3 font-mono text-sm leading-6 text-zinc-100"
+        className="m-0 overflow-x-auto px-4 py-3 font-mono text-[15px] leading-7 text-[#e5e5de]"
       >
         {children}
       </pre>

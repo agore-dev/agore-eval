@@ -77,7 +77,7 @@ export function AgoreHeader({
   const desktopCta = cta && React.isValidElement(cta) ? cta : cta ? (
     <Link href={(cta as AgoreHeaderCta).href}
       {...((cta as AgoreHeaderCta).external ? { target: '_blank', rel: 'noreferrer' } : {})}
-      className="hidden h-8 items-center justify-center gap-1.5 rounded-none border border-primary bg-primary px-4 text-[0.8125rem] font-medium whitespace-nowrap text-primary-foreground shadow-[3px_3px_0_var(--brand-periwinkle)] transition-[transform,box-shadow,background-color] hover:-translate-y-px hover:bg-primary/90 hover:shadow-[4px_4px_0_var(--brand-periwinkle)] active:translate-y-0 active:shadow-[2px_2px_0_var(--brand-periwinkle)] sm:inline-flex">
+      className="hidden h-9 items-center justify-center gap-1.5 rounded-none border border-foreground/15 bg-primary px-4 text-[15px] font-medium whitespace-nowrap text-primary-foreground shadow-[0_1px_2px_rgba(17,19,24,0.08)] transition-[transform,box-shadow,background-color] hover:-translate-y-px hover:bg-primary/90 hover:shadow-[0_6px_16px_-10px_rgba(17,19,24,0.35)] active:translate-y-0 active:shadow-[0_1px_2px_rgba(17,19,24,0.08)] sm:inline-flex">
       {(cta as AgoreHeaderCta).label}<ArrowUpRight className="size-3.5" />
     </Link>
   ) : null;
@@ -97,7 +97,7 @@ export function AgoreHeader({
             role="dialog"
             aria-modal="true"
             aria-label={menuDialogLabel}
-            className="absolute inset-y-0 right-0 flex w-[86%] max-w-sm flex-col border-l-2 border-border bg-background shadow-2xl"
+            className="absolute inset-y-0 right-0 flex w-[86%] max-w-sm flex-col border-l border-border bg-background shadow-2xl"
           >
             <div className="flex h-16 shrink-0 items-center justify-between border-b border-border px-4">
               <Link href={homeHref} aria-label={brandLabel} onClick={() => setOpen(false)}>{brand}</Link>
@@ -106,7 +106,7 @@ export function AgoreHeader({
                 type="button"
                 onClick={() => setOpen(false)}
                 aria-label={closeMenuLabel}
-                className="inline-flex size-8 shrink-0 items-center justify-center rounded-none border border-transparent text-muted-foreground transition-colors hover:border-border hover:bg-muted hover:text-foreground"
+                className="inline-flex size-8 shrink-0 items-center justify-center rounded-none border border-transparent text-muted-foreground transition-colors hover:border-foreground/15 hover:bg-muted hover:text-foreground"
               >
                 <X className="size-4" />
               </button>
@@ -117,7 +117,9 @@ export function AgoreHeader({
                   {navItems.map((item) => (
                     <Link key={item.href} href={item.href} onClick={() => setOpen(false)}
                       aria-current={item.active ? 'page' : undefined}
-                      className="rounded-none border border-transparent px-3 py-2.5 text-sm font-medium text-foreground/85 transition-colors hover:border-border hover:bg-muted">
+                      className={item.active
+                        ? 'rounded-none border border-brand-periwinkle bg-brand-periwinkle-soft px-3 py-2.5 text-[15px] font-semibold text-brand-periwinkle-ink transition-colors'
+                        : 'rounded-none border border-transparent px-3 py-2.5 text-[15px] font-medium text-foreground/85 transition-colors hover:border-foreground/15 hover:bg-muted'}>
                       {item.label}
                     </Link>
                   ))}
@@ -134,7 +136,7 @@ export function AgoreHeader({
 
   return (
     <header className={['sticky top-0 z-50 border-b transition-[background-color,border-color,backdrop-filter] duration-300',
-      scrolled ? 'sticky-nav border-border/80' : 'border-transparent bg-background/0', className].filter(Boolean).join(' ')}>
+      scrolled ? 'sticky-nav border-border' : 'border-transparent bg-background/0', className].filter(Boolean).join(' ')}>
       <div className="container-page flex h-16 items-center justify-between gap-2 md:gap-4">
         <div className="flex items-center gap-7">
           <Link href={homeHref} aria-label={brandLabel}
@@ -146,8 +148,8 @@ export function AgoreHeader({
               {navItems.map((item) => (
                 <Link key={item.href} href={item.href} aria-current={item.active ? 'page' : undefined}
                   className={item.active
-                    ? 'rounded-none border border-primary bg-primary px-3 py-1.5 text-[0.8125rem] font-medium text-primary-foreground transition-colors'
-                    : 'rounded-none border border-transparent px-3 py-1.5 text-[0.8125rem] font-medium text-muted-foreground transition-colors hover:border-border hover:bg-muted/60 hover:text-foreground'}>
+                    ? 'rounded-none border border-brand-periwinkle bg-brand-periwinkle-soft px-3 py-1.5 text-[15px] font-semibold text-brand-periwinkle-ink transition-colors'
+                    : 'rounded-none border border-transparent px-3 py-1.5 text-[15px] font-medium text-muted-foreground transition-colors hover:border-foreground/15 hover:bg-muted/60 hover:text-foreground'}>
                   {item.label}
                 </Link>
               ))}
@@ -165,7 +167,7 @@ export function AgoreHeader({
             aria-expanded={open}
             aria-controls="agore-mobile-menu"
             aria-haspopup="dialog"
-            className="inline-flex size-8 shrink-0 items-center justify-center rounded-none border border-transparent text-muted-foreground transition-colors hover:border-border hover:bg-muted hover:text-foreground md:hidden"
+            className="inline-flex size-8 shrink-0 items-center justify-center rounded-none border border-transparent text-muted-foreground transition-colors hover:border-foreground/15 hover:bg-muted hover:text-foreground md:hidden"
           >
             <Menu className="size-4" />
           </button>

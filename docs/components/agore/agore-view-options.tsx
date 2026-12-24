@@ -79,7 +79,7 @@ export function AgoreViewOptionsPopover({
     <Popover>
       <PopoverTrigger
         aria-haspopup="dialog"
-        className={cn(buttonVariants({ variant: 'secondary', size: 'sm' }), 'gap-2 data-[popup-open]:bg-fd-accent data-[popup-open]:text-fd-accent-foreground', className)}
+        className={cn(buttonVariants({ variant: 'secondary', size: 'sm' }), 'gap-2 text-[15px] data-[popup-open]:bg-fd-accent data-[popup-open]:text-fd-accent-foreground', className)}
       >
         {children ?? labels.open}
       </PopoverTrigger>

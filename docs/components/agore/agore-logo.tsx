@@ -28,7 +28,7 @@ export function AgoreLogo({
   const product = brandProduct?.toLowerCase();
   const suffix = product ? `-${product}` : '';
   const alt = `${brandName}${brandProduct ? ` ${brandProduct}` : ''}`;
-  const dimensions = product === 'eval' ? { width: 477, height: 69 } : { width: 276, height: 69 };
+  const dimensions = product === 'eval' ? { width: 483, height: 69 } : { width: 276, height: 69 };
   const inner = (
     <span className={cn('inline-flex shrink-0 items-center leading-none', className)}>
       <img

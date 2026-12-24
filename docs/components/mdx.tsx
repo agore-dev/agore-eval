@@ -14,7 +14,7 @@ import { cn } from '@/lib/utils';
 
 type FramedImageProps = ComponentProps<typeof AgoreImageZoom> & { className?: string };
 
-/** Square recording frame with a selective hard offset shadow and visible caption. */
+/** Square recording frame with a refined charcoal window for terminal output. */
 function FramedImage({ caption, className, ...props }: FramedImageProps) {
   const rawSrc = props.src;
   const src =
@@ -24,7 +24,6 @@ function FramedImage({ caption, className, ...props }: FramedImageProps) {
         ? String(rawSrc.src)
         : '';
   const isGif = /\.gif(?:[?#]|$)/i.test(src);
-  const isRecording = /\/docs\/(?:terminal|report)\//.test(src);
   const isTerminalRecording = /\/docs\/terminal\//.test(src);
 
   if (isGif) {
@@ -44,17 +43,16 @@ function FramedImage({ caption, className, ...props }: FramedImageProps) {
   return (
     <figure className={cn('not-prose my-6', className)}>
       <div
-        data-recording-frame={isRecording ? 'true' : undefined}
+        data-recording-frame={isTerminalRecording ? 'true' : undefined}
         className={cn(
-          'overflow-hidden rounded-none border border-foreground/20',
-          isTerminalRecording ? 'bg-[#0a0f17]' : 'bg-card',
-          isRecording && 'shadow-[5px_5px_0_var(--brand-periwinkle)]',
+          'overflow-hidden rounded-none',
+          isTerminalRecording ? 'evidence-window' : 'border border-border bg-card',
         )}
       >
         <AgoreImageZoom {...props} caption={caption} />
       </div>
       {caption ? (
-        <figcaption className="mt-2 text-sm text-fd-muted-foreground">{caption}</figcaption>
+        <figcaption className="mt-2 text-[15px] text-fd-muted-foreground">{caption}</figcaption>
       ) : null}
     </figure>
   );
@@ -78,23 +76,23 @@ function Card({
   const content = (
     <>
       {icon ? (
-        <div className="mb-3 flex size-9 w-fit items-center justify-center border border-primary bg-brand-periwinkle-soft text-primary dark:bg-brand-periwinkle dark:text-[#111318] [&_svg]:size-4">
+        <div className="mb-3 flex size-9 w-fit items-center justify-center border border-brand-periwinkle/30 bg-brand-periwinkle-soft text-brand-periwinkle-ink [&_svg]:size-4">
           {icon}
         </div>
       ) : null}
-      {title ? <h3 className="not-prose mb-1 text-sm font-semibold">{title}</h3> : null}
+      {title ? <h3 className="not-prose mb-1 text-[15px] font-semibold">{title}</h3> : null}
       {description ? (
-        <p className="my-0 text-sm text-fd-muted-foreground">{description}</p>
+        <p className="my-0 text-[15px] text-fd-muted-foreground">{description}</p>
       ) : null}
       {children ? (
-        <div className="text-sm leading-6 text-fd-muted-foreground">{children}</div>
+        <div className="text-[15px] leading-7 text-fd-muted-foreground">{children}</div>
       ) : null}
     </>
   );
   const classes = cn(
-    'block bg-card p-4 text-fd-card-foreground transition-[transform,box-shadow,background-color] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]',
+    'block border border-border bg-card p-4 text-fd-card-foreground transition-[transform,box-shadow,border-color] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]',
     href &&
-      'hover:-translate-y-0.5 hover:bg-brand-periwinkle-soft/70 hover:shadow-[3px_3px_0_var(--brand-periwinkle)] active:translate-y-0 active:shadow-none dark:hover:bg-brand-periwinkle/10',
+      'hover:-translate-y-0.5 hover:border-brand-periwinkle/50 hover:shadow-[0_14px_32px_-24px_rgb(17_19_24/0.4)] active:translate-y-0',
     className,
   );
   return href ? (
@@ -112,7 +110,7 @@ function Cards({ children, className }: { children?: ReactNode; className?: stri
   return (
     <div
       className={cn(
-        'not-prose my-4 grid grid-cols-1 gap-px border border-foreground/25 bg-border shadow-[6px_6px_0_var(--brand-periwinkle)] md:grid-cols-2',
+        'not-prose my-4 grid grid-cols-1 gap-4 md:grid-cols-2',
         className,
       )}
     >
@@ -126,7 +124,7 @@ function Tabs({ className, ...props }: ComponentProps<typeof FumadocsTabs>) {
     <FumadocsTabs
       {...props}
       className={cn(
-        'nb-tabs my-6 gap-0 rounded-none border border-foreground/25 bg-muted/40',
+        'nb-tabs my-6 gap-0 rounded-none border border-border bg-muted/40',
         className,
       )}
     />

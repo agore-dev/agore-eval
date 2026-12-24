@@ -34,7 +34,7 @@ export function AgoreLanguageSelect({ className, variant = 'ghost', children, ..
         aria-labelledby={headingId}
         className="flex flex-col gap-0.5 rounded-none border-foreground/20 bg-fd-popover p-1 backdrop-blur-none"
       >
-        <p id={headingId} className="p-2 text-xs font-medium text-fd-muted-foreground">
+        <p id={headingId} className="p-2 text-[13px] font-medium text-fd-muted-foreground">
           {chooseLanguage}
         </p>
         {locales.map((item) => {
