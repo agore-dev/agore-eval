@@ -1,49 +1,46 @@
 ---
 title: Overview
-description: Non-intrusive, black-box evaluation CLI for agents, models, skills, and MCP servers with reproducible matrix reports.
+description: "Agore Eval docs and reference overview: Evaluate, Recording, and Quickstart feature pages plus the CLI and config references."
 icon: House
 ---
 
-import { BookOpen, Code, Compass, Play, Terminal } from 'lucide-react';
+import { Blocks, Braces, Cable, CheckCheck, FileText, FlaskConical, Play, Scale, Terminal } from 'lucide-react';
 
-`agore-eval` is a single-binary, black-box CLI for evaluating agents, models, skills, and MCP servers. With zero code changes and no SDK instrumentation, it runs your subject matrix over reusable Benchmarks and produces reproducible, side-by-side reports.
+`agore-eval` is a single-binary, black-box evaluation CLI for agents and models. The feature pages explain how testing and recording work; this section holds the complete command and config references.
 
-<ImageZoom
-  src="/docs/diagrams/workflow.svg"
-  width={848}
-  height={278}
-  alt="Evaluation workflow combining top-level Benchmark and subject definitions into a report"
-  caption="One evaluation, one matrix run, one verifiable report"
-/>
-
-## How to test vs. what to test
-
-`agore-eval` separates tasks from subjects so swapping models or agents never forces you to duplicate or touch your benchmark:
-
-- **Benchmark (how to test)**: declares cases or datasets, answer extraction, scorers, and metrics.
-- **Evaluation (what to test)**: declares top-level subject definitions, pins baseline axes under `base`, and expands compared variables under `matrix`.
-
-Four composable axes cover the full stack:
-
-- `agent` and `model` determine the execution path—pair them for agent runs, or set only `model` to call upstream model protocols directly.
-- `skill` and `mcp` attach Skill directories and MCP tool servers to an agent; include `none` in `matrix` for clean A/B baselines.
-
-## Start here
+## Feature pages
 
 <Cards>
-  <Card title="Quickstart" href="/en/docs/quickstart" icon={<Play />}>
-    Install the binary, run the zero-key starter in a minute, then run a 3-case smoke check and full tinyMMLU eval.
+  <Card title="Evaluate" href="/en/evaluate" icon={<Scale />}>
+    Two-file design, four comparison axes, and scorer design.
   </Card>
-  <Card title="Core concepts & boundaries" href="/en/docs/concepts" icon={<Compass />}>
-    Learn the Benchmark/Evaluation split, dual loopback gateways, black-box boundaries, and demo conventions.
+  <Card title="Recording" href="/en/recording" icon={<Cable />}>
+    Black-box observation, automatic recording, and zero-cost --replay.
   </Card>
-  <Card title="Guides" href="/en/docs/guides/evaluate-agents-models" icon={<BookOpen />}>
-    Connect built-in or CLI agents, evaluate Skills and MCP servers, author datasets, configure scorers, and gate PRs.
+  <Card title="Quickstart" href="/en/quickstart" icon={<Play />}>
+    Run a zero-key example in one minute, then wire up real datasets and CI gates.
   </Card>
-  <Card title="CLI & config reference" href="/en/docs/reference/cli" icon={<Terminal />}>
-    Look up every command, exit code, YAML schema, 7 built-in scorers, 8 metrics, and live progress / HTML report details.
+</Cards>
+
+## Reference
+
+<Cards>
+  <Card title="CLI commands" href="/en/docs/reference/cli" icon={<Terminal />}>
+    Every command, subcommand, default, runtime behavior, and exit code.
   </Card>
-  <Card title="Contributing" href="/en/docs/contributing/dev-setup" icon={<Code />}>
-    Build and test from source, inspect run/session formats, add new drivers or scorers, and ship releases.
+  <Card title="Benchmark config" href="/en/docs/reference/benchmark-config" icon={<FlaskConical />}>
+    Top-level fields, five answer extraction strategies, data sources, and case templates.
+  </Card>
+  <Card title="Evaluation config" href="/en/docs/reference/evaluation-config" icon={<FileText />}>
+    Top-level fields, matrix expansion, validation rules, and Model definitions.
+  </Card>
+  <Card title="Agent & MCP config" href="/en/docs/reference/agent-mcp-config" icon={<Blocks />}>
+    Fields, install contracts, and lifecycle rules for Agent, MCP, and Skill definitions.
+  </Card>
+  <Card title="Drivers & scorers" href="/en/docs/reference/drivers-and-scorers" icon={<CheckCheck />}>
+    Driver paths, all 7 built-in scorers with the command JSON schema, and 8 metrics.
+  </Card>
+  <Card title="Environment & templates" href="/en/docs/reference/environment" icon={<Braces />}>
+    AGORE_EVAL_* variables, Go template contexts, built-in functions, examples, and glossary.
   </Card>
 </Cards>

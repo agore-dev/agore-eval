@@ -4,8 +4,10 @@
 
 ## 从这里开始
 
-- [快速开始](https://eval.agore.dev/zh/docs/quickstart.md)：安装二进制，一分钟跑通零密钥示例与 tinyMMLU 真实数据集。
-- [文档概览](https://eval.agore.dev/zh/docs.md)：核心概念、操作指南、配置参考与参与贡献。
+- [快速开始](https://eval.agore.dev/zh/quickstart)：安装二进制，一分钟跑通零密钥示例与 tinyMMLU 真实数据集。
+- [评估](https://eval.agore.dev/zh/evaluate)：双配置解耦、四维对比矩阵与评分器设计。
+- [流量录制](https://eval.agore.dev/zh/recording)：黑盒观测边界与零成本回放重评。
+- [文档概览](https://eval.agore.dev/zh/docs.md)：CLI 与配置参考。
 - [CLI 参考](https://eval.agore.dev/zh/docs/reference/cli.md)：全部命令、参数、退出码与输出格式。
 
 ## 给 Agent

@@ -7,13 +7,13 @@ import { useReducedMotionFlag, useRevealState } from '@/components/motion/use-mo
 const copy = {
   en: {
     channels: [
-      { title: 'Process behavior', note: 'exit code · output · latency', x: 40, y: 70, path: 'M 210 105 L 258 158' },
-      { title: 'LLM Proxy', note: 'requests · tools · usage', x: 470, y: 70, path: 'M 470 105 L 422 158' },
-      { title: 'File system', note: 'files in the workspace', x: 40, y: 268, path: 'M 210 268 L 258 215' },
-      { title: 'MCP Gateway', note: 'tools · results · latency', x: 470, y: 268, path: 'M 470 268 L 422 215' },
+      { title: 'Process', note: 'exit · stdout · duration', x: 40, y: 70, path: 'M 210 105 L 258 158' },
+      { title: 'LLM Proxy', note: 'requests · tools · tokens', x: 470, y: 70, path: 'M 470 105 L 422 158' },
+      { title: 'Filesystem', note: 'workspace artifacts', x: 40, y: 268, path: 'M 210 268 L 258 215' },
+      { title: 'MCP Gateway', note: 'calls · results · latency', x: 470, y: 268, path: 'M 470 268 L 422 215' },
     ],
     boundary: 'Observable boundary of the framework',
-    agentNote: 'internal reasoning stays invisible',
+    agentNote: 'internal reasoning opaque',
     beyond: 'Beyond the boundary: internal chains of thought, unreported tokens and cost',
     aria: 'Black-box boundary animation: four observation channels and an unobservable interior',
   },
@@ -21,7 +21,7 @@ const copy = {
     channels: [
       { title: '进程行为', note: '退出码 · 输出 · 耗时', x: 40, y: 70, path: 'M 210 105 L 258 158' },
       { title: 'LLM Proxy', note: '请求 · 工具 · 用量', x: 470, y: 70, path: 'M 470 105 L 422 158' },
-      { title: '文件系统', note: '工作目录中的文件', x: 40, y: 268, path: 'M 210 268 L 258 215' },
+      { title: '文件系统', note: '工作目录产物', x: 40, y: 268, path: 'M 210 268 L 258 215' },
       { title: 'MCP Gateway', note: '工具 · 结果 · 耗时', x: 470, y: 268, path: 'M 470 268 L 422 215' },
     ],
     boundary: '评测框架可观察的边界',
@@ -87,7 +87,7 @@ export function BoundaryAnimation({ lang = 'en' }: { lang?: 'en' | 'zh' }) {
           <text x={350} y={192} textAnchor="middle" className="fill-current font-mono text-[16px] font-semibold">
             Agent
           </text>
-          <text x={350} y={214} textAnchor="middle" className="fill-current font-mono text-[11px] opacity-80">
+          <text x={350} y={214} textAnchor="middle" className="fill-current font-mono text-[13px] opacity-80">
             {t.agentNote}
           </text>
         </motion.g>
@@ -126,7 +126,7 @@ export function BoundaryAnimation({ lang = 'en' }: { lang?: 'en' | 'zh' }) {
               <text x={channel.x + 95} y={channel.y + 26} textAnchor="middle" className="fill-current font-mono text-[13px] font-semibold">
                 {channel.title}
               </text>
-              <text x={channel.x + 95} y={channel.y + 46} textAnchor="middle" className="fill-current font-mono text-[11px] opacity-80">
+              <text x={channel.x + 95} y={channel.y + 46} textAnchor="middle" className="fill-current font-mono text-[13px] opacity-80">
                 {channel.note}
               </text>
             </motion.g>
@@ -164,7 +164,7 @@ export function BoundaryAnimation({ lang = 'en' }: { lang?: 'en' | 'zh' }) {
             strokeWidth={2}
             strokeDasharray="6 5"
           />
-          <text x={350} y={407} textAnchor="middle" className="fill-current font-mono text-[12px] opacity-80">
+          <text x={350} y={407} textAnchor="middle" className="fill-current font-mono text-[13px] opacity-80">
             {t.beyond}
           </text>
         </motion.g>
@@ -172,29 +172,29 @@ export function BoundaryAnimation({ lang = 'en' }: { lang?: 'en' | 'zh' }) {
 
       {/* Mobile/tablet final-state layout: readable channel stack without ambient motion. */}
       <div className="mx-auto max-w-md xl:hidden" role="group" aria-label={t.aria}>
-        <p className="text-center font-mono text-[10px] tracking-[0.08em] text-muted-foreground uppercase">
+        <p className="text-center font-mono text-[13px] tracking-[0.08em] text-muted-foreground uppercase">
           {t.boundary}
         </p>
         <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
           {t.channels.map((channel) => (
             <div
               key={channel.title}
-              className="border border-brand-periwinkle-ink bg-brand-periwinkle/5 px-2 py-2 text-center dark:border-brand-periwinkle"
+              className="border border-brand-periwinkle-ink/50 bg-brand-periwinkle/5 px-2 py-2 text-center dark:border-brand-periwinkle"
             >
-              <p className="font-mono text-[11px] leading-tight font-semibold">{channel.title}</p>
-              <p className="mt-1 font-mono text-[10px] leading-snug text-muted-foreground">{channel.note}</p>
+              <p className="font-mono text-[13px] leading-tight font-semibold text-foreground">{channel.title}</p>
+              <p className="mt-1 font-mono text-[13px] leading-snug text-muted-foreground">{channel.note}</p>
             </div>
           ))}
         </div>
         <div aria-hidden className="flex justify-center py-1">
           <span className="h-4 w-px bg-brand-periwinkle-ink/50 dark:bg-brand-periwinkle/60" />
         </div>
-        <div className="border-2 border-brand-periwinkle-ink bg-brand-periwinkle/10 px-3 py-2 text-center shadow-[3px_3px_0_var(--brand-periwinkle)] dark:border-brand-periwinkle">
-          <p className="font-mono text-sm font-semibold">Agent</p>
-          <p className="mt-1 font-mono text-[10px] leading-snug text-muted-foreground">{t.agentNote}</p>
+        <div className="border border-brand-periwinkle-ink/60 bg-brand-periwinkle-soft/60 px-3 py-2 text-center dark:border-brand-periwinkle">
+          <p className="font-mono text-[15px] font-semibold text-foreground">Agent</p>
+          <p className="mt-1 font-mono text-[13px] leading-snug text-muted-foreground">{t.agentNote}</p>
         </div>
         <div className="mt-4 border border-dashed border-red-500 px-2 py-2 text-center">
-          <p className="font-mono text-[10px] leading-snug text-muted-foreground">{t.beyond}</p>
+          <p className="font-mono text-[13px] leading-snug text-muted-foreground">{t.beyond}</p>
         </div>
       </div>
     </div>

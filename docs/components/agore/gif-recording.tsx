@@ -79,7 +79,7 @@ export function GifRecording({ src, alt = '', width, height, caption, className,
     <figure className={cn('not-prose my-6', className)}>
       <div
         data-recording-frame="true"
-        className="overflow-hidden rounded-none border border-foreground/20 bg-[#0a0f17] shadow-[5px_5px_0_var(--brand-periwinkle)]"
+        className="evidence-window overflow-hidden rounded-none"
       >
         {playing ? (
           <AgoreImageZoom src={src} alt={alt} width={width} height={height} caption={caption} title={title} />
@@ -97,18 +97,18 @@ export function GifRecording({ src, alt = '', width, height, caption, className,
             role="img"
             aria-label={alt}
             style={{ aspectRatio: width && height ? `${width} / ${height}` : undefined }}
-            className="w-full bg-[#0a0f17]"
+            className="w-full bg-brand-night"
           />
         )}
       </div>
       <div className="mt-2 flex items-start justify-between gap-3">
-        {caption ? <figcaption className="text-sm text-fd-muted-foreground">{caption}</figcaption> : <span />}
+        {caption ? <figcaption className="text-[15px] text-fd-muted-foreground">{caption}</figcaption> : <span />}
         <button
           type="button"
           onClick={toggle}
           aria-label={playing ? pauseLabel : playLabel}
           title={playing ? pauseLabel : playLabel}
-          className="inline-flex shrink-0 items-center gap-1 rounded-none border border-foreground/25 bg-card px-2 py-1 font-mono text-[10px] font-medium text-foreground transition-colors hover:border-primary hover:text-primary"
+          className="inline-flex shrink-0 items-center gap-1 rounded-none border border-border bg-card px-2 py-1 font-mono text-[13px] font-medium text-foreground transition-colors hover:border-brand-periwinkle hover:text-brand-periwinkle-ink"
         >
           {playing ? <Pause className="size-3" aria-hidden="true" /> : <Play className="size-3" aria-hidden="true" />}
           {playing ? pauseLabel : playLabel}

@@ -87,17 +87,17 @@ function ecosystemItems(locale: string) {
   const isZh = locale === 'zh';
   const projects = [
     {
-      text: 'agore.dev',
+      text: 'Agore',
       url: `https://agore.dev/${locale}`,
       description: isZh ? 'Agore 官网与博客' : 'Agore home and blog',
     },
     {
-      text: 'agore-skill',
+      text: 'Agore Skill',
       url: `https://skill.agore.dev/${locale}`,
       description: isZh ? 'Agent Skill 生命周期 CLI' : 'Agent Skill lifecycle CLI',
     },
     {
-      text: 'agore-eval',
+      text: 'Agore Eval',
       url: `https://eval.agore.dev/${locale}`,
       description: isZh ? '无侵入 Agent 评测框架' : 'Non-intrusive agent evaluation',
     },
@@ -122,7 +122,7 @@ export function baseOptions(
         <AgoreLogo
           brandProduct="EVAL"
           href={null}
-          sizeClassName="h-[20px] w-auto sm:h-[24px]"
+          markClassName="size-6"
         />
       ),
       url: `/${locale}`,
@@ -139,19 +139,24 @@ export function baseOptions(
       ? {
           links: [
             {
-              text: isZh ? '快速开始' : 'Quickstart',
-              url: `/${locale}/docs/quickstart`,
+              text: isZh ? '评估' : 'Evaluate',
+              url: `/${locale}/evaluate`,
               active: 'url' as const,
             },
             {
-              text: isZh ? '文档' : 'Docs',
+              text: isZh ? '流量录制' : 'Recording',
+              url: `/${locale}/recording`,
+              active: 'url' as const,
+            },
+            {
+              text: isZh ? '快速开始' : 'Quickstart',
+              url: `/${locale}/quickstart`,
+              active: 'url' as const,
+            },
+            {
+              text: isZh ? '参考' : 'Reference',
               url: `/${locale}/docs`,
               active: 'nested-url' as const,
-            },
-            {
-              text: isZh ? 'CLI 参考' : 'CLI reference',
-              url: `/${locale}/docs/reference/cli`,
-              active: 'url' as const,
             },
             {
               type: 'menu' as const,

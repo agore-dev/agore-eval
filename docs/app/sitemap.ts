@@ -21,6 +21,11 @@ export default function sitemap(): MetadataRoute.Sitemap {
   for (const lang of i18n.languages) {
     urls.add(`${siteUrl}/${lang}`);
 
+    // Feature pages are React routes, not docs-source pages.
+    for (const path of ['/evaluate', '/recording', '/quickstart']) {
+      urls.add(`${siteUrl}/${lang}${path}`);
+    }
+
     for (const page of source.getPages(lang)) {
       urls.add(new URL(page.url, siteUrl).toString());
     }

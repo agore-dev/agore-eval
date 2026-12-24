@@ -33,10 +33,13 @@ curl https://mise.run | sh   # 安装 mise
 
 ## 文档
 
-文档站分为两套，各自按 [Diátaxis](https://diataxis.fr/) 四象限组织：
+- 官网文档（用户视角）：`docs/content/docs/{zh,en}/`，按 [Diátaxis](https://diataxis.fr/) 四象限组织，只描述安装后的 `agore-eval` 二进制；功能单页（evaluate / recording / quickstart）是 `docs/app/[lang]/(home)/` 下的单文件双语实现。
+- 贡献者工程文档：`docs/dev/`，描述 `./dx`、源码结构、测试与发布：
 
-- `docs/content/docs/zh/user/`：用户文档，只描述安装后的 `agore-eval` 二进制。
-- `docs/content/docs/zh/contributor/`：贡献者文档，描述 `./dx`、源码结构、测试与发布。
+  - [架构与执行生命周期](docs/dev/architecture.md)
+  - [开发环境](docs/dev/dev-setup.md)
+  - [文档站与发版](docs/dev/docs-and-release.md)
+  - [扩展 Driver 与 Scorer](docs/dev/extending.md)
 
 规则：
 
@@ -44,7 +47,7 @@ curl https://mise.run | sh   # 安装 mise
 - **参考文档（reference/）必须对照源码逐项核实后书写**，禁止凭记忆编写。
 - 示例输出必须来自真实运行；动态值用占位符；演示 GIF 用 `./dx demo` 重新录制。
 - 用户文档不出现 `./dx`、`./bin` 或仓库路径；这些只属于贡献者文档。
-- 中文为默认语言；英文目前是占位首页，新增中文页面不要求同步翻译。
+- 中文为默认语言；中英文内容同步维护。
 
 ## 报告问题
 

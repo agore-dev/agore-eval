@@ -1,79 +1,33 @@
-'use client';
-
-import { useRef, type CSSProperties } from 'react';
-import { useOnScreen } from '@/components/motion/use-motion';
-
 type Row = { label: string; state: string };
 
-/** Derive the result bar from existing terminal values, never from invented data. */
-function readProgress(rows: Row[], summary: string): number {
-  const progressRow = rows.find((row) => row.label.toLowerCase() === 'progress');
-  if (progressRow) {
-    const match = progressRow.state.match(/(\d+)\s*\/\s*(\d+)/);
-    if (match) {
-      const done = Number(match[1]);
-      const total = Number(match[2]);
-      if (total > 0 && Number.isFinite(done)) return Math.max(0, Math.min(1, done / total));
-    }
-  }
-  const passRate = summary.match(/pass_rate\s+([\d.]+)%/i);
-  if (passRate) {
-    const value = Number(passRate[1]);
-    if (Number.isFinite(value)) return Math.max(0, Math.min(1, value / 100));
-  }
-  return 1;
-}
-
-/** Sequenced terminal driven by --lt-* accent variables; pauses offscreen and settles for reduced motion. */
+/** Looping CSS-only recorded terminal driven by --lt-* accent variables. */
 export function AgoreLiveTerminal({ command, rows, summary, title, accent, accentInk, accentBright }: {
   command: string; rows: Row[]; summary: string; title: string; accent: string; accentInk: string; accentBright: string;
 }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const onScreen = useOnScreen(ref);
-  const progress = readProgress(rows, summary);
-
   return (
     <div
-      ref={ref}
-      data-inview={onScreen ? 'true' : 'false'}
-      style={{
-        '--lt-accent': accent,
-        '--lt-accent-ink': accentInk,
-        '--lt-accent-bright': accentBright,
-        '--lt-progress': String(progress),
-      } as CSSProperties}
-      className="lt overflow-hidden rounded-none border-2 border-[var(--lt-accent)] bg-[#0a0f17] text-left shadow-[8px_8px_0_var(--brand-periwinkle)]"
-    >
+      style={{ '--lt-accent': accent, '--lt-accent-ink': accentInk, '--lt-accent-bright': accentBright } as React.CSSProperties}
+      className="lt overflow-hidden rounded-2xl border border-[color-mix(in_srgb,var(--lt-accent)_22%,rgba(255,255,255,0.1))] bg-[#111318] text-left shadow-[0_24px_80px_-32px_color-mix(in_srgb,var(--lt-accent)_35%,transparent)]">
       <style>{`
-        .lt .lt-type { overflow: hidden; white-space: nowrap; animation: lt-type 0.9s steps(26) both; }
-        @keyframes lt-type { from { width: 0 } to { width: 100% } }
-        .lt .lt-row { animation: lt-row 0.35s ease-out both; }
-        @keyframes lt-row { from { transform: translateY(3px) } to { transform: none } }
-        .lt .lt-fill { animation: lt-fill 0.8s ease-out both; transform-origin: left; transform: scaleX(0); }
-        @keyframes lt-fill { from { transform: scaleX(0) } to { transform: scaleX(var(--lt-progress)) } }
-        .lt .lt-exit { animation: lt-exit 0.35s ease-out both; }
-        @keyframes lt-exit { from { transform: translateY(3px) } to { transform: none } }
-        .lt[data-inview='false'] .lt-type,
-        .lt[data-inview='false'] .lt-row,
-        .lt[data-inview='false'] .lt-fill,
-        .lt[data-inview='false'] .lt-exit { animation-play-state: paused; }
-        @media (max-width: 767px) {
-          .lt .lt-type, .lt .lt-row, .lt .lt-fill, .lt .lt-exit { animation: none; }
-          .lt .lt-type { width: 100%; white-space: normal; overflow: visible; }
-          .lt .lt-row, .lt .lt-exit { opacity: 1; transform: none; }
-          .lt .lt-fill { transform: scaleX(var(--lt-progress)); }
-        }
-        @media (prefers-reduced-motion: reduce) {
-          .lt .lt-type, .lt .lt-row, .lt .lt-fill, .lt .lt-exit { animation: none; }
-          .lt .lt-type { width: 100%; white-space: normal; overflow: visible; }
-          .lt .lt-row, .lt .lt-exit { opacity: 1; transform: none; }
-          .lt .lt-fill { transform: scaleX(var(--lt-progress)); }
-        }
+        .lt .lt-type { overflow: hidden; white-space: nowrap; animation: lt-type 7s steps(26) infinite; }
+        @keyframes lt-type { 0%,6% { width: 0 } 26%,100% { width: 100% } }
+        .lt .lt-caret { animation: lt-blink 1s steps(1) infinite; }
+        @keyframes lt-blink { 50% { opacity: 0 } }
+        .lt .lt-row { animation: lt-row 7s ease-out infinite; opacity: 0; }
+        @keyframes lt-row { 0%,4% { opacity: 0; transform: translateY(3px) } 12%,92% { opacity: 1; transform: none } 100% { opacity: 0 } }
+        .lt .lt-fill { animation: lt-fill 7s ease-in-out infinite; transform-origin: left; }
+        @keyframes lt-fill { 0%,38% { transform: scaleX(0) } 62%,92% { transform: scaleX(1) } 100% { transform: scaleX(0) } }
+        .lt .lt-exit { animation: lt-exit 7s ease-out infinite; opacity: 0; }
+        @keyframes lt-exit { 0%,60% { opacity: 0 } 72%,92% { opacity: 1 } 100% { opacity: 0 } }
       `}</style>
-      <div className="flex items-center border-b border-white/10 px-4 py-3">
-        <span className="font-mono text-[11px] text-white/70">{title}</span>
+      <div className="flex items-center gap-2 border-b border-white/10 px-4 py-3">
+        <span className="size-2.5 rounded-full bg-white/15" />
+        <span className="size-2.5 rounded-full bg-white/15" />
+        <span className="size-2.5 rounded-full bg-[color-mix(in_srgb,var(--lt-accent)_60%,rgba(255,255,255,0.15))]" />
+        <span className="ml-3 font-mono text-[15px] text-white/65">{title}</span>
+        <span className="ml-auto rounded bg-[color-mix(in_srgb,var(--lt-accent)_15%,transparent)] px-2 py-0.5 font-mono text-[13px] text-[var(--lt-accent)]">REC</span>
       </div>
-      <div className="p-5 font-mono text-[12px] leading-6">
+      <div className="p-5 font-mono text-[15px] leading-7">
         <div className="text-[var(--lt-accent)]">
           <span className="lt-type inline-block max-w-full align-bottom">
             $ <span className="text-white/85">{command}</span><span className="lt-caret">▌</span>
@@ -81,19 +35,19 @@ export function AgoreLiveTerminal({ command, rows, summary, title, accent, accen
         </div>
         <div className="mt-3 space-y-1.5">
           {rows.map((row, i) => (
-            <div key={row.label} className="lt-row flex items-baseline gap-2" style={{ animationDelay: `${0.75 + i * 0.14}s` }}>
-              <span className="text-white/60">{row.label}</span>
+            <div key={row.label} className="lt-row flex items-baseline gap-2" style={{ animationDelay: `${1.6 + i * 0.45}s` }}>
+              <span className="text-white/75">{row.label}</span>
               <span className="flex-1 border-b border-dotted border-white/10" />
-              <span className={row.state.includes('✓') ? 'text-brand-mint' : 'text-[var(--lt-accent)]'}>{row.state}</span>
+              <span className="text-[var(--lt-accent)]">{row.state}</span>
             </div>
           ))}
         </div>
-        <div className="mt-4 h-1 overflow-hidden bg-white/10" aria-hidden="true">
-          <div className="lt-fill h-full bg-[var(--lt-accent)]" style={{ animationDelay: '1.35s' }} />
+        <div className="mt-4 h-1 overflow-hidden rounded-full bg-white/10">
+          <div className="lt-fill h-full rounded-full bg-[linear-gradient(90deg,var(--lt-accent-ink),var(--lt-accent-bright))]" />
         </div>
-        <div className="lt-exit mt-3 flex items-center justify-between text-[11px]" style={{ animationDelay: '1.95s' }}>
-          <span className="text-white/70">{summary}</span>
-          <span className="font-semibold text-brand-mint">exit 0</span>
+        <div className="lt-exit mt-3 flex items-center justify-between text-[15px]">
+          <span className="text-white/75">{summary}</span>
+          <span className="font-semibold text-[var(--lt-accent)]">exit 0</span>
         </div>
       </div>
     </div>

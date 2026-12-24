@@ -1,13 +1,7 @@
 {
   "pages": [
-    "---Get Started---",
     "index",
-    "quickstart",
-    "concepts",
-    "---Guides---",
-    "...guides",
     "---Reference---",
-    "...reference",
-    "contributing"
+    "...reference"
   ]
 }

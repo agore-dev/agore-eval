@@ -13,9 +13,11 @@ html > body[data-scroll-locked] { margin-right: 0px !important; --removed-body-s
 @theme inline {
   --font-heading: var(--brand-font-display); --font-display: var(--brand-font-display); --font-sans: var(--brand-font-sans);
   --font-mono: var(--brand-font-mono); --color-brand-ink: var(--brand-ink); --color-brand-sand: var(--brand-sand);
-  --color-brand-mint: var(--brand-mint); --color-brand-periwinkle: var(--brand-periwinkle); --color-brand-gray: var(--brand-gray);
-  --color-brand-night: var(--brand-night); --color-brand-mint-soft: var(--brand-mint-soft); --color-brand-periwinkle-soft: var(--brand-periwinkle-soft);
-  --color-brand-mint-ink: var(--brand-mint-ink); --color-brand-periwinkle-ink: var(--brand-periwinkle-ink); --color-agore-primary-soft: var(--agore-primary-soft);
+  --color-brand-mint: var(--brand-mint); --color-brand-periwinkle: var(--brand-periwinkle);
+  --color-brand-gray: var(--brand-gray); --color-brand-night: var(--brand-night);
+  --color-brand-mint-soft: var(--brand-mint-soft); --color-brand-periwinkle-soft: var(--brand-periwinkle-soft);
+  --color-brand-mint-ink: var(--brand-mint-ink); --color-brand-periwinkle-ink: var(--brand-periwinkle-ink);
+  --color-agore-primary-soft: var(--agore-primary-soft);
   --color-agore-surface: var(--agore-surface); --color-agore-ink: var(--agore-ink); --color-agore-periwinkle: var(--agore-periwinkle);
   --color-agore-mint: var(--agore-mint); --color-sidebar-ring: var(--sidebar-ring); --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground); --color-sidebar-accent: var(--sidebar-accent); --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
@@ -27,9 +29,9 @@ html > body[data-scroll-locked] { margin-right: 0px !important; --removed-body-s
   --color-muted: var(--muted); --color-secondary-foreground: var(--secondary-foreground); --color-secondary: var(--secondary);
   --color-primary-foreground: var(--primary-foreground); --color-primary: var(--primary); --color-popover-foreground: var(--popover-foreground);
   --color-popover: var(--popover); --color-card-foreground: var(--card-foreground); --color-card: var(--card);
-  --color-foreground: var(--foreground); --color-background: var(--background); --radius-sm: calc(var(--radius) * 0.6);
-  --radius-md: calc(var(--radius) * 0.8); --radius-lg: var(--radius); --radius-xl: calc(var(--radius) * 1.4);
-  --radius-2xl: calc(var(--radius) * 1.8); --radius-3xl: calc(var(--radius) * 2.2); --radius-4xl: calc(var(--radius) * 2.6);
+  --color-foreground: var(--foreground); --color-background: var(--background); --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px); --radius-lg: var(--radius); --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) + 12px); --radius-3xl: calc(var(--radius) + 20px); --radius-4xl: calc(var(--radius) + 28px);
   --animate-shimmer-slide: shimmer-slide var(--speed) ease-in-out infinite alternate; --animate-spin-around: spin-around calc(var(--speed) * 2) infinite linear;
 }
 
@@ -60,6 +62,7 @@ html > body[data-scroll-locked] { margin-right: 0px !important; --removed-body-s
     overflow-wrap: anywhere;
   }
   code, pre, kbd, samp { font-variant-ligatures: none; }
+  code, pre, kbd, samp, .font-mono { font-variant-numeric: tabular-nums; }
   ::selection {
     background: color-mix(in oklab, var(--brand-periwinkle) 45%, transparent);
     color: var(--brand-ink);
@@ -70,6 +73,23 @@ html > body[data-scroll-locked] { margin-right: 0px !important; --removed-body-s
   }
 }
 
+/* Self-hosted editorial and interface families keep the brand consistent
+ * across operating systems, including offline static exports. */
+:root {
+  --brand-font-display: 'Playfair Display', 'Noto Serif SC', 'Songti SC', 'Source Han Serif SC', 'STSong', Georgia, serif;
+  --brand-font-sans: var(--font-inter), 'Inter', 'Noto Sans SC', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --brand-font-mono: var(--font-jetbrains-mono), 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --focus-ring: #4c46b6;
+}
+
+html[lang='zh'] {
+  --brand-font-display: 'Noto Serif SC', 'Playfair Display', 'Songti SC', 'Source Han Serif SC', 'STSong', Georgia, serif;
+}
+
+.dark {
+  --focus-ring: #8a8ff0;
+}
+
 @layer components {
   .surface-grid {
     background-image:
@@ -77,72 +97,100 @@ html > body[data-scroll-locked] { margin-right: 0px !important; --removed-body-s
       linear-gradient(to bottom, color-mix(in oklab, var(--surface-grid-line, var(--border)) 60%, transparent) 1px, transparent 1px);
     background-size: 56px 56px;
   }
-  .surface-deep {
-    --surface-grid-line: #cbd5e1;
-    background-color: var(--surface-deep);
-    color: #eef3fa;
+  /* Eyebrow label: mono metadata, never below 13px. */
+  .eyebrow {
+    display: inline-flex; align-items: center; gap: 0.5rem;
+    font-family: var(--font-mono); font-size: 0.8125rem; font-weight: 500;
+    line-height: 1.2; letter-spacing: 0.14em; text-transform: uppercase;
+    color: var(--brand-periwinkle-ink);
   }
-  .surface-panel {
-    background-color: var(--surface-panel);
+  .dark .eyebrow { color: var(--brand-periwinkle-ink); }
+  .eyebrow::before {
+    content: ''; width: 0.375rem; height: 0.375rem; flex: none;
+    background: var(--brand-periwinkle);
+  }
+  .lede {
+    font-size: clamp(1.0625rem, 1.55vw, 1.1875rem); line-height: 1.7;
+    color: var(--muted-foreground); max-width: 42rem; text-wrap: pretty;
+  }
+  /* Single-layer 1px card with a fine ambient shadow and a smooth hover. */
+  .brand-card {
+    border: 1px solid var(--border);
+    background: var(--card);
+    box-shadow: 0 1px 2px rgb(17 19 24 / 0.03), 0 22px 48px -44px rgb(17 19 24 / 0.3);
+    transition: border-color 180ms ease, box-shadow 180ms ease;
+  }
+  .brand-card:hover {
+    border-color: color-mix(in oklab, var(--brand-periwinkle) 55%, var(--border));
+    box-shadow: 0 2px 4px rgb(17 19 24 / 0.04), 0 30px 64px -46px rgb(17 19 24 / 0.38);
+  }
+  /* Refined charcoal evidence window for code and terminal surfaces. */
+  .evidence-window {
+    border: 1px solid color-mix(in oklab, var(--brand-night) 82%, transparent);
+    background: var(--brand-night);
+    box-shadow: 0 22px 50px -42px rgb(17 19 24 / 0.55);
+  }
+  .font-display-sc {
+    font-family: 'Noto Serif SC', 'Songti SC', 'Source Han Serif SC', 'STSong', Georgia, serif;
+  }
+  .font-display-en {
+    font-family: 'Playfair Display', 'Noto Serif SC', Georgia, serif;
   }
 }
 
-/* Site accent: periwinkle (agore-eval). Tokens come from agore-tokens.css. */
-:root {
-  --primary: var(--brand-periwinkle-ink);
-  --primary-foreground: #ffffff;
-  --ring: #6b70e0;
-  --focus-ring: #6b70e0;
-  --surface-panel: #eaf0f8;
-  --surface-deep: #0a0f17;
-  --accent: var(--brand-periwinkle-soft);
-  --accent-foreground: #1c1a4d;
-  --sidebar-primary: var(--brand-periwinkle-ink);
-  --sidebar-ring: #6b70e0;
-  --sidebar-accent: var(--brand-periwinkle-soft);
-  --sidebar-accent-foreground: #1c1a4d;
-  --agore-primary-soft: var(--brand-periwinkle-soft);
-  --nb-shadow-accent: var(--brand-periwinkle);
+/* Documentation body: comfortable 16px baseline with relaxed line height. */
+.prose {
+  font-size: 1rem;
+  line-height: 1.75;
 }
 
-.dark {
-  --primary: var(--brand-periwinkle);
-  --primary-foreground: #14161b;
-  --ring: #6b70e0;
-  --focus-ring: #6b70e0;
-  --surface-panel: #182132;
-  --surface-deep: #070b11;
-  --accent: #26283f;
-  --accent-foreground: #e0e2ff;
-  --sidebar-primary: var(--brand-periwinkle);
-  --sidebar-ring: #6b70e0;
-  --sidebar-accent: #26283f;
-  --sidebar-accent-foreground: #e0e2ff;
-  --agore-primary-soft: #26283f;
-  --nb-shadow-accent: var(--brand-periwinkle-ink);
+.prose :not(pre) > code {
+  font-size: 0.9375em;
 }
 
-/* Shared documentation foundations: square frames, clear borders, technical accents. */
+/* TOC anchors reuse prose typography at a reduced scale; keep code readable. */
+#nd-toc code {
+  font-size: 13px;
+}
+
+/* Shared documentation foundations: square frames, clear borders, periwinkle accents. */
 [data-rmiz] img {
   display: block;
   width: 100%;
   height: auto;
 }
 
-.shiki {
+/* Code blocks render as a refined charcoal evidence window in both themes. */
+.shiki:not(code) {
   border-radius: 0;
-  border-color: color-mix(in oklab, var(--foreground) 22%, transparent);
-  background: var(--card);
-  box-shadow: 4px 4px 0 color-mix(in oklab, var(--brand-periwinkle) 32%, transparent);
+  border: 1px solid color-mix(in oklab, var(--brand-night) 82%, transparent);
+  background: var(--brand-night);
+  box-shadow: 0 22px 50px -42px rgb(17 19 24 / 0.55);
+  color: #e5e5de;
+  font-size: 0.9375rem;
 }
 
-.shiki > div:first-child {
-  border-color: color-mix(in oklab, var(--foreground) 15%, transparent);
+.shiki:not(code) > div[tabindex] {
+  font-size: 0.9375rem;
+}
+
+.shiki:not(code) code {
+  color: #e5e5de;
+}
+
+/* Docs MDX blocks carry dual-theme CSS variables; on the always-charcoal
+ * surface the dark token is the right one in both site themes. Scoped to
+ * `.prose` so single-theme Shiki windows (feature pages) keep their own
+ * inline colors. */
+.prose .shiki:not(code) code span {
+  color: var(--shiki-dark) !important;
+}
+
+.shiki:not(code) > div:first-child {
+  border-color: rgb(255 255 255 / 0.1);
+  background: color-mix(in oklab, var(--brand-night) 88%, #ffffff 12%);
   font-family: var(--brand-font-mono);
-}
-
-.dark .shiki code span[style*='--shiki-dark:#6A737D' i] {
-  color: #98a2b0 !important;
+  font-size: 0.8125rem;
 }
 
 /* Opaque focus indicator (>=3:1 on light and dark surfaces), 2px perimeter. */
@@ -185,7 +233,7 @@ pre[tabindex]:focus-visible,
   border: 1px solid transparent;
   border-radius: 0;
   font-family: var(--brand-font-mono);
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   line-height: 1;
   color: var(--muted-foreground);
 }
@@ -196,10 +244,14 @@ pre[tabindex]:focus-visible,
 }
 
 .nb-tabs [role="tab"][data-active] {
-  border-color: var(--primary);
-  background: var(--primary);
-  color: var(--primary-foreground);
-  box-shadow: 3px 3px 0 var(--nb-shadow-accent);
+  border-color: color-mix(in oklab, var(--brand-periwinkle) 55%, transparent);
+  background: color-mix(in oklab, var(--brand-periwinkle-soft) 72%, var(--card));
+  color: var(--brand-periwinkle-ink);
+}
+
+.dark .nb-tabs [role="tab"][data-active] {
+  background: color-mix(in oklab, var(--brand-periwinkle) 14%, transparent);
+  color: var(--brand-periwinkle-ink);
 }
 
 .nb-tabs .shiki {
@@ -275,7 +327,8 @@ pre[tabindex]:focus-visible,
   }
 
   [data-card],
-  [data-tactile-card] {
+  [data-tactile-card],
+  .brand-card {
     transition-duration: 0.01ms !important;
   }
 
@@ -316,4 +369,45 @@ pre[tabindex]:focus-visible,
   .nb-tabs [role="tabpanel"][hidden] {
     display: block !important;
   }
+}
+
+/* The shared design system never renders below 13px; fumadocs chrome ships
+ * 12px badges (text-xs). Keep the token name, raise the floor. Unlayered so
+ * it wins over Tailwind's layered utilities. */
+.text-xs { font-size: 0.8125rem; }
+
+/* Shiki blocks inside charcoal evidence windows keep the window surface and
+ * symmetric padding; neutralise Shiki's own inline background. */
+.evidence-window pre.shiki,
+.evidence-window pre.shiki code,
+.evidence-window pre.shiki span { background: transparent !important; }
+.evidence-window pre.shiki { margin: 0; padding: 0; font-size: 0.9375rem; line-height: 1.75; }
+
+/* Agore Eval product signal: periwinkle overrides on top of the unified
+ * agore.dev registry tokens (styles/agore-tokens.css, kept pristine).
+ * The registry defaults to the mint signal; EVAL ships periwinkle. */
+:root {
+  --agore-signal: var(--brand-periwinkle);
+  --agore-signal-soft: var(--brand-periwinkle-soft);
+  --agore-signal-ink: var(--brand-periwinkle-ink);
+  --agore-signal-foreground: #ffffff;
+  --accent: var(--brand-periwinkle-soft);
+  --accent-foreground: var(--brand-periwinkle-ink);
+  --sidebar-accent: var(--brand-periwinkle-soft);
+  --sidebar-accent-foreground: var(--brand-periwinkle-ink);
+}
+
+.dark {
+  --agore-signal: var(--brand-periwinkle);
+  --agore-signal-soft: var(--brand-periwinkle-soft);
+  --agore-signal-ink: var(--brand-periwinkle-ink);
+  --agore-signal-foreground: #ffffff;
+  --primary: var(--brand-periwinkle);
+  --primary-foreground: #14161b;
+  --sidebar-primary: var(--brand-periwinkle);
+  --sidebar-primary-foreground: #14161b;
+  --accent: var(--brand-periwinkle-soft);
+  --accent-foreground: var(--brand-periwinkle-ink);
+  --sidebar-accent: var(--brand-periwinkle-soft);
+  --sidebar-accent-foreground: var(--brand-periwinkle-ink);
 }

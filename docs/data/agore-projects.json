@@ -1,0 +1,51 @@
+{
+  "name": "Agore",
+  "title": "Agore for Agentic Engineering",
+  "slogan": {
+    "en": "Open-source tools for Agent engineering.",
+    "zh": "面向 Agent 工程的开源工具。"
+  },
+  "symbol": "agore-symbol.svg",
+  "lockup": "agore-lockup.svg",
+  "website": {
+    "en": "https://agore.dev/",
+    "zh": "https://agore.dev/zh"
+  },
+  "github": "https://github.com/agore-dev",
+  "projects": [
+    {
+      "id": "agore-skill",
+      "productTag": "SKILL",
+      "slogan": {
+        "en": "Ship Agent Skills like software.",
+        "zh": "像发布软件一样发布 Agent Skills。"
+      },
+      "accent": "#68E0B4",
+      "symbol": "agore-symbol.svg",
+      "lockup": "agore-skill-lockup.svg",
+      "docs": {
+        "en": "https://skill.agore.dev/en",
+        "zh": "https://skill.agore.dev/zh"
+      },
+      "docsHost": "skill.agore.dev",
+      "github": "https://github.com/agore-dev/agore-skill"
+    },
+    {
+      "id": "agore-eval",
+      "productTag": "EVAL",
+      "slogan": {
+        "en": "Non-intrusive, black-box Agent evaluation.",
+        "zh": "无侵入的黑盒 Agent 评测。"
+      },
+      "accent": "#8A8FF0",
+      "symbol": "agore-symbol.svg",
+      "lockup": "agore-eval-lockup.svg",
+      "docs": {
+        "en": "https://eval.agore.dev/en",
+        "zh": "https://eval.agore.dev/zh"
+      },
+      "docsHost": "eval.agore.dev",
+      "github": "https://github.com/agore-dev/agore-eval"
+    }
+  ]
+}

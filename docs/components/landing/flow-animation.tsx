@@ -13,8 +13,8 @@ const CELLS = [
   { x: 500, y: 162 },
 ];
 
-const PATH_BENCHMARK = 'M 270 76 L 340 76 L 340 140 L 396 140';
-const PATH_EVALUATION = 'M 270 226 L 340 226 L 340 182 L 396 182';
+const PATH_BENCHMARK = 'M 302 76 L 345 76 L 345 140 L 396 140';
+const PATH_EVALUATION = 'M 302 226 L 345 226 L 345 182 L 396 182';
 const PATH_REPORT = 'M 564 161 L 634 161';
 
 const copy = {
@@ -63,11 +63,11 @@ function Box({
       transition={{ delay: reduce ? 0 : delay, duration: reduce ? 0 : 0.4, ease: 'easeOut' }}
     >
       <rect x={x + 5} y={y + 5} width={w} height={h} className="fill-brand-periwinkle" fillOpacity={0.2} stroke="none" />
-      <rect x={x} y={y} width={w} height={h} className="stroke-brand-periwinkle fill-brand-periwinkle" fillOpacity={0.08} strokeWidth={2} />
+      <rect x={x} y={y} width={w} height={h} className="stroke-brand-periwinkle-ink fill-brand-periwinkle dark:stroke-brand-periwinkle" fillOpacity={0.08} strokeWidth={2} />
       <text x={x + w / 2} y={y + h / 2 - 4} textAnchor="middle" className="fill-current font-mono text-[14px] font-semibold">
         {title}
       </text>
-      <text x={x + w / 2} y={y + h / 2 + 18} textAnchor="middle" className="fill-current font-mono text-[10px] opacity-80">
+      <text x={x + w / 2} y={y + h / 2 + 18} textAnchor="middle" className="fill-current font-mono text-[13px] opacity-80">
         {note}
       </text>
     </motion.g>
@@ -86,14 +86,13 @@ export function FlowAnimation({ lang = 'en' }: { lang?: 'en' | 'zh' }) {
     <div
       ref={ref}
       data-motion-flow=""
-      className="text-white"
     >
       <svg viewBox="0 0 860 300" className="mx-auto hidden w-full max-w-3xl md:block" role="img" aria-label={t.aria}>
         {/* Config boxes */}
         <Box
           x={30}
           y={40}
-          w={240}
+          w={272}
           h={72}
           title={t.benchmark[0]}
           note={t.benchmark[1]}
@@ -104,7 +103,7 @@ export function FlowAnimation({ lang = 'en' }: { lang?: 'en' | 'zh' }) {
         <Box
           x={30}
           y={190}
-          w={240}
+          w={272}
           h={72}
           title={t.evaluation[0]}
           note={t.evaluation[1]}
@@ -118,7 +117,7 @@ export function FlowAnimation({ lang = 'en' }: { lang?: 'en' | 'zh' }) {
           data-motion-item=""
           d={PATH_BENCHMARK}
           fill="none"
-          className="stroke-brand-periwinkle/60"
+          className="stroke-brand-periwinkle-ink/50 dark:stroke-brand-periwinkle/60"
           strokeWidth={1.5}
           initial={{ pathLength: 0, opacity: 0 }}
           animate={visible ? { pathLength: 1, opacity: 1 } : { pathLength: 0, opacity: 0 }}
@@ -128,7 +127,7 @@ export function FlowAnimation({ lang = 'en' }: { lang?: 'en' | 'zh' }) {
           data-motion-item=""
           d={PATH_EVALUATION}
           fill="none"
-          className="stroke-brand-periwinkle/60"
+          className="stroke-brand-periwinkle-ink/50 dark:stroke-brand-periwinkle/60"
           strokeWidth={1.5}
           initial={{ pathLength: 0, opacity: 0 }}
           animate={visible ? { pathLength: 1, opacity: 1 } : { pathLength: 0, opacity: 0 }}
@@ -138,7 +137,7 @@ export function FlowAnimation({ lang = 'en' }: { lang?: 'en' | 'zh' }) {
           data-motion-item=""
           d={PATH_REPORT}
           fill="none"
-          className="stroke-brand-periwinkle/60"
+          className="stroke-brand-periwinkle-ink/50 dark:stroke-brand-periwinkle/60"
           strokeWidth={1.5}
           initial={{ pathLength: 0, opacity: 0 }}
           animate={visible ? { pathLength: 1, opacity: 1 } : { pathLength: 0, opacity: 0 }}
@@ -153,7 +152,7 @@ export function FlowAnimation({ lang = 'en' }: { lang?: 'en' | 'zh' }) {
           width={168}
           height={110}
           className="fill-brand-periwinkle"
-          fillOpacity={0.2}
+          fillOpacity={0.18}
           stroke="none"
           initial={{ opacity: 0 }}
           animate={visible ? { opacity: 1 } : { opacity: 0 }}
@@ -165,7 +164,7 @@ export function FlowAnimation({ lang = 'en' }: { lang?: 'en' | 'zh' }) {
           y={106}
           width={168}
           height={110}
-          className="stroke-brand-periwinkle fill-brand-periwinkle"
+          className="stroke-brand-periwinkle-ink fill-brand-periwinkle dark:stroke-brand-periwinkle"
           fillOpacity={0.06}
           strokeWidth={2}
           initial={{ opacity: 0 }}
@@ -220,19 +219,19 @@ export function FlowAnimation({ lang = 'en' }: { lang?: 'en' | 'zh' }) {
 
       {/* Mobile final-state layout: readable stacked flow without ambient motion. */}
       <div className="mx-auto max-w-sm space-y-2 md:hidden" role="group" aria-label={t.aria}>
-        <div className="border-2 border-brand-periwinkle bg-brand-periwinkle/10 px-3 py-2 text-center shadow-[3px_3px_0_var(--brand-periwinkle)]">
-          <p className="font-mono text-xs font-semibold text-white">{t.benchmark[0]}</p>
-          <p className="mt-1 font-mono text-[10px] leading-snug text-white/75">{t.benchmark[1]}</p>
+        <div className="border border-brand-periwinkle-ink/60 bg-brand-periwinkle-soft/60 px-3 py-2 text-center dark:border-brand-periwinkle">
+          <p className="font-mono text-[13px] font-semibold text-foreground">{t.benchmark[0]}</p>
+          <p className="mt-1 font-mono text-[13px] leading-snug text-muted-foreground">{t.benchmark[1]}</p>
         </div>
-        <div className="border-2 border-brand-periwinkle bg-[#111925] px-3 py-2 text-center shadow-[3px_3px_0_var(--brand-periwinkle)]">
-          <p className="font-mono text-xs font-semibold text-white">{t.evaluation[0]}</p>
-          <p className="mt-1 font-mono text-[10px] leading-snug text-white/75">{t.evaluation[1]}</p>
+        <div className="border border-brand-periwinkle-ink/60 bg-brand-periwinkle/10 px-3 py-2 text-center dark:border-brand-periwinkle">
+          <p className="font-mono text-[13px] font-semibold text-foreground">{t.evaluation[0]}</p>
+          <p className="mt-1 font-mono text-[13px] leading-snug text-muted-foreground">{t.evaluation[1]}</p>
         </div>
         <div aria-hidden className="flex justify-center py-1">
-          <span className="h-4 w-px bg-brand-periwinkle/60" />
+          <span className="h-4 w-px bg-brand-periwinkle-ink/50 dark:bg-brand-periwinkle/60" />
         </div>
-        <div className="border-2 border-brand-periwinkle bg-brand-periwinkle/10 p-3 shadow-[3px_3px_0_var(--brand-periwinkle)]">
-          <p className="text-center font-mono text-xs font-semibold text-white">{t.run}</p>
+        <div className="border border-brand-periwinkle-ink/60 bg-brand-periwinkle-soft/60 p-3 dark:border-brand-periwinkle">
+          <p className="text-center font-mono text-[13px] font-semibold text-foreground">{t.run}</p>
           <div className="mt-2 grid grid-cols-3 gap-1.5">
             {CELLS.map((cell) => (
               <span key={`${cell.x}-${cell.y}`} className="h-5 border border-brand-periwinkle bg-brand-periwinkle/80" />
@@ -240,11 +239,11 @@ export function FlowAnimation({ lang = 'en' }: { lang?: 'en' | 'zh' }) {
           </div>
         </div>
         <div aria-hidden className="flex justify-center py-1">
-          <span className="h-4 w-px bg-brand-periwinkle/60" />
+          <span className="h-4 w-px bg-brand-periwinkle-ink/50 dark:bg-brand-periwinkle/60" />
         </div>
-        <div className="border-2 border-brand-periwinkle bg-[#111925] px-3 py-2 text-center shadow-[3px_3px_0_var(--brand-periwinkle)]">
-          <p className="font-mono text-xs font-semibold text-white">{t.report[0]}</p>
-          <p className="mt-1 font-mono text-[10px] leading-snug text-white/75">{t.report[1]}</p>
+        <div className="border border-brand-periwinkle-ink/60 bg-brand-periwinkle/10 px-3 py-2 text-center dark:border-brand-periwinkle">
+          <p className="font-mono text-[13px] font-semibold text-foreground">{t.report[0]}</p>
+          <p className="mt-1 font-mono text-[13px] leading-snug text-muted-foreground">{t.report[1]}</p>
         </div>
       </div>
     </div>
