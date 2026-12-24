@@ -270,9 +270,19 @@ export default async function QuickstartPage({ params }: PageProps<'/[lang]'>) {
             QUICKSTART
           </div>
           <h1 className="mt-6 text-4xl md:text-6xl">
-            {isZh
-              ? '一分钟离线拿到首份报告，三步接进 PR 防回归。'
-              : 'Get your first offline report in a minute, then guard PRs in three steps.'}
+            {isZh ? (
+              <>
+                一分钟离线拿到首份报告，
+                <br />
+                三步接进 PR 防回归。
+              </>
+            ) : (
+              <>
+                Get your first offline report in a minute,
+                <br />
+                then guard PRs in three steps.
+              </>
+            )}
           </h1>
           <p className="mt-6 max-w-2xl text-[18px] leading-[1.75] text-muted-foreground">
             {isZh

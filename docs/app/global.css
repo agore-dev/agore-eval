@@ -178,7 +178,11 @@ html[lang='zh'] {
   color: #e5e5de;
 }
 
-.shiki:not(code) code span {
+/* Docs MDX blocks carry dual-theme CSS variables; on the always-charcoal
+ * surface the dark token is the right one in both site themes. Scoped to
+ * `.prose` so single-theme Shiki windows (feature pages) keep their own
+ * inline colors. */
+.prose .shiki:not(code) code span {
   color: var(--shiki-dark) !important;
 }
 
