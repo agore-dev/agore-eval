@@ -3,7 +3,6 @@ import {
   ArrowRight,
   Cable,
   Check,
-  ChevronRight,
   Cpu,
   Gauge,
   GitBranch,
@@ -112,11 +111,9 @@ export default async function HomePage({ params }: PageProps<'/[lang]'>) {
       <section className="relative overflow-hidden border-b border-border">
         <div className="surface-grid pointer-events-none absolute inset-0 opacity-45 [mask-image:linear-gradient(to_bottom,black,transparent_92%)]" aria-hidden="true" />
         <div className="relative z-10 mx-auto flex w-full max-w-4xl flex-col items-center px-6 pt-20 pb-16 text-center md:pt-24">
-          <div className="group inline-flex max-w-full items-center gap-2 border border-border bg-card py-1 pr-3 pl-1 text-[14px] text-muted-foreground shadow-[0_1px_2px_rgba(17,19,24,0.03)]">
-            <span className="bg-brand-periwinkle-soft px-2 py-0.5 text-[13px] font-semibold tracking-wide text-brand-periwinkle-ink uppercase">
-              {isZh ? '黑盒 · 可复现 · 可比较' : 'Black-box · Reproducible · Comparable'}
-            </span>
-            <ChevronRight className="size-3.5 shrink-0 transition-transform duration-300 ease-in-out group-hover:translate-x-0.5 motion-reduce:transition-none" aria-hidden="true" />
+          <div className="inline-flex items-center gap-2 rounded-full border border-brand-periwinkle/25 bg-brand-periwinkle-soft/60 px-4 py-1.5 text-[14px] font-medium text-brand-periwinkle-ink">
+            <span className="size-1.5 shrink-0 rounded-full bg-brand-periwinkle" aria-hidden="true" />
+            {isZh ? '黑盒 · 可复现 · 可比较' : 'Black-box · Reproducible · Comparable'}
           </div>
 
           <h1 className="mt-6 text-4xl md:text-6xl">
