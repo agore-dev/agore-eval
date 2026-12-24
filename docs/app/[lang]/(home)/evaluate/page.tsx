@@ -378,37 +378,37 @@ export default async function EvaluatePage({ params }: PageProps<'/[lang]'>) {
               </span>
             </div>
             <div className="divide-y divide-border">
-              <div className="flex flex-wrap items-center gap-x-6 gap-y-2 px-5 py-4">
-                <p className="w-40 shrink-0 font-mono text-[14px] font-semibold text-foreground">
+              <div className="grid items-center gap-x-6 gap-y-2 px-5 py-4 md:grid-cols-[13rem_minmax(0,1fr)_auto]">
+                <p className="flex flex-wrap items-center gap-1.5 font-mono text-[14px] font-semibold whitespace-nowrap text-foreground">
                   trajectory
-                  <span className="ml-2 border border-border px-1.5 py-0.5 text-[13px] font-normal text-muted-foreground">in_order</span>
+                  <span className="ml-1 whitespace-nowrap border border-border px-1.5 py-0.5 text-[13px] font-normal text-muted-foreground">in_order</span>
                 </p>
-                <p className="min-w-0 flex-1 break-all font-mono text-[14px] text-muted-foreground">
+                <p className="min-w-0 break-all font-mono text-[14px] text-muted-foreground">
                   mcp:memory/set_value → mcp:memory/get_value
                 </p>
-                <p className="shrink-0 font-mono text-[14px] font-medium text-brand-periwinkle-ink dark:text-brand-periwinkle">PASS · $0</p>
+                <p className="font-mono text-[14px] font-medium whitespace-nowrap text-brand-periwinkle-ink dark:text-brand-periwinkle">PASS · $0</p>
               </div>
-              <div className="flex flex-wrap items-center gap-x-6 gap-y-2 px-5 py-4">
-                <p className="w-40 shrink-0 font-mono text-[14px] font-semibold text-foreground">
+              <div className="grid items-center gap-x-6 gap-y-2 px-5 py-4 md:grid-cols-[13rem_minmax(0,1fr)_auto]">
+                <p className="flex flex-wrap items-center gap-1.5 font-mono text-[14px] font-semibold whitespace-nowrap text-foreground">
                   file<span className="mx-1 text-muted-foreground">+</span>contains
                 </p>
-                <p className="min-w-0 flex-1 break-all font-mono text-[14px] text-muted-foreground">
+                <p className="min-w-0 break-all font-mono text-[14px] text-muted-foreground">
                   .agore-eval/skills/pdf/SKILL.md · &quot;kept&quot;
                 </p>
-                <p className="shrink-0 font-mono text-[14px] font-medium text-brand-periwinkle-ink dark:text-brand-periwinkle">PASS · $0</p>
+                <p className="font-mono text-[14px] font-medium whitespace-nowrap text-brand-periwinkle-ink dark:text-brand-periwinkle">PASS · $0</p>
               </div>
-              <div className="flex flex-wrap items-center gap-x-6 gap-y-2 px-5 py-4">
-                <p className="w-40 shrink-0 font-mono text-[14px] font-semibold text-foreground">
+              <div className="grid items-center gap-x-6 gap-y-2 px-5 py-4 md:grid-cols-[13rem_minmax(0,1fr)_auto]">
+                <p className="flex flex-wrap items-center gap-1.5 font-mono text-[14px] font-semibold whitespace-nowrap text-foreground">
                   llm_judge
-                  <span className="ml-2 border border-border px-1.5 py-0.5 text-[13px] font-normal text-muted-foreground">samples=3</span>
+                  <span className="ml-1 whitespace-nowrap border border-border px-1.5 py-0.5 text-[13px] font-normal text-muted-foreground">samples=3</span>
                 </p>
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0">
                   <p className="font-mono text-[14px] text-muted-foreground">rubric: answer-completeness</p>
                   <div className="mt-2 h-1 w-full max-w-md overflow-hidden bg-muted" aria-hidden="true">
                     <div className="h-full bg-brand-periwinkle" style={{ width: '92%' }} />
                   </div>
                 </div>
-                <p className="shrink-0 font-mono text-[14px] font-medium text-foreground">0.92 / 1.0</p>
+                <p className="font-mono text-[14px] font-medium whitespace-nowrap text-foreground">0.92 / 1.0</p>
               </div>
             </div>
             <div className="flex flex-wrap gap-x-6 gap-y-1 border-t border-border bg-muted/40 px-5 py-3 font-mono text-[13px] text-muted-foreground tabular-nums">

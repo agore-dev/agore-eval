@@ -139,7 +139,7 @@ export default async function RecordingPage({ params }: PageProps<'/[lang]'>) {
                 : 'Traffic passes through local LLM Proxy and MCP Gateway automatically.'}
             </p>
           </div>
-          <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
+          <div className="flex flex-col gap-6">
             <div className="brand-card p-4 sm:p-6">
               <BoundaryAnimation lang={isZh ? 'zh' : 'en'} />
             </div>
