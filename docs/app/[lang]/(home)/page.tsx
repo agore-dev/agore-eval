@@ -3,6 +3,7 @@ import {
   ArrowRight,
   Cable,
   Check,
+  ChevronRight,
   Cpu,
   Gauge,
   GitBranch,
@@ -108,14 +109,17 @@ export default async function HomePage({ params }: PageProps<'/[lang]'>) {
   return (
     <main className="flex flex-1 flex-col">
       {/* Hero: warm paper, measured periwinkle signal, charcoal evidence window */}
-      <section className="relative overflow-hidden">
-        <div className="surface-grid pointer-events-none absolute inset-0 opacity-60" aria-hidden="true" />
-        <div className="relative mx-auto flex w-full max-w-4xl flex-col items-center px-6 pt-20 pb-16 text-center md:pt-24">
-          <div className="mb-6 inline-flex items-center border border-brand-periwinkle/40 bg-brand-periwinkle-soft px-3 py-1.5 font-mono text-[13px] font-medium tracking-[0.08em] text-brand-periwinkle-ink">
-            {isZh ? '黑盒 · 可复现 · 可比较' : 'Black-box · Reproducible · Comparable'}
+      <section className="relative overflow-hidden border-b border-border">
+        <div className="surface-grid pointer-events-none absolute inset-0 opacity-45 [mask-image:linear-gradient(to_bottom,black,transparent_92%)]" aria-hidden="true" />
+        <div className="relative z-10 mx-auto flex w-full max-w-4xl flex-col items-center px-6 pt-20 pb-16 text-center md:pt-24">
+          <div className="group inline-flex max-w-full items-center gap-2 border border-border bg-card py-1 pr-3 pl-1 text-[14px] text-muted-foreground shadow-[0_1px_2px_rgba(17,19,24,0.03)]">
+            <span className="bg-brand-periwinkle-soft px-2 py-0.5 text-[13px] font-semibold tracking-wide text-brand-periwinkle-ink uppercase">
+              {isZh ? '黑盒 · 可复现 · 可比较' : 'Black-box · Reproducible · Comparable'}
+            </span>
+            <ChevronRight className="size-3.5 shrink-0 transition-transform duration-300 ease-in-out group-hover:translate-x-0.5 motion-reduce:transition-none" aria-hidden="true" />
           </div>
 
-          <h1 className="text-4xl md:text-6xl">
+          <h1 className="mt-6 text-4xl md:text-6xl">
             {isZh ? (
               <>
                 <span className="text-brand-periwinkle-ink dark:text-brand-periwinkle">无侵入式</span>
@@ -187,7 +191,7 @@ export default async function HomePage({ params }: PageProps<'/[lang]'>) {
       </section>
 
       {/* Problem */}
-      <section className="border-t border-border bg-card">
+      <section className="border-t border-border">
         <div className="mx-auto w-full max-w-6xl px-6 py-20">
           <div className="mb-10 max-w-2xl">
             <p className="eyebrow">{isZh ? '现状困境' : 'The problem'}</p>
@@ -252,7 +256,7 @@ export default async function HomePage({ params }: PageProps<'/[lang]'>) {
       </section>
 
       {/* Evidence */}
-      <section className="border-t border-border bg-card">
+      <section className="border-t border-border">
         <div className="mx-auto grid w-full max-w-6xl gap-12 px-6 py-20 md:grid-cols-2 md:items-center">
           <div>
             <p className="eyebrow">{isZh ? '证据链' : 'Evidence'}</p>
@@ -309,7 +313,7 @@ export default async function HomePage({ params }: PageProps<'/[lang]'>) {
 
       {/* Bottom CTA */}
       <section className="relative overflow-hidden border-t border-border">
-        <div className="surface-grid pointer-events-none absolute inset-0 opacity-60" aria-hidden="true" />
+        <div className="surface-grid pointer-events-none absolute inset-0 opacity-45 [mask-image:linear-gradient(to_bottom,black,transparent_92%)]" aria-hidden="true" />
         <div className="relative mx-auto flex w-full max-w-3xl flex-col items-center px-6 py-20 text-center">
           <p className="eyebrow">{isZh ? '开始评测' : 'Get started'}</p>
           <h2 className="mt-3 text-3xl tracking-tight">
