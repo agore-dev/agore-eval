@@ -104,7 +104,7 @@ agore-eval report <run-id|run-dir|latest> [flags]
 | `--github-step-summary` | `false` | 将 Markdown 摘要追加写入 `GITHUB_STEP_SUMMARY` 指向的文件 |
 | `--github-output` | `false` | 将 `run-id` 与 `run-dir` 追加写入 `GITHUB_OUTPUT` 指向的文件 |
 
-**行为**：未指定 `-o` 时，`report` 把所选格式写入 stdout。`md` 输出到 stdout 时为摘要报告（含 Overview、Summary、Scorers、Case Matrix 与 Failures）；带 `-o` 写出完整逐条用例 Details。`html` 默认生成基于 shadcn/ui 与 Recharts 的单文件离线交互式看板，提供 Overview、Dimensions、Cases、Failures、Results 多视图侧边栏导航、全局联动筛选、维度逐级下钻（分组 → Cell/Case → Trial）、Case × Cell 矩阵，以及每条用例的 Input、Final、Answer、Scores、Tool Calls、Turns 与 Workspace Diff 抽屉详情（支持多 Trial 切换）。`eval` 也会自动把同一份 HTML 写入 `<run-dir>/report.html`。
+**行为**：未指定 `-o` 时，`report` 把所选格式写入 stdout。`md` 输出到 stdout 时为摘要报告（含 Overview、Summary、存在 A/B 基线配对时的 `Skill Lift (vs Baseline)`、Scorers、Case Matrix 与 Failures）；带 `-o` 写出完整逐条用例 Details。`html` 默认生成基于 shadcn/ui 与 Recharts 的单文件离线交互式看板，提供 Overview、Dimensions、Cases、Failures、Results 多视图侧边栏导航、全局联动筛选、维度逐级下钻（分组 → Cell/Case → Trial）、Case × Cell 矩阵，以及每条用例的 Input、Final、Answer、Scores、Tool Calls、Turns 与 Workspace Diff 抽屉详情（支持多 Trial 切换）。`eval` 也会自动把同一份 HTML 写入 `<run-dir>/report.html`。
 
 **退出码**：`0` 报告生成成功；`2` 读取运行产物或渲染失败。
 
@@ -148,6 +148,8 @@ agore-eval ci comment [run] [flags]
 | `--max-failures` | `5` | 评论中最多展示的失败用例数 |
 | `--dry-run` | `false` | 仅渲染评论内容，不调用 GitHub API |
 | `--output` | 空 | 将渲染后的评论写入文件 |
+
+**策略与相对门禁**：`gate.yaml` 的 `rules` 校验绝对指标，也可校验 `delta_pass_rate`、`delta_mean_score`、`delta_cost_usd` 与 `delta_latency_ms` 指标并使用可选 `skill` 字段筛选比较对象。可选 `comparisons` 块直接书写 `min_delta_pass_rate`、`min_delta_mean_score`、`max_delta_cost_usd` 与 `max_delta_latency_ms`。相对阈值可接受浮点数或百分比字符串，未配置 `comparisons` 与 `delta_*` 规则时行为与旧策略一致。
 
 **退出码**：
 

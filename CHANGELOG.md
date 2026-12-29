@@ -6,6 +6,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/), 
 
 ## [Unreleased]
 
+### Added
+
+- **AAIF L1 progressive disclosure in `builtin`**: When a Skill is mounted, the `builtin` driver reads `SKILL.md` (or `skill.md`) frontmatter `name` and `description` (falling back to the directory name) and appends a concise L1 disclosure block to the System Prompt that tells the model to call `load_skill` only when the task clearly matches, otherwise complete the request directly. `load_skill` now names the skill in its description and returns the full `SKILL.md` plus workspace-relative L3 reference paths under `references/` (with a `read_file` hint). Results without a Skill keep the original System Prompt and tool list unchanged, and `gen_ai.skill.name` activation events plus tool trajectories remain intact.
+- **Native A/B lift comparisons and `summary.json` schema**: `summary.json` now declares `schema: "agore-eval.summary/v1"` and auto-pairs `skill=none` (or empty) baseline Cells with `skill=<name>` candidates sharing `(agent, model, mcp)` into `comparisons` carrying pass-rate, mean-score, cost, and latency baselines, candidates, and deltas plus optional `skill_activation_rate` derived from candidate session trajectories (`load_skill` calls or `gen_ai.skill.name` records). Markdown reports and PR comments render a `## Skill Lift (vs Baseline)` table when comparisons exist.
+- **Relative CI gates**: `gate.yaml` gains optional `comparisons` thresholds (`min_delta_pass_rate`, `min_delta_mean_score`, `max_delta_cost_usd`, `max_delta_latency_ms`) and `delta_pass_rate` / `delta_mean_score` / `delta_cost_usd` / `delta_latency_ms` rule metrics with optional `skill` selection. Existing policies remain compatible when these fields are omitted.
+
 ## [0.2.1] - 2026-12-29
 
 ### Added

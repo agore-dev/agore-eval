@@ -30,6 +30,7 @@ const REPORT_MD = `| Cell | RESULTS | pass_rate | mean_score | cost_usd | latenc
 /* Real summary.json contract (docs/dev/architecture.md). */
 const REPORT_JSON = `{
   "run": { "id": "run_20261124T09332857fc06f7", "evaluation": "tiny-mmlu", "trials": 1 },
+  "schema": "agore-eval.summary/v1",
   "generated_at": "2026-11-24T09:35:00Z",
   "metrics": ["pass_rate", "mean_score", "cost_usd", "latency_ms"],
   "total": {

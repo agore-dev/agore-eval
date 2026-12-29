@@ -19,7 +19,9 @@ Driver 决定框架怎么驱动被测对象：配了 Agent 维度时走 `builtin
 - 由框架驱动模型与工具循环；默认开放 `read_file`、`write_file`、`list_dir`，`shell` 需显式加入。
 - `tools: [none]` 关闭全部工具（不可与其他工具混写），适合纯推理任务。
 - 所有文件工具均限定在当前临时工作区内；`max_steps` 限制最大 LLM 调用轮数。
-- Skill 通过内置 Skill 工具提供，MCP 工具经 MCP Gateway 注册为内置工具。
+- Skill 按 AAIF L1 渐进式披露挂载：System Prompt 追加 Skill 的 `name` 与 `description`（frontmatter 缺失时退回目录名），并指示模型仅在任务明确匹配时调用 `load_skill`，无关任务直接完成、禁止调用。
+- `load_skill` 的工具描述包含技能名称，返回 `SKILL.md` 全文以及 `references/` 下 L3 参考文件的工作区相对路径，供模型按需用 `read_file` 查看。
+- 未挂载 Skill（`none` 或空）时，System Prompt 与工具列表保持原样。MCP 工具经 MCP Gateway 注册为内置工具。
 - 采样参数优先取 Model 的 `params.temperature` 与 `params.max_tokens`，未配置时回退到 Agent 的 `temperature` 与 `limits.output`。
 
 ### `cli` Agent 与 LLM Proxy
@@ -198,6 +200,9 @@ LLM Proxy 自动向子进程注入以下代理环境变量：
 
 - `report --format json` 保留 `[0, 1]` 原始分；`total` 和 `cells[].totals` 存内置指标，每个组合的评分器明细位于 `cells[].scorers`。
 - `ci gate` 与 PR 评论对所有比例指标（`pass_rate`、`pass@k`、`pass^k`、`mean_score`、`error_rate`、`scorer.<id>`）统一接受 `[0, 1]` 浮点数或显式百分比字符串如 `"80%"`。
+- `summary.json` 顶层带 `schema: "agore-eval.summary/v1"`。同一次运行中相同 `(agent, model, mcp)` 的 `skill=none`（或空）基线与 `skill=<name>` 实验组 Cell 会自动配对进 `comparisons`，计算 `delta_pass_rate`、`delta_mean_score`、`delta_cost_usd` 与 `delta_latency_ms`。Candidate 会话轨迹可用时附带 `skill_activation_rate`，统计实际调用 `load_skill` 或记录 Skill 激活的结果比例。
+- 存在 `comparisons` 时，`report.md` 与 PR 评论自动输出 `## Skill Lift (vs Baseline)` 表格，展示 `Baseline → With Skill` 与带符号 Delta。
+- `ci gate` 支持可选相对门禁。`comparisons` 可设置 `min_delta_pass_rate`、`min_delta_mean_score`、`max_delta_cost_usd` 与 `max_delta_latency_ms`，`rules` 可使用 `delta_pass_rate`、`delta_mean_score`、`delta_cost_usd`、`delta_latency_ms` 指标和可选 `skill` 过滤。未配置时旧 `gate.yaml` 行为不变。
 - JUnit 按 Cell 生成 `testsuite`，分别映射为 `<failure>`、`<error>`、`<skipped>`。
 
 ### 四态结果判定优先级

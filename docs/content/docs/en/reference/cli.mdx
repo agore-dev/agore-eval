@@ -104,7 +104,7 @@ agore-eval report <run-id|run-dir|latest> [flags]
 | `--github-step-summary` | `false` | Append the Markdown summary to the file in `GITHUB_STEP_SUMMARY` |
 | `--github-output` | `false` | Append `run-id` and `run-dir` to the file in `GITHUB_OUTPUT` |
 
-**Behavior**: With no `-o`, `report` writes the selected format to stdout. `md` on stdout is a summary (Overview, Summary, Scorers, Case Matrix, Failures); `md` with `-o` includes full per-case Details. By default, `html` produces a self-contained offline shadcn/ui + Recharts dashboard with sidebar views (Overview, Dimensions, Cases, Failures, Results), cross-filtering, multi-level dimension drill-down (group → Cell/Case → Trial), a Case × Cell matrix, and a per-case drawer (Input, Final, Answer, Scores, Tool Calls, Turns, Workspace Diff, and multi-trial switching). The same HTML file is written automatically to `<run-dir>/report.html` by `eval`.
+**Behavior**: With no `-o`, `report` writes the selected format to stdout. `md` on stdout is a summary (Overview, Summary, a `Skill Lift (vs Baseline)` table when A/B comparisons exist, Scorers, Case Matrix, Failures); `md` with `-o` includes full per-case Details. By default, `html` produces a self-contained offline shadcn/ui + Recharts dashboard with sidebar views (Overview, Dimensions, Cases, Failures, Results), cross-filtering, multi-level dimension drill-down (group → Cell/Case → Trial), a Case × Cell matrix, and a per-case drawer (Input, Final, Answer, Scores, Tool Calls, Turns, Workspace Diff, and multi-trial switching). The same HTML file is written automatically to `<run-dir>/report.html` by `eval`.
 
 **Exit codes**: `0` on success; `2` on load or render error.
 
@@ -148,6 +148,8 @@ agore-eval ci comment [run] [flags]
 | `--max-failures` | `5` | Maximum failed cases listed in the comment |
 | `--dry-run` | `false` | Render comment only without calling GitHub |
 | `--output` | Empty | Write rendered comment to a file |
+
+**Policy and relative gates**: `rules` in `gate.yaml` evaluate absolute metrics and may also evaluate `delta_pass_rate`, `delta_mean_score`, `delta_cost_usd`, and `delta_latency_ms` with an optional `skill` selector. An optional `comparisons` block accepts `min_delta_pass_rate`, `min_delta_mean_score`, `max_delta_cost_usd`, and `max_delta_latency_ms`. Relative thresholds accept floats or percentage strings, and omitting both `comparisons` and `delta_*` rules keeps legacy policy behavior unchanged.
 
 **Exit codes**:
 
