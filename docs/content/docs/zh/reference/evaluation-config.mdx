@@ -15,6 +15,7 @@ Evaluation 决定测谁以及怎么展开对照矩阵，Model 决定上游协议
 name: mcp-memory
 version: "1"
 description: Compare models and MCP servers on one benchmark
+concurrency: 1
 agents:
   solver: ./agent.yaml
 models:
@@ -47,6 +48,7 @@ trials: 2
 | `name` | string | 是 | Evaluation 名称 |
 | `version` | string | 否 | 写入运行元数据 |
 | `description` | string | 否 | 写入运行元数据与报告摘要 |
+| `concurrency` | int，`>= 0` | 否，CPU 核心数上限 8 | 最大并行任务数，`--concurrency` 显式传入时优先于该字段 |
 | `trials` | int，`>= 1` | 否，`1` | 每个用例与组合的重复次数 |
 | `agents` | map，name → Agent 映射或相对路径 | 否 | Agent 定义，键名即 `agent` 维度取值 |
 | `models` | map，name → Model 映射、`models.dev:` 引用、`provider/model` 引用或相对路径 | 否 | Model 定义，键名即 `model` 维度取值 |
@@ -116,7 +118,7 @@ flowchart TD
 2. 同一维度不同时出现在 `base` 与 `matrix`，取值非空且不重复。
 3. `agent` 与 `model` 至少有一个维度有取值。
 4. 维度取值均能在顶层定义映射中找到（`model` 支持 `provider/model` 简写）。
-5. `trials >= 1`。
+5. `trials >= 1`，顶层 `concurrency >= 0`。
 6. `builtin` Agent 必须配有 Model 维度。
 7. 使用 Skill 或 MCP 时必须有 Agent 维度。
 8. Agent driver 合法，`cli` 必须提供 `command`。
@@ -167,6 +169,11 @@ cost:
 rate_limit:
   concurrency: 2
   rpm: 30
+  min_interval_ms: 3000
+retry:
+  max_attempts: 8
+  base_delay_ms: 1500
+  max_delay_ms: 20000
 timeout_s: 60
 ```
 
@@ -183,6 +190,10 @@ timeout_s: 60
 | `params.extra` | map | 否 | 合并进请求 JSON 顶层的厂商字段，不覆盖 `model` 与 `messages` |
 | `rate_limit.concurrency` | int，`>= 0` | 否，`0` 表示不限 | 按接口地址隔离的并发上限，受测模型与裁判共享 |
 | `rate_limit.rpm` | int，`>= 0` | 否，`0` 表示不限 | 按接口地址隔离的每分钟请求上限，受测模型与裁判共享 |
+| `rate_limit.min_interval_ms` | int，`>= 0` | 否，`0` 表示不限 | 同一端点相邻两次请求的最小间隔毫秒数，受测模型与裁判共享 |
+| `retry.max_attempts` | int，`>= 0` | 否，首轮加 4 次重试 | 单次调用总尝试次数（含首次），例如 `8` 表示首次加 7 次重试 |
+| `retry.base_delay_ms` | int，`>= 0` | 否，`500` | 指数退避的初始延迟毫秒数 |
+| `retry.max_delay_ms` | int，`>= 0` | 否，`30000` | 指数退避与 `Retry-After` 的延迟上限毫秒数 |
 | `timeout_s` | int，`>= 0` | 否，`120` | 按模型覆盖的 HTTP 客户端超时秒数 |
 | `limits.context` | int，`>= 0` | 否 | 上下文窗口大小 |
 | `limits.output` | int，`>= 0` | 否 | 输出 token 上限 |
@@ -238,5 +249,6 @@ script:
 - `cost.input` 与 `cost.output` 单位为 **USD / 1M tokens**。Agent 上报了 token 但未报成本时，框架按解析后的 Model 单价自动补算；LLM 裁判成本单独计算后累加到同一结果。
 - DeepSeek 的 OpenAI 兼容接口会忽略 `max_completion_tokens`（默认输出上限 64K）。因此 `builtin` Agent 对 `deepseek-*` 模型会自动改用 `max_tokens`（取 `params.max_tokens` 或 `limits.output`）传递上限，其他 OpenAI 兼容 provider 沿用 `max_completion_tokens`；直连 Model driver 始终发送 `max_tokens`。
 - 离线兜底映射覆盖 `zhipuai`（`https://open.bigmodel.cn/api/paas/v4`）与 `zai`（`https://api.z.ai/api/paas/v4`），协议均为 `openai`。
-- 上游返回 `429`、`502`、`503`、`504` 或临时网络错误时默认最多重试 4 次，采用指数退避与抖动，并优先遵守 `Retry-After`。
+- 上游返回 `429`、`502`、`503`、`504` 或临时网络错误时默认最多重试 4 次，采用指数退避与抖动，并优先遵守 `Retry-After`。模型级 `retry` 可覆盖最大尝试次数与退避区间，受测模型与引用命名模型的 `llm_judge` 共用同一套策略。
+- 收到 `429` 后框架在退避前推进该端点共享冷却时间，使受测模型与 `llm_judge` 共用同一冷却计时器，避免并发请求继续撞墙。
 - OpenAI 兼容响应与 SSE 流中的 `reasoning_content` 会保留在 `Response.Reasoning`，并以 `reasoning` 模型阶段记录到会话。

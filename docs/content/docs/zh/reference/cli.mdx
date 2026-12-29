@@ -53,7 +53,7 @@ agore-eval eval <evaluation.yaml> [flags]
 
 | 选项 | 默认值 | 说明 |
 |---|---|---|
-| `--concurrency` | CPU 核心数，上限 8 | 最大并行任务数 |
+| `--concurrency` | Evaluation 的 `concurrency`，未设置时 CPU 核心数上限 8 | 最大并行任务数，显式传入时覆盖 Evaluation 配置 |
 | `--trials` | Evaluation 的 `trials` | 覆盖每个用例与组合的重复次数 |
 | `--filter` | 空 | 正则表达式，匹配用例 ID 或 `tags` |
 | `--limit` | `0` | 过滤后仅运行前 N 个用例（仅用于冒烟） |
