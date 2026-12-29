@@ -116,3 +116,22 @@ func TestZhipuaiAndZaiOfflineFallbacks(t *testing.T) {
 		}
 	}
 }
+
+func TestResolveModelPassesPacingAndRetry(t *testing.T) {
+	c := testCatalog(t)
+	r, err := ResolveModel(c, &config.Model{
+		Provider: "openai", ID: "gpt-4o",
+		RateLimit: config.ModelRateLimit{Concurrency: 1, RPM: 20, MinIntervalMS: 250},
+		Retry:     config.RetryConfig{MaxAttempts: 8, BaseDelayMS: 1200, MaxDelayMS: 15000},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.RateLimit.MinIntervalMS != 250 || r.Retry.MaxAttempts != 8 || r.Retry.BaseDelayMS != 1200 || r.Retry.MaxDelayMS != 15000 {
+		t.Fatalf("resolved pacing/retry = %+v / %+v", r.RateLimit, r.Retry)
+	}
+	mock, err := ResolveModel(nil, &config.Model{Protocol: "mock", Script: []config.MockStep{{Text: "ok"}}, Retry: config.RetryConfig{MaxAttempts: 3}})
+	if err != nil || mock.Retry.MaxAttempts != 3 {
+		t.Fatalf("mock resolved = %+v err=%v", mock, err)
+	}
+}

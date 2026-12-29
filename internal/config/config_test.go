@@ -430,3 +430,74 @@ base: {model: m}
 		}
 	}
 }
+
+func TestLoadEvaluationConcurrencyPacingAndRetry(t *testing.T) {
+	dir := t.TempDir()
+	path := writeFile(t, dir, "eval.yaml", `
+name: serial
+concurrency: 1
+models:
+  glm:
+    protocol: openai
+    id: glm-4-flash
+    base_url: https://api.example.test/v4
+    rate_limit:
+      concurrency: 1
+      min_interval_ms: 3000
+    retry:
+      max_attempts: 8
+      base_delay_ms: 1500
+      max_delay_ms: 20000
+  m:
+    protocol: mock
+    script: [{text: ok}]
+benchmark:
+  cases: [{id: c, input: hi}]
+  scorers: [{ref: exact, args: {value: ok}}]
+base: {model: m}
+`)
+	ld, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ld.Evaluation.Concurrency != 1 {
+		t.Fatalf("concurrency = %d, want 1", ld.Evaluation.Concurrency)
+	}
+	glm := ld.Models["glm"]
+	if glm.RateLimit.Concurrency != 1 || glm.RateLimit.MinIntervalMS != 3000 {
+		t.Fatalf("rate_limit = %+v", glm.RateLimit)
+	}
+	if glm.Retry.MaxAttempts != 8 || glm.Retry.BaseDelayMS != 1500 || glm.Retry.MaxDelayMS != 20000 {
+		t.Fatalf("retry = %+v", glm.Retry)
+	}
+}
+
+func TestLoadRejectsNegativeConcurrencyPacingAndRetry(t *testing.T) {
+	cases := []struct{ name, top, model, want string }{
+		{"concurrency", "concurrency: -1\n", "", "concurrency must be non-negative"},
+		{"min_interval", "", "    rate_limit: {min_interval_ms: -1}\n", "rate_limit must be non-negative"},
+		{"max_attempts", "", "    retry: {max_attempts: -1}\n", "retry must be non-negative"},
+		{"base_delay", "", "    retry: {base_delay_ms: -1}\n", "retry must be non-negative"},
+		{"max_delay", "", "    retry: {max_delay_ms: -1}\n", "retry must be non-negative"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			path := writeFile(t, dir, "eval.yaml", `
+name: bad
+`+tc.top+`models:
+  m:
+    protocol: openai
+    id: m
+    base_url: https://example.test/v1
+`+tc.model+`benchmark:
+  cases: [{id: c, input: hi}]
+  scorers: [{ref: exact, args: {value: ok}}]
+base: {model: m}
+`)
+			if _, err := Load(path); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("err = %v, want contains %q", err, tc.want)
+			}
+		})
+	}
+}

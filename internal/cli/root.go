@@ -70,6 +70,7 @@ func newEvalCmd() *cobra.Command {
 			ctx := cmd.Context()
 			ld, err := config.Load(args[0])
 			if err != nil { return err }
+			if !cmd.Flags().Changed("concurrency") && ld.Evaluation != nil { concurrency = ld.Evaluation.Concurrency }
 			var re *regexp.Regexp
 			if filter != "" {
 				if re, err = regexp.Compile(filter); err != nil { return fmt.Errorf("invalid --filter: %w", err) }
@@ -96,7 +97,7 @@ func newEvalCmd() *cobra.Command {
 			if err := appendGitHubOutput(githubOutput, run, st.RunDir(run.ID)); err != nil { return err }
 			return nil
 		}}
-	cmd.Flags().IntVar(&concurrency, "concurrency", 0, "maximum parallel results (default: CPU count, capped at 8)")
+	cmd.Flags().IntVar(&concurrency, "concurrency", 0, "maximum parallel results (overrides eval.yaml concurrency; default: CPU count, capped at 8)")
 	cmd.Flags().IntVar(&trials, "trials", 0, "override trials per case")
 	cmd.Flags().StringVar(&filter, "filter", "", "only run cases whose id or tags match this regexp")
 	cmd.Flags().IntVar(&limit, "limit", 0, "run only the first N cases after filtering (smoke tests only)")

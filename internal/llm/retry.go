@@ -17,18 +17,24 @@ const (
 
 // RetryPolicy controls retry behavior for transient upstream failures.
 // MaxRetries is the number of additional attempts after the first one.
+// MaxAttempts, when positive, is the total attempt count including the first
+// attempt and takes precedence over MaxRetries.
 type RetryPolicy struct {
-	MaxRetries int
-	BaseDelay  time.Duration
-	MaxDelay   time.Duration
+	MaxRetries  int
+	BaseDelay   time.Duration
+	MaxDelay    time.Duration
+	MaxAttempts int
 }
 
 func (p RetryPolicy) Normalize() RetryPolicy { return p.normalized() }
 
 func (p RetryPolicy) normalized() RetryPolicy {
-	if p.MaxRetries < 0 {
+	switch {
+	case p.MaxAttempts > 0:
+		p.MaxRetries = p.MaxAttempts - 1
+	case p.MaxRetries < 0:
 		p.MaxRetries = 0
-	} else if p.MaxRetries == 0 {
+	case p.MaxRetries == 0:
 		p.MaxRetries = DefaultMaxRetries
 	}
 	if p.BaseDelay <= 0 {

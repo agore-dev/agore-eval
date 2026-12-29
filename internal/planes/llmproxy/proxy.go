@@ -426,7 +426,9 @@ func (s *Server) forward(w http.ResponseWriter, r *http.Request, kind string, st
 			hdr := resp.Header.Clone()
 			_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<20))
 			_ = resp.Body.Close()
-			if err := llm.SleepContext(r.Context(), llm.RetryDelay(policy, attempt, hdr, time.Now())); err != nil {
+			delay := llm.RetryDelay(policy, attempt, hdr, time.Now())
+			if resp.StatusCode == http.StatusTooManyRequests && s.cfg.Gate != nil { s.cfg.Gate.Cooldown(delay) }
+			if err := llm.SleepContext(r.Context(), delay); err != nil {
 				s.record(session.Record{Type: session.TypeError, Status: "error", Attrs: map[string]any{"eval.error.kind": "upstream_request", "eval.error.message": err.Error()}})
 				return
 			}

@@ -6,6 +6,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/), 
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-29
+
+### Added
+
+- **Serial pacing, shared 429 cooldown, and model-level retry**: `eval.yaml` top-level `concurrency` pins default parallelism (with explicit `--concurrency` taking precedence); `Model.rate_limit.min_interval_ms` enforces shared per-endpoint request pacing; `Gate.Cooldown` advances the shared endpoint cooldown before retry backoff on HTTP 429; `Model.retry` (`max_attempts`, `base_delay_ms`, `max_delay_ms`) overrides retry behavior for subject models and named `llm_judge` models; the runner pre-registers rate-limit gates in `prepare()` so subjects and judges always share one gate.
+
+## [0.2.0] - 2026-12-29
+
 ### Added
 
 - **GLM / low-cost model resilience**: `internal/llm` and `internal/planes/llmproxy` retry HTTP 429/502/503/504 and transient transport errors with exponential backoff, jitter, `Retry-After` support, and context cancellation; `Model.rate_limit` isolates per-endpoint concurrency and RPM quotas across subjects and judges; `Model.timeout_s` overrides the default 120s client timeout; `params.extra` passes provider-specific top-level fields such as GLM `thinking`; `reasoning_content` is parsed from OpenAI-compatible replies and SSE streams and recorded in sessions.

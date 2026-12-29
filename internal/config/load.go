@@ -271,6 +271,7 @@ func (l *Loaded) validate() *Issue {
 	ev := l.Evaluation
 	bad := func(key, format string, args ...any) *Issue { return &Issue{Stage: "eval.schema", Key: key, Message: fmt.Sprintf(format, args...)} }
 	if strings.TrimSpace(ev.Name) == "" { return bad("name", "name is required") }
+	if ev.Concurrency < 0 { return bad("concurrency", "concurrency must be non-negative") }
 	if l.Benchmark == nil { return bad("benchmark", "benchmark is required") }
 	axes := []struct {
 		name   string
@@ -486,6 +487,11 @@ func relPathOK(p string) bool {
 	return !filepath.IsAbs(c) && c != ".." && !strings.HasPrefix(c, ".."+string(filepath.Separator))
 }
 func validateModel(m *Model) string {
+	if m.Params.Temperature != nil && (*m.Params.Temperature < 0 || *m.Params.Temperature > 2) { return fmt.Sprintf("model %q: params.temperature must be between 0 and 2", m.Name) }
+	if m.Params.MaxTokens < 0 || m.Limits.Context < 0 || m.Limits.Output < 0 || m.Cost.Input < 0 || m.Cost.Output < 0 { return fmt.Sprintf("model %q: params, limits, and cost must be non-negative", m.Name) }
+	if m.RateLimit.Concurrency < 0 || m.RateLimit.RPM < 0 || m.RateLimit.MinIntervalMS < 0 { return fmt.Sprintf("model %q: rate_limit must be non-negative", m.Name) }
+	if m.Retry.MaxAttempts < 0 || m.Retry.BaseDelayMS < 0 || m.Retry.MaxDelayMS < 0 { return fmt.Sprintf("model %q: retry must be non-negative", m.Name) }
+	if m.TimeoutS < 0 { return fmt.Sprintf("model %q: timeout_s must be non-negative", m.Name) }
 	if m.Ref != "" {
 		if !strings.HasPrefix(m.Ref, "models.dev:") || !validModelRef(strings.TrimPrefix(m.Ref, "models.dev:")) { return fmt.Sprintf("model %q: invalid ref %q", m.Name, m.Ref) }
 		return ""
@@ -500,10 +506,6 @@ func validateModel(m *Model) string {
 	if m.ID == "" { return fmt.Sprintf("model %q: id is required", m.Name) }
 	if m.Provider == "" && (strings.TrimSpace(m.Protocol) == "" || strings.TrimSpace(m.BaseURL) == "") { return fmt.Sprintf("model %q: provider is required unless protocol and base_url are set", m.Name) }
 	if !validProtocol(m.Protocol) { return fmt.Sprintf("model %q: unsupported protocol %q", m.Name, m.Protocol) }
-	if m.Params.Temperature != nil && (*m.Params.Temperature < 0 || *m.Params.Temperature > 2) { return fmt.Sprintf("model %q: params.temperature must be between 0 and 2", m.Name) }
-	if m.Params.MaxTokens < 0 || m.Limits.Context < 0 || m.Limits.Output < 0 || m.Cost.Input < 0 || m.Cost.Output < 0 { return fmt.Sprintf("model %q: params, limits, and cost must be non-negative", m.Name) }
-	if m.RateLimit.Concurrency < 0 || m.RateLimit.RPM < 0 { return fmt.Sprintf("model %q: rate_limit must be non-negative", m.Name) }
-	if m.TimeoutS < 0 { return fmt.Sprintf("model %q: timeout_s must be non-negative", m.Name) }
 	return ""
 }
 func validProtocol(p string) bool {

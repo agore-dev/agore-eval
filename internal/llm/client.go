@@ -35,6 +35,9 @@ type Request struct {
 	Temperature                      *float64
 	JSON                             bool
 	MaxRetries                       int
+	RetryBase                        time.Duration
+	RetryMax                         time.Duration
+	Retry                            RetryPolicy
 	Timeout                          time.Duration
 	Extra                            map[string]any
 	Gate                             *Gate
@@ -54,6 +57,7 @@ type Client struct {
 	MaxRetries int
 	RetryBase  time.Duration
 	RetryMax   time.Duration
+	Retry      RetryPolicy
 }
 
 func NewClient() *Client {
@@ -86,10 +90,23 @@ func (c *Client) Chat(ctx context.Context, req Request) (Response, error) {
 	}
 	return Response{}, fmt.Errorf("model %s: unsupported protocol %q", req.Model, req.Protocol)
 }
+func overlayRetry(base, over RetryPolicy) RetryPolicy {
+	if over.MaxAttempts != 0 { base.MaxAttempts, base.MaxRetries = over.MaxAttempts, 0 }
+	if over.MaxRetries != 0 { base.MaxRetries, base.MaxAttempts = over.MaxRetries, 0 }
+	if over.BaseDelay > 0 { base.BaseDelay = over.BaseDelay }
+	if over.MaxDelay > 0 { base.MaxDelay = over.MaxDelay }
+	return base
+}
 func (c *Client) retryPolicy(req Request) RetryPolicy {
-	p := RetryPolicy{MaxRetries: c.MaxRetries, BaseDelay: c.RetryBase, MaxDelay: c.RetryMax}
-	if c.MaxRetries == 0 { p.MaxRetries = DefaultMaxRetries }
-	if req.MaxRetries != 0 { p.MaxRetries = req.MaxRetries }
+	p := c.Retry
+	if p.MaxAttempts == 0 && p.MaxRetries == 0 && c.MaxRetries != 0 { p.MaxRetries = c.MaxRetries }
+	if p.BaseDelay <= 0 { p.BaseDelay = c.RetryBase }
+	if p.MaxDelay <= 0 { p.MaxDelay = c.RetryMax }
+	p = overlayRetry(p, req.Retry)
+	if req.MaxRetries != 0 { p.MaxRetries, p.MaxAttempts = req.MaxRetries, 0 }
+	if req.RetryBase > 0 { p.BaseDelay = req.RetryBase }
+	if req.RetryMax > 0 { p.MaxDelay = req.RetryMax }
+	if p.MaxAttempts == 0 && p.MaxRetries == 0 { p.MaxRetries = DefaultMaxRetries }
 	return p.normalized()
 }
 func (c *Client) post(ctx context.Context, req Request, endpoint string, headers map[string]string, body, out any) ([]byte, error) {
@@ -136,7 +153,9 @@ func (c *Client) post(ctx context.Context, req Request, endpoint string, headers
 		}
 		if resp.StatusCode >= 300 {
 			if RetryableStatus(resp.StatusCode) && attempt < policy.MaxRetries {
-				if err := SleepContext(ctx, retryDelay(policy, attempt, resp.Header, time.Now())); err != nil { return raw, err }
+				delay := retryDelay(policy, attempt, resp.Header, time.Now())
+				if resp.StatusCode == http.StatusTooManyRequests && req.Gate != nil { req.Gate.Cooldown(delay) }
+				if err := SleepContext(ctx, delay); err != nil { return raw, err }
 				continue
 			}
 			msg := string(raw)

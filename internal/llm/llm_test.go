@@ -338,3 +338,89 @@ func TestGateConcurrencyAndRPM(t *testing.T) {
 		t.Fatalf("RPM gate did not delay third request: %s", elapsed)
 	}
 }
+
+func TestGateMinIntervalPacingAndCancel(t *testing.T) {
+	gate := NewGate(1, 0, 60*time.Millisecond)
+	start := time.Now()
+	for i := 0; i < 3; i++ {
+		release, err := gate.Acquire(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		release()
+	}
+	if elapsed := time.Since(start); elapsed < 110*time.Millisecond {
+		t.Fatalf("min interval pacing elapsed = %s, want >= 2 intervals", elapsed)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel()
+	if _, err := gate.Acquire(ctx); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("acquire during pacing err = %v, want deadline exceeded", err)
+	}
+}
+
+func TestGateCooldownBlocksSharedEndpoint(t *testing.T) {
+	gate := NewGate(2, 0)
+	gate.Cooldown(80 * time.Millisecond)
+	start := time.Now()
+	release, err := gate.Acquire(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	release()
+	if elapsed := time.Since(start); elapsed < 70*time.Millisecond {
+		t.Fatalf("cooldown elapsed = %s, want >= 80ms", elapsed)
+	}
+	var nilGate *Gate
+	nilGate.Cooldown(time.Second)
+}
+
+func TestClientModelRetryPolicyAnd429Cooldown(t *testing.T) {
+	var attempts atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if attempts.Add(1) <= 5 {
+			w.Header().Set("Retry-After", "1")
+			w.WriteHeader(http.StatusTooManyRequests)
+			_, _ = io.WriteString(w, `{"error":"busy"}`)
+			return
+		}
+		_, _ = io.WriteString(w, `{"choices":[{"message":{"content":"recovered"}}],"usage":{"prompt_tokens":1,"completion_tokens":1}}`)
+	}))
+	defer srv.Close()
+	gate := NewGate(2, 0)
+	client := NewClient()
+	client.RetryBase = time.Millisecond
+	client.RetryMax = 150 * time.Millisecond
+	done := make(chan error, 1)
+	go func() {
+		res, err := client.Chat(context.Background(), Request{
+			Protocol: "openai", Model: "m", BaseURL: srv.URL, Messages: []Message{{Role: "user", Content: "hi"}}, Gate: gate,
+			Retry: RetryPolicy{MaxAttempts: 8, BaseDelay: time.Millisecond, MaxDelay: 150 * time.Millisecond},
+		})
+		if err == nil && res.Text != "recovered" {
+			err = errors.New("unexpected response: " + res.Text)
+		}
+		done <- err
+	}()
+	cooled := false
+	deadline := time.Now().Add(120 * time.Millisecond)
+	for time.Now().Before(deadline) {
+		gate.mu.Lock()
+		next := gate.nextAllowed
+		gate.mu.Unlock()
+		if next.After(time.Now().Add(40 * time.Millisecond)) {
+			cooled = true
+			break
+		}
+		time.Sleep(time.Millisecond)
+	}
+	if !cooled {
+		t.Fatal("429 retry did not advance shared gate cooldown")
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if got := attempts.Load(); got != 6 {
+		t.Fatalf("attempts = %d, want 6", got)
+	}
+}

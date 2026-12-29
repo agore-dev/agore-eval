@@ -53,7 +53,7 @@ agore-eval eval <evaluation.yaml> [flags]
 
 | Flag | Default | Description |
 |---|---|---|
-| `--concurrency` | CPU count, capped at 8 | Maximum parallel jobs |
+| `--concurrency` | Evaluation `concurrency`; CPU count capped at 8 when unset | Maximum parallel jobs; an explicit flag overrides the Evaluation setting |
 | `--trials` | Evaluation's `trials` | Override trial count per case and cell |
 | `--filter` | Empty | Regex matching case ID or `tags` |
 | `--limit` | `0` | Run only the first N cases after filtering (smoke tests only) |

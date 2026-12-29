@@ -29,6 +29,7 @@ type Evaluation struct {
 	Name        string               `yaml:"name"`
 	Version     string               `yaml:"version,omitempty"`
 	Description string               `yaml:"description,omitempty"`
+	Concurrency int                  `yaml:"concurrency,omitempty"`
 	Trials      int                  `yaml:"trials,omitempty"`
 	Agents      map[string]AgentRef  `yaml:"agents,omitempty"`
 	Models      map[string]ModelRef  `yaml:"models,omitempty"`
@@ -85,6 +86,7 @@ type Model struct {
 	Limits     ModelLimits       `yaml:"limits,omitempty"`
 	Cost       ModelCost         `yaml:"cost,omitempty"`
 	RateLimit  ModelRateLimit    `yaml:"rate_limit,omitempty"`
+	Retry      RetryConfig       `yaml:"retry,omitempty"`
 	TimeoutS   int               `yaml:"timeout_s,omitempty"`
 	Script     []MockStep        `yaml:"script,omitempty"`
 	Ref        string            `yaml:"-"`
@@ -97,8 +99,18 @@ type ModelParams struct {
 	Extra       map[string]any `yaml:"extra,omitempty"`
 }
 type ModelRateLimit struct {
-	Concurrency int `yaml:"concurrency,omitempty"`
-	RPM         int `yaml:"rpm,omitempty"`
+	Concurrency   int `yaml:"concurrency,omitempty"`
+	RPM           int `yaml:"rpm,omitempty"`
+	MinIntervalMS int `yaml:"min_interval_ms,omitempty"`
+}
+
+// RateLimit is an alias for ModelRateLimit.
+type RateLimit = ModelRateLimit
+
+type RetryConfig struct {
+	MaxAttempts int `yaml:"max_attempts,omitempty"`
+	BaseDelayMS int `yaml:"base_delay_ms,omitempty"`
+	MaxDelayMS  int `yaml:"max_delay_ms,omitempty"`
 }
 type MockStep struct {
 	Tool string         `yaml:"tool,omitempty"`

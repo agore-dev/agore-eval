@@ -15,6 +15,7 @@ An Evaluation declares what subjects and axis combinations to run; a Model decla
 name: mcp-memory
 version: "1"
 description: Compare models and MCP servers on one benchmark
+concurrency: 1
 agents:
   solver: ./agent.yaml
 models:
@@ -47,6 +48,7 @@ trials: 2
 | `name` | string | Yes | Evaluation name |
 | `version` | string | No | Written to run metadata |
 | `description` | string | No | Written to run metadata and report summary |
+| `concurrency` | int, `>= 0` | No, CPU count capped at 8 | Maximum parallel jobs; an explicit `--concurrency` flag overrides this field |
 | `trials` | int, `>= 1` | No, `1` | Repetitions per case and cell |
 | `agents` | map, name → Agent mapping or relative path | No | Agent definitions; keys become `agent` axis values |
 | `models` | map, name → Model mapping, `models.dev:` ref, `provider/model` ref, or relative path | No | Model definitions; keys become `model` axis values |
@@ -116,7 +118,7 @@ Loader and `inspect` abort on any failure:
 2. No axis in both `base` and `matrix`; non-empty, unique axis values.
 3. At least one of `agent` or `model` is set.
 4. Every axis value resolves in the top-level maps (`model` accepts `provider/model` shorthand).
-5. `trials >= 1`.
+5. `trials >= 1`, and top-level `concurrency >= 0`.
 6. `builtin` agents have a `model` axis.
 7. Skills and MCP servers require an `agent` axis.
 8. Valid agent driver; `cli` requires `command`.
@@ -167,6 +169,11 @@ cost:
 rate_limit:
   concurrency: 2
   rpm: 30
+  min_interval_ms: 3000
+retry:
+  max_attempts: 8
+  base_delay_ms: 1500
+  max_delay_ms: 20000
 timeout_s: 60
 ```
 
@@ -183,6 +190,10 @@ timeout_s: 60
 | `params.extra` | map | No | Top-level provider fields merged into request JSON (never overrides `model` / `messages`) |
 | `rate_limit.concurrency` | int, `>= 0` | No, `0` unlimited | Per-endpoint concurrent request cap shared by subjects and judges |
 | `rate_limit.rpm` | int, `>= 0` | No, `0` unlimited | Per-endpoint requests-per-minute cap shared by subjects and judges |
+| `rate_limit.min_interval_ms` | int, `>= 0` | No, `0` unlimited | Minimum milliseconds between consecutive requests to the same endpoint, shared by subjects and judges |
+| `retry.max_attempts` | int, `>= 0` | No, initial attempt plus 4 retries | Total attempts per call including the first; `8` means the first attempt plus 7 retries |
+| `retry.base_delay_ms` | int, `>= 0` | No, `500` | Initial exponential backoff delay in milliseconds |
+| `retry.max_delay_ms` | int, `>= 0` | No, `30000` | Maximum delay in milliseconds for backoff and `Retry-After` |
 | `timeout_s` | int, `>= 0` | No, `120` | Per-model HTTP client timeout in seconds |
 | `limits.context` | int, `>= 0` | No | Context window size |
 | `limits.output` | int, `>= 0` | No | Output token cap |
@@ -238,5 +249,6 @@ script:
 - `cost.input` and `cost.output` are in **USD / 1M tokens**. If an agent reports token counts without cost, the framework calculates cost from resolved Model pricing; LLM judge costs are added to the same result.
 - DeepSeek's OpenAI-compatible API ignores `max_completion_tokens` (defaulting to 64K). For `deepseek-*` models, the `builtin` agent sends `max_tokens` (from `params.max_tokens` or `limits.output`) instead; other OpenAI-compatible providers keep `max_completion_tokens`. The direct Model driver always sends `max_tokens`.
 - Offline fallbacks cover `zhipuai` (`https://open.bigmodel.cn/api/paas/v4`) and `zai` (`https://api.z.ai/api/paas/v4`) with the `openai` protocol.
-- Transient upstream failures (`429`, `502`, `503`, `504`, and network errors) retry up to 4 times with exponential backoff, jitter, and `Retry-After` respect.
+- Transient upstream failures (`429`, `502`, `503`, `504`, and network errors) retry up to 4 times with exponential backoff, jitter, and `Retry-After` respect. Model-level `retry` overrides attempt count and delay bounds, and named `llm_judge` models share the same policy.
+- On `429`, the framework advances the shared endpoint cooldown before sleeping so subject requests and `llm_judge` calls share one cooldown timer instead of hitting the limit again immediately.
 - `reasoning_content` from OpenAI-compatible responses and SSE streams is preserved as `Response.Reasoning` and recorded under a `reasoning` model phase.

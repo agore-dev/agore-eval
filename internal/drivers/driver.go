@@ -20,6 +20,19 @@ type ModelTarget struct {
 	Timeout                                                 time.Duration
 	Extra                                                   map[string]any
 	Gate                                                    *llm.Gate
+	Retry                                                   llm.RetryPolicy
+}
+
+// RetryPolicyFromConfig converts model-level retry settings into an llm policy.
+func RetryPolicyFromConfig(c config.RetryConfig) llm.RetryPolicy {
+	var p llm.RetryPolicy
+	if c.MaxAttempts > 0 {
+		p.MaxAttempts = c.MaxAttempts
+		p.MaxRetries = c.MaxAttempts - 1
+	}
+	if c.BaseDelayMS > 0 { p.BaseDelay = time.Duration(c.BaseDelayMS) * time.Millisecond }
+	if c.MaxDelayMS > 0 { p.MaxDelay = time.Duration(c.MaxDelayMS) * time.Millisecond }
+	return p
 }
 
 func (m *ModelTarget) CostUSD(in, out int) float64 {
