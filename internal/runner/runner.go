@@ -80,6 +80,7 @@ type Runner struct {
 func Run(ctx context.Context, opts Options) (*core.Run, []core.Result, error) {
 	if opts.Loaded == nil { return nil, nil, fmt.Errorf("runner: loaded evaluation is required") }
 	if opts.Store == nil { return nil, nil, fmt.Errorf("runner: store is required") }
+	if opts.Concurrency <= 0 && opts.Loaded.Evaluation != nil { opts.Concurrency = opts.Loaded.Evaluation.Concurrency }
 	if opts.Concurrency <= 0 { opts.Concurrency = defaultConcurrency() }
 	r := &Runner{ld: opts.Loaded, store: opts.Store, catalog: opts.Catalog, opts: opts,
 		modelMap: map[string]*models.Resolved{}, modelErrs: map[string]error{}, client: llm.NewClient(),
@@ -113,6 +114,7 @@ func (r *Runner) prepare(ctx context.Context) error {
 		}
 		r.modelMap[name] = resolved
 	}
+	r.prepareGates()
 	trials := r.ld.Evaluation.Trials
 	if r.opts.Trials > 0 { trials = r.opts.Trials }
 	if trials < 1 { return fmt.Errorf("trials must be >= 1") }
@@ -430,7 +432,7 @@ func (r *Runner) modelTarget(name string, agent *config.Agent) *drivers.ModelTar
 	if m.TimeoutS > 0 { timeout = time.Duration(m.TimeoutS) * time.Second }
 	return &drivers.ModelTarget{Provider: m.Provider, ID: m.ID, Ref: m.String(), Protocol: m.Protocol, BaseURL: m.BaseURL, APIKey: drivers.APIKeyFromEnv(m.APIKeyEnv),
 		APIKeyEnv: m.APIKeyEnv, Headers: m.Headers, Context: m.Limits.Context, Output: output, Temperature: temp, CostInput: m.Cost.Input, CostOut: m.Cost.Output,
-		Timeout: timeout, Extra: m.Params.Extra, Gate: r.gateForResolved(m)}
+		Timeout: timeout, Extra: m.Params.Extra, Gate: r.gateForResolved(m), Retry: drivers.RetryPolicyFromConfig(m.Retry)}
 }
 func gateKey(m *models.Resolved) string {
 	base := strings.TrimRight(strings.TrimSpace(m.BaseURL), "/")
@@ -438,14 +440,32 @@ func gateKey(m *models.Resolved) string {
 	if base != "" || env != "" { return base + "\x00" + env }
 	return m.String()
 }
+func (r *Runner) prepareGates() {
+	r.gateMu.Lock()
+	defer r.gateMu.Unlock()
+	if r.gates == nil { r.gates = map[string]*llm.Gate{} }
+	for _, m := range r.modelMap {
+		if m == nil || !hasRateLimit(m.RateLimit) { continue }
+		key := gateKey(m)
+		if _, ok := r.gates[key]; ok { continue }
+		r.gates[key] = newGateForRateLimit(m.RateLimit)
+	}
+}
+func hasRateLimit(rl config.ModelRateLimit) bool {
+	return rl.Concurrency > 0 || rl.RPM > 0 || rl.MinIntervalMS > 0
+}
+func newGateForRateLimit(rl config.ModelRateLimit) *llm.Gate {
+	return llm.NewGate(rl.Concurrency, rl.RPM, time.Duration(rl.MinIntervalMS)*time.Millisecond)
+}
 func (r *Runner) gateForResolved(m *models.Resolved) *llm.Gate {
 	if m == nil { return nil }
 	key := gateKey(m)
 	r.gateMu.Lock()
 	defer r.gateMu.Unlock()
+	if r.gates == nil { r.gates = map[string]*llm.Gate{} }
 	if g, ok := r.gates[key]; ok { return g }
-	if m.RateLimit.Concurrency <= 0 && m.RateLimit.RPM <= 0 { return nil }
-	g := llm.NewGate(m.RateLimit.Concurrency, m.RateLimit.RPM)
+	if !hasRateLimit(m.RateLimit) { return nil }
+	g := newGateForRateLimit(m.RateLimit)
 	r.gates[key] = g
 	return g
 }

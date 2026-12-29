@@ -77,7 +77,7 @@ func (Builtin) Run(ctx context.Context, rc *Context) (*core.Outcome, error) {
 			}
 			req := llm.Request{Protocol: rc.Model.Protocol, Model: rc.Model.ID, BaseURL: rc.Model.BaseURL, APIKey: rc.Model.APIKey,
 				Headers: rc.Model.Headers, System: system, Messages: messages, Tools: defs, MaxTokens: rc.Model.Output, Temperature: rc.Model.Temperature,
-				Extra: rc.Model.Extra, Timeout: rc.Model.Timeout, Gate: rc.Model.Gate}
+				Extra: rc.Model.Extra, Timeout: rc.Model.Timeout, Gate: rc.Model.Gate, Retry: rc.Model.Retry}
 			req.OnRequest = func(url string, body []byte) {
 				rc.recordPayload(session.Record{Type: session.TypeModel, Turn: turnNo, Attrs: map[string]any{"eval.model.phase": "request", "gen_ai.operation.name": "chat",
 					"gen_ai.request.model": rc.Model.Ref, "gen_ai.provider.name": rc.Model.Provider, "http.request.method": "POST", "url.full": url}}, body)

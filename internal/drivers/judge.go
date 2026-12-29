@@ -50,7 +50,7 @@ func (j *Judge) Judge(ctx context.Context, req core.JudgeRequest) (core.JudgeRes
 		Protocol: t.Protocol, Model: t.ID, BaseURL: t.BaseURL, APIKey: t.APIKey, Headers: t.Headers,
 		System: req.System, Messages: []llm.Message{{Role: "user", Content: req.User}},
 		MaxTokens: t.Output, Temperature: t.Temperature, JSON: req.JSON,
-		Extra: t.Extra, Timeout: t.Timeout, Gate: t.Gate,
+		Extra: t.Extra, Timeout: t.Timeout, Gate: t.Gate, Retry: t.Retry,
 	})
 	if err != nil {
 		return core.JudgeResponse{}, err
@@ -96,7 +96,7 @@ func (j *Judge) targetFromResolved(ref string, r *models.Resolved) *ModelTarget 
 		Ref: ref, Provider: r.Provider, ID: r.ID, Protocol: r.Protocol, BaseURL: r.BaseURL, APIKeyEnv: r.APIKeyEnv,
 		Headers: r.Headers, Output: r.Limits.Output, Temperature: r.Params.Temperature,
 		CostInput: r.Cost.Input, CostOut: r.Cost.Output, Extra: r.Params.Extra,
-		Timeout: time.Duration(r.TimeoutS) * time.Second,
+		Timeout: time.Duration(r.TimeoutS) * time.Second, Retry: RetryPolicyFromConfig(r.Retry),
 	}
 	if j != nil && j.GateFor != nil {
 		t.Gate = j.GateFor(r)

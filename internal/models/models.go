@@ -251,18 +251,19 @@ type Resolved struct {
 	Cost                                                  Cost
 	TimeoutS                                              int
 	RateLimit                                             config.ModelRateLimit
+	Retry                                                 config.RetryConfig
 }
 
 func ResolveModel(catalog *Catalog, m *config.Model) (*Resolved, error) {
 	if m == nil { return nil, fmt.Errorf("model is not defined") }
 	if strings.EqualFold(m.Protocol, "mock") {
 		return &Resolved{Provider: "mock", ID: "mock", Name: "mock", Protocol: "mock", Params: Params{Temperature: m.Params.Temperature, MaxTokens: m.Params.MaxTokens, Extra: m.Params.Extra},
-			Limits: Limits{m.Limits.Context, m.Limits.Output}, Cost: Cost{m.Cost.Input, m.Cost.Output}, TimeoutS: m.TimeoutS, RateLimit: m.RateLimit}, nil
+			Limits: Limits{m.Limits.Context, m.Limits.Output}, Cost: Cost{m.Cost.Input, m.Cost.Output}, TimeoutS: m.TimeoutS, RateLimit: m.RateLimit, Retry: m.Retry}, nil
 	}
 	r, err := catalog.Resolve(Spec{Ref: m.Ref, Provider: m.Provider, ID: m.ID, BaseURL: m.BaseURL, Protocol: m.Protocol, APIKeyEnv: m.APIKeyEnv, Headers: m.Headers,
 		Params: Params{Temperature: m.Params.Temperature, MaxTokens: m.Params.MaxTokens, Extra: m.Params.Extra}, Limits: Limits{m.Limits.Context, m.Limits.Output}, Cost: Cost{m.Cost.Input, m.Cost.Output}})
 	if err != nil { return nil, err }
-	r.TimeoutS, r.RateLimit = m.TimeoutS, m.RateLimit
+	r.TimeoutS, r.RateLimit, r.Retry = m.TimeoutS, m.RateLimit, m.Retry
 	return r, nil
 }
 func ResolveRef(catalog *Catalog, ref string) (*Resolved, error) {

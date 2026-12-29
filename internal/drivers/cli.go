@@ -42,7 +42,7 @@ func (CLI) Run(ctx context.Context, rc *Context) (*core.Outcome, error) {
 	if rc.Model != nil {
 		p, err := llmproxy.Start(llmproxy.Config{Target: cliTarget(rc), Session: rc.Session, Record: rc.Record, SessionID: rc.ResultID,
 			Turn: func() int { return int(turn.Load()) }, MaxSteps: maxStepsFor(rc), MaxUSD: maxUSDFor(rc),
-			SkillContent: skillContent(rc.SkillDir), SkillName: rc.SkillName, MCPTools: mcpTools, OnLimitExceeded: cancel, Gate: rc.Model.Gate})
+			SkillContent: skillContent(rc.SkillDir), SkillName: rc.SkillName, MCPTools: mcpTools, OnLimitExceeded: cancel, Gate: rc.Model.Gate, Retry: rc.Model.Retry})
 		if err != nil {
 			out.Error = "cli driver: start llm proxy: " + err.Error()
 			out.Usage.LatencyMS = time.Since(start).Milliseconds()
