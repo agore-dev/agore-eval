@@ -6,6 +6,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/), 
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-29
+
+### Added
+
+- **On-demand CI triggers (`ci trigger`)**: Resolves `issue_comment` commands (`/eval`, ignoring fenced code blocks and quote lines), `pull_request` / `pull_request_target` labels, and `workflow_dispatch` inputs into `should_run`, `trigger_source`, `pr_number`, `head_sha`, `head_ref`, `args`, `actor`, and `reason` outputs. Authorization defaults to `OWNER,MEMBER,COLLABORATOR` and rejects `CONTRIBUTOR`, `FIRST_TIME_CONTRIBUTOR`, `FIRST_TIMER`, `MANNEQUIN`, and `NONE` without failing the job. Authorized comments receive a best-effort `eyes` reaction, and closed pull requests resolve to `should_run=false`. Supports `--json`, `--dry-run`, and `--github-output`.
+- **Native GitHub Check Runs (`ci check`)**: Creates or patches Check Runs across `queued`, `in_progress`, and `completed` states with `--summary` (reusing the existing Markdown summary, Skill Lift table, and Case Matrix rendering), optional `--policy` gate evaluation, explicit `--conclusion` fallbacks for cancellation or infrastructure failures, compact headline titles, UTF-8 safe 65535-byte truncation for `output.summary` and `output.text`, `--github-output`, and `--dry-run`.
+- **On-demand workflow guide and template**: English and Chinese documentation add the “On-Demand CI Evaluation & GitHub Checks / 按需 CI 评测与 GitHub Checks” guide with a copy-paste `.github/workflows/eval-on-demand.yml` using `agore-dev/setup-agore@v0`, `agore eval ci trigger`, `agore eval ci check`, and `agore eval ci comment`, plus permission and fork-safety guidance. `examples/github-actions/eval-on-demand.yml` ships the same template. Existing `ci gate`, `ci comment`, and `agore eval ci ...` alias paths remain backward compatible.
+
+## [0.3.1] - 2026-12-29
+
 ### Fixed
 
 - **Skill snapshot and installation isolation**: The Turn 0 workspace baseline is captured after `sandbox.InstallSkill`, so installed skill files no longer appear as agent-created workspace changes in diffs, reports, judges, or graders. `InstallSkill` now filters dotfiles/dot directories, `evals/`, `tests/`, `__pycache__/`, and `*_test.*` files to prevent evaluation assets from leaking into the subject sandbox.

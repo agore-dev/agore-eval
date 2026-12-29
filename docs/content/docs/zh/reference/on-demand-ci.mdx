@@ -1,0 +1,240 @@
+---
+title: 按需 CI 评测与 GitHub Checks
+description: 从 PR 评论、标签或手动派发触发评测，并通过原生 GitHub Check Run 汇报结果。
+icon: Workflow
+---
+
+按需评测把受信任的 PR 信号转换为一次评测运行与一个 GitHub Check Run。触发步骤先解析事件并校验作者身份，再决定是否启动评测。评测作业只持有只读仓库权限，上报作业独占 `checks: write` 与 `pull-requests: write`，把 Skill Lift 摘要发布为 Check Run 与单条 PR 汇总评论。
+
+```mermaid
+flowchart LR
+  A["issue_comment / pull_request_target / workflow_dispatch"] --> B["ci trigger"]
+  B -->|should_run=true| C["ci check in_progress"]
+  C --> D["agore eval"]
+  D --> E["ci check completed"]
+  E --> F["ci comment"]
+  B -->|should_run=false| G["exit 0 without evaluation"]
+```
+
+## 复制即用工作流
+
+将以下内容保存为 `.github/workflows/eval-on-demand.yml`。工作流通过 `agore-dev/setup-agore@v0` 安装 CLI，使用 `agore eval ci trigger` 解析触发信号，使用 `agore eval ci check` 维护 Check Run 生命周期，使用 `agore eval ci comment` 更新 PR 评论。按仓库实际路径调整 `eval.yaml`，仅在需要门禁策略时提供 `.agore/gate.yaml`。
+
+```yaml
+name: eval-on-demand
+
+on:
+  issue_comment:
+    types: [created]
+  pull_request_target:
+    types: [labeled]
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: Pull request number to evaluate
+        required: true
+        type: string
+      args:
+        description: Optional arguments extracted into trigger outputs
+        required: false
+        type: string
+      skill:
+        description: Optional skill selector extracted into trigger outputs
+        required: false
+        type: string
+      targets:
+        description: Optional target selector extracted into trigger outputs
+        required: false
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: eval-on-demand-${{ github.event.issue.number || github.event.pull_request.number || github.event.inputs.pr_number || github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  trigger:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read
+    outputs:
+      should_run: ${{ steps.trigger.outputs.should_run }}
+      trigger_source: ${{ steps.trigger.outputs.trigger_source }}
+      pr_number: ${{ steps.trigger.outputs.pr_number }}
+      head_sha: ${{ steps.trigger.outputs.head_sha }}
+      head_ref: ${{ steps.trigger.outputs.head_ref }}
+      args: ${{ steps.trigger.outputs.args }}
+      actor: ${{ steps.trigger.outputs.actor }}
+      reason: ${{ steps.trigger.outputs.reason }}
+    steps:
+      - uses: agore-dev/setup-agore@v0
+
+      - id: trigger
+        name: Resolve on-demand trigger
+        run: agore eval ci trigger --github-output
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Explain skipped trigger
+        if: steps.trigger.outputs.should_run != 'true'
+        env:
+          REASON: ${{ steps.trigger.outputs.reason }}
+        run: echo "$REASON"
+
+  start:
+    needs: trigger
+    if: needs.trigger.outputs.should_run == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      checks: write
+    outputs:
+      check_run_id: ${{ steps.check.outputs.check_run_id }}
+    steps:
+      - uses: agore-dev/setup-agore@v0
+
+      - id: check
+        name: Create in-progress check run
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HEAD_SHA: ${{ needs.trigger.outputs.head_sha }}
+          TRIGGER_SOURCE: ${{ needs.trigger.outputs.trigger_source }}
+          PR_NUMBER: ${{ needs.trigger.outputs.pr_number }}
+        run: |
+          set -euo pipefail
+          agore eval ci check \
+            --status in_progress \
+            --sha "${HEAD_SHA:-$GITHUB_SHA}" \
+            --title "Agore Eval" \
+            --message "Evaluation started (${TRIGGER_SOURCE} for PR #${PR_NUMBER})" \
+            --github-output
+
+  evaluate:
+    needs: [trigger, start]
+    if: needs.trigger.outputs.should_run == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.trigger.outputs.pr_number != '0' && format('refs/pull/{0}/head', needs.trigger.outputs.pr_number) || needs.trigger.outputs.head_sha || github.sha }}
+          persist-credentials: false
+
+      - uses: agore-dev/setup-agore@v0
+
+      - name: Run evaluation
+        id: eval
+        env:
+          TRIGGER_ARGS: ${{ needs.trigger.outputs.args }}
+          # Add model credentials only when untrusted PR code is not executed.
+          # DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+        run: |
+          set -euo pipefail
+          echo "trigger args: ${TRIGGER_ARGS}"
+          agore eval eval.yaml --out eval-out --github-step-summary --github-output
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: eval-on-demand-report
+          path: eval-out/
+          retention-days: 7
+
+  report:
+    needs: [trigger, start, evaluate]
+    if: always() && needs.trigger.outputs.should_run == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      checks: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - uses: agore-dev/setup-agore@v0
+
+      - uses: actions/download-artifact@v4
+        if: needs.evaluate.result == 'success'
+        with:
+          name: eval-on-demand-report
+          path: eval-out
+
+      - name: Complete check run and update PR comment
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EVAL_RESULT: ${{ needs.evaluate.result }}
+          CHECK_RUN_ID: ${{ needs.start.outputs.check_run_id }}
+          HEAD_SHA: ${{ needs.trigger.outputs.head_sha }}
+          PR_NUMBER: ${{ needs.trigger.outputs.pr_number }}
+        run: |
+          set -euo pipefail
+          summary=$(find eval-out -name summary.json -print -quit 2>/dev/null || true)
+          check_args=(--status completed --sha "${HEAD_SHA:-$GITHUB_SHA}" --title "Agore Eval")
+          if [ -n "${CHECK_RUN_ID}" ]; then
+            check_args+=(--check-run-id "${CHECK_RUN_ID}")
+          fi
+          if [ "${EVAL_RESULT}" = "success" ] && [ -n "${summary}" ]; then
+            check_args+=(--summary "${summary}")
+            if [ -f .agore/gate.yaml ]; then
+              check_args+=(--policy .agore/gate.yaml)
+            fi
+            agore eval ci check "${check_args[@]}" --github-output
+            agore eval ci comment --runs-dir eval-out --pr "${PR_NUMBER}"
+          else
+            check_args+=(--conclusion failure --message "Evaluation job did not complete successfully.")
+            agore eval ci check "${check_args[@]}" --github-output
+          fi
+```
+
+## 触发契约
+
+`agore eval ci trigger` 读取事件 JSON 并输出 `should_run`、`trigger_source`、`pr_number`、`head_sha`、`head_ref`、`args`、`actor` 与 `reason`。传入 `--github-output` 后这些键会追加写入 `GITHUB_OUTPUT`。未命中命令、权限不足或事件不匹配时返回退出码 `0` 并给出清晰 `reason`，普通 PR 讨论不会被标记为失败任务。
+
+| 事件 | 接受的信号 | 提取字段 |
+|---|---|---|
+| `issue_comment` | PR 评论的 `action == created`，且首个独立命令行以 `/eval` 或 `/eval <args>` 开头 | 已授权的 `author_association`、PR 编号、经 API 获取的 `head.sha` 与 `head.ref` |
+| `pull_request` / `pull_request_target` | `action == labeled` 且 `label.name == run-eval` | PR 编号、`pull_request.head.sha`、`pull_request.head.ref` |
+| `workflow_dispatch` | 始终接受 | `GITHUB_SHA`、`GITHUB_REF_NAME`，以及可选的 `pr_number`、`args`、`skill`、`targets` 输入 |
+
+评论解析会忽略围栏代码块与引用行。`--allow-roles` 默认为 `OWNER,MEMBER,COLLABORATOR`，默认拒绝 `CONTRIBUTOR`、`FIRST_TIME_CONTRIBUTOR`、`FIRST_TIMER`、`MANNEQUIN` 与 `NONE`。授权通过的评论会通过 `--react` 尝试添加 `eyes` 回应，回应失败只输出告警。触发步骤会查询 PR 信息，PR 状态不是 `open` 时返回 `should_run=false`。
+
+使用 `--json` 获取结构化结果，使用 `--dry-run` 在不请求 GitHub 的前提下校验授权与参数解析。
+
+## Check Run 契约
+
+`agore eval ci check` 默认创建 Check Run，提供 `--check-run-id` 时更新已有 Check Run。`--status` 接受 `queued`、`in_progress` 与 `completed`。
+
+| 选项 | 行为 |
+|---|---|
+| `--summary` | 读取 `summary.json`，存在同目录 `results.jsonl` 时一并载入，并复用既有 Markdown 摘要渲染 Skill Lift 表格与 Case Matrix |
+| `--policy` | 复用门禁策略判定，`auto` 模式下按策略结果给出 `success` 或 `failure` |
+| `--conclusion` | 显式指定 `success`、`failure`、`neutral`、`cancelled` 或 `skipped` 时覆盖 `auto`，支持没有摘要的取消或异常兜底 |
+| `--title` / `--message` | 为 `in_progress` 运行或无摘要的完成态兜底提供自定义标题与正文 |
+| `--github-output` | 将 `check_run_id`、`check_run_url` 与 `conclusion` 写入 `GITHUB_OUTPUT` |
+| `--dry-run` | 打印 API 请求体与渲染后的 Markdown 摘要，不发起网络请求 |
+
+当 `--conclusion` 为 `auto` 且未提供策略时，完成态在 `summary.total.errors > 0` 时给出 `failure`，否则给出 `success`。Check Run 标题保持单行精炼格式，例如 `Pass 66.7% (+33.4%) · Mean 96.2 (+2.7) · $0.0000`。`output.summary` 与 `output.text` 都在 UTF-8 边界安全截断到 GitHub 的 65535 字节限制以内。
+
+## 权限与 Fork 安全
+
+- 工作流从默认分支运行。`issue_comment` 与 `pull_request_target` 始终加载默认分支上的工作流文件，维护者在触发前可以审查触发逻辑。
+- 写权限集中在 reporting 作业。`evaluate` 作业只需要 `contents: read`，`checks: write` 与 `pull-requests: write` 留在不执行仓库代码的 `report` 作业。
+- 触发权限限制在受信任角色。默认 `--allow-roles` 拒绝外部贡献者，只有 owner、member 与 collaborator 能使用 `/eval` 或打上触发标签。
+- 不向不可信 PR 代码暴露长期模型密钥。仅在受信任 ref 上添加模型密钥，或把评测放到没有写令牌与仓库密钥的隔离 runner 中运行。
+- 不把触发输出直接插值进 shell 命令。触发输出经环境变量传递并在使用前校验，模板只回显 `args` 而不执行它。
+- Fork PR 在常规 `pull_request` 工作流中不会获得仓库密钥。维护者在 fork PR 下评论会启动持有写令牌的工作流，此时应把 PR head 视为不可信输入，不让持有密钥的作业检出它。
+- 触发回应只是辅助信号。回应 API 不可用不会放行未授权评论，授权检查与 PR 状态检查始终是权威来源。
+
+## 本地验证
+
+```bash
+agore eval ci trigger --event-name issue_comment --event-path event.json --dry-run --json
+agore eval ci check --summary runs/latest/summary.json --policy .agore/gate.yaml --dry-run
+agore eval ci check --status completed --conclusion cancelled --title "Agore Eval" --message "Run cancelled" --dry-run
+```

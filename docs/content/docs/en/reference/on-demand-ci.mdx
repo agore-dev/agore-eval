@@ -1,0 +1,240 @@
+---
+title: On-Demand CI Evaluation & GitHub Checks
+description: Trigger evaluations from PR comments, labels, or workflow dispatch, and report the run through native GitHub Check Runs.
+icon: Workflow
+---
+
+On-demand evaluation turns a trusted PR signal into one evaluation run and one GitHub Check Run. The trigger step resolves the event and enforces author authorization before any model call. The evaluation job runs with read-only repository access. The reporting job owns `checks: write` and `pull-requests: write` and publishes the Skill Lift summary as a Check Run plus a single aggregated PR comment.
+
+```mermaid
+flowchart LR
+  A["issue_comment / pull_request_target / workflow_dispatch"] --> B["ci trigger"]
+  B -->|should_run=true| C["ci check in_progress"]
+  C --> D["agore eval"]
+  D --> E["ci check completed"]
+  E --> F["ci comment"]
+  B -->|should_run=false| G["exit 0 without evaluation"]
+```
+
+## Copy-paste workflow
+
+Save the workflow as `.github/workflows/eval-on-demand.yml`. It installs the CLI with `agore-dev/setup-agore@v0`, extracts the trigger with `agore eval ci trigger`, publishes the lifecycle with `agore eval ci check`, and updates the PR comment with `agore eval ci comment`. Adjust `eval.yaml` to the Evaluation path used by the repository and add `.agore/gate.yaml` only when a gate policy is required.
+
+```yaml
+name: eval-on-demand
+
+on:
+  issue_comment:
+    types: [created]
+  pull_request_target:
+    types: [labeled]
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: Pull request number to evaluate
+        required: true
+        type: string
+      args:
+        description: Optional arguments extracted into trigger outputs
+        required: false
+        type: string
+      skill:
+        description: Optional skill selector extracted into trigger outputs
+        required: false
+        type: string
+      targets:
+        description: Optional target selector extracted into trigger outputs
+        required: false
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: eval-on-demand-${{ github.event.issue.number || github.event.pull_request.number || github.event.inputs.pr_number || github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  trigger:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read
+    outputs:
+      should_run: ${{ steps.trigger.outputs.should_run }}
+      trigger_source: ${{ steps.trigger.outputs.trigger_source }}
+      pr_number: ${{ steps.trigger.outputs.pr_number }}
+      head_sha: ${{ steps.trigger.outputs.head_sha }}
+      head_ref: ${{ steps.trigger.outputs.head_ref }}
+      args: ${{ steps.trigger.outputs.args }}
+      actor: ${{ steps.trigger.outputs.actor }}
+      reason: ${{ steps.trigger.outputs.reason }}
+    steps:
+      - uses: agore-dev/setup-agore@v0
+
+      - id: trigger
+        name: Resolve on-demand trigger
+        run: agore eval ci trigger --github-output
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Explain skipped trigger
+        if: steps.trigger.outputs.should_run != 'true'
+        env:
+          REASON: ${{ steps.trigger.outputs.reason }}
+        run: echo "$REASON"
+
+  start:
+    needs: trigger
+    if: needs.trigger.outputs.should_run == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      checks: write
+    outputs:
+      check_run_id: ${{ steps.check.outputs.check_run_id }}
+    steps:
+      - uses: agore-dev/setup-agore@v0
+
+      - id: check
+        name: Create in-progress check run
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HEAD_SHA: ${{ needs.trigger.outputs.head_sha }}
+          TRIGGER_SOURCE: ${{ needs.trigger.outputs.trigger_source }}
+          PR_NUMBER: ${{ needs.trigger.outputs.pr_number }}
+        run: |
+          set -euo pipefail
+          agore eval ci check \
+            --status in_progress \
+            --sha "${HEAD_SHA:-$GITHUB_SHA}" \
+            --title "Agore Eval" \
+            --message "Evaluation started (${TRIGGER_SOURCE} for PR #${PR_NUMBER})" \
+            --github-output
+
+  evaluate:
+    needs: [trigger, start]
+    if: needs.trigger.outputs.should_run == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.trigger.outputs.pr_number != '0' && format('refs/pull/{0}/head', needs.trigger.outputs.pr_number) || needs.trigger.outputs.head_sha || github.sha }}
+          persist-credentials: false
+
+      - uses: agore-dev/setup-agore@v0
+
+      - name: Run evaluation
+        id: eval
+        env:
+          TRIGGER_ARGS: ${{ needs.trigger.outputs.args }}
+          # Add model credentials only when untrusted PR code is not executed.
+          # DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+        run: |
+          set -euo pipefail
+          echo "trigger args: ${TRIGGER_ARGS}"
+          agore eval eval.yaml --out eval-out --github-step-summary --github-output
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: eval-on-demand-report
+          path: eval-out/
+          retention-days: 7
+
+  report:
+    needs: [trigger, start, evaluate]
+    if: always() && needs.trigger.outputs.should_run == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      checks: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - uses: agore-dev/setup-agore@v0
+
+      - uses: actions/download-artifact@v4
+        if: needs.evaluate.result == 'success'
+        with:
+          name: eval-on-demand-report
+          path: eval-out
+
+      - name: Complete check run and update PR comment
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EVAL_RESULT: ${{ needs.evaluate.result }}
+          CHECK_RUN_ID: ${{ needs.start.outputs.check_run_id }}
+          HEAD_SHA: ${{ needs.trigger.outputs.head_sha }}
+          PR_NUMBER: ${{ needs.trigger.outputs.pr_number }}
+        run: |
+          set -euo pipefail
+          summary=$(find eval-out -name summary.json -print -quit 2>/dev/null || true)
+          check_args=(--status completed --sha "${HEAD_SHA:-$GITHUB_SHA}" --title "Agore Eval")
+          if [ -n "${CHECK_RUN_ID}" ]; then
+            check_args+=(--check-run-id "${CHECK_RUN_ID}")
+          fi
+          if [ "${EVAL_RESULT}" = "success" ] && [ -n "${summary}" ]; then
+            check_args+=(--summary "${summary}")
+            if [ -f .agore/gate.yaml ]; then
+              check_args+=(--policy .agore/gate.yaml)
+            fi
+            agore eval ci check "${check_args[@]}" --github-output
+            agore eval ci comment --runs-dir eval-out --pr "${PR_NUMBER}"
+          else
+            check_args+=(--conclusion failure --message "Evaluation job did not complete successfully.")
+            agore eval ci check "${check_args[@]}" --github-output
+          fi
+```
+
+## Trigger contract
+
+`agore eval ci trigger` reads the event payload and writes `should_run`, `trigger_source`, `pr_number`, `head_sha`, `head_ref`, `args`, `actor`, and `reason`. It passes `--github-output` to append these keys to `GITHUB_OUTPUT`. A rejected or non-matching event returns exit code `0` with `should_run=false` and a readable `reason`, so normal PR conversation is never marked as a failed job.
+
+| Event | Accepted signal | Extracted fields |
+|---|---|---|
+| `issue_comment` | `action == created` on a pull request comment whose first standalone line is `/eval` or `/eval <args>` | Authorized `author_association`, PR number, API-fetched `head.sha` and `head.ref` |
+| `pull_request` / `pull_request_target` | `action == labeled` and `label.name == run-eval` | PR number, `pull_request.head.sha`, `pull_request.head.ref` |
+| `workflow_dispatch` | Always accepted | `GITHUB_SHA`, `GITHUB_REF_NAME`, optional `pr_number`, `args`, `skill`, and `targets` inputs |
+
+Comment parsing ignores fenced code blocks and blockquote lines. Authorization defaults to `--allow-roles OWNER,MEMBER,COLLABORATOR`. `CONTRIBUTOR`, `FIRST_TIME_CONTRIBUTOR`, `FIRST_TIMER`, `MANNEQUIN`, and `NONE` are rejected by default. Authorized comments receive a best-effort `eyes` reaction through `--react`, and a reaction failure only emits a warning. The trigger fetches the pull request and returns `should_run=false` when its state is not `open`.
+
+Use `--json` for structured output and `--dry-run` to resolve authorization and arguments without calling GitHub.
+
+## Check Run contract
+
+`agore eval ci check` creates a Check Run by default and patches an existing one when `--check-run-id` is provided. `--status` accepts `queued`, `in_progress`, or `completed`.
+
+| Flag | Behavior |
+|---|---|
+| `--summary` | Reads `summary.json`, attaches sibling `results.jsonl` when present, and renders the existing Markdown summary with the Skill Lift table and Case Matrix |
+| `--policy` | Reuses the gate policy evaluator. In `auto` mode the conclusion becomes `success` or `failure` from the policy result |
+| `--conclusion` | Explicit `success`, `failure`, `neutral`, `cancelled`, or `skipped` values override `auto`, including cancellation fallbacks without a summary |
+| `--title` / `--message` | Custom title and body for `in_progress` runs or completed fallbacks without a summary |
+| `--github-output` | Writes `check_run_id`, `check_run_url`, and `conclusion` to `GITHUB_OUTPUT` |
+| `--dry-run` | Prints the API request body and rendered Markdown summary without network calls |
+
+When `--conclusion` is `auto` and no policy is supplied, a completed run reports `failure` when `summary.total.errors > 0` and `success` otherwise. The Check Run title stays a single compact line such as `Pass 66.7% (+33.4%) · Mean 96.2 (+2.7) · $0.0000`. Both `output.summary` and `output.text` are truncated on UTF-8 boundaries below the GitHub 65535-byte limit.
+
+## Permissions and fork security
+
+- Run the workflow from the default branch. `issue_comment` and `pull_request_target` always load the default-branch workflow file, so reviewers can audit the trigger logic before a maintainer invokes it.
+- Keep write scopes on the reporting job. The `evaluate` job needs only `contents: read`, while `checks: write` and `pull-requests: write` stay on the `report` job that never executes repository code.
+- Restrict triggers to trusted roles. The default `--allow-roles` rejects external contributors, and only owners, members, and collaborators can invoke `/eval` or apply the trigger label.
+- Never expose long-lived model credentials to untrusted PR code. Add model secrets only when the evaluated ref is trusted, or run the evaluation in an isolated runner with no write token and no repository secrets.
+- Do not interpolate trigger outputs into shell commands. Pass them through environment variables and validate them before use. The template echoes `args` rather than evaluating it.
+- Fork pull requests do not receive repository secrets in normal `pull_request` workflows. A maintainer comment on a fork PR starts a write-token workflow, so treat the PR head as untrusted and keep it out of jobs that hold secrets.
+- The trigger reaction is advisory and best effort. Authorization and PR state checks remain authoritative even when the reaction API is unavailable.
+
+## Local verification
+
+```bash
+agore eval ci trigger --event-name issue_comment --event-path event.json --dry-run --json
+agore eval ci check --summary runs/latest/summary.json --policy .agore/gate.yaml --dry-run
+agore eval ci check --status completed --conclusion cancelled --title "Agore Eval" --message "Run cancelled" --dry-run
+```

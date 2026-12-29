@@ -1,0 +1,169 @@
+name: eval-on-demand
+
+on:
+  issue_comment:
+    types: [created]
+  pull_request_target:
+    types: [labeled]
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: Pull request number to evaluate
+        required: true
+        type: string
+      args:
+        description: Optional arguments extracted into trigger outputs
+        required: false
+        type: string
+      skill:
+        description: Optional skill selector extracted into trigger outputs
+        required: false
+        type: string
+      targets:
+        description: Optional target selector extracted into trigger outputs
+        required: false
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: eval-on-demand-${{ github.event.issue.number || github.event.pull_request.number || github.event.inputs.pr_number || github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  trigger:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read
+    outputs:
+      should_run: ${{ steps.trigger.outputs.should_run }}
+      trigger_source: ${{ steps.trigger.outputs.trigger_source }}
+      pr_number: ${{ steps.trigger.outputs.pr_number }}
+      head_sha: ${{ steps.trigger.outputs.head_sha }}
+      head_ref: ${{ steps.trigger.outputs.head_ref }}
+      args: ${{ steps.trigger.outputs.args }}
+      actor: ${{ steps.trigger.outputs.actor }}
+      reason: ${{ steps.trigger.outputs.reason }}
+    steps:
+      - uses: agore-dev/setup-agore@v0
+
+      - id: trigger
+        name: Resolve on-demand trigger
+        run: agore eval ci trigger --github-output
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Explain skipped trigger
+        if: steps.trigger.outputs.should_run != 'true'
+        env:
+          REASON: ${{ steps.trigger.outputs.reason }}
+        run: echo "$REASON"
+
+  start:
+    needs: trigger
+    if: needs.trigger.outputs.should_run == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      checks: write
+    outputs:
+      check_run_id: ${{ steps.check.outputs.check_run_id }}
+    steps:
+      - uses: agore-dev/setup-agore@v0
+
+      - id: check
+        name: Create in-progress check run
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HEAD_SHA: ${{ needs.trigger.outputs.head_sha }}
+          TRIGGER_SOURCE: ${{ needs.trigger.outputs.trigger_source }}
+          PR_NUMBER: ${{ needs.trigger.outputs.pr_number }}
+        run: |
+          set -euo pipefail
+          agore eval ci check \
+            --status in_progress \
+            --sha "${HEAD_SHA:-$GITHUB_SHA}" \
+            --title "Agore Eval" \
+            --message "Evaluation started (${TRIGGER_SOURCE} for PR #${PR_NUMBER})" \
+            --github-output
+
+  evaluate:
+    needs: [trigger, start]
+    if: needs.trigger.outputs.should_run == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.trigger.outputs.pr_number != '0' && format('refs/pull/{0}/head', needs.trigger.outputs.pr_number) || needs.trigger.outputs.head_sha || github.sha }}
+          persist-credentials: false
+
+      - uses: agore-dev/setup-agore@v0
+
+      - name: Run evaluation
+        id: eval
+        env:
+          TRIGGER_ARGS: ${{ needs.trigger.outputs.args }}
+          # Add model credentials only when untrusted PR code is not executed.
+          # DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+        run: |
+          set -euo pipefail
+          echo "trigger args: ${TRIGGER_ARGS}"
+          agore eval eval.yaml --out eval-out --github-step-summary --github-output
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: eval-on-demand-report
+          path: eval-out/
+          retention-days: 7
+
+  report:
+    needs: [trigger, start, evaluate]
+    if: always() && needs.trigger.outputs.should_run == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      checks: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - uses: agore-dev/setup-agore@v0
+
+      - uses: actions/download-artifact@v4
+        if: needs.evaluate.result == 'success'
+        with:
+          name: eval-on-demand-report
+          path: eval-out
+
+      - name: Complete check run and update PR comment
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EVAL_RESULT: ${{ needs.evaluate.result }}
+          CHECK_RUN_ID: ${{ needs.start.outputs.check_run_id }}
+          HEAD_SHA: ${{ needs.trigger.outputs.head_sha }}
+          PR_NUMBER: ${{ needs.trigger.outputs.pr_number }}
+        run: |
+          set -euo pipefail
+          summary=$(find eval-out -name summary.json -print -quit 2>/dev/null || true)
+          check_args=(--status completed --sha "${HEAD_SHA:-$GITHUB_SHA}" --title "Agore Eval")
+          if [ -n "${CHECK_RUN_ID}" ]; then
+            check_args+=(--check-run-id "${CHECK_RUN_ID}")
+          fi
+          if [ "${EVAL_RESULT}" = "success" ] && [ -n "${summary}" ]; then
+            check_args+=(--summary "${summary}")
+            if [ -f .agore/gate.yaml ]; then
+              check_args+=(--policy .agore/gate.yaml)
+            fi
+            agore eval ci check "${check_args[@]}" --github-output
+            agore eval ci comment --runs-dir eval-out --pr "${PR_NUMBER}"
+          else
+            check_args+=(--conclusion failure --message "Evaluation job did not complete successfully.")
+            agore eval ci check "${check_args[@]}" --github-output
+          fi

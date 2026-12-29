@@ -14,7 +14,7 @@ icon: Terminal
 | `inspect <evaluation.yaml>` | 只读校验 Evaluation 配置、数据锁与环境 | 无 |
 | `eval <evaluation.yaml>` | 运行评测并落盘结果与会话录制 | 无 |
 | `report <run-id\|run-dir\|latest>` | 打印 Markdown 摘要或导出报告文件 | 无 |
-| `ci` | 按策略判定 PR 门禁并发布/更新 GitHub 评论 | `gate`、`comment` |
+| `ci` | 按策略判定 PR 门禁、发布/更新 GitHub 评论、解析按需触发并上报 Check Run | `gate`、`comment`、`trigger`、`check` |
 | `benchmark` | 检查数据集与本地文件漂移，或封存锁文件 | `sync` |
 | `models` | 查询 `models.dev` 可用模型与价格，或刷新本地缓存 | `show`、`refresh` |
 | `completion` | 生成 shell 自动补全脚本 | 无 |
@@ -115,7 +115,11 @@ agore-eval report <run-id|run-dir|latest> [flags]
 ```bash
 agore-eval ci gate [run] [flags]
 agore-eval ci comment [run] [flags]
+agore-eval ci trigger [flags]
+agore-eval ci check [flags]
 ```
+
+`agore eval ci ...` 是 `agore-eval ci ...` 的兼容别名，GitHub Actions 示例使用该写法。
 
 **共用选项**：
 
@@ -149,12 +153,50 @@ agore-eval ci comment [run] [flags]
 | `--dry-run` | `false` | 仅渲染评论内容，不调用 GitHub API |
 | `--output` | 空 | 将渲染后的评论写入文件 |
 
+**`ci trigger` 专属选项**：
+
+| 选项 | 默认值 | 说明 |
+|---|---|---|
+| `--event-name` | `$GITHUB_EVENT_NAME` | 待解析事件：`issue_comment`、`pull_request`、`pull_request_target` 或 `workflow_dispatch` |
+| `--event-path` | `$GITHUB_EVENT_PATH` | GitHub 事件 JSON 路径 |
+| `--command` | `/eval` | PR 评论触发命令前缀 |
+| `--label` | `run-eval` | PR 标签触发名 |
+| `--allow-roles` | `OWNER,MEMBER,COLLABORATOR` | 允许触发的 `author_association` 逗号分隔列表 |
+| `--repo` | `$GITHUB_REPOSITORY` | 仓库 `owner/name` |
+| `--token` | `$GITHUB_TOKEN` 或 `$GH_TOKEN` | GitHub 令牌 |
+| `--api-base` | `$GITHUB_API_URL` 或 `https://api.github.com` | GitHub API 根地址 |
+| `--react` | `eyes` | 鉴权通过评论的自动回应，空字符串跳过 |
+| `--github-output` | `false` | 将 `should_run`、`trigger_source`、`pr_number`、`head_sha`、`head_ref`、`args`、`actor` 与 `reason` 追加写入 `GITHUB_OUTPUT` |
+| `--json` | `false` | 以 JSON 输出触发结果 |
+| `--dry-run` | `false` | 仅解析，不调用 GitHub |
+
+**`ci check` 专属选项**：
+
+| 选项 | 默认值 | 说明 |
+|---|---|---|
+| `--repo` | `$GITHUB_REPOSITORY` | 仓库 `owner/name` |
+| `--sha` | `$GITHUB_SHA` | 新建 Check Run 使用的 commit SHA |
+| `--name` | `Agore Eval` | Check Run 名称 |
+| `--status` | `completed` | `queued`、`in_progress` 或 `completed` |
+| `--check-run-id` | `0` | 提供时用 PATCH 更新已有 Check Run，否则 POST 创建 |
+| `--summary` | 空 | `summary.json` 路径，`in_progress` 或显式结论兜底时可省略 |
+| `--policy` | 空 | 可选门禁策略 YAML，复用 gate 判定逻辑 |
+| `--conclusion` | `auto` | `auto`、`success`、`failure`、`neutral`、`cancelled` 或 `skipped` |
+| `--title` / `--message` | 空 | 自定义 Check Run 输出标题与正文 |
+| `--details-url` | Actions 运行链接 | 详情链接 |
+| `--token` | `$GITHUB_TOKEN` 或 `$GH_TOKEN` | GitHub 令牌 |
+| `--api-base` | `$GITHUB_API_URL` 或 `https://api.github.com` | GitHub API 根地址 |
+| `--github-output` | `false` | 将 `check_run_id`、`check_run_url` 与 `conclusion` 追加写入 `GITHUB_OUTPUT` |
+| `--dry-run` | `false` | 打印请求体与渲染摘要，不调用 GitHub |
+
 **策略与相对门禁**：`gate.yaml` 的 `rules` 校验绝对指标，也可校验 `delta_pass_rate`、`delta_mean_score`、`delta_cost_usd` 与 `delta_latency_ms` 指标并使用可选 `skill` 字段筛选比较对象。可选 `comparisons` 块直接书写 `min_delta_pass_rate`、`min_delta_mean_score`、`max_delta_cost_usd` 与 `max_delta_latency_ms`。相对阈值可接受浮点数或百分比字符串，未配置 `comparisons` 与 `delta_*` 规则时行为与旧策略一致。
 
 **退出码**：
 
 - `ci gate`：`0` 全部规则通过；`1` 存在 `error` 级违规；`2` 产物、策略或 API 配置错误。
 - `ci comment`：`0` 完成；`1` GitHub API 调用失败；`2` 参数或读取错误。
+- `ci trigger`：`0` 解析完成（包括 `should_run=false`）；`1` 或 `2` 表示 GitHub 查询、事件读取或配置错误。
+- `ci check`：`0` 上报完成（包括 `failure` 结论）；`1` GitHub API 调用失败；`2` 摘要、策略或参数错误。
 
 ## `benchmark`
 
