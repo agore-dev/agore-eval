@@ -19,7 +19,9 @@ Drivers execute the subject derived from your Evaluation's axes: `builtin` or `c
 - Runs the framework's tool loop; default tools are `read_file`, `write_file`, and `list_dir` (`shell` must be added explicitly).
 - `tools: [none]` disables all tools (cannot be mixed with other tool names), ideal for pure reasoning tasks.
 - All file tools are confined to the temporary workspace; `max_steps` caps LLM turns.
-- Skills expose via built-in Skill tools; MCP tools register via MCP Gateway.
+- Skills use AAIF L1 progressive disclosure: the System Prompt appends the Skill `name` and `description` (falling back to the directory name when frontmatter is absent) and instructs the model to call `load_skill` only when the task clearly matches, completing unrelated tasks directly without loading it.
+- The `load_skill` tool description names the skill, and its result returns the full `SKILL.md` plus workspace-relative paths of L3 reference files under `references/` for on-demand `read_file` access.
+- When no Skill is mounted (`none` or empty), the System Prompt and tool list remain unchanged. MCP tools register via MCP Gateway.
 - Sampling uses Model `params.temperature` / `params.max_tokens`, falling back to Agent `temperature` / `limits.output`.
 
 ### `cli` agent & LLM Proxy
@@ -198,6 +200,9 @@ Default `metrics` when omitted: `pass_rate`, `mean_score`, `cost_usd`, `latency_
 
 - `report --format json` stores raw `[0, 1]` scores (`total` and `cells[].totals` hold built-in metrics; per-scorer stats live under `cells[].scorers`).
 - `ci gate` and PR comments accept `[0, 1]` floats or explicit percentage strings such as `"80%"` for all ratio metrics (`pass_rate`, `pass@k`, `pass^k`, `mean_score`, `error_rate`, `scorer.<id>`).
+- `summary.json` carries top-level `schema: "agore-eval.summary/v1"`. Cells sharing `(agent, model, mcp)` where the baseline is `skill=none` (or empty) and the candidate is `skill=<name>` are paired automatically into `comparisons`, with `delta_pass_rate`, `delta_mean_score`, `delta_cost_usd`, and `delta_latency_ms`. When candidate session trajectories are available, `skill_activation_rate` reports the share of results that called `load_skill` or recorded skill activation.
+- When `comparisons` is non-empty, `report.md` and PR comments render a `## Skill Lift (vs Baseline)` table showing `Baseline → With Skill` with signed deltas.
+- `ci gate` supports optional relative gates. `comparisons` accepts `min_delta_pass_rate`, `min_delta_mean_score`, `max_delta_cost_usd`, and `max_delta_latency_ms`, while `rules` accepts `delta_pass_rate`, `delta_mean_score`, `delta_cost_usd`, and `delta_latency_ms` metrics plus an optional `skill` selector. Existing `gate.yaml` files remain unchanged when these fields are omitted.
 - JUnit generates one `testsuite` per Cell, mapping results to `<failure>`, `<error>`, and `<skipped>`.
 
 ### Result status precedence

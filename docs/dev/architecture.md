@@ -84,6 +84,7 @@ Shared by `eval` and `report --format json` (raw `[0, 1]` scores; 100-point scal
 ```json
 {
   "run": { "id": "run_...", "evaluation": "tiny-mmlu", "trials": 1 },
+  "schema": "agore-eval.summary/v1",
   "generated_at": "2026-12-06T10:00:00Z",
   "metrics": ["pass_rate", "mean_score", "cost_usd", "latency_ms"],
   "total": {
@@ -112,6 +113,9 @@ Shared by `eval` and `report --format json` (raw `[0, 1]` scores; 100-point scal
   ]
 }
 ```
+
+- **`schema`**: fixed to `agore-eval.summary/v1` for the current contract.
+- **`comparisons`** (optional): automatic A/B lift rows pairing a `skill=none` (or empty) baseline Cell with `skill=<name>` candidate Cells sharing `(agent, model, mcp)`. Each row carries `baseline`/`baseline_cell`, `candidate`/`candidate_cell`, `skill`, `baseline_pass_rate`/`candidate_pass_rate`/`delta_pass_rate`, `baseline_mean_score`/`candidate_mean_score`/`delta_mean_score`, `baseline_cost_usd`/`candidate_cost_usd`/`delta_cost_usd`, `baseline_latency_ms`/`candidate_latency_ms`/`delta_latency_ms`, and optional `skill_activation_rate` computed from candidate result trajectories (`load_skill` calls or `gen_ai.skill.name` records). Clickable Markdown reports render `## Skill Lift (vs Baseline)` when rows exist.
 
 ### Dual-projection sessions & `StateAt`
 

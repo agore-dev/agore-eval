@@ -89,6 +89,7 @@ func newEvalCmd() *cobra.Command {
 			if err != nil { return &ExitError{Code: 1, Err: err} }
 			summary := report.Build(run, results)
 			summary.Sessions = loadReportSessions(st, run, results)
+			summary.RefreshComparisons()
 			if b, e := report.JSON(summary); e == nil { _, _ = st.WriteFile(run, "summary.json", b) }
 			_, _ = st.WriteFile(run, "report.md", report.Markdown(summary))
 			_, _ = st.WriteFile(run, "report.html", report.HTML(summary))
@@ -174,6 +175,7 @@ func newReportCmd() *cobra.Command {
 			if err != nil { return err }
 			summary := report.Build(run, results)
 			summary.Sessions = loadReportSessions(st, run, results)
+			summary.RefreshComparisons()
 			var b []byte
 			switch strings.ToLower(format) {
 			case "md", "markdown":

@@ -37,6 +37,19 @@ Exit code 0 means pass, 1 means a policy violation, and 2 means a configuration 
 
 Ratio metrics in policies (`pass_rate`, `pass@k`, `pass^k`, `mean_score`, `error_rate`, `scorer.<id>`) uniformly use `[0, 1]` float thresholds or explicit percentage strings (such as `"90%"`). Non-ratio metrics such as `cost_usd`, `latency_ms`, and `errors` use their native values. Check Runs no longer generate annotations pointing at `gate.yaml`.
 
+Relative gates are optional and backward compatible. An optional `comparisons` block checks A/B lift against `skill=none` baselines:
+
+```yaml
+comparisons:
+  skill: pdf
+  min_delta_pass_rate: "5%"
+  min_delta_mean_score: 0.05
+  max_delta_cost_usd: 0.02
+  max_delta_latency_ms: 500
+```
+
+`rules` can also use `delta_pass_rate`, `delta_mean_score`, `delta_cost_usd`, and `delta_latency_ms` metrics with an optional `skill` selector. When a relative rule has no `skill`/`cell` selector, every matching comparison must pass (the worst lift or highest added cost/latency is checked).
+
 Comment rendering can also be used standalone; its body reuses the `internal/report` Markdown summary directly:
 
 ```bash

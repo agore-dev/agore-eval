@@ -7,17 +7,22 @@ import (
 	"github.com/agore-dev/agore-eval/internal/core"
 	"github.com/agore-dev/agore-eval/internal/session"
 	"github.com/agore-dev/agore-eval/internal/trajectory"
+	"path/filepath"
 	"sort"
 	"strings"
 	"time"
 )
 
+const SummarySchema = "agore-eval.summary/v1"
+
 type Summary struct {
 	Run         core.Run                    `json:"run"`
+	Schema      string                      `json:"schema,omitempty"`
 	GeneratedAt time.Time                   `json:"generated_at"`
 	Metrics     []string                    `json:"metrics"`
 	Total       Totals                      `json:"total"`
 	Cells       []CellSummary               `json:"cells"`
+	Comparisons []Comparison                `json:"comparisons,omitempty"`
 	Results     []core.Result               `json:"-"`
 	Sessions    map[string]*session.Session `json:"-"`
 }
@@ -84,10 +89,33 @@ type ScorerSummary struct {
 	PassRate float64 `json:"pass_rate"`
 }
 
+// Comparison pairs a skill=none baseline Cell with a skill-enabled candidate
+// Cell sharing the same (agent, model, mcp) tuple.
+type Comparison struct {
+	Baseline            string    `json:"baseline"`
+	BaselineCell        core.Cell `json:"baseline_cell"`
+	Candidate           string    `json:"candidate"`
+	CandidateCell       core.Cell `json:"candidate_cell"`
+	Skill               string    `json:"skill"`
+	BaselinePassRate    float64   `json:"baseline_pass_rate"`
+	CandidatePassRate   float64   `json:"candidate_pass_rate"`
+	DeltaPassRate       float64   `json:"delta_pass_rate"`
+	BaselineMeanScore   float64   `json:"baseline_mean_score"`
+	CandidateMeanScore  float64   `json:"candidate_mean_score"`
+	DeltaMeanScore      float64   `json:"delta_mean_score"`
+	BaselineCostUSD     float64   `json:"baseline_cost_usd"`
+	CandidateCostUSD    float64   `json:"candidate_cost_usd"`
+	DeltaCostUSD        float64   `json:"delta_cost_usd"`
+	BaselineLatencyMS   int64     `json:"baseline_latency_ms"`
+	CandidateLatencyMS  int64     `json:"candidate_latency_ms"`
+	DeltaLatencyMS      int64     `json:"delta_latency_ms"`
+	SkillActivationRate *float64  `json:"skill_activation_rate,omitempty"`
+}
+
 func Build(run *core.Run, results []core.Result) *Summary {
 	metrics := run.Metrics
 	if len(metrics) == 0 { metrics = []string{"pass_rate", "mean_score", "cost_usd", "latency_ms"} }
-	s := &Summary{Run: *run, GeneratedAt: time.Now().UTC(), Metrics: append([]string(nil), metrics...),
+	s := &Summary{Schema: SummarySchema, Run: *run, GeneratedAt: time.Now().UTC(), Metrics: append([]string(nil), metrics...),
 		Results: append([]core.Result(nil), results...), Sessions: map[string]*session.Session{}}
 	core.SortResults(s.Results)
 	groups := map[string][]core.Result{}
@@ -105,7 +133,96 @@ func Build(run *core.Run, results []core.Result) *Summary {
 	}
 	all := map[string]ScorerSummary{}
 	s.Total = aggregate(results, all)
+	s.RefreshComparisons()
 	return s
+}
+
+// RefreshComparisons recomputes A/B lift comparisons. Call it again after
+// attaching Sessions so SkillActivationRate reflects session trajectories.
+func (s *Summary) RefreshComparisons() {
+	if s == nil { return }
+	type key struct{ agent, model, mcp string }
+	norm := func(v string) string {
+		v = strings.TrimSpace(v)
+		if v == "none" { return "" }
+		return v
+	}
+	cellKey := func(c core.Cell) key { return key{norm(c.Agent), norm(c.Model), norm(c.MCP)} }
+	baselines := map[key]*CellSummary{}
+	for i := range s.Cells {
+		c := &s.Cells[i]
+		if norm(c.Cell.Skill) != "" { continue }
+		k := cellKey(c.Cell)
+		if baselines[k] == nil { baselines[k] = c }
+	}
+	var out []Comparison
+	for i := range s.Cells {
+		cand := &s.Cells[i]
+		skill := strings.TrimSpace(cand.Cell.Skill)
+		if skill == "" || skill == "none" { continue }
+		base := baselines[cellKey(cand.Cell)]
+		if base == nil { continue }
+		out = append(out, Comparison{
+			Baseline: base.CellLabel, BaselineCell: base.Cell,
+			Candidate: cand.CellLabel, CandidateCell: cand.Cell, Skill: skill,
+			BaselinePassRate: base.Totals.PassRate, CandidatePassRate: cand.Totals.PassRate,
+			DeltaPassRate: cand.Totals.PassRate - base.Totals.PassRate,
+			BaselineMeanScore: base.Totals.MeanScore, CandidateMeanScore: cand.Totals.MeanScore,
+			DeltaMeanScore: cand.Totals.MeanScore - base.Totals.MeanScore,
+			BaselineCostUSD: base.Totals.CostUSD, CandidateCostUSD: cand.Totals.CostUSD,
+			DeltaCostUSD: cand.Totals.CostUSD - base.Totals.CostUSD,
+			BaselineLatencyMS: base.Totals.LatencyMS, CandidateLatencyMS: cand.Totals.LatencyMS,
+			DeltaLatencyMS: cand.Totals.LatencyMS - base.Totals.LatencyMS,
+			SkillActivationRate: skillActivationRate(s.Results, s.Sessions, cand.CellLabel),
+		})
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].Candidate != out[j].Candidate { return out[i].Candidate < out[j].Candidate }
+		return out[i].Skill < out[j].Skill
+	})
+	s.Comparisons = out
+}
+
+func skillActivationRate(results []core.Result, sessions map[string]*session.Session, cellLabel string) *float64 {
+	total, withSession, activated := 0, 0, 0
+	for _, r := range results {
+		if r.Cell.Label() != cellLabel { continue }
+		total++
+		sess := sessions[r.SessionID]
+		if sess == nil { continue }
+		withSession++
+		if resultActivatedSkill(sess) { activated++ }
+	}
+	if total == 0 || withSession == 0 { return nil }
+	rate := float64(activated) / float64(total)
+	return &rate
+}
+
+func resultActivatedSkill(sess *session.Session) bool {
+	if sess == nil { return false }
+	records, err := sess.Records()
+	if err != nil { return false }
+	for _, rec := range records {
+		if rec.Type != session.TypeToolCall || rec.Attrs == nil { continue }
+		if fmt.Sprint(rec.Attrs["gen_ai.tool.name"]) == "load_skill" { return true }
+		if v, ok := rec.Attrs["gen_ai.skill.name"]; ok && fmt.Sprint(v) != "" { return true }
+	}
+	return false
+}
+
+// LoadSessions reads every session referenced by results under runDir.
+func LoadSessions(runDir string, results []core.Result) map[string]*session.Session {
+	out := make(map[string]*session.Session, len(results))
+	for _, res := range results {
+		if res.SessionPath == "" || res.SessionID == "" { continue }
+		p := res.SessionPath
+		if !filepath.IsAbs(p) { p = filepath.Join(runDir, p) }
+		sess, err := session.Read(p)
+		if err != nil { continue }
+		_ = sess.Close()
+		out[res.SessionID] = sess
+	}
+	return out
 }
 func aggregate(results []core.Result, scorers map[string]ScorerSummary) Totals {
 	var t Totals
@@ -285,6 +402,23 @@ func markdown(s *Summary, details bool) []byte {
 		fmt.Fprintf(&b, " %s |\n", MetricValue(metric, s))
 	}
 	b.WriteString("\n")
+	if len(s.Comparisons) > 0 {
+		b.WriteString("## Skill Lift (vs Baseline)\n\n")
+		b.WriteString("| Skill | Baseline | With Skill | Pass rate | Mean score | Cost | Latency | Skill activation |\n")
+		b.WriteString("|---|---|---|---|---|---|---|---|\n")
+		for _, c := range s.Comparisons {
+			activation := "-"
+			if c.SkillActivationRate != nil { activation = fmt.Sprintf("%.1f%%", *c.SkillActivationRate*100) }
+			fmt.Fprintf(&b, "| %s | %s | %s | %s | %s | %s | %s | %s |\n",
+				mdCell(c.Skill), mdCell(c.Baseline), mdCell(c.Candidate),
+				comparisonPctCell(c.BaselinePassRate, c.CandidatePassRate, c.DeltaPassRate),
+				comparisonScoreCell(c.BaselineMeanScore, c.CandidateMeanScore, c.DeltaMeanScore),
+				comparisonCostCell(c.BaselineCostUSD, c.CandidateCostUSD, c.DeltaCostUSD),
+				comparisonLatencyCell(c.BaselineLatencyMS, c.CandidateLatencyMS, c.DeltaLatencyMS),
+				activation)
+		}
+		b.WriteString("\n")
+	}
 	if hasScorers(s) {
 		b.WriteString("## Scorers\n\n| Evaluation | Scorer | Count | Mean | Pass rate | Errors |\n|---|---|---|---|---|---|\n")
 		for _, c := range s.Cells {
@@ -468,6 +602,20 @@ func usageText(u core.Usage) string {
 	if u.LatencyMS > 0 { p = append(p, fmt.Sprintf("%d ms", u.LatencyMS)) }
 	if len(p) == 0 { return "n/a" }
 	return strings.Join(p, " · ")
+}
+func comparisonPctCell(base, cand, delta float64) string {
+	return fmt.Sprintf("%.1f%% → %.1f%% (%+.1f%%)", base*100, cand*100, delta*100)
+}
+func comparisonScoreCell(base, cand, delta float64) string {
+	return fmt.Sprintf("%.1f → %.1f (%+.1f)", base*100, cand*100, delta*100)
+}
+func comparisonCostCell(base, cand, delta float64) string {
+	sign, abs := "+", delta
+	if delta < 0 { sign, abs = "-", -delta }
+	return fmt.Sprintf("$%.4f → $%.4f (%s$%.4f)", base, cand, sign, abs)
+}
+func comparisonLatencyCell(base, cand, delta int64) string {
+	return fmt.Sprintf("%d ms → %d ms (%+d ms)", base, cand, delta)
 }
 func durationText(r core.Run) string {
 	if r.FinishedAt == nil { return "running" }

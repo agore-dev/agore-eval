@@ -515,3 +515,83 @@ func TestHTMLSingleSnapshotDiffsEmptyTree(t *testing.T) {
 	}
 	t.Fatal("missing c1 result")
 }
+
+func TestSummarySchemaAndSkillComparisons(t *testing.T) {
+	now := time.Now().UTC()
+	baseCell := core.Cell{Agent: "a", Model: "m", Skill: "none", MCP: "none", Benchmark: "b"}
+	candCell := core.Cell{Agent: "a", Model: "m", Skill: "pdf", MCP: "none", Benchmark: "b"}
+	run := &core.Run{
+		ID: "run_cmp", Evaluation: "cmp", StartedAt: now, FinishedAt: &now, Trials: 1,
+		Cells: []core.Cell{baseCell, candCell}, Metrics: []string{"pass_rate", "mean_score", "cost_usd", "latency_ms"},
+	}
+	results := []core.Result{
+		{ID: "b1", CaseID: "c1", Cell: baseCell, Trial: 1, Status: core.StatusPassed,
+			Usage: core.Usage{CostUSD: 0.1, LatencyMS: 100}, Scores: []core.Score{{GraderID: "exact", Value: 1, Label: "pass", Status: "scored"}}},
+		{ID: "b2", CaseID: "c2", Cell: baseCell, Trial: 1, Status: core.StatusFailed,
+			Usage: core.Usage{CostUSD: 0.2, LatencyMS: 300}, Scores: []core.Score{{GraderID: "exact", Value: 0, Label: "fail", Status: "scored"}}},
+		{ID: "s1", CaseID: "c1", Cell: candCell, Trial: 1, Status: core.StatusPassed, SessionID: "ses_active",
+			Usage: core.Usage{CostUSD: 0.15, LatencyMS: 120}, Scores: []core.Score{{GraderID: "exact", Value: 0.8, Label: "pass", Status: "scored"}}},
+		{ID: "s2", CaseID: "c2", Cell: candCell, Trial: 1, Status: core.StatusPassed, SessionID: "ses_plain",
+			Usage: core.Usage{CostUSD: 0.25, LatencyMS: 280}, Scores: []core.Score{{GraderID: "exact", Value: 0.9, Label: "pass", Status: "scored"}}},
+	}
+	s := Build(run, results)
+	if s.Schema != SummarySchema || SummarySchema != "agore-eval.summary/v1" {
+		t.Fatalf("schema = %q", s.Schema)
+	}
+	if len(s.Comparisons) != 1 {
+		t.Fatalf("comparisons = %+v", s.Comparisons)
+	}
+	c := s.Comparisons[0]
+	if c.Skill != "pdf" || c.Baseline != baseCell.Label() || c.Candidate != candCell.Label() {
+		t.Fatalf("comparison identity = %+v", c)
+	}
+	if diff(c.DeltaPassRate, 0.5) > 1e-9 || diff(c.DeltaMeanScore, 0.35) > 1e-9 ||
+		diff(c.DeltaCostUSD, 0.1) > 1e-9 || c.DeltaLatencyMS != 0 {
+		t.Fatalf("comparison deltas = %+v", c)
+	}
+	if c.SkillActivationRate != nil {
+		t.Fatalf("activation rate should be absent before sessions attach: %v", *c.SkillActivationRate)
+	}
+
+	sessActive, err := session.Create(filepath.Join(t.TempDir(), "active"), session.Manifest{SessionID: "ses_active"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sessActive.Append(session.Record{Type: session.TypeToolCall, Attrs: map[string]any{"gen_ai.tool.name": "load_skill", "gen_ai.skill.name": "pdf"}}); err != nil {
+		t.Fatal(err)
+	}
+	_ = sessActive.Close()
+	sessPlain, err := session.Create(filepath.Join(t.TempDir(), "plain"), session.Manifest{SessionID: "ses_plain"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sessPlain.Append(session.Record{Type: session.TypeToolCall, Attrs: map[string]any{"gen_ai.tool.name": "read_file"}}); err != nil {
+		t.Fatal(err)
+	}
+	_ = sessPlain.Close()
+
+	s.Sessions = map[string]*session.Session{"ses_active": sessActive, "ses_plain": sessPlain}
+	s.RefreshComparisons()
+	if len(s.Comparisons) != 1 || s.Comparisons[0].SkillActivationRate == nil || diff(*s.Comparisons[0].SkillActivationRate, 0.5) > 1e-9 {
+		t.Fatalf("activation rate = %+v", s.Comparisons)
+	}
+
+	md := string(Markdown(s))
+	for _, want := range []string{"## Skill Lift (vs Baseline)", "| pdf |", "50.0% → 100.0% (+50.0%)", "50.0 → 85.0 (+35.0)", "+$0.1000", "0 ms", "50.0%"} {
+		if !strings.Contains(md, want) {
+			t.Fatalf("markdown missing %q:\n%s", want, md)
+		}
+	}
+	if strings.Contains(string(Markdown(Build(run, results[:2]))), "## Skill Lift") {
+		t.Fatal("skill lift section should be absent without a paired candidate")
+	}
+	raw, err := JSON(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`"schema": "agore-eval.summary/v1"`, `"comparisons": [`, `"delta_pass_rate": 0.5`, `"skill_activation_rate": 0.5`} {
+		if !strings.Contains(string(raw), want) {
+			t.Fatalf("summary JSON missing %q:\n%s", want, raw)
+		}
+	}
+}
