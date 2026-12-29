@@ -1,10 +1,11 @@
 # GitHub Actions
 
-Two composable workflow templates:
+Three composable workflow templates:
 
 ```text
 agore-eval.yml          # pull_request: run inspect and eval, upload eval-out/
 agore-eval-report.yml   # workflow_run: download artifacts, run gate and comment
+eval-on-demand.yml      # issue_comment / pull_request_target / workflow_dispatch: on-demand eval with Check Runs
 ```
 
 Both templates install the CLI with `agore-dev/setup-agore@v0` and run the Go CLI directly. No custom Action code or build step is required. `agore eval` supports `--github-step-summary` to append the Markdown summary to `GITHUB_STEP_SUMMARY` and `--github-output` to write `run-id` and `run-dir` to `GITHUB_OUTPUT`.
@@ -55,3 +56,15 @@ Comment rendering can also be used standalone; its body reuses the `internal/rep
 ```bash
 agore ci comment --runs-dir runs --dry-run --output comment.md
 ```
+
+## On-demand evaluation and GitHub Checks
+
+`eval-on-demand.yml` resolves trusted PR triggers with `agore eval ci trigger`, runs the evaluation in a read-only job, and reports the lifecycle with `agore eval ci check` plus `agore eval ci comment`. The trigger accepts `issue_comment` with a standalone `/eval` line from `OWNER`, `MEMBER`, or `COLLABORATOR`, `pull_request_target` labels named `run-eval`, and `workflow_dispatch`.
+
+```bash
+agore eval ci trigger --event-name issue_comment --event-path event.json --dry-run --json
+agore eval ci check --summary runs/latest/summary.json --policy .agore/gate.yaml --dry-run
+agore eval ci check --status completed --conclusion cancelled --title "Agore Eval" --message "Run cancelled" --dry-run
+```
+
+The trigger exits `0` with `should_run=false` and a clear `reason` when a comment does not match, comes from an untrusted role, or references a non-open PR. Write scopes stay on the reporting job, the evaluation job has only `contents: read`, and repository secrets should never be exposed to untrusted PR code.

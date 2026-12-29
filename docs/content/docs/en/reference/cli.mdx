@@ -14,7 +14,7 @@ Help, usage, and error output are rendered by [fang](https://github.com/charmbra
 | `inspect <evaluation.yaml>` | Read-only validation of configs, lockfiles, and environment | None |
 | `eval <evaluation.yaml>` | Run evaluations and persist results and recordings | None |
 | `report <run-id\|run-dir\|latest>` | Print a Markdown summary or export report files | None |
-| `ci` | Enforce PR gate policies and post/update GitHub comments | `gate`, `comment` |
+| `ci` | Enforce PR gate policies, post/update GitHub comments, resolve on-demand triggers, and report Check Runs | `gate`, `comment`, `trigger`, `check` |
 | `benchmark` | Check dataset/file drift or seal lockfiles | `sync` |
 | `models` | Inspect `models.dev` catalog entries or refresh local cache | `show`, `refresh` |
 | `completion` | Generate shell completion scripts | None |
@@ -115,7 +115,11 @@ Evaluate PR gate policies and post/update GitHub PR comments. The full workflow 
 ```bash
 agore-eval ci gate [run] [flags]
 agore-eval ci comment [run] [flags]
+agore-eval ci trigger [flags]
+agore-eval ci check [flags]
 ```
+
+`agore eval ci ...` is accepted as an alias for `agore-eval ci ...` and is used by the GitHub Actions examples.
 
 **Shared flags**:
 
@@ -149,12 +153,50 @@ agore-eval ci comment [run] [flags]
 | `--dry-run` | `false` | Render comment only without calling GitHub |
 | `--output` | Empty | Write rendered comment to a file |
 
+**`ci trigger` flags**:
+
+| Flag | Default | Description |
+|---|---|---|
+| `--event-name` | `$GITHUB_EVENT_NAME` | Event to resolve: `issue_comment`, `pull_request`, `pull_request_target`, or `workflow_dispatch` |
+| `--event-path` | `$GITHUB_EVENT_PATH` | Path to the GitHub event JSON payload |
+| `--command` | `/eval` | Standalone PR comment command prefix |
+| `--label` | `run-eval` | PR label that triggers evaluation |
+| `--allow-roles` | `OWNER,MEMBER,COLLABORATOR` | Comma-separated allowed `author_association` values |
+| `--repo` | `$GITHUB_REPOSITORY` | Repository `owner/name` |
+| `--token` | `$GITHUB_TOKEN` or `$GH_TOKEN` | GitHub token |
+| `--api-base` | `$GITHUB_API_URL` or `https://api.github.com` | GitHub API base URL |
+| `--react` | `eyes` | Reaction added to authorized comments, empty disables |
+| `--github-output` | `false` | Append `should_run`, `trigger_source`, `pr_number`, `head_sha`, `head_ref`, `args`, `actor`, and `reason` to `GITHUB_OUTPUT` |
+| `--json` | `false` | Print the trigger result as JSON |
+| `--dry-run` | `false` | Resolve without calling GitHub |
+
+**`ci check` flags**:
+
+| Flag | Default | Description |
+|---|---|---|
+| `--repo` | `$GITHUB_REPOSITORY` | Repository `owner/name` |
+| `--sha` | `$GITHUB_SHA` | Commit SHA for a new Check Run |
+| `--name` | `Agore Eval` | Check Run name |
+| `--status` | `completed` | `queued`, `in_progress`, or `completed` |
+| `--check-run-id` | `0` | Update an existing Check Run with PATCH instead of creating one |
+| `--summary` | Empty | `summary.json` path, optional for `in_progress` or explicit conclusion fallbacks |
+| `--policy` | Empty | Optional gate policy YAML reusing gate evaluation |
+| `--conclusion` | `auto` | `auto`, `success`, `failure`, `neutral`, `cancelled`, or `skipped` |
+| `--title` / `--message` | Empty | Custom Check Run output title and body |
+| `--details-url` | Actions run URL | Link to details |
+| `--token` | `$GITHUB_TOKEN` or `$GH_TOKEN` | GitHub token |
+| `--api-base` | `$GITHUB_API_URL` or `https://api.github.com` | GitHub API base URL |
+| `--github-output` | `false` | Append `check_run_id`, `check_run_url`, and `conclusion` to `GITHUB_OUTPUT` |
+| `--dry-run` | `false` | Print the request body and rendered summary without calling GitHub |
+
 **Policy and relative gates**: `rules` in `gate.yaml` evaluate absolute metrics and may also evaluate `delta_pass_rate`, `delta_mean_score`, `delta_cost_usd`, and `delta_latency_ms` with an optional `skill` selector. An optional `comparisons` block accepts `min_delta_pass_rate`, `min_delta_mean_score`, `max_delta_cost_usd`, and `max_delta_latency_ms`. Relative thresholds accept floats or percentage strings, and omitting both `comparisons` and `delta_*` rules keeps legacy policy behavior unchanged.
 
 **Exit codes**:
 
 - `ci gate`: `0` pass; `1` error-level violation; `2` run, policy, or API config error.
 - `ci comment`: `0` success; `1` GitHub API error; `2` flag or read error.
+- `ci trigger`: `0` resolved (including `should_run=false`); `1` or `2` on GitHub lookup, event read, or config errors.
+- `ci check`: `0` reported (including a `failure` conclusion); `1` GitHub API error; `2` summary, policy, or flag error.
 
 ## `benchmark`
 
