@@ -16,5 +16,8 @@ func LoadRun(runsDir, ref string) (*core.Run, []core.Result, *report.Summary, st
 	if err != nil { return nil, nil, nil, "", fmt.Errorf("load run: %w", err) }
 	results, err := st.Results(run)
 	if err != nil { return nil, nil, nil, "", fmt.Errorf("load results: %w", err) }
-	return run, results, report.Build(run, results), dir, nil
+	summary := report.Build(run, results)
+	summary.Sessions = report.LoadSessions(dir, results)
+	summary.RefreshComparisons()
+	return run, results, summary, dir, nil
 }

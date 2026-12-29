@@ -14,11 +14,13 @@ import (
 var htmlTemplate string
 
 type htmlPayload struct {
-	Run     core.Run      `json:"run"`
-	Metrics []string      `json:"metrics"`
-	Total   Totals        `json:"total"`
-	Cells   []CellSummary `json:"cells"`
-	Results []htmlResult  `json:"results"`
+	Run         core.Run      `json:"run"`
+	Schema      string        `json:"schema,omitempty"`
+	Metrics     []string      `json:"metrics"`
+	Total       Totals        `json:"total"`
+	Cells       []CellSummary `json:"cells"`
+	Comparisons []Comparison  `json:"comparisons,omitempty"`
+	Results     []htmlResult  `json:"results"`
 }
 type htmlResult struct {
 	ID          string          `json:"id"`
@@ -55,7 +57,7 @@ var reportDataScriptRE = regexp.MustCompile(`(?i)(<script[^>]*\bid=["']report-da
 // HTMLWithTemplate renders s into a self-contained single-file HTML template.
 // The template may contain __AGORE_REPORT_DATA__ or an existing <script id="report-data"> element.
 func HTMLWithTemplate(s *Summary, templateHTML string) []byte {
-	payload := htmlPayload{Run: s.Run, Metrics: s.Metrics, Total: s.Total, Cells: s.Cells}
+	payload := htmlPayload{Run: s.Run, Schema: s.Schema, Metrics: s.Metrics, Total: s.Total, Cells: s.Cells, Comparisons: s.Comparisons}
 	for _, r := range s.Results {
 		hr := htmlResult{
 			ID: r.ID, CaseID: r.CaseID, Trial: r.Trial, Status: string(r.Status), Cell: r.Cell,
