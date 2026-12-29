@@ -9,6 +9,7 @@ import (
 	"github.com/agore-dev/agore-eval/internal/core"
 	"github.com/agore-dev/agore-eval/internal/drivers"
 	"github.com/agore-dev/agore-eval/internal/graders"
+	"github.com/agore-dev/agore-eval/internal/llm"
 	"github.com/agore-dev/agore-eval/internal/models"
 	"github.com/agore-dev/agore-eval/internal/planes/mcpgateway"
 	"github.com/agore-dev/agore-eval/internal/planes/sandbox"
@@ -66,17 +67,23 @@ type Runner struct {
 	catalog  *models.Catalog
 	opts     Options
 	bench    *config.Benchmark
-	run      *core.Run
-	modelMap map[string]*models.Resolved
-	mcpMu    sync.Mutex
-	mcpRun   map[string]*mcpgateway.Endpoint
+	run       *core.Run
+	modelMap  map[string]*models.Resolved
+	modelErrs map[string]error
+	client    *llm.Client
+	gateMu    sync.Mutex
+	gates     map[string]*llm.Gate
+	mcpMu     sync.Mutex
+	mcpRun    map[string]*mcpgateway.Endpoint
 }
 
 func Run(ctx context.Context, opts Options) (*core.Run, []core.Result, error) {
 	if opts.Loaded == nil { return nil, nil, fmt.Errorf("runner: loaded evaluation is required") }
 	if opts.Store == nil { return nil, nil, fmt.Errorf("runner: store is required") }
 	if opts.Concurrency <= 0 { opts.Concurrency = defaultConcurrency() }
-	r := &Runner{ld: opts.Loaded, store: opts.Store, catalog: opts.Catalog, opts: opts, modelMap: map[string]*models.Resolved{}, mcpRun: map[string]*mcpgateway.Endpoint{}}
+	r := &Runner{ld: opts.Loaded, store: opts.Store, catalog: opts.Catalog, opts: opts,
+		modelMap: map[string]*models.Resolved{}, modelErrs: map[string]error{}, client: llm.NewClient(),
+		gates: map[string]*llm.Gate{}, mcpRun: map[string]*mcpgateway.Endpoint{}}
 	defer r.closeRunMCP()
 	if err := r.prepare(ctx); err != nil { return nil, nil, err }
 	return r.execute(ctx)
@@ -92,12 +99,19 @@ func (r *Runner) prepare(ctx context.Context) error {
 	if r.bench == nil { return fmt.Errorf("benchmark is not defined") }
 	cells, err := r.ld.Plan()
 	if err != nil { return err }
+	cellModels := map[string]bool{}
 	for _, cell := range cells {
-		if cell.Model == "" { continue }
-		if _, ok := r.modelMap[cell.Model]; ok { continue }
-		resolved, err := models.ResolveModel(r.catalog, r.ld.Models[cell.Model])
-		if err != nil { return fmt.Errorf("model %q: %w", cell.Model, err) }
-		r.modelMap[cell.Model] = resolved
+		if cell.Model != "" { cellModels[cell.Model] = true }
+	}
+	for name, def := range r.ld.Models {
+		if _, ok := r.modelMap[name]; ok { continue }
+		resolved, err := models.ResolveModel(r.catalog, def)
+		if err != nil {
+			if cellModels[name] { return fmt.Errorf("model %q: %w", name, err) }
+			r.modelErrs[name] = err
+			continue
+		}
+		r.modelMap[name] = resolved
 	}
 	trials := r.ld.Evaluation.Trials
 	if r.opts.Trials > 0 { trials = r.opts.Trials }
@@ -305,10 +319,18 @@ func (r *Runner) runOne(ctx context.Context, j job) (*core.Result, error) {
 		if m := r.modelMap[j.cell.Model]; m != nil { result.Usage.CostUSD = m.CostUSD(result.Usage.InputTokens, result.Usage.OutputTokens) }
 	}
 	subjectCost := result.Usage.CostUSD
+	if !replaying && sess != nil {
+		if finalTree, snapErr := sess.Workspace.Snapshot(ws); snapErr == nil && finalTree != "" && finalTree != initialTree {
+			_, _ = sess.Append(session.Record{Type: session.TypeWorkspaceSnapshot, Turn: len(turns), Attrs: map[string]any{session.AttrWorkspaceTree: finalTree}})
+			if changes, diffErr := sess.Workspace.Diff(initialTree, finalTree); diffErr == nil {
+				for _, ch := range changes { _, _ = sess.Append(session.Record{Type: session.TypeWorkspaceChange, Turn: len(turns), Attrs: session.ChangeAttrs(ch)}) }
+			}
+		}
+	}
 	if out.Error == "" {
 		records, recErr := sess.Records()
 		if recErr != nil { return fail(recErr.Error()), nil }
-		scores, gradeErr := r.grade(ctx, j, result, data, records)
+		scores, gradeErr := r.grade(ctx, j, result, data, records, sess)
 		if gradeErr != nil { return fail(gradeErr.Error()), nil }
 		result.Scores = scores
 		judgeCost := 0.0
@@ -321,14 +343,6 @@ func (r *Runner) runOne(ctx context.Context, j job) (*core.Result, error) {
 	if agent != nil {
 		if agent.Limits.MaxUSD > 0 && subjectCost > agent.Limits.MaxUSD { result.Status, result.Error = core.StatusError, fmt.Sprintf("agent max_usd exceeded: %.6f > %.6f", subjectCost, agent.Limits.MaxUSD) }
 		if agent.Limits.MaxSteps > 0 && result.Usage.Steps > agent.Limits.MaxSteps { result.Status, result.Error = core.StatusError, fmt.Sprintf("agent max_steps exceeded: %d > %d", result.Usage.Steps, agent.Limits.MaxSteps) }
-	}
-	if !replaying && sess != nil {
-		if finalTree, snapErr := sess.Workspace.Snapshot(ws); snapErr == nil && finalTree != "" && finalTree != initialTree {
-			_, _ = sess.Append(session.Record{Type: session.TypeWorkspaceSnapshot, Turn: len(turns), Attrs: map[string]any{session.AttrWorkspaceTree: finalTree}})
-			if changes, diffErr := sess.Workspace.Diff(initialTree, finalTree); diffErr == nil {
-				for _, ch := range changes { _, _ = sess.Append(session.Record{Type: session.TypeWorkspaceChange, Turn: len(turns), Attrs: session.ChangeAttrs(ch)}) }
-			}
-		}
 	}
 	result.FinishedAt = store.Now().UTC()
 	return result, nil
@@ -412,8 +426,28 @@ func (r *Runner) modelTarget(name string, agent *config.Agent) *drivers.ModelTar
 	if m.Params.MaxTokens > 0 { output = m.Params.MaxTokens }
 	temp := m.Params.Temperature
 	if temp == nil && agent != nil && !strings.EqualFold(m.Protocol, "mock") { temp = agent.Temperature }
+	timeout := time.Duration(0)
+	if m.TimeoutS > 0 { timeout = time.Duration(m.TimeoutS) * time.Second }
 	return &drivers.ModelTarget{Provider: m.Provider, ID: m.ID, Ref: m.String(), Protocol: m.Protocol, BaseURL: m.BaseURL, APIKey: drivers.APIKeyFromEnv(m.APIKeyEnv),
-		APIKeyEnv: m.APIKeyEnv, Headers: m.Headers, Context: m.Limits.Context, Output: output, Temperature: temp, CostInput: m.Cost.Input, CostOut: m.Cost.Output}
+		APIKeyEnv: m.APIKeyEnv, Headers: m.Headers, Context: m.Limits.Context, Output: output, Temperature: temp, CostInput: m.Cost.Input, CostOut: m.Cost.Output,
+		Timeout: timeout, Extra: m.Params.Extra, Gate: r.gateForResolved(m)}
+}
+func gateKey(m *models.Resolved) string {
+	base := strings.TrimRight(strings.TrimSpace(m.BaseURL), "/")
+	env := strings.TrimSpace(m.APIKeyEnv)
+	if base != "" || env != "" { return base + "\x00" + env }
+	return m.String()
+}
+func (r *Runner) gateForResolved(m *models.Resolved) *llm.Gate {
+	if m == nil { return nil }
+	key := gateKey(m)
+	r.gateMu.Lock()
+	defer r.gateMu.Unlock()
+	if g, ok := r.gates[key]; ok { return g }
+	if m.RateLimit.Concurrency <= 0 && m.RateLimit.RPM <= 0 { return nil }
+	g := llm.NewGate(m.RateLimit.Concurrency, m.RateLimit.RPM)
+	r.gates[key] = g
+	return g
 }
 func (r *Runner) templateData(j job, ws, skillDir string) config.TemplateData {
 	data := config.TemplateData{Case: j.cse, Workspace: ws, Cell: j.cell, Benchmark: struct{ Name string }{r.bench.Name}, Env: config.Environment()}
@@ -450,7 +484,7 @@ func (r *Runner) buildEnv(agent *config.Agent, model *drivers.ModelTarget, data 
 	}
 	return env, nil
 }
-func (r *Runner) grade(ctx context.Context, j job, result *core.Result, data config.TemplateData, records []session.Record) ([]core.Score, error) {
+func (r *Runner) grade(ctx context.Context, j job, result *core.Result, data config.TemplateData, records []session.Record, sess *session.Session) ([]core.Score, error) {
 	specs := make([]core.GraderSpec, 0, len(r.bench.Scorers))
 	for _, spec := range r.bench.Scorers {
 		args, err := config.RenderValue(spec.Args, data)
@@ -458,8 +492,10 @@ func (r *Runner) grade(ctx context.Context, j job, result *core.Result, data con
 		m, _ := args.(map[string]any)
 		specs = append(specs, core.GraderSpec{ID: spec.ID, Ref: spec.Ref, Args: m})
 	}
+	judge := drivers.NewJudge(r.catalog)
+	judge.Configure(r.client, r.modelMap, r.modelErrs, r.gateForResolved)
 	gc := &core.GradeContext{Case: j.cse, Result: result, Final: result.Final, Trajectory: trajectory.Build(records), Records: records, Workspace: data.Workspace,
-		BaseDir: r.bench.SourceDir, CacheDir: filepath.Join(r.store.Dir, ".cache", "judge"), Artifacts: result.Artifacts, Usage: result.Usage, Pricing: r.catalog, Judge: drivers.NewJudge(r.catalog)}
+		BaseDir: r.bench.SourceDir, CacheDir: filepath.Join(r.store.Dir, ".cache", "judge"), Artifacts: result.Artifacts, Usage: result.Usage, Pricing: r.catalog, Judge: judge, Session: sess}
 	return graders.RunSpecs(ctx, specs, gc)
 }
 func statusFromScores(scores []core.Score) core.Status {

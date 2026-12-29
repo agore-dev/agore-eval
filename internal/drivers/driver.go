@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"github.com/agore-dev/agore-eval/internal/config"
 	"github.com/agore-dev/agore-eval/internal/core"
+	"github.com/agore-dev/agore-eval/internal/llm"
 	"github.com/agore-dev/agore-eval/internal/planes/mcpgateway"
 	"github.com/agore-dev/agore-eval/internal/session"
 	"time"
@@ -16,6 +17,9 @@ type ModelTarget struct {
 	Context, Output                                         int
 	Temperature                                             *float64
 	CostInput, CostOut                                      float64
+	Timeout                                                 time.Duration
+	Extra                                                   map[string]any
+	Gate                                                    *llm.Gate
 }
 
 func (m *ModelTarget) CostUSD(in, out int) float64 {

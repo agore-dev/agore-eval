@@ -357,3 +357,76 @@ matrix: {model: [custom]}
 		t.Fatal(err)
 	}
 }
+
+func TestLoadModelResilienceFieldsAndProviderModelRef(t *testing.T) {
+	dir := t.TempDir()
+	evalPath := writeFile(t, dir, "eval.yaml", `
+name: resilience
+models:
+  glm:
+    provider: zhipuai
+    protocol: openai
+    id: glm-4-flash
+    base_url: https://open.bigmodel.cn/api/paas/v4
+    api_key_env: ZHIPUAI_API_KEY
+    params:
+      temperature: 0
+      extra:
+        thinking: {type: disabled}
+    rate_limit:
+      concurrency: 2
+      rpm: 30
+    timeout_s: 45
+  catalog:
+    zhipuai/glm-4-flash
+benchmark:
+  cases:
+    - id: c
+      input: hi
+  scorers:
+    - ref: exact
+      args: {value: ok}
+matrix:
+  model: [glm, catalog]
+`)
+	ld, err := Load(evalPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := ld.Models["glm"]
+	if m.RateLimit.Concurrency != 2 || m.RateLimit.RPM != 30 || m.TimeoutS != 45 {
+		t.Fatalf("resilience fields = %+v", m)
+	}
+	thinking, _ := m.Params.Extra["thinking"].(map[string]any)
+	if thinking["type"] != "disabled" {
+		t.Fatalf("params.extra = %#v", m.Params.Extra)
+	}
+	if got := ld.Models["catalog"].Ref; got != "models.dev:zhipuai/glm-4-flash" {
+		t.Fatalf("provider/model ref = %q", got)
+	}
+}
+
+func TestLoadModelRejectsNegativeRateLimitAndTimeout(t *testing.T) {
+	dir := t.TempDir()
+	for _, tc := range []struct{ name, body string }{
+		{"rate_limit", "rate_limit: {concurrency: -1}"},
+		{"timeout", "timeout_s: -5"},
+	} {
+		path := writeFile(t, dir, tc.name+".yaml", `
+name: bad
+models:
+  m:
+    protocol: openai
+    id: m
+    base_url: https://example.test/v1
+    `+tc.body+`
+benchmark:
+  cases: [{id: c, input: hi}]
+  scorers: [{ref: exact, args: {value: ok}}]
+base: {model: m}
+`)
+		if _, err := Load(path); err == nil || !strings.Contains(err.Error(), "must be non-negative") {
+			t.Fatalf("%s: err = %v", tc.name, err)
+		}
+	}
+}

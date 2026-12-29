@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/agore-dev/agore-eval/internal/llm"
 	"github.com/agore-dev/agore-eval/internal/session"
@@ -981,4 +982,53 @@ func TestB12SSECaptureIsBounded(t *testing.T) {
 		return
 	}
 	t.Fatal("missing response record")
+}
+
+func TestProxyRetryAfterExtraAndReasoningRecord(t *testing.T) {
+	var attempts atomic.Int32
+	var got map[string]any
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n := attempts.Add(1)
+		_ = json.NewDecoder(r.Body).Decode(&got)
+		if n == 1 {
+			w.Header().Set("Retry-After", "0")
+			w.WriteHeader(http.StatusTooManyRequests)
+			_, _ = io.WriteString(w, `{"error":"busy"}`)
+			return
+		}
+		_, _ = io.WriteString(w, `{"id":"r1","choices":[{"message":{"content":"answer","reasoning_content":"hidden thought"}}],"usage":{"prompt_tokens":2,"completion_tokens":3}}`)
+	}))
+	defer upstream.Close()
+	target := &Target{Protocol: "openai", ID: "upstream-model", BaseURL: upstream.URL, APIKey: "sk-test",
+		Extra: map[string]any{"thinking": map[string]any{"type": "disabled"}}}
+	srv, sess := startTestProxy(t, target, func(cfg *Config) {
+		cfg.Retry = llm.RetryPolicy{MaxRetries: 2, BaseDelay: time.Millisecond, MaxDelay: 5 * time.Millisecond}
+		cfg.Gate = llm.NewGate(1, 0)
+	})
+	status, raw := postJSON(t, srv.OpenAIURL()+"/chat/completions", map[string]any{
+		"model": "client-model", "messages": []any{map[string]any{"role": "user", "content": "hi"}},
+	})
+	if status != http.StatusOK || !strings.Contains(string(raw), `"answer"`) {
+		t.Fatalf("status=%d body=%s", status, raw)
+	}
+	if attempts.Load() != 2 {
+		t.Fatalf("upstream attempts = %d, want 2", attempts.Load())
+	}
+	if got["model"] != "upstream-model" {
+		t.Fatalf("rewritten model = %#v", got["model"])
+	}
+	thinking, _ := got["thinking"].(map[string]any)
+	if thinking["type"] != "disabled" {
+		t.Fatalf("extra not merged into upstream request: %#v", got)
+	}
+	if got := countModelPhase(sess, "reasoning"); got != 1 {
+		t.Fatalf("reasoning records = %d, want 1", got)
+	}
+	for _, rec := range recordsOfType(sess, session.TypeModel) {
+		if fmt.Sprint(rec.Attrs["eval.model.phase"]) == "response" {
+			if fmt.Sprint(rec.Attrs["eval.model.reasoning_chars"]) != fmt.Sprint(len("hidden thought")) {
+				t.Fatalf("reasoning_chars = %#v", rec.Attrs["eval.model.reasoning_chars"])
+			}
+		}
+	}
 }

@@ -61,6 +61,8 @@ agore-eval eval <evaluation.yaml> [flags]
 | `--offline` | `false` | 仅使用本地缓存目录；无缓存时自定义 Model 仍可运行 |
 | `--keep-workspace` | `false` | 保留每个用例的临时工作区目录 |
 | `--quiet` | `false` | 不打印逐条进度 |
+| `--github-step-summary` | `false` | 将 Markdown 摘要追加写入 `GITHUB_STEP_SUMMARY` 指向的文件 |
+| `--github-output` | `false` | 将 `run-id` 与 `run-dir` 追加写入 `GITHUB_OUTPUT` 指向的文件 |
 
 **行为**：TTY 下 `eval` 在 stderr 渲染非全屏 Charm v2 实时进度（旋转指示器、进度条与按 Cell 更新的表格）；非 TTY 或 `--quiet` 退化为单行纯文本日志写到 stderr。结束后向 stdout 打印汇总表、运行目录与下一步提示，并在每个运行目录中写入 `summary.json`、`report.md` 与单文件离线可交互的 `report.html`。脚本消费请使用 `report --format json`。
 
@@ -99,6 +101,8 @@ agore-eval report <run-id|run-dir|latest> [flags]
 | `--format` | `md` | `md`、`html`、`json` 或 `junit`（同时接受 `markdown` 与 `xml` 别名） |
 | `--output`, `-o` | stdout | 写入目标文件（传入目录时自动补文件名）；Markdown 文件包含完整 Details |
 | `--template` | 内置模板 | 自定义单文件 HTML 模板路径（包含 `__AGORE_REPORT_DATA__` 占位符或 `<script id="report-data">` 元素），仅对 `--format html` 生效 |
+| `--github-step-summary` | `false` | 将 Markdown 摘要追加写入 `GITHUB_STEP_SUMMARY` 指向的文件 |
+| `--github-output` | `false` | 将 `run-id` 与 `run-dir` 追加写入 `GITHUB_OUTPUT` 指向的文件 |
 
 **行为**：未指定 `-o` 时，`report` 把所选格式写入 stdout。`md` 输出到 stdout 时为摘要报告（含 Overview、Summary、Scorers、Case Matrix 与 Failures）；带 `-o` 写出完整逐条用例 Details。`html` 默认生成基于 shadcn/ui 与 Recharts 的单文件离线交互式看板，提供 Overview、Dimensions、Cases、Failures、Results 多视图侧边栏导航、全局联动筛选、维度逐级下钻（分组 → Cell/Case → Trial）、Case × Cell 矩阵，以及每条用例的 Input、Final、Answer、Scores、Tool Calls、Turns 与 Workspace Diff 抽屉详情（支持多 Trial 切换）。`eval` 也会自动把同一份 HTML 写入 `<run-dir>/report.html`。
 

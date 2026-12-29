@@ -47,12 +47,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: agore-dev/setup-agore@v0
+
       - id: eval
-        uses: agore-dev/agore-eval@main
-        with:
-          version: v0.1.0
-          evaluation: eval.yaml
-          out: eval-out
+        run: agore eval eval.yaml --out eval-out --github-step-summary --github-output
         env:
           OPENAI_API_KEY: \${{ secrets.OPENAI_API_KEY }}
 
@@ -94,23 +92,18 @@ jobs:
           github-token: \${{ secrets.GITHUB_TOKEN }}
           path: eval-out
 
+      - uses: agore-dev/setup-agore@v0
+
       - name: Gate
-        uses: agore-dev/agore-eval@main
-        with:
-          version: v0.1.0
-          command: ci-gate
-          out: eval-out
-          policy: .agore/gate.yaml
-          github-token: \${{ secrets.GITHUB_TOKEN }}
+        run: agore ci gate --runs-dir eval-out --policy .agore/gate.yaml
+        env:
+          GITHUB_TOKEN: \${{ secrets.GITHUB_TOKEN }}
 
       - name: Comment
         if: always()
-        uses: agore-dev/agore-eval@main
-        with:
-          version: v0.1.0
-          command: ci-comment
-          out: eval-out
-          github-token: \${{ secrets.GITHUB_TOKEN }}`;
+        run: agore ci comment --runs-dir eval-out
+        env:
+          GITHUB_TOKEN: \${{ secrets.GITHUB_TOKEN }}`;
 
 export async function generateMetadata(props: {
   params: Promise<{ lang: string }>;

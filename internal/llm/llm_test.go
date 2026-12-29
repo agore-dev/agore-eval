@@ -3,11 +3,15 @@ package llm
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func TestChatURL(t *testing.T) {
@@ -150,3 +154,187 @@ func TestMockChatConcurrent(t *testing.T) {
 type modelMismatchError struct{ got string }
 
 func (e *modelMismatchError) Error() string { return "mock response model = " + e.got }
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestClientRetry429RetryAfterAndJitter(t *testing.T) {
+	var attempts int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		attempts++
+		if attempts <= 2 {
+			w.Header().Set("Retry-After", "1") // capped by RetryMax in the test
+			w.WriteHeader(http.StatusTooManyRequests)
+			_, _ = io.WriteString(w, `{"error":"rate limited"}`)
+			return
+		}
+		_, _ = io.WriteString(w, `{"choices":[{"message":{"content":"ok"}}],"usage":{"prompt_tokens":1,"completion_tokens":1}}`)
+	}))
+	defer srv.Close()
+	client := NewClient()
+	client.RetryBase = time.Millisecond
+	client.RetryMax = 5 * time.Millisecond
+	client.MaxRetries = 3
+	var statuses []int
+	start := time.Now()
+	res, err := client.Chat(context.Background(), Request{
+		Protocol: "openai", Model: "m", BaseURL: srv.URL, Messages: []Message{{Role: "user", Content: "hi"}},
+		OnResponse: func(status int, _ []byte) { statuses = append(statuses, status) },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Text != "ok" || attempts != 3 {
+		t.Fatalf("text=%q attempts=%d", res.Text, attempts)
+	}
+	if len(statuses) != 3 || statuses[0] != 429 || statuses[2] != 200 {
+		t.Fatalf("statuses = %v", statuses)
+	}
+	if elapsed := time.Since(start); elapsed > time.Second {
+		t.Fatalf("Retry-After cap was not respected: %s", elapsed)
+	}
+}
+
+func TestClientRetryTransportErrorAndContext(t *testing.T) {
+	var calls int
+	client := NewClient()
+	client.RetryBase = time.Millisecond
+	client.RetryMax = 2 * time.Millisecond
+	client.HTTP = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		calls++
+		if calls == 1 {
+			return nil, errors.New("temporary transport failure")
+		}
+		return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": []string{"application/json"}},
+			Body: io.NopCloser(strings.NewReader(`{"choices":[{"message":{"content":"recovered"}}]}`)), Request: r}, nil
+	})}
+	res, err := client.Chat(context.Background(), Request{Protocol: "openai", Model: "m", Messages: []Message{{Role: "user", Content: "hi"}}})
+	if err != nil || res.Text != "recovered" || calls != 2 {
+		t.Fatalf("res=%+v err=%v calls=%d", res, err, calls)
+	}
+
+	alwaysFail := NewClient()
+	alwaysFail.RetryBase = time.Second
+	alwaysFail.RetryMax = time.Second
+	alwaysFail.HTTP = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		return nil, errors.New("still down")
+	})}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	_, err = alwaysFail.Chat(ctx, Request{Protocol: "openai", Model: "m", Messages: []Message{{Role: "user", Content: "hi"}}})
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("err = %v, want deadline exceeded", err)
+	}
+	if elapsed := time.Since(start); elapsed > 500*time.Millisecond {
+		t.Fatalf("context cancellation took %s", elapsed)
+	}
+}
+
+func TestParseRetryAfter(t *testing.T) {
+	now := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	if d, ok := ParseRetryAfter("2", now); !ok || d != 2*time.Second {
+		t.Fatalf("seconds = %v ok=%v", d, ok)
+	}
+	date := now.Add(3 * time.Second).Format(http.TimeFormat)
+	if d, ok := ParseRetryAfter(date, now); !ok || d != 3*time.Second {
+		t.Fatalf("http-date = %v ok=%v", d, ok)
+	}
+	if _, ok := ParseRetryAfter("nonsense", now); ok {
+		t.Fatal("invalid Retry-After accepted")
+	}
+}
+
+func TestChatOpenAIExtraAndReasoningContent(t *testing.T) {
+	var got map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewDecoder(r.Body).Decode(&got)
+		_, _ = io.WriteString(w, `{"choices":[{"message":{"content":"final","reasoning_content":"chain of thought"}}],"usage":{"prompt_tokens":2,"completion_tokens":3}}`)
+	}))
+	defer srv.Close()
+	resp, err := NewClient().Chat(context.Background(), Request{
+		Protocol: "openai", Model: "glm-test", BaseURL: srv.URL, Messages: []Message{{Role: "user", Content: "hi"}},
+		Extra: map[string]any{"thinking": map[string]any{"type": "disabled"}, "model": "hijack", "messages": "hijack"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.Text != "final" || resp.Reasoning != "chain of thought" {
+		t.Fatalf("response = %+v", resp)
+	}
+	if got["model"] != "glm-test" {
+		t.Fatalf("extra overrode model: %#v", got["model"])
+	}
+	if _, ok := got["messages"].([]any); !ok {
+		t.Fatalf("extra overrode messages: %#v", got["messages"])
+	}
+	thinking, _ := got["thinking"].(map[string]any)
+	if thinking["type"] != "disabled" {
+		t.Fatalf("extra thinking missing: %#v", got["thinking"])
+	}
+}
+
+func TestParseReasoningContentNonStreamAndSSE(t *testing.T) {
+	raw := []byte(`{"id":"r1","choices":[{"message":{"content":"answer","reasoning_content":"thought"}}],"usage":{"prompt_tokens":1,"completion_tokens":2}}`)
+	parsed := ParseResponse("openai", raw)
+	if parsed.Reasoning != "thought" || parsed.Text != "answer" {
+		t.Fatalf("parsed response = %+v", parsed)
+	}
+	sse := []byte("data: {\"id\":\"r1\",\"choices\":[{\"delta\":{\"reasoning_content\":\"think \"}}]}\n\n" +
+		"data: {\"id\":\"r1\",\"choices\":[{\"delta\":{\"reasoning_content\":\"more\",\"content\":\"ans\"}}]}\n\n" +
+		"data: [DONE]\n\n")
+	streamed := ParseSSE("openai", sse)
+	if streamed.Reasoning != "think more" || streamed.Text != "ans" {
+		t.Fatalf("streamed response = %+v", streamed)
+	}
+	anth := []byte("data: {\"type\":\"content_block_delta\",\"delta\":{\"type\":\"thinking_delta\",\"thinking\":\"plan\"}}\n\n")
+	if got := ParseSSE("anthropic", anth); got.Reasoning != "plan" {
+		t.Fatalf("anthropic reasoning = %+v", got)
+	}
+}
+
+func TestGateConcurrencyAndRPM(t *testing.T) {
+	gate := NewGate(2, 0)
+	var active, maxActive atomic.Int32
+	var wg sync.WaitGroup
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			release, err := gate.Acquire(context.Background())
+			if err != nil {
+				t.Errorf("acquire: %v", err)
+				return
+			}
+			cur := active.Add(1)
+			for {
+				prev := maxActive.Load()
+				if cur <= prev || maxActive.CompareAndSwap(prev, cur) {
+					break
+				}
+			}
+			time.Sleep(10 * time.Millisecond)
+			active.Add(-1)
+			release()
+		}()
+	}
+	wg.Wait()
+	if maxActive.Load() > 2 {
+		t.Fatalf("max active = %d, want <= 2", maxActive.Load())
+	}
+
+	rpmGate := NewGate(0, 2)
+	rpmGate.Window = 40 * time.Millisecond
+	start := time.Now()
+	for i := 0; i < 3; i++ {
+		release, err := rpmGate.Acquire(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		release()
+	}
+	if elapsed := time.Since(start); elapsed < 25*time.Millisecond {
+		t.Fatalf("RPM gate did not delay third request: %s", elapsed)
+	}
+}

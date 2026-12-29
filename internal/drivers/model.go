@@ -17,6 +17,7 @@ func (Model) Name() string { return "model" }
 func (Model) Run(ctx context.Context, rc *Context) (*core.Outcome, error) {
 	if rc.Model == nil { return nil, fmt.Errorf("model driver requires a resolved model") }
 	timeout := rc.Timeout
+	if rc.Model.Timeout > 0 { timeout = rc.Model.Timeout }
 	if timeout <= 0 { timeout = 120 * time.Second }
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
@@ -29,7 +30,7 @@ func (Model) Run(ctx context.Context, rc *Context) (*core.Outcome, error) {
 	res, err := llm.NewClient().Chat(ctx, llm.Request{
 		Protocol: rc.Model.Protocol, Model: rc.Model.ID, BaseURL: rc.Model.BaseURL, APIKey: rc.Model.APIKey,
 		Headers: rc.Model.Headers, System: system, Messages: []llm.Message{{Role: "user", Content: user}},
-		MaxTokens: rc.Model.Output, Temperature: rc.Model.Temperature,
+		MaxTokens: rc.Model.Output, Temperature: rc.Model.Temperature, Extra: rc.Model.Extra, Timeout: rc.Model.Timeout, Gate: rc.Model.Gate,
 		OnRequest: func(url string, body []byte) {
 			rc.recordPayload(session.Record{Type: session.TypeModel, Turn: 1, Attrs: map[string]any{"eval.model.phase": "request", "gen_ai.operation.name": "chat",
 				"gen_ai.request.model": rc.Model.Ref, "gen_ai.provider.name": rc.Model.Provider, "http.request.method": "POST", "url.full": url}}, body)
@@ -42,6 +43,10 @@ func (Model) Run(ctx context.Context, rc *Context) (*core.Outcome, error) {
 		},
 	})
 	if err != nil { return &core.Outcome{Error: err.Error(), Usage: core.Usage{LatencyMS: time.Since(start).Milliseconds()}}, nil }
+	if res.Reasoning != "" {
+		rc.recordPayload(session.Record{Type: session.TypeModel, Turn: 1, Attrs: map[string]any{"eval.model.phase": "reasoning",
+			"gen_ai.operation.name": "chat", "gen_ai.request.model": rc.Model.Ref, "eval.model.reasoning_chars": len(res.Reasoning)}}, []byte(res.Reasoning))
+	}
 	out := &core.Outcome{Final: res.Text, Usage: core.Usage{InputTokens: res.Usage.InputTokens, OutputTokens: res.Usage.OutputTokens, LatencyMS: time.Since(start).Milliseconds()}}
 	out.Usage.CostUSD = rc.Model.CostUSD(out.Usage.InputTokens, out.Usage.OutputTokens)
 	return out, nil

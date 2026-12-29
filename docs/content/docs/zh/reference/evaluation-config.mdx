@@ -49,7 +49,7 @@ trials: 2
 | `description` | string | 否 | 写入运行元数据与报告摘要 |
 | `trials` | int，`>= 1` | 否，`1` | 每个用例与组合的重复次数 |
 | `agents` | map，name → Agent 映射或相对路径 | 否 | Agent 定义，键名即 `agent` 维度取值 |
-| `models` | map，name → Model 映射、`models.dev:` 引用或相对路径 | 否 | Model 定义，键名即 `model` 维度取值 |
+| `models` | map，name → Model 映射、`models.dev:` 引用、`provider/model` 引用或相对路径 | 否 | Model 定义，键名即 `model` 维度取值 |
 | `skills` | map，name → 目录路径 | 否 | 目录需存在，可选含 `SKILL.md` |
 | `mcps` | map，name → MCP 映射或相对路径 | 否 | MCP 定义，键名即 `mcp` 维度取值 |
 | `benchmark` | Benchmark 映射或相对路径 | 是 | Benchmark 评测协议定义 |
@@ -66,7 +66,7 @@ trials: 2
 |---|---|---|---|
 | `benchmark` | 映射或路径 | 是 | 内联 Benchmark 定义或相对 Benchmark 文件 |
 | `agents` | map，name → 映射或路径 | 否 | Agent 定义，支持 `builtin` 或 `cli` driver |
-| `models` | map，name → 映射、路径或 `models.dev:` 引用 | 否 | Model 定义或目录引用 |
+| `models` | map，name → 映射、路径、`models.dev:` 引用或 `provider/model` 引用 | 否 | Model 定义或目录引用 |
 | `skills` | map，name → 目录路径 | 否 | 目录需存在，可选含 `SKILL.md` |
 | `mcps` | map，name → 映射或路径 | 否 | MCP 定义 |
 
@@ -139,7 +139,7 @@ flowchart TD
 | 写法 | 说明 |
 |---|---|
 | `mini: ./model.yaml` 或 `models` 下内联映射 | 相对 Model 文件或内联定义 |
-| `mini: models.dev:openai/gpt-4o-mini` | 在 `models` 中引用目录条目，自动补全端点与价格 |
+| `mini: models.dev:openai/gpt-4o-mini` 或 `mini: openai/gpt-4o-mini` | 在 `models` 中引用目录条目，自动补全端点与价格 |
 | `openai/gpt-4o-mini`（直接写在 `base.model` / `matrix.model`） | 简写，等价于 `models.dev:openai/gpt-4o-mini` |
 
 ### 自定义 Model 字段
@@ -156,12 +156,18 @@ headers:
 params:
   temperature: 0
   max_tokens: 8192
+  extra:
+    thinking: {type: disabled}
 limits:
   context: 1048576
   output: 32768
 cost:
   input: 0.15
   output: 0.60
+rate_limit:
+  concurrency: 2
+  rpm: 30
+timeout_s: 60
 ```
 
 | 字段 | 类型 / 取值 | 必填 / 默认值 | 说明与约束 |
@@ -174,6 +180,10 @@ cost:
 | `headers` | map | 否 | 附加到每个模型请求的 HTTP 头 |
 | `params.temperature` | number，`0` 到 `2` | 否 | 越界报错 |
 | `params.max_tokens` | int，`>= 0` | 否 | 优先于 `limits.output` |
+| `params.extra` | map | 否 | 合并进请求 JSON 顶层的厂商字段，不覆盖 `model` 与 `messages` |
+| `rate_limit.concurrency` | int，`>= 0` | 否，`0` 表示不限 | 按接口地址隔离的并发上限，受测模型与裁判共享 |
+| `rate_limit.rpm` | int，`>= 0` | 否，`0` 表示不限 | 按接口地址隔离的每分钟请求上限，受测模型与裁判共享 |
+| `timeout_s` | int，`>= 0` | 否，`120` | 按模型覆盖的 HTTP 客户端超时秒数 |
 | `limits.context` | int，`>= 0` | 否 | 上下文窗口大小 |
 | `limits.output` | int，`>= 0` | 否 | 输出 token 上限 |
 | `cost.input` | number，`>= 0` | 否，`0` | USD / 1M input tokens |
@@ -227,3 +237,6 @@ script:
 
 - `cost.input` 与 `cost.output` 单位为 **USD / 1M tokens**。Agent 上报了 token 但未报成本时，框架按解析后的 Model 单价自动补算；LLM 裁判成本单独计算后累加到同一结果。
 - DeepSeek 的 OpenAI 兼容接口会忽略 `max_completion_tokens`（默认输出上限 64K）。因此 `builtin` Agent 对 `deepseek-*` 模型会自动改用 `max_tokens`（取 `params.max_tokens` 或 `limits.output`）传递上限，其他 OpenAI 兼容 provider 沿用 `max_completion_tokens`；直连 Model driver 始终发送 `max_tokens`。
+- 离线兜底映射覆盖 `zhipuai`（`https://open.bigmodel.cn/api/paas/v4`）与 `zai`（`https://api.z.ai/api/paas/v4`），协议均为 `openai`。
+- 上游返回 `429`、`502`、`503`、`504` 或临时网络错误时默认最多重试 4 次，采用指数退避与抖动，并优先遵守 `Retry-After`。
+- OpenAI 兼容响应与 SSE 流中的 `reasoning_content` 会保留在 `Response.Reasoning`，并以 `reasoning` 模型阶段记录到会话。

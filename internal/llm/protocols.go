@@ -92,14 +92,16 @@ func (c *Client) chatOpenAI(ctx context.Context, req Request) (Response, error) 
 		}
 		body["tools"] = tools
 	}
+	mergeExtra(body, req.Extra, "model", "messages")
 	headers := map[string]string{}
 	if req.APIKey != "" { headers["Authorization"] = "Bearer " + req.APIKey }
 	var out struct {
 		ID      string `json:"id"`
 		Choices []struct {
 			Message struct {
-				Content   any `json:"content"`
-				ToolCalls []struct {
+				Content          any    `json:"content"`
+				ReasoningContent string `json:"reasoning_content"`
+				ToolCalls        []struct {
 					ID       string                           `json:"id"`
 					Function struct{ Name, Arguments string } `json:"function"`
 				} `json:"tool_calls"`
@@ -116,6 +118,7 @@ func (c *Client) chatOpenAI(ctx context.Context, req Request) (Response, error) 
 	res := Response{ResponseID: out.ID, Model: req.Model}
 	if len(out.Choices) > 0 {
 		res.Text = contentString(out.Choices[0].Message.Content)
+		res.Reasoning = out.Choices[0].Message.ReasoningContent
 		for _, cl := range out.Choices[0].Message.ToolCalls {
 			args, raw := parseArgs(cl.Function.Arguments)
 			res.ToolCalls = append(res.ToolCalls, ToolCall{ID: cl.ID, Name: cl.Function.Name, Arguments: args, RawArguments: raw})
@@ -169,16 +172,18 @@ func (c *Client) chatAnthropic(ctx context.Context, req Request) (Response, erro
 		}
 		body["tools"] = tools
 	}
+	mergeExtra(body, req.Extra, "model", "messages")
 	headers := map[string]string{"anthropic-version": "2023-06-01"}
 	if req.APIKey != "" { headers["x-api-key"] = req.APIKey }
 	var out struct {
 		ID      string `json:"id"`
 		Content []struct {
-			Type  string         `json:"type"`
-			Text  string         `json:"text"`
-			ID    string         `json:"id"`
-			Name  string         `json:"name"`
-			Input map[string]any `json:"input"`
+			Type     string         `json:"type"`
+			Text     string         `json:"text"`
+			Thinking string         `json:"thinking"`
+			ID       string         `json:"id"`
+			Name     string         `json:"name"`
+			Input    map[string]any `json:"input"`
 		} `json:"content"`
 		Usage struct {
 			InputTokens  int `json:"input_tokens"`
@@ -191,6 +196,8 @@ func (c *Client) chatAnthropic(ctx context.Context, req Request) (Response, erro
 		switch b.Type {
 		case "", "text":
 			res.Text += b.Text
+		case "thinking":
+			res.Reasoning += b.Thinking
 		case "tool_use":
 			args := b.Input
 			if args == nil { args = map[string]any{} }
@@ -251,6 +258,7 @@ func (c *Client) chatGoogle(ctx context.Context, req Request) (Response, error) 
 		}
 		body["tools"] = []any{map[string]any{"functionDeclarations": decls}}
 	}
+	mergeExtra(body, req.Extra, "contents", "model")
 	headers := map[string]string{}
 	if req.APIKey != "" { headers["x-goog-api-key"] = req.APIKey }
 	var out struct {
@@ -336,6 +344,16 @@ func firstInt(v ...any) int {
 }
 func setPositive(dst *int, v int) {
 	if v > 0 { *dst = v }
+}
+
+func mergeExtra(body map[string]any, extra map[string]any, protected ...string) {
+	if len(extra) == 0 { return }
+	skip := map[string]bool{}
+	for _, k := range protected { skip[k] = true }
+	for k, v := range extra {
+		if skip[k] { continue }
+		body[k] = v
+	}
 }
 
 var _ = fmt.Sprintf

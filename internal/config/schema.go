@@ -84,14 +84,21 @@ type Model struct {
 	Params     ModelParams       `yaml:"params,omitempty"`
 	Limits     ModelLimits       `yaml:"limits,omitempty"`
 	Cost       ModelCost         `yaml:"cost,omitempty"`
+	RateLimit  ModelRateLimit    `yaml:"rate_limit,omitempty"`
+	TimeoutS   int               `yaml:"timeout_s,omitempty"`
 	Script     []MockStep        `yaml:"script,omitempty"`
 	Ref        string            `yaml:"-"`
 	Name       string            `yaml:"-"`
 	SourcePath string            `yaml:"-"`
 }
 type ModelParams struct {
-	Temperature *float64 `yaml:"temperature,omitempty"`
-	MaxTokens   int      `yaml:"max_tokens,omitempty"`
+	Temperature *float64       `yaml:"temperature,omitempty"`
+	MaxTokens   int            `yaml:"max_tokens,omitempty"`
+	Extra       map[string]any `yaml:"extra,omitempty"`
+}
+type ModelRateLimit struct {
+	Concurrency int `yaml:"concurrency,omitempty"`
+	RPM         int `yaml:"rpm,omitempty"`
 }
 type MockStep struct {
 	Tool string         `yaml:"tool,omitempty"`

@@ -20,6 +20,8 @@ func ParseResponse(protocol string, raw []byte) Response {
 			switch asString(b["type"]) {
 			case "", "text":
 				res.Text += asString(b["text"])
+			case "thinking":
+				res.Reasoning += asString(b["thinking"])
 			case "tool_use":
 				args := asMap(b["input"])
 				if args == nil { args = map[string]any{} }
@@ -51,6 +53,7 @@ func ParseResponse(protocol string, raw []byte) Response {
 			msg := asMap(asMap(cs[0])["message"])
 			if msg != nil {
 				res.Text = contentString(msg["content"])
+				res.Reasoning = asString(msg["reasoning_content"])
 				res.ToolCalls = parseOpenAIToolCalls(msg["tool_calls"])
 			}
 		}
@@ -109,6 +112,7 @@ func mergeOpenAI(res *Response, ev map[string]any, calls map[int]*ToolCall) {
 		d := asMap(asMap(cs[0])["delta"])
 		if d != nil {
 			res.Text += asString(d["content"])
+			res.Reasoning += asString(d["reasoning_content"])
 			for _, rc := range asSlice(d["tool_calls"]) {
 				it := asMap(rc)
 				if it == nil { continue }
@@ -149,6 +153,8 @@ func mergeAnthropic(res *Response, ev map[string]any, calls map[int]*ToolCall) {
 		switch asString(d["type"]) {
 		case "text_delta":
 			res.Text += asString(d["text"])
+		case "thinking_delta":
+			res.Reasoning += asString(d["thinking"])
 		case "input_json_delta":
 			idx := asInt(ev["index"])
 			cl := calls[idx]
