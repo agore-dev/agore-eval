@@ -16,8 +16,11 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strings"
 	"time"
+
+	"gopkg.in/yaml.v3"
 )
 
 const (
@@ -61,6 +64,11 @@ func (Builtin) Run(ctx context.Context, rc *Context) (*core.Outcome, error) {
 	system := strings.TrimSpace(rc.Agent.Instruction)
 	if system == "" { system = defaultInstr }
 	if s := strings.TrimSpace(rc.Case.System); s != "" { system += "\n\n" + s }
+	if rc.SkillDir != "" {
+		name, description := readSkillMeta(rc.SkillDir)
+		if name == "" { name = filepath.Base(rc.SkillDir) }
+		system += "\n\n" + skillDisclosurePrompt(name, description)
+	}
 	var messages []llm.Message
 	for i, turn := range rc.Case.CaseTurns() {
 		turnNo := i + 1
@@ -262,13 +270,20 @@ func (rc *Context) buildTools(ctx context.Context) ([]builtinTool, map[string]bo
 		}
 	}
 	if rc.SkillDir != "" {
-		add(builtinTool{def: llm.ToolDef{Name: "load_skill", Description: "Load the installed skill instructions."},
+		skillName, _ := readSkillMeta(rc.SkillDir)
+		if skillName == "" { skillName = filepath.Base(rc.SkillDir) }
+		add(builtinTool{def: llm.ToolDef{Name: "load_skill", Description: fmt.Sprintf("Load the full instructions and reference file list for the %q skill.", skillName)},
 			run: func(_ context.Context, a map[string]any) (map[string]any, error) {
-				b, err := os.ReadFile(filepath.Join(rc.SkillDir, "SKILL.md"))
+				b, err := readSkillContent(rc.SkillDir)
 				if err != nil { return nil, err }
 				name := strArg(a, "name")
-				if name == "" { name = rc.SkillName }
-				return map[string]any{"name": name, "content": string(b)}, nil
+				if name == "" { name = skillName }
+				res := map[string]any{"name": name, "content": string(b)}
+				if refs := listSkillReferences(rc.SkillDir, rc.Workspace); len(refs) > 0 {
+					res["references"] = refs
+					res["hint"] = "Use read_file on these workspace-relative L3 reference paths when the skill instructions point to them."
+				}
+				return res, nil
 			}})
 	}
 	mcpTools := map[string]bool{}
@@ -288,6 +303,80 @@ func (rc *Context) buildTools(ctx context.Context) ([]builtinTool, map[string]bo
 	return tools, mcpTools, nil
 }
 func strArg(a map[string]any, k string) string { s, _ := a[k].(string); return s }
+
+type skillMeta struct {
+	Name        string `yaml:"name"`
+	Description string `yaml:"description"`
+}
+
+func skillDisclosurePrompt(name, description string) string {
+	description = strings.TrimSpace(description)
+	if description == "" { description = "(no description provided)" }
+	return fmt.Sprintf("## Available Skill (AAIF L1 progressive disclosure)\n\n- **name:** %s\n- **description:** %s\n\nCall `load_skill` ONLY when the user's task clearly matches this skill's description above. If the task is unrelated to this skill, do NOT call `load_skill`; complete the user's request directly with the available tools.", name, description)
+}
+
+func findSkillFile(dir string) (string, error) {
+	for _, name := range []string{"SKILL.md", "skill.md"} {
+		p := filepath.Join(dir, name)
+		if info, err := os.Stat(p); err == nil && !info.IsDir() { return p, nil }
+	}
+	return "", fmt.Errorf("skill file SKILL.md not found in %s", dir)
+}
+
+func readSkillContent(dir string) ([]byte, error) {
+	p, err := findSkillFile(dir)
+	if err != nil { return nil, err }
+	return os.ReadFile(p)
+}
+
+func readSkillMeta(dir string) (string, string) {
+	b, err := readSkillContent(dir)
+	if err != nil { return "", "" }
+	fm, ok := skillFrontmatter(string(b))
+	if !ok { return "", "" }
+	var meta skillMeta
+	if err := yaml.Unmarshal([]byte(fm), &meta); err != nil { return "", "" }
+	return strings.TrimSpace(meta.Name), strings.TrimSpace(meta.Description)
+}
+
+func skillFrontmatter(content string) (string, bool) {
+	content = strings.TrimPrefix(content, "\ufeff")
+	content = strings.ReplaceAll(content, "\r\n", "\n")
+	if !strings.HasPrefix(content, "---\n") { return "", false }
+	rest := content[len("---\n"):]
+	lines := strings.Split(rest, "\n")
+	for i, line := range lines {
+		trimmed := strings.TrimSpace(line)
+		if trimmed == "---" || trimmed == "..." {
+			return strings.Join(lines[:i], "\n"), true
+		}
+	}
+	return "", false
+}
+
+func listSkillReferences(skillDir, workspace string) []string {
+	refDir := filepath.Join(skillDir, "references")
+	info, err := os.Stat(refDir)
+	if err != nil || !info.IsDir() { return nil }
+	var refs []string
+	_ = filepath.WalkDir(refDir, func(path string, d os.DirEntry, err error) error {
+		if err != nil || d.IsDir() { return nil }
+		rel := path
+		if workspace != "" {
+			if r, relErr := filepath.Rel(workspace, path); relErr == nil && r != ".." && !strings.HasPrefix(r, ".."+string(filepath.Separator)) {
+				rel = r
+			} else if r, relErr := filepath.Rel(skillDir, path); relErr == nil {
+				rel = r
+			}
+		} else if r, relErr := filepath.Rel(skillDir, path); relErr == nil {
+			rel = r
+		}
+		refs = append(refs, filepath.ToSlash(rel))
+		return nil
+	})
+	sort.Strings(refs)
+	return refs
+}
 func runShell(ctx context.Context, workspace, command string) (map[string]any, error) {
 	var cmd *exec.Cmd
 	if runtime.GOOS == "windows" {

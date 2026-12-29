@@ -3,6 +3,7 @@ package drivers
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -144,3 +145,173 @@ func TestBuiltinSendsAgentInstruction(t *testing.T) {
 }
 
 var _ = json.Marshal
+
+func TestBuiltinSkillL1DisclosureAndReferences(t *testing.T) {
+	var requests []map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		requests = append(requests, body)
+		if len(requests) == 1 {
+			_, _ = io.WriteString(w, `{"choices":[{"message":{"content":"","tool_calls":[{"id":"call_1","type":"function","function":{"name":"load_skill","arguments":"{\"name\":\"pdf\"}"}}]}}],"usage":{"prompt_tokens":1,"completion_tokens":1}}`)
+			return
+		}
+		_, _ = io.WriteString(w, `{"choices":[{"message":{"content":"finished"}}],"usage":{"prompt_tokens":1,"completion_tokens":1}}`)
+	}))
+	defer srv.Close()
+
+	ws := t.TempDir()
+	skillDir := filepath.Join(ws, ".agore-eval", "skills", "pdf")
+	if err := os.MkdirAll(filepath.Join(skillDir, "references", "tables"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	skillMD := "---\nname: pdf\ndescription: Extract text and tables from PDF documents.\n---\n\n# PDF Skill\n\nPDF BODY\n"
+	if err := os.WriteFile(filepath.Join(skillDir, "SKILL.md"), []byte(skillMD), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(skillDir, "references", "guide.md"), []byte("guide"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(skillDir, "references", "tables", "columns.md"), []byte("columns"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	agent := &config.Agent{Name: "solver", Driver: "builtin", Instruction: "BASE INSTRUCTION", Tools: []string{"read_file"}, Limits: config.Limits{MaxSteps: 5}}
+	rc := &Context{
+		Case: core.CaseSpec{ID: "c", Input: "extract this pdf"}, Workspace: ws, Agent: agent,
+		SkillDir: skillDir, SkillName: "pdf",
+		Model: &ModelTarget{Provider: "openai", ID: "m", Protocol: "openai", BaseURL: srv.URL + "/v1"},
+	}
+	out, err := (Builtin{}).Run(context.Background(), rc)
+	if err != nil || out.Error != "" || out.Final != "finished" {
+		t.Fatalf("outcome = %+v err=%v", out, err)
+	}
+	if len(requests) != 2 {
+		t.Fatalf("requests = %d, want 2", len(requests))
+	}
+	msgs, _ := requests[0]["messages"].([]any)
+	var system string
+	for _, m := range msgs {
+		mm, _ := m.(map[string]any)
+		if mm["role"] == "system" {
+			system, _ = mm["content"].(string)
+		}
+	}
+	for _, want := range []string{"pdf", "Extract text and tables from PDF documents.", "ONLY when", "do NOT call `load_skill`"} {
+		if !strings.Contains(system, want) {
+			t.Fatalf("system prompt missing %q:\n%s", want, system)
+		}
+	}
+	tools, _ := requests[0]["tools"].([]any)
+	var loadSkillDesc string
+	for _, tv := range tools {
+		tm, _ := tv.(map[string]any)
+		fn, _ := tm["function"].(map[string]any)
+		if fn["name"] == "load_skill" {
+			loadSkillDesc, _ = fn["description"].(string)
+		}
+	}
+	if !strings.Contains(loadSkillDesc, "pdf") {
+		t.Fatalf("load_skill description missing skill name: %q", loadSkillDesc)
+	}
+
+	msgs2, _ := requests[1]["messages"].([]any)
+	var toolContent string
+	for _, m := range msgs2 {
+		mm, _ := m.(map[string]any)
+		if mm["role"] == "tool" {
+			toolContent, _ = mm["content"].(string)
+		}
+	}
+	var result map[string]any
+	if err := json.Unmarshal([]byte(toolContent), &result); err != nil {
+		t.Fatalf("tool content is not JSON: %v (%q)", err, toolContent)
+	}
+	if !strings.Contains(fmt.Sprint(result["content"]), "PDF BODY") {
+		t.Fatalf("load_skill content = %v", result["content"])
+	}
+	refs, _ := result["references"].([]any)
+	refSet := map[string]bool{}
+	for _, r := range refs {
+		refSet[fmt.Sprint(r)] = true
+	}
+	for _, want := range []string{".agore-eval/skills/pdf/references/guide.md", ".agore-eval/skills/pdf/references/tables/columns.md"} {
+		if !refSet[want] {
+			t.Fatalf("references = %v, missing %q", refs, want)
+		}
+	}
+	if !strings.Contains(fmt.Sprint(result["hint"]), "read_file") {
+		t.Fatalf("hint = %v", result["hint"])
+	}
+}
+
+func TestBuiltinNoSkillKeepsSystemPromptAndToolsUnchanged(t *testing.T) {
+	var gotBody map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewDecoder(r.Body).Decode(&gotBody)
+		_, _ = io.WriteString(w, `{"choices":[{"message":{"content":"ok"}}],"usage":{"prompt_tokens":1,"completion_tokens":1}}`)
+	}))
+	defer srv.Close()
+	agent := &config.Agent{Name: "solver", Driver: "builtin", Instruction: "BASE INSTRUCTION", Tools: []string{"read_file", "list_dir"}, Limits: config.Limits{MaxSteps: 1}}
+	rc := &Context{
+		Case: core.CaseSpec{ID: "c", Input: "plain task", System: "CASE SYSTEM"}, Workspace: t.TempDir(), Agent: agent, SkillName: "none",
+		Model: &ModelTarget{Provider: "openai", ID: "m", Protocol: "openai", BaseURL: srv.URL + "/v1"},
+	}
+	out, err := (Builtin{}).Run(context.Background(), rc)
+	if err != nil || out.Error != "" {
+		t.Fatalf("outcome = %+v err=%v", out, err)
+	}
+	msgs, _ := gotBody["messages"].([]any)
+	var system string
+	for _, m := range msgs {
+		mm, _ := m.(map[string]any)
+		if mm["role"] == "system" {
+			system, _ = mm["content"].(string)
+		}
+	}
+	if system != "BASE INSTRUCTION\n\nCASE SYSTEM" {
+		t.Fatalf("system prompt changed without skill: %q", system)
+	}
+	tools, _ := gotBody["tools"].([]any)
+	for _, tv := range tools {
+		tm, _ := tv.(map[string]any)
+		fn, _ := tm["function"].(map[string]any)
+		if fn["name"] == "load_skill" {
+			t.Fatalf("load_skill leaked into tool list without skill")
+		}
+	}
+}
+
+func TestBuiltinSkillFrontmatterFallbackToDirName(t *testing.T) {
+	skillDir := filepath.Join(t.TempDir(), "fallback-skill")
+	if err := os.MkdirAll(skillDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(skillDir, "skill.md"), []byte("no frontmatter body"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	rc := &Context{Agent: &config.Agent{Name: "solver", Driver: "builtin"}, SkillDir: skillDir}
+	tools, _, err := rc.buildTools(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, tool := range tools {
+		if tool.def.Name == "load_skill" {
+			found = true
+			if !strings.Contains(tool.def.Description, "fallback-skill") {
+				t.Fatalf("description = %q", tool.def.Description)
+			}
+			res, err := tool.run(context.Background(), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(fmt.Sprint(res["content"]), "no frontmatter body") {
+				t.Fatalf("content = %v", res["content"])
+			}
+		}
+	}
+	if !found {
+		t.Fatal("load_skill tool missing")
+	}
+}
