@@ -228,6 +228,60 @@ base:
 	}
 }
 
+func TestRunSkillInstallExcludedFromWorkspaceDiff(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, "skills/pdf/SKILL.md", "---\nname: pdf\ndescription: test\n---\n")
+	write(t, dir, "skills/pdf/references/guide.md", "guide")
+	write(t, dir, "skills/pdf/scripts/helper.py", "print('ok')\n")
+	write(t, dir, "skills/pdf/evals/benchmark.yaml", "secret")
+	ld := loadEval(t, dir, `
+name: skill-diff
+agents:
+  solver:
+    driver: builtin
+    tools: [write_file]
+    skills: {install: .skills, env: SKILL_DIR}
+    limits: {max_steps: 4}
+models:
+  mock:
+    protocol: mock
+    script:
+      - tool: write_file
+        args: {path: out.txt, content: ok}
+      - text: done
+skills:
+  pdf: ./skills/pdf
+benchmark:
+  cases:
+    - id: install
+      input: install
+  scorers:
+    - ref: exact
+      args: {value: done}
+base:
+  agent: solver
+  model: mock
+  skill: pdf
+`)
+	st := store.New(t.TempDir())
+	_, results, err := Run(context.Background(), Options{Loaded: ld, Store: st})
+	if err != nil || len(results) != 1 || results[0].Status != core.StatusPassed {
+		t.Fatalf("results = %+v err=%v", results, err)
+	}
+	paths := map[string]string{}
+	for _, rec := range resultRecords(t, st, results[0]) {
+		if rec.Type != session.TypeWorkspaceChange { continue }
+		path := fmt.Sprint(rec.Attrs[session.AttrWorkspacePath])
+		paths[path] = fmt.Sprint(rec.Attrs[session.AttrWorkspaceOp])
+		if strings.HasPrefix(path, ".skills/") || strings.HasPrefix(path, ".agore-eval/") {
+			t.Fatalf("installed skill leaked into workspace diff: %s (%v)", path, rec.Attrs)
+		}
+	}
+	if paths["out.txt"] != "write" {
+		t.Fatalf("workspace diff paths = %v, want only agent-written out.txt", paths)
+	}
+}
+
 func TestRunModelAxisAndPrompt(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.WriteString(w, `{"choices":[{"message":{"content":"42"}}],"usage":{"prompt_tokens":10,"completion_tokens":5}}`)

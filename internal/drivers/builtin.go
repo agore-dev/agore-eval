@@ -209,6 +209,7 @@ func (rc *Context) buildTools(ctx context.Context) ([]builtinTool, map[string]bo
 	}
 	ws := rc.Workspace
 	schema := func(props map[string]any, req ...string) map[string]any {
+		if props == nil { props = map[string]any{} }
 		s := map[string]any{"type": "object", "properties": props}
 		if len(req) > 0 { s["required"] = req }
 		return s
@@ -272,7 +273,7 @@ func (rc *Context) buildTools(ctx context.Context) ([]builtinTool, map[string]bo
 	if rc.SkillDir != "" {
 		skillName, _ := readSkillMeta(rc.SkillDir)
 		if skillName == "" { skillName = filepath.Base(rc.SkillDir) }
-		add(builtinTool{def: llm.ToolDef{Name: "load_skill", Description: fmt.Sprintf("Load the full instructions and reference file list for the %q skill.", skillName)},
+		add(builtinTool{def: llm.ToolDef{Name: "load_skill", Description: fmt.Sprintf("Load the full instructions and reference file list for the %q skill.", skillName), Parameters: schema(nil)},
 			run: func(_ context.Context, a map[string]any) (map[string]any, error) {
 				b, err := readSkillContent(rc.SkillDir)
 				if err != nil { return nil, err }
@@ -312,7 +313,7 @@ type skillMeta struct {
 func skillDisclosurePrompt(name, description string) string {
 	description = strings.TrimSpace(description)
 	if description == "" { description = "(no description provided)" }
-	return fmt.Sprintf("## Available Skill (AAIF L1 progressive disclosure)\n\n- **name:** %s\n- **description:** %s\n\nCall `load_skill` ONLY when the user's task clearly matches this skill's description above. If the task is unrelated to this skill, do NOT call `load_skill`; complete the user's request directly with the available tools.", name, description)
+	return fmt.Sprintf("## Available Skill (AAIF L1 progressive disclosure)\n\n- **name:** %s\n- **description:** %s\n\nWhen the user's task matches this skill's description above, you MUST call `load_skill` first to load the full instructions, and follow them before creating or modifying any files. When the task is clearly unrelated to this skill (for example, a pure code bugfix), do NOT call `load_skill`; complete the user's request directly with the available tools.", name, description)
 }
 
 func findSkillFile(dir string) (string, error) {

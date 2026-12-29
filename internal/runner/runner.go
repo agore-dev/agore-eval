@@ -259,11 +259,6 @@ func (r *Runner) runOne(ctx context.Context, j job) (*core.Result, error) {
 		sess, err = session.Create(filepath.Join(r.store.RunDir(r.run.ID), "sessions", safeName(result.ID)), session.Manifest{SessionID: result.ID, Protocol: protocol, ProtocolVersion: "1", Semconv: "gen-ai/1.42", ConfigHash: r.run.ConfigHash})
 		if err != nil { return fail(err.Error()), nil }
 		result.SessionID, result.SessionPath = sess.Manifest.SessionID, filepath.Join("sessions", safeName(result.ID))
-		if initialTree, err = sess.Workspace.Snapshot(ws); err != nil { return fail(err.Error()), nil }
-		if _, err := sess.Append(session.Record{Type: session.TypeSessionStart, Turn: 0, Attrs: map[string]any{"gen_ai.agent.name": j.cell.Agent, "gen_ai.request.model": j.cell.Model}}); err != nil { return fail(err.Error()), nil }
-		if initialTree != "" {
-			if _, err := sess.Append(session.Record{Type: session.TypeWorkspaceSnapshot, Turn: 0, Attrs: map[string]any{session.AttrWorkspaceTree: initialTree}}); err != nil { return fail(err.Error()), nil }
-		}
 	}
 	defer sess.Close()
 	agent, driver, modelTarget, err := r.target(j.cell)
@@ -276,6 +271,13 @@ func (r *Runner) runOne(ctx context.Context, j job) (*core.Result, error) {
 		installDir := ".agore-eval/skills"
 		if agent.Skills != nil && agent.Skills.Install != "" { installDir = agent.Skills.Install }
 		if skillDir, err = sandbox.InstallSkill(ws, skill.Path, installDir, j.cell.Skill); err != nil { return fail(err.Error()), nil }
+	}
+	if !replaying {
+		if initialTree, err = sess.Workspace.Snapshot(ws); err != nil { return fail(err.Error()), nil }
+		if _, err := sess.Append(session.Record{Type: session.TypeSessionStart, Turn: 0, Attrs: map[string]any{"gen_ai.agent.name": j.cell.Agent, "gen_ai.request.model": j.cell.Model}}); err != nil { return fail(err.Error()), nil }
+		if initialTree != "" {
+			if _, err := sess.Append(session.Record{Type: session.TypeWorkspaceSnapshot, Turn: 0, Attrs: map[string]any{session.AttrWorkspaceTree: initialTree}}); err != nil { return fail(err.Error()), nil }
+		}
 	}
 	var mcpEndpoint *mcpgateway.Endpoint
 	var mcpURL, mcpConfig string
