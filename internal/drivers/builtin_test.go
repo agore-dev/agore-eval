@@ -197,22 +197,38 @@ func TestBuiltinSkillL1DisclosureAndReferences(t *testing.T) {
 			system, _ = mm["content"].(string)
 		}
 	}
-	for _, want := range []string{"pdf", "Extract text and tables from PDF documents.", "ONLY when", "do NOT call `load_skill`"} {
+	for _, want := range []string{
+		"pdf",
+		"Extract text and tables from PDF documents.",
+		"When the user's task matches this skill's description above, you MUST call `load_skill` first",
+		"before creating or modifying any files",
+		"When the task is clearly unrelated to this skill (for example, a pure code bugfix), do NOT call `load_skill`",
+	} {
 		if !strings.Contains(system, want) {
 			t.Fatalf("system prompt missing %q:\n%s", want, system)
 		}
 	}
 	tools, _ := requests[0]["tools"].([]any)
 	var loadSkillDesc string
+	var loadSkillParams map[string]any
+	paramsFound := false
 	for _, tv := range tools {
 		tm, _ := tv.(map[string]any)
 		fn, _ := tm["function"].(map[string]any)
 		if fn["name"] == "load_skill" {
 			loadSkillDesc, _ = fn["description"].(string)
+			loadSkillParams, paramsFound = fn["parameters"].(map[string]any)
 		}
 	}
 	if !strings.Contains(loadSkillDesc, "pdf") {
 		t.Fatalf("load_skill description missing skill name: %q", loadSkillDesc)
+	}
+	if !paramsFound || loadSkillParams["type"] != "object" {
+		t.Fatalf("load_skill parameters = %#v, want object schema", loadSkillParams)
+	}
+	props, ok := loadSkillParams["properties"].(map[string]any)
+	if !ok || len(props) != 0 {
+		t.Fatalf("load_skill parameters.properties = %#v, want empty object", loadSkillParams["properties"])
 	}
 
 	msgs2, _ := requests[1]["messages"].([]any)
@@ -301,6 +317,12 @@ func TestBuiltinSkillFrontmatterFallbackToDirName(t *testing.T) {
 			found = true
 			if !strings.Contains(tool.def.Description, "fallback-skill") {
 				t.Fatalf("description = %q", tool.def.Description)
+			}
+			if tool.def.Parameters == nil || tool.def.Parameters["type"] != "object" {
+				t.Fatalf("parameters = %#v, want object schema", tool.def.Parameters)
+			}
+			if props, ok := tool.def.Parameters["properties"].(map[string]any); !ok || len(props) != 0 {
+				t.Fatalf("parameters.properties = %#v, want empty object", tool.def.Parameters["properties"])
 			}
 			res, err := tool.run(context.Background(), nil)
 			if err != nil {

@@ -6,6 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/), 
 
 ## [Unreleased]
 
+### Fixed
+
+- **Skill snapshot and installation isolation**: The Turn 0 workspace baseline is captured after `sandbox.InstallSkill`, so installed skill files no longer appear as agent-created workspace changes in diffs, reports, judges, or graders. `InstallSkill` now filters dotfiles/dot directories, `evals/`, `tests/`, `__pycache__/`, and `*_test.*` files to prevent evaluation assets from leaking into the subject sandbox.
+- **Builtin `load_skill` schema and L1 guidance**: `load_skill` now declares an explicit `{"type":"object","properties":{}}` parameter schema, and the L1 disclosure prompt states both the positive trigger (call `load_skill` first when the task matches the skill description) and the negative counterexample (do not call it for unrelated tasks such as pure code bugfixes).
+
 ### Added
 
 - **AAIF L1 progressive disclosure in `builtin`**: When a Skill is mounted, the `builtin` driver reads `SKILL.md` (or `skill.md`) frontmatter `name` and `description` (falling back to the directory name) and appends a concise L1 disclosure block to the System Prompt that tells the model to call `load_skill` only when the task clearly matches, otherwise complete the request directly. `load_skill` now names the skill in its description and returns the full `SKILL.md` plus workspace-relative L3 reference paths under `references/` (with a `read_file` hint). Results without a Skill keep the original System Prompt and tool list unchanged, and `gen_ai.skill.name` activation events plus tool trajectories remain intact.

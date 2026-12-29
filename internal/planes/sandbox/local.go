@@ -21,11 +21,18 @@ func PrepareWorkspace(root, fixture, runID, caseID string) (string, func(), erro
 	return dir, cleanup, nil
 }
 func copyDir(src, dst string) error {
+	return copyDirFiltered(src, dst, nil)
+}
+func copyDirFiltered(src, dst string, skip func(rel string, isDir bool) bool) error {
 	return filepath.Walk(src, func(path string, info os.FileInfo, err error) error {
 		if err != nil { return err }
 		rel, err := filepath.Rel(src, path)
 		if err != nil { return err }
 		if rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) { return fmt.Errorf("fixture path escapes source: %s", path) }
+		if skip != nil && rel != "." && skip(rel, info.IsDir()) {
+			if info.IsDir() { return filepath.SkipDir }
+			return nil
+		}
 		target := filepath.Join(dst, rel)
 		if info.Mode()&os.ModeSymlink != 0 { return fmt.Errorf("fixture symlink is not allowed: %s", path) }
 		if info.IsDir() { return os.MkdirAll(target, info.Mode().Perm()) }
@@ -53,6 +60,17 @@ func InstallSkill(workspace, skillPath, installDir, name string) (string, error)
 	if strings.ContainsAny(name, `/\`) || name == "." || name == ".." { return "", fmt.Errorf("skill name %q is not a valid directory name", name) }
 	dst := filepath.Join(workspace, clean, name)
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil { return "", err }
-	if err := copyDir(skillPath, dst); err != nil { return "", err }
+	if err := copyDirFiltered(skillPath, dst, skipSkillEntry); err != nil { return "", err }
 	return dst, nil
+}
+// skipSkillEntry mirrors agore-skill's filefilter funnel so evaluation
+// metadata, tests, and VCS metadata never leak into the subject sandbox.
+func skipSkillEntry(rel string, isDir bool) bool {
+	parts := strings.Split(filepath.ToSlash(rel), "/")
+	for _, p := range parts {
+		if strings.HasPrefix(p, ".") || p == "evals" || p == "tests" || p == "__pycache__" { return true }
+	}
+	if isDir { return false }
+	matched, err := filepath.Match("*_test.*", filepath.Base(rel))
+	return err == nil && matched
 }
