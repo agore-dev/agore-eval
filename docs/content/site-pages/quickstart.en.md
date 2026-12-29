@@ -36,7 +36,7 @@ agore-eval report latest
 agore-eval eval eval.yaml
 ```
 
-GitHub Actions gate: reuse the official GitHub Action to split the read-only eval workflow from the reporting workflow that reads `.agore/gate.yaml` from the default branch. `agore-eval ci gate` blocks regressions and `agore-eval ci comment` keeps one aggregated PR comment updated. `examples/github-actions` ships the policy and both workflow templates.
+GitHub Actions gate: install the CLI with `agore-dev/setup-agore@v0` to split the read-only eval workflow from the reporting workflow that reads `.agore/gate.yaml` from the default branch. `agore eval` supports `--github-step-summary` and `--github-output`, `agore ci gate` blocks regressions, and `agore ci comment` keeps one aggregated PR comment updated. `examples/github-actions` ships the policy and both workflow templates.
 
 ## Next steps
 

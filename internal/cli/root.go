@@ -64,6 +64,7 @@ func newEvalCmd() *cobra.Command {
 	var concurrency, trials, limit int
 	var filter, replay string
 	var offline, keepWorkspace, quiet bool
+	var githubStepSummary, githubOutput bool
 	cmd := &cobra.Command{Use: "eval <evaluation.yaml>", Short: "Run an Evaluation and persist its results", Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
@@ -91,6 +92,8 @@ func newEvalCmd() *cobra.Command {
 			_, _ = st.WriteFile(run, "report.md", report.Markdown(summary))
 			_, _ = st.WriteFile(run, "report.html", report.HTML(summary))
 			finishEval(cmd.OutOrStdout(), st, run, summary, args[0])
+			if err := appendGitHubStepSummary(githubStepSummary, summary); err != nil { return err }
+			if err := appendGitHubOutput(githubOutput, run, st.RunDir(run.ID)); err != nil { return err }
 			return nil
 		}}
 	cmd.Flags().IntVar(&concurrency, "concurrency", 0, "maximum parallel results (default: CPU count, capped at 8)")
@@ -101,6 +104,8 @@ func newEvalCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&offline, "offline", false, "use only the cached models.dev catalog")
 	cmd.Flags().BoolVar(&keepWorkspace, "keep-workspace", false, "keep case workspaces after the run")
 	cmd.Flags().BoolVar(&quiet, "quiet", false, "suppress progress output")
+	cmd.Flags().BoolVar(&githubStepSummary, "github-step-summary", false, "append the Markdown summary to GITHUB_STEP_SUMMARY")
+	cmd.Flags().BoolVar(&githubOutput, "github-output", false, "append run-id and run-dir outputs to GITHUB_OUTPUT")
 	return cmd
 }
 func newInitCmd() *cobra.Command {
@@ -156,10 +161,13 @@ base:
 
 func newReportCmd() *cobra.Command {
 	var format, output, templatePath string
+	var githubStepSummary, githubOutput bool
 	cmd := &cobra.Command{Use: "report <run-id|run-dir|latest>", Short: "Render a report from a stored run", Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			st := store.New(outDir(cmd))
 			run, err := st.Load(args[0])
+			if err != nil { return err }
+			runDir, err := st.Resolve(args[0])
 			if err != nil { return err }
 			results, err := st.Results(run)
 			if err != nil { return err }
@@ -185,17 +193,21 @@ func newReportCmd() *cobra.Command {
 				return fmt.Errorf("unknown --format %q (use md, html, json, junit)", format)
 			}
 			if output == "" || output == "-" {
-				_, err = cmd.OutOrStdout().Write(b)
-				return err
+				if _, err = cmd.OutOrStdout().Write(b); err != nil { return err }
+			} else {
+				if info, e := os.Stat(output); e == nil && info.IsDir() { output = filepath.Join(output, "report."+extFor(format)) }
+				if err := os.WriteFile(output, b, 0o644); err != nil { return err }
+				fmt.Fprintf(cmd.OutOrStdout(), "wrote %s\n", output)
 			}
-			if info, e := os.Stat(output); e == nil && info.IsDir() { output = filepath.Join(output, "report."+extFor(format)) }
-			if err := os.WriteFile(output, b, 0o644); err != nil { return err }
-			fmt.Fprintf(cmd.OutOrStdout(), "wrote %s\n", output)
+			if err := appendGitHubStepSummary(githubStepSummary, summary); err != nil { return err }
+			if err := appendGitHubOutput(githubOutput, run, runDir); err != nil { return err }
 			return nil
 		}}
 	cmd.Flags().StringVar(&format, "format", "md", "output format: md, html, json, junit")
 	cmd.Flags().StringVarP(&output, "output", "o", "", "write to a file instead of stdout")
 	cmd.Flags().StringVar(&templatePath, "template", "", "custom self-contained HTML template for --format html (e.g. web/report/dist/index.html)")
+	cmd.Flags().BoolVar(&githubStepSummary, "github-step-summary", false, "append the Markdown summary to GITHUB_STEP_SUMMARY")
+	cmd.Flags().BoolVar(&githubOutput, "github-output", false, "append run-id and run-dir outputs to GITHUB_OUTPUT")
 	return cmd
 }
 func extFor(format string) string {

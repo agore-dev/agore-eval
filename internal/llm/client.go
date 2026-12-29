@@ -34,19 +34,31 @@ type Request struct {
 	MaxTokens                        int
 	Temperature                      *float64
 	JSON                             bool
+	MaxRetries                       int
+	Timeout                          time.Duration
+	Extra                            map[string]any
+	Gate                             *Gate
 	OnRequest                        func(url string, body []byte)
 	OnResponse                       func(status int, body []byte)
 }
 type Response struct {
 	Text       string
+	Reasoning  string
 	ToolCalls  []ToolCall
 	Usage      Usage
 	ResponseID string
 	Model      string
 }
-type Client struct{ HTTP *http.Client }
+type Client struct {
+	HTTP       *http.Client
+	MaxRetries int
+	RetryBase  time.Duration
+	RetryMax   time.Duration
+}
 
-func NewClient() *Client { return &Client{HTTP: &http.Client{Timeout: 120 * time.Second}} }
+func NewClient() *Client {
+	return &Client{HTTP: &http.Client{Timeout: 120 * time.Second}, MaxRetries: DefaultMaxRetries}
+}
 func NormalizeProtocol(p string) string {
 	switch strings.ToLower(strings.TrimSpace(p)) {
 	case "openai", "openai-compatible", "openai_compatible", "chat":
@@ -59,6 +71,11 @@ func NormalizeProtocol(p string) string {
 	return strings.ToLower(strings.TrimSpace(p))
 }
 func (c *Client) Chat(ctx context.Context, req Request) (Response, error) {
+	if req.Gate != nil {
+		release, err := req.Gate.Acquire(ctx)
+		if err != nil { return Response{}, err }
+		defer release()
+	}
 	switch NormalizeProtocol(req.Protocol) {
 	case "openai":
 		return c.chatOpenAI(ctx, req)
@@ -69,30 +86,66 @@ func (c *Client) Chat(ctx context.Context, req Request) (Response, error) {
 	}
 	return Response{}, fmt.Errorf("model %s: unsupported protocol %q", req.Model, req.Protocol)
 }
+func (c *Client) retryPolicy(req Request) RetryPolicy {
+	p := RetryPolicy{MaxRetries: c.MaxRetries, BaseDelay: c.RetryBase, MaxDelay: c.RetryMax}
+	if c.MaxRetries == 0 { p.MaxRetries = DefaultMaxRetries }
+	if req.MaxRetries != 0 { p.MaxRetries = req.MaxRetries }
+	return p.normalized()
+}
 func (c *Client) post(ctx context.Context, req Request, endpoint string, headers map[string]string, body, out any) ([]byte, error) {
 	b, err := json.Marshal(body)
 	if err != nil { return nil, err }
-	if req.OnRequest != nil { req.OnRequest(endpoint, b) }
-	hr, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(b))
-	if err != nil { return nil, err }
-	hr.Header.Set("Content-Type", "application/json")
-	for k, v := range headers { hr.Header.Set(k, v) }
-	for k, v := range req.Headers { hr.Header.Set(k, v) }
 	cl := c.HTTP
 	if cl == nil { cl = &http.Client{Timeout: 120 * time.Second} }
-	resp, err := cl.Do(hr)
-	if err != nil { return nil, err }
-	defer resp.Body.Close()
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
-	if err != nil { return nil, err }
-	if req.OnResponse != nil { req.OnResponse(resp.StatusCode, raw) }
-	if resp.StatusCode >= 300 {
-		msg := string(raw)
-		if len(msg) > 1000 { msg = msg[:1000] + "...[truncated]" }
-		return raw, fmt.Errorf("model HTTP %d: %s", resp.StatusCode, msg)
+	if req.Timeout > 0 {
+		cp := *cl
+		cp.Timeout = req.Timeout
+		cl = &cp
 	}
-	if err := json.Unmarshal(raw, out); err != nil { return raw, fmt.Errorf("decode model response: %w", err) }
-	return raw, nil
+	policy := c.retryPolicy(req)
+	var lastErr error
+	var lastRaw []byte
+	for attempt := 0; ; attempt++ {
+		if req.OnRequest != nil { req.OnRequest(endpoint, b) }
+		hr, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(b))
+		if err != nil { return nil, err }
+		hr.Header.Set("Content-Type", "application/json")
+		for k, v := range headers { hr.Header.Set(k, v) }
+		for k, v := range req.Headers { hr.Header.Set(k, v) }
+		resp, err := cl.Do(hr)
+		if err != nil {
+			if ctx.Err() != nil { return nil, ctx.Err() }
+			lastErr = err
+			if attempt < policy.MaxRetries {
+				if err := SleepContext(ctx, retryDelay(policy, attempt, nil, time.Now())); err != nil { return nil, err }
+				continue
+			}
+			return nil, lastErr
+		}
+		raw, readErr := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+		_ = resp.Body.Close()
+		if req.OnResponse != nil { req.OnResponse(resp.StatusCode, raw) }
+		if readErr != nil {
+			if ctx.Err() != nil { return raw, ctx.Err() }
+			lastErr, lastRaw = readErr, raw
+			if attempt < policy.MaxRetries {
+				if err := SleepContext(ctx, retryDelay(policy, attempt, resp.Header, time.Now())); err != nil { return raw, err }
+				continue
+			}
+			return lastRaw, lastErr
+		}
+		if resp.StatusCode >= 300 {
+			if RetryableStatus(resp.StatusCode) && attempt < policy.MaxRetries {
+				if err := SleepContext(ctx, retryDelay(policy, attempt, resp.Header, time.Now())); err != nil { return raw, err }
+				continue
+			}
+			msg := string(raw)
+			if len(msg) > 1000 { msg = msg[:1000] + "...[truncated]" }
+			return raw, fmt.Errorf("model HTTP %d: %s", resp.StatusCode, msg)
+		}
+		if err := json.Unmarshal(raw, out); err != nil { return raw, fmt.Errorf("decode model response: %w", err) }
+		return raw, nil
+	}
 }
 func maxTokens(limit, fallback int) int {
 	if limit > 0 { return limit }

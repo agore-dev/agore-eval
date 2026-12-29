@@ -13,15 +13,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: agore-dev/setup-agore@v0
+
       - name: Inspect
         continue-on-error: true
-        uses: agore-dev/agore-eval@main
-        with:
-          version: v0.1.0
-          command: inspect
-          evaluation: eval.yaml
-          format: sarif
-          output: agore-eval.sarif
+        run: agore inspect eval.yaml --format sarif -o agore-eval.sarif
 
       - name: Upload SARIF
         if: always()
@@ -32,12 +28,7 @@ jobs:
 
       - name: Evaluate
         id: eval
-        uses: agore-dev/agore-eval@main
-        with:
-          version: v0.1.0
-          command: eval
-          evaluation: eval.yaml
-          out: eval-out
+        run: agore eval eval.yaml --out eval-out --github-step-summary --github-output
 
       - name: Upload run artifacts
         if: always()

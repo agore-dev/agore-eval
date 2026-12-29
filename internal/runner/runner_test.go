@@ -12,12 +12,14 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/agore-dev/agore-eval/internal/config"
 	"github.com/agore-dev/agore-eval/internal/core"
 	"github.com/agore-dev/agore-eval/internal/drivers"
+	"github.com/agore-dev/agore-eval/internal/llm"
 	"github.com/agore-dev/agore-eval/internal/models"
 	"github.com/agore-dev/agore-eval/internal/session"
 	"github.com/agore-dev/agore-eval/internal/store"
@@ -401,3 +403,174 @@ base: {agent: solver, model: mock}
 }
 
 var _ = json.Marshal
+
+func TestRunLLMJudgeNamedModelIncludeDiffExtraAndDefaultTemp(t *testing.T) {
+	var gotBody map[string]any
+	var gotPrompt string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewDecoder(r.Body).Decode(&gotBody)
+		if msgs, ok := gotBody["messages"].([]any); ok && len(msgs) > 0 {
+			for _, raw := range msgs {
+				m, _ := raw.(map[string]any)
+				if m["role"] == "user" {
+					gotPrompt, _ = m["content"].(string)
+				}
+			}
+		}
+		_, _ = io.WriteString(w, `{"choices":[{"message":{"content":"{\"score\":0.9,\"label\":\"pass\",\"rationale\":\"workspace contains file\",\"evidence\":[\"out.txt\"]}"}}],"usage":{"prompt_tokens":8,"completion_tokens":4}}`)
+	}))
+	defer srv.Close()
+	t.Setenv("TEST_JUDGE_LOCAL_KEY", "sk-local")
+	dir := t.TempDir()
+	ld := loadEval(t, dir, fmt.Sprintf(`
+name: judge-workspace
+agents:
+  solver:
+    driver: builtin
+    tools: [write_file]
+    limits: {max_steps: 3}
+models:
+  mock:
+    protocol: mock
+    script:
+      - tool: write_file
+        args: {path: out.txt, content: "hello judge"}
+      - text: done
+  judge-local:
+    protocol: openai
+    id: glm-judge
+    base_url: %s/v1
+    api_key_env: TEST_JUDGE_LOCAL_KEY
+    params:
+      extra:
+        thinking: {type: disabled}
+    timeout_s: 30
+benchmark:
+  cases:
+    - id: c
+      input: "%s judge workspace prompt"
+  scorers:
+    - ref: llm_judge
+      args:
+        model: judge-local
+        include_diff: true
+        include_files: [out.txt]
+        rubric: verify the workspace artifact
+base: {agent: solver, model: mock}
+`, srv.URL, t.Name()))
+	st := store.New(t.TempDir())
+	_, results, err := Run(context.Background(), Options{Loaded: ld, Store: st})
+	if err != nil || len(results) != 1 || results[0].Status != core.StatusPassed {
+		t.Fatalf("results=%+v err=%v", results, err)
+	}
+	if gotBody["model"] != "glm-judge" {
+		t.Fatalf("judge body model = %#v", gotBody["model"])
+	}
+	if temp, ok := gotBody["temperature"].(float64); !ok || temp != 0 {
+		t.Fatalf("judge default temperature = %#v, want 0", gotBody["temperature"])
+	}
+	thinking, _ := gotBody["thinking"].(map[string]any)
+	if thinking["type"] != "disabled" {
+		t.Fatalf("judge extra thinking missing: %#v", gotBody["thinking"])
+	}
+	for _, want := range []string{"WORKSPACE DIFF:", "A out.txt", "+hello judge", "WORKSPACE FILES:", "--- out.txt ---", "hello judge"} {
+		if !strings.Contains(gotPrompt, want) {
+			t.Fatalf("judge prompt missing %q:\n%s", want, gotPrompt)
+		}
+	}
+}
+
+func TestRunSharedModelGateBetweenSubjectAndJudge(t *testing.T) {
+	var active, maxActive, missingExtra atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		cur := active.Add(1)
+		for {
+			prev := maxActive.Load()
+			if cur <= prev || maxActive.CompareAndSwap(prev, cur) {
+				break
+			}
+		}
+		defer active.Add(-1)
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		if thinking, _ := body["thinking"].(map[string]any); thinking["type"] != "disabled" {
+			missingExtra.Add(1)
+		}
+		time.Sleep(15 * time.Millisecond)
+		if body["response_format"] != nil {
+			_, _ = io.WriteString(w, `{"choices":[{"message":{"content":"{\"score\":1,\"label\":\"pass\",\"rationale\":\"ok\",\"evidence\":[\"e1\"]}"}}],"usage":{"prompt_tokens":2,"completion_tokens":2}}`)
+			return
+		}
+		_, _ = io.WriteString(w, `{"choices":[{"message":{"content":"done"}}],"usage":{"prompt_tokens":2,"completion_tokens":1}}`)
+	}))
+	defer srv.Close()
+	t.Setenv("TEST_GLM_KEY", "sk-glm")
+	dir := t.TempDir()
+	ld := loadEval(t, dir, fmt.Sprintf(`
+name: shared-gate
+models:
+  weak:
+    protocol: openai
+    id: glm-4-flash
+    base_url: %s/v1
+    api_key_env: TEST_GLM_KEY
+    params:
+      extra:
+        thinking: {type: disabled}
+    rate_limit:
+      concurrency: 1
+      rpm: 0
+benchmark:
+  cases:
+    - {id: c1, input: "%s case 1"}
+    - {id: c2, input: "%s case 2"}
+    - {id: c3, input: "%s case 3"}
+    - {id: c4, input: "%s case 4"}
+  scorers:
+    - ref: llm_judge
+      args: {model: weak, rubric: keep quality}
+base: {model: weak}
+`, srv.URL, t.Name(), t.Name(), t.Name(), t.Name()))
+	st := store.New(t.TempDir())
+	_, results, err := Run(context.Background(), Options{Loaded: ld, Store: st, Concurrency: 4})
+	if err != nil || len(results) != 4 {
+		t.Fatalf("results=%d err=%v", len(results), err)
+	}
+	for _, r := range results {
+		if r.Status != core.StatusPassed {
+			t.Fatalf("result = %+v", r)
+		}
+	}
+	if maxActive.Load() > 1 {
+		t.Fatalf("shared gate allowed %d concurrent upstream requests", maxActive.Load())
+	}
+	if missingExtra.Load() != 0 {
+		t.Fatalf("extra thinking missing on %d requests", missingExtra.Load())
+	}
+}
+
+func TestRunnerModelTargetAndGateIsolation(t *testing.T) {
+	r := &Runner{modelMap: map[string]*models.Resolved{
+		"a": {Provider: "zhipuai", ID: "glm", Protocol: "openai", BaseURL: "https://api.example/v4", APIKeyEnv: "ZHIPUAI_API_KEY",
+			TimeoutS: 45, RateLimit: config.ModelRateLimit{Concurrency: 2, RPM: 10}, Params: models.Params{Extra: map[string]any{"thinking": map[string]any{"type": "disabled"}}}},
+		"b": {Provider: "zai", ID: "glm", Protocol: "openai", BaseURL: "https://other.example/v4", APIKeyEnv: "ZAI_API_KEY",
+			RateLimit: config.ModelRateLimit{Concurrency: 1}},
+		"c": {Provider: "zhipuai", ID: "glm-alt", Protocol: "openai", BaseURL: "https://api.example/v4/", APIKeyEnv: "ZHIPUAI_API_KEY",
+			RateLimit: config.ModelRateLimit{Concurrency: 1}},
+	}, gates: map[string]*llm.Gate{}}
+	ta := r.modelTarget("a", nil)
+	if ta == nil || ta.Timeout != 45*time.Second || ta.Gate == nil || ta.Extra["thinking"] == nil {
+		t.Fatalf("target a = %+v", ta)
+	}
+	tb := r.modelTarget("b", nil)
+	if tb == nil || tb.Gate == nil {
+		t.Fatalf("target b = %+v", tb)
+	}
+	if ta.Gate == tb.Gate {
+		t.Fatal("different endpoints must not share a rate gate")
+	}
+	tc := r.modelTarget("c", nil)
+	if tc == nil || tc.Gate != ta.Gate {
+		t.Fatal("same base_url and api_key_env must share one rate gate for subject and judge")
+	}
+}

@@ -115,10 +115,12 @@ LLM Proxy 自动向子进程注入以下代理环境变量：
 |---|---|---|---|
 | `rubric` | string | 必填 | 评分标准（内联文本或可读文件路径） |
 | `samples` | int | `1` | 采样次数，取均值 |
-| `model` | string | 否 | 单个裁判模型（`provider/model`） |
+| `model` | string | 否 | 单个裁判模型（`provider/model` 或 `eval.yaml` 模型键名） |
 | `models` | string list | 否 | 多个裁判模型，取均值 |
+| `include_diff` | bool | `false` | 注入工作区文件变更摘要与有界 diff 内容 |
+| `include_files` | string list | 空 | 按路径或 glob 匹配并注入工作区文件内容（受字节上限截断） |
 
-未指定模型时读取 `AGORE_EVAL_JUDGE_BASE_URL` / `AGORE_EVAL_JUDGE_MODEL` / `AGORE_EVAL_JUDGE_API_KEY`（回退 `OPENAI_API_KEY`）。缺少密钥时返回 `skipped`，不导致用例失败；裁判费用累加进结果 `cost_usd`。
+`eval.yaml` 模型键名优先于 `models.dev` 解析。未显式设置温度时裁判请求默认 `temperature: 0`。回复解析容忍 Markdown 代码围栏与 JSON 对象前后的说明文字，格式错误时自动追加重试一次。裁判复用 Runner 共享客户端，并与受测模型共享按端点隔离的 `rate_limit` 限流器。未指定模型时读取 `AGORE_EVAL_JUDGE_BASE_URL`、`AGORE_EVAL_JUDGE_MODEL` 与 `AGORE_EVAL_JUDGE_API_KEY`。缺少密钥时返回 `skipped`，不导致用例失败，裁判费用累加进结果 `cost_usd`。
 
 ### `command`（外部判分协议）
 

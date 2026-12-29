@@ -49,7 +49,7 @@ trials: 2
 | `description` | string | No | Written to run metadata and report summary |
 | `trials` | int, `>= 1` | No, `1` | Repetitions per case and cell |
 | `agents` | map, name → Agent mapping or relative path | No | Agent definitions; keys become `agent` axis values |
-| `models` | map, name → Model mapping, `models.dev:` ref, or relative path | No | Model definitions; keys become `model` axis values |
+| `models` | map, name → Model mapping, `models.dev:` ref, `provider/model` ref, or relative path | No | Model definitions; keys become `model` axis values |
 | `skills` | map, name → directory path | No | Existing directory, optionally containing `SKILL.md` |
 | `mcps` | map, name → MCP mapping or relative path | No | MCP server definitions; keys become `mcp` axis values |
 | `benchmark` | Benchmark mapping or relative path | Yes | Benchmark protocol definition |
@@ -66,7 +66,7 @@ Strict YAML parsing rejects unknown fields; the old version, kind, metadata, and
 |---|---|---|---|
 | `benchmark` | mapping or path | Yes | Inline Benchmark definition or relative benchmark file |
 | `agents` | map, name → mapping or path | No | Agent definitions; `builtin` or `cli` drivers |
-| `models` | map, name → mapping, path, or `models.dev:` ref | No | Model definitions or catalog references |
+| `models` | map, name → mapping, path, `models.dev:` ref, or `provider/model` ref | No | Model definitions or catalog references |
 | `skills` | map, name → dir path | No | Existing directory, optionally containing `SKILL.md` |
 | `mcps` | map, name → mapping or path | No | MCP server definitions |
 
@@ -139,7 +139,7 @@ Loader and `inspect` abort on any failure:
 | Form | Meaning |
 |---|---|
 | `mini: ./model.yaml` or inline mapping under `models` | Inline definition or relative Model file |
-| `mini: models.dev:openai/gpt-4o-mini` | Catalog reference under `models` |
+| `mini: models.dev:openai/gpt-4o-mini` or `mini: openai/gpt-4o-mini` | Catalog reference under `models` |
 | `openai/gpt-4o-mini` (directly on `base.model` / `matrix.model`) | Shorthand equivalent to `models.dev:openai/gpt-4o-mini` |
 
 ### Custom Model fields
@@ -156,12 +156,18 @@ headers:
 params:
   temperature: 0
   max_tokens: 8192
+  extra:
+    thinking: {type: disabled}
 limits:
   context: 1048576
   output: 32768
 cost:
   input: 0.15
   output: 0.60
+rate_limit:
+  concurrency: 2
+  rpm: 30
+timeout_s: 60
 ```
 
 | Field | Type / Values | Required / Default | Notes |
@@ -174,6 +180,10 @@ cost:
 | `headers` | map | No | Extra HTTP headers sent on every request |
 | `params.temperature` | number, `0`–`2` | No | Out-of-range fails |
 | `params.max_tokens` | int, `>= 0` | No | Takes precedence over `limits.output` |
+| `params.extra` | map | No | Top-level provider fields merged into request JSON (never overrides `model` / `messages`) |
+| `rate_limit.concurrency` | int, `>= 0` | No, `0` unlimited | Per-endpoint concurrent request cap shared by subjects and judges |
+| `rate_limit.rpm` | int, `>= 0` | No, `0` unlimited | Per-endpoint requests-per-minute cap shared by subjects and judges |
+| `timeout_s` | int, `>= 0` | No, `120` | Per-model HTTP client timeout in seconds |
 | `limits.context` | int, `>= 0` | No | Context window size |
 | `limits.output` | int, `>= 0` | No | Output token cap |
 | `cost.input` | number, `>= 0` | No, `0` | USD per 1M input tokens |
@@ -227,3 +237,6 @@ script:
 
 - `cost.input` and `cost.output` are in **USD / 1M tokens**. If an agent reports token counts without cost, the framework calculates cost from resolved Model pricing; LLM judge costs are added to the same result.
 - DeepSeek's OpenAI-compatible API ignores `max_completion_tokens` (defaulting to 64K). For `deepseek-*` models, the `builtin` agent sends `max_tokens` (from `params.max_tokens` or `limits.output`) instead; other OpenAI-compatible providers keep `max_completion_tokens`. The direct Model driver always sends `max_tokens`.
+- Offline fallbacks cover `zhipuai` (`https://open.bigmodel.cn/api/paas/v4`) and `zai` (`https://api.z.ai/api/paas/v4`) with the `openai` protocol.
+- Transient upstream failures (`429`, `502`, `503`, `504`, and network errors) retry up to 4 times with exponential backoff, jitter, and `Retry-After` respect.
+- `reasoning_content` from OpenAI-compatible responses and SSE streams is preserved as `Response.Reasoning` and recorded under a `reasoning` model phase.

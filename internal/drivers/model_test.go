@@ -135,3 +135,44 @@ func TestModelHTTPErrorIsOutcome(t *testing.T) {
 		t.Fatalf("outcome = %+v err=%v", out, err)
 	}
 }
+
+func TestOpenAIModelExtraReasoningRecordAndTimeout(t *testing.T) {
+	var gotBody map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewDecoder(r.Body).Decode(&gotBody)
+		_, _ = io.WriteString(w, `{"choices":[{"message":{"content":"answer","reasoning_content":"thought chain"}}],"usage":{"prompt_tokens":3,"completion_tokens":4}}`)
+	}))
+	defer srv.Close()
+	sess, err := session.Create(t.TempDir(), session.Manifest{SessionID: "ses_reasoning"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sess.Close()
+	out, err := (Model{}).Run(context.Background(), &Context{
+		Case:    core.CaseSpec{Input: "hi"},
+		Session: sess,
+		Model: &ModelTarget{Provider: "zhipuai", ID: "glm-4-flash", Protocol: "openai", BaseURL: srv.URL + "/v1",
+			Extra: map[string]any{"thinking": map[string]any{"type": "disabled"}}},
+	})
+	if err != nil || out.Final != "answer" {
+		t.Fatalf("outcome = %+v err=%v", out, err)
+	}
+	thinking, _ := gotBody["thinking"].(map[string]any)
+	if thinking["type"] != "disabled" {
+		t.Fatalf("extra thinking missing: %#v", gotBody)
+	}
+	records, _ := sess.Records()
+	found := false
+	for _, rec := range records {
+		if rec.Type == session.TypeModel && rec.Attrs["eval.model.phase"] == "reasoning" {
+			found = true
+			payload, err := sess.Payloads.Get(rec.Payload)
+			if err != nil || string(payload) != "thought chain" {
+				t.Fatalf("reasoning payload = %q err=%v", payload, err)
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("reasoning record missing: %+v", records)
+	}
+}

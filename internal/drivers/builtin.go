@@ -76,7 +76,8 @@ func (Builtin) Run(ctx context.Context, rc *Context) (*core.Outcome, error) {
 				break
 			}
 			req := llm.Request{Protocol: rc.Model.Protocol, Model: rc.Model.ID, BaseURL: rc.Model.BaseURL, APIKey: rc.Model.APIKey,
-				Headers: rc.Model.Headers, System: system, Messages: messages, Tools: defs, MaxTokens: rc.Model.Output, Temperature: rc.Model.Temperature}
+				Headers: rc.Model.Headers, System: system, Messages: messages, Tools: defs, MaxTokens: rc.Model.Output, Temperature: rc.Model.Temperature,
+				Extra: rc.Model.Extra, Timeout: rc.Model.Timeout, Gate: rc.Model.Gate}
 			req.OnRequest = func(url string, body []byte) {
 				rc.recordPayload(session.Record{Type: session.TypeModel, Turn: turnNo, Attrs: map[string]any{"eval.model.phase": "request", "gen_ai.operation.name": "chat",
 					"gen_ai.request.model": rc.Model.Ref, "gen_ai.provider.name": rc.Model.Provider, "http.request.method": "POST", "url.full": url}}, body)
@@ -97,6 +98,10 @@ func (Builtin) Run(ctx context.Context, rc *Context) (*core.Outcome, error) {
 			if err != nil {
 				out.Error = err.Error()
 				break
+			}
+			if resp.Reasoning != "" {
+				rc.recordPayload(session.Record{Type: session.TypeModel, Turn: turnNo, Attrs: map[string]any{"eval.model.phase": "reasoning",
+					"gen_ai.operation.name": "chat", "gen_ai.request.model": rc.Model.Ref, "eval.model.reasoning_chars": len(resp.Reasoning)}}, []byte(resp.Reasoning))
 			}
 			cost := rc.Model.CostUSD(resp.Usage.InputTokens, resp.Usage.OutputTokens)
 			lim.Add(resp.Usage.InputTokens, resp.Usage.OutputTokens, cost)

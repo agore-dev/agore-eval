@@ -115,10 +115,12 @@ Additional rules:
 |---|---|---|---|
 | `rubric` | string | Required | Inline rubric text or readable file path |
 | `samples` | int | `1` | Number of judge samples averaged |
-| `model` | string | No | Single judge (`provider/model`) |
+| `model` | string | No | Single judge (`provider/model` or an `eval.yaml` model key) |
 | `models` | string list | No | Multiple judges averaged |
+| `include_diff` | bool | `false` | Inject workspace file change summary and bounded diff content |
+| `include_files` | string list | Empty | Inject workspace files matching paths or globs (bounded bytes) |
 
-Falls back to `AGORE_EVAL_JUDGE_BASE_URL`, `AGORE_EVAL_JUDGE_MODEL`, and `AGORE_EVAL_JUDGE_API_KEY` (or `OPENAI_API_KEY`). Returns `skipped` if no key is configured; judge costs add to `cost_usd`.
+Model keys from `eval.yaml` take precedence over `models.dev` lookup. Judge requests default to `temperature: 0` unless the model explicitly sets a temperature. Replies tolerate markdown fences and prose around a balanced JSON object, with one correction retry on malformed JSON. The judge uses the shared runner client and shares per-endpoint `rate_limit` gates with subjects. Falls back to `AGORE_EVAL_JUDGE_BASE_URL`, `AGORE_EVAL_JUDGE_MODEL`, and `AGORE_EVAL_JUDGE_API_KEY`. Returns `skipped` if no key is configured; judge costs add to `cost_usd`.
 
 ### `command` (external grader protocol)
 

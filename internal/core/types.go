@@ -164,6 +164,7 @@ type GradeContext struct {
 	Usage      Usage
 	Pricing    CostTable
 	Judge      JudgeClient
+	Session    *session.Session
 }
 type CostTable interface { Cost(model string, inputTokens, outputTokens int) float64 }
 type JudgeRequest struct {

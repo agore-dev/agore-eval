@@ -174,9 +174,18 @@ func loadModel(dir, name string, ref ModelRef, locs map[string]SourceLoc, evalPa
 		if !validModelRef(strings.TrimPrefix(r, "models.dev:")) { return nil, &Issue{Key: "models." + name, Message: fmt.Sprintf("model %q: invalid ref %q", name, r), Loc: locOf(locs, "models."+name, evalPath)} }
 		return &Model{Name: name, Ref: r}, nil
 	}
+	path := resolvePath(dir, r)
+	if _, err := os.Stat(path); err != nil {
+		if validModelRef(r) {
+			return &Model{Name: name, Ref: "models.dev:" + r, SourcePath: evalPath}, nil
+		}
+		if strings.Contains(r, "/") {
+			return nil, &Issue{Key: "models." + name, Message: fmt.Sprintf("model %q: %q is neither an existing model file nor a models.dev provider/model reference (use models.dev:provider/model)", name, r), Loc: locOf(locs, "models."+name, evalPath)}
+		}
+	}
 	var m Model
 	if is := readRef(dir, "models."+name, true, r, locs, evalPath, &m); is != nil { return nil, is }
-	m.Name, m.SourcePath = name, resolvePath(dir, r)
+	m.Name, m.SourcePath = name, path
 	return &m, nil
 }
 func loadMCP(dir, name string, ref MCPRef, locs map[string]SourceLoc, evalPath string) (*MCP, *Issue) {
@@ -493,6 +502,8 @@ func validateModel(m *Model) string {
 	if !validProtocol(m.Protocol) { return fmt.Sprintf("model %q: unsupported protocol %q", m.Name, m.Protocol) }
 	if m.Params.Temperature != nil && (*m.Params.Temperature < 0 || *m.Params.Temperature > 2) { return fmt.Sprintf("model %q: params.temperature must be between 0 and 2", m.Name) }
 	if m.Params.MaxTokens < 0 || m.Limits.Context < 0 || m.Limits.Output < 0 || m.Cost.Input < 0 || m.Cost.Output < 0 { return fmt.Sprintf("model %q: params, limits, and cost must be non-negative", m.Name) }
+	if m.RateLimit.Concurrency < 0 || m.RateLimit.RPM < 0 { return fmt.Sprintf("model %q: rate_limit must be non-negative", m.Name) }
+	if m.TimeoutS < 0 { return fmt.Sprintf("model %q: timeout_s must be non-negative", m.Name) }
 	return ""
 }
 func validProtocol(p string) bool {

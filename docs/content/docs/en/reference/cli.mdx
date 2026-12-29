@@ -61,6 +61,8 @@ agore-eval eval <evaluation.yaml> [flags]
 | `--offline` | `false` | Use local catalog cache only; custom Models still run without cache |
 | `--keep-workspace` | `false` | Preserve per-case temporary workspaces on disk |
 | `--quiet` | `false` | Suppress per-result progress logs |
+| `--github-step-summary` | `false` | Append the Markdown summary to the file in `GITHUB_STEP_SUMMARY` |
+| `--github-output` | `false` | Append `run-id` and `run-dir` to the file in `GITHUB_OUTPUT` |
 
 **Behavior**: On a TTY, `eval` renders inline Charm v2 live progress on stderr (spinner, progress bar, per-Cell table); non-TTY runs or `--quiet` degrade to plain single-line logs on stderr. After completion it prints the summary table, run directory, and next steps to stdout, and writes `summary.json`, `report.md`, and a self-contained offline interactive `report.html` into every run directory. Use `report --format json` for script consumption.
 
@@ -99,6 +101,8 @@ agore-eval report <run-id|run-dir|latest> [flags]
 | `--format` | `md` | `md`, `html`, `json`, or `junit` (aliases `markdown` and `xml` accepted) |
 | `--output`, `-o` | stdout | Output file path (a directory appends a default filename); Markdown files include per-case Details |
 | `--template` | built-in template | Path to a custom self-contained HTML template (with `__AGORE_REPORT_DATA__` or a `<script id="report-data">` element); applies only to `--format html` |
+| `--github-step-summary` | `false` | Append the Markdown summary to the file in `GITHUB_STEP_SUMMARY` |
+| `--github-output` | `false` | Append `run-id` and `run-dir` to the file in `GITHUB_OUTPUT` |
 
 **Behavior**: With no `-o`, `report` writes the selected format to stdout. `md` on stdout is a summary (Overview, Summary, Scorers, Case Matrix, Failures); `md` with `-o` includes full per-case Details. By default, `html` produces a self-contained offline shadcn/ui + Recharts dashboard with sidebar views (Overview, Dimensions, Cases, Failures, Results), cross-filtering, multi-level dimension drill-down (group → Cell/Case → Trial), a Case × Cell matrix, and a per-case drawer (Input, Final, Answer, Scores, Tool Calls, Turns, Workspace Diff, and multi-trial switching). The same HTML file is written automatically to `<run-dir>/report.html` by `eval`.
 

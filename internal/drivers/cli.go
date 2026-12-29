@@ -42,7 +42,7 @@ func (CLI) Run(ctx context.Context, rc *Context) (*core.Outcome, error) {
 	if rc.Model != nil {
 		p, err := llmproxy.Start(llmproxy.Config{Target: cliTarget(rc), Session: rc.Session, Record: rc.Record, SessionID: rc.ResultID,
 			Turn: func() int { return int(turn.Load()) }, MaxSteps: maxStepsFor(rc), MaxUSD: maxUSDFor(rc),
-			SkillContent: skillContent(rc.SkillDir), SkillName: rc.SkillName, MCPTools: mcpTools, OnLimitExceeded: cancel})
+			SkillContent: skillContent(rc.SkillDir), SkillName: rc.SkillName, MCPTools: mcpTools, OnLimitExceeded: cancel, Gate: rc.Model.Gate})
 		if err != nil {
 			out.Error = "cli driver: start llm proxy: " + err.Error()
 			out.Usage.LatencyMS = time.Since(start).Milliseconds()
@@ -114,7 +114,7 @@ func cliTarget(rc *Context) *llmproxy.Target {
 	var mock []llm.MockStep
 	for _, s := range rc.Mock { mock = append(mock, llm.MockStep{Tool: s.Tool, Args: s.Args, Text: s.Text}) }
 	return &llmproxy.Target{Protocol: m.Protocol, ID: m.ID, BaseURL: m.BaseURL, APIKey: m.APIKey, Headers: m.Headers,
-		CostInput: m.CostInput, CostOutput: m.CostOut, Temperature: m.Temperature, MaxTokens: m.Output, Mock: mock}
+		CostInput: m.CostInput, CostOutput: m.CostOut, Temperature: m.Temperature, MaxTokens: m.Output, Mock: mock, Extra: m.Extra}
 }
 func cliCommand(rc *Context, data config.TemplateData) ([]string, error) {
 	if rc.Agent == nil {

@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/agore-dev/agore-eval/internal/core"
@@ -131,5 +132,71 @@ func TestJudgeUnconfigured(t *testing.T) {
 	_, err := NewJudge(catalog).Judge(context.Background(), core.JudgeRequest{Model: "openai/gpt-4o-mini"})
 	if !errors.Is(err, core.ErrJudgeUnconfigured) {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestJudgeNamedModelFromEvalAndDefaultTemperatureZero(t *testing.T) {
+	t.Setenv("AGORE_EVAL_JUDGE_BASE_URL", "")
+	t.Setenv("AGORE_EVAL_JUDGE_API_KEY", "")
+	t.Setenv("TEST_NAMED_JUDGE_KEY", "sk-named")
+	var gotPath, gotAuth string
+	var gotBody map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath, gotAuth = r.URL.Path, r.Header.Get("Authorization")
+		_ = json.NewDecoder(r.Body).Decode(&gotBody)
+		_, _ = io.WriteString(w, `{"choices":[{"message":{"content":"{\"score\":1}"}}],"usage":{"prompt_tokens":5,"completion_tokens":2}}`)
+	}))
+	defer srv.Close()
+	named := map[string]*models.Resolved{
+		"judge-glm": {
+			Provider: "zhipuai", ID: "glm-4-flash", Protocol: "openai", BaseURL: srv.URL, APIKeyEnv: "TEST_NAMED_JUDGE_KEY",
+			Limits: models.Limits{Output: 128},
+			Params: models.Params{Extra: map[string]any{"thinking": map[string]any{"type": "disabled"}}},
+		},
+	}
+	judge := NewJudge(nil)
+	judge.Configure(nil, named, nil, nil)
+	res, err := judge.Judge(context.Background(), core.JudgeRequest{Model: "judge-glm", System: "sys", User: "user", JSON: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Text != `{"score":1}` || res.Usage.InputTokens != 5 || res.Usage.OutputTokens != 2 {
+		t.Fatalf("response = %+v", res)
+	}
+	if gotPath != "/v1/chat/completions" || gotAuth != "Bearer sk-named" {
+		t.Fatalf("path=%q auth=%q", gotPath, gotAuth)
+	}
+	if gotBody["model"] != "glm-4-flash" || gotBody["max_tokens"] != float64(128) {
+		t.Fatalf("body = %#v", gotBody)
+	}
+	if temp, ok := gotBody["temperature"].(float64); !ok || temp != 0 {
+		t.Fatalf("temperature = %#v, want 0", gotBody["temperature"])
+	}
+	thinking, _ := gotBody["thinking"].(map[string]any)
+	if thinking["type"] != "disabled" {
+		t.Fatalf("extra thinking missing: %#v", gotBody["thinking"])
+	}
+}
+
+func TestJudgeDoesNotSilentlyFallbackToOpenAI(t *testing.T) {
+	t.Setenv("AGORE_EVAL_JUDGE_API_KEY", "")
+	t.Setenv("AGORE_EVAL_JUDGE_BASE_URL", "")
+	t.Setenv("OPENAI_API_KEY", "sk-openai")
+	_, err := NewJudge(nil).Judge(context.Background(), core.JudgeRequest{Model: "nonexistent-provider/foo-model"})
+	if err == nil {
+		t.Fatal("expected resolution error for unknown provider")
+	}
+	if errors.Is(err, core.ErrJudgeUnconfigured) || !strings.Contains(err.Error(), "resolve judge model") {
+		t.Fatalf("err = %v, want explicit resolution error", err)
+	}
+	target, err := NewJudge(nil).resolve("zhipuai/glm-4-flash")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if target.BaseURL != "https://open.bigmodel.cn/api/paas/v4" || target.Protocol != "openai" || target.APIKeyEnv != "ZHIPUAI_API_KEY" {
+		t.Fatalf("zhipuai target = %+v", target)
+	}
+	if target.Temperature == nil || *target.Temperature != 0 {
+		t.Fatalf("default temperature = %v, want 0", target.Temperature)
 	}
 }

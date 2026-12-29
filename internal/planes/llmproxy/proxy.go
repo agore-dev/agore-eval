@@ -28,6 +28,7 @@ type Target struct {
 	Temperature                   *float64
 	MaxTokens                     int
 	Mock                          []llm.MockStep
+	Extra                         map[string]any
 }
 
 func (t *Target) CostUSD(in, out int) float64 {
@@ -47,6 +48,8 @@ type Config struct {
 	MCPTools                []string
 	OnLimitExceeded         func()
 	Client                  *http.Client
+	Retry                   llm.RetryPolicy
+	Gate                    *llm.Gate
 }
 type Stats struct {
 	Steps, InputTokens, OutputTokens int
@@ -67,6 +70,7 @@ type Server struct {
 	mcpTools, mcpCalls, seenToolResults map[string]bool
 	limitReason                         string
 	limitOnce, closeOnce                sync.Once
+	retry                               llm.RetryPolicy
 }
 
 func Start(cfg Config) (*Server, error) {
@@ -77,7 +81,7 @@ func Start(cfg Config) (*Server, error) {
 	if client == nil { client = &http.Client{Timeout: 10 * time.Minute} }
 	s := &Server{cfg: cfg, target: *cfg.Target, ln: ln, client: client,
 		mcpTools: map[string]bool{}, mcpCalls: map[string]bool{}, seenToolResults: map[string]bool{},
-		limiter: llm.Limiter{MaxSteps: cfg.MaxSteps, MaxUSD: cfg.MaxUSD}}
+		limiter: llm.Limiter{MaxSteps: cfg.MaxSteps, MaxUSD: cfg.MaxUSD}, retry: cfg.Retry.Normalize()}
 	if llm.NormalizeProtocol(cfg.Target.Protocol) == "mock" { s.mock = llm.NewMock(cfg.Target.ID, append([]llm.MockStep(nil), cfg.Target.Mock...)) }
 	for _, n := range cfg.MCPTools { s.mcpTools[n] = true }
 	id := cfg.SessionID
@@ -318,6 +322,13 @@ func (s *Server) detectSkill(raw []byte) {
 	s.record(session.Record{Type: session.TypeToolCall, Status: "ok", Attrs: attrs})
 }
 func (s *Server) rewriteRequest(kind string, req map[string]any) {
+	for k, v := range s.target.Extra {
+		switch k {
+		case "model", "messages", "contents":
+			continue
+		}
+		req[k] = v
+	}
 	switch kind {
 	case "openai", "anthropic":
 		if s.target.ID != "" { req["model"] = s.target.ID }
@@ -376,18 +387,52 @@ func googleURL(base, model, reqPath string) string {
 	return base + "/v1beta/models/" + model + suffix
 }
 func (s *Server) forward(w http.ResponseWriter, r *http.Request, kind string, streaming bool, path string, body []byte) {
-	upstream := upstreamURL(kind, &s.target, r.URL, path)
-	hr, err := http.NewRequestWithContext(r.Context(), http.MethodPost, upstream, bytes.NewReader(body))
-	if err != nil {
-		http.Error(w, "llmproxy: upstream request: "+err.Error(), http.StatusBadGateway)
-		return
+	if s.cfg.Gate != nil {
+		release, err := s.cfg.Gate.Acquire(r.Context())
+		if err != nil {
+			http.Error(w, "llmproxy: canceled: "+err.Error(), http.StatusRequestTimeout)
+			return
+		}
+		defer release()
 	}
-	s.applyHeaders(hr, r.Header, kind, streaming)
-	resp, err := s.client.Do(hr)
-	if err != nil {
-		s.record(session.Record{Type: session.TypeError, Status: "error", Attrs: map[string]any{"eval.error.kind": "upstream_request", "eval.error.message": err.Error()}})
-		http.Error(w, "llmproxy: upstream: "+err.Error(), http.StatusBadGateway)
-		return
+	upstream := upstreamURL(kind, &s.target, r.URL, path)
+	policy := s.retry.Normalize()
+	var resp *http.Response
+	for attempt := 0; ; attempt++ {
+		hr, err := http.NewRequestWithContext(r.Context(), http.MethodPost, upstream, bytes.NewReader(body))
+		if err != nil {
+			http.Error(w, "llmproxy: upstream request: "+err.Error(), http.StatusBadGateway)
+			return
+		}
+		s.applyHeaders(hr, r.Header, kind, streaming)
+		resp, err = s.client.Do(hr)
+		if err != nil {
+			if r.Context().Err() != nil {
+				s.record(session.Record{Type: session.TypeError, Status: "error", Attrs: map[string]any{"eval.error.kind": "upstream_request", "eval.error.message": r.Context().Err().Error()}})
+				return
+			}
+			if attempt < policy.MaxRetries {
+				if err := llm.SleepContext(r.Context(), llm.RetryDelay(policy, attempt, nil, time.Now())); err != nil {
+					s.record(session.Record{Type: session.TypeError, Status: "error", Attrs: map[string]any{"eval.error.kind": "upstream_request", "eval.error.message": err.Error()}})
+					return
+				}
+				continue
+			}
+			s.record(session.Record{Type: session.TypeError, Status: "error", Attrs: map[string]any{"eval.error.kind": "upstream_request", "eval.error.message": err.Error()}})
+			http.Error(w, "llmproxy: upstream: "+err.Error(), http.StatusBadGateway)
+			return
+		}
+		if llm.RetryableStatus(resp.StatusCode) && attempt < policy.MaxRetries {
+			hdr := resp.Header.Clone()
+			_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<20))
+			_ = resp.Body.Close()
+			if err := llm.SleepContext(r.Context(), llm.RetryDelay(policy, attempt, hdr, time.Now())); err != nil {
+				s.record(session.Record{Type: session.TypeError, Status: "error", Attrs: map[string]any{"eval.error.kind": "upstream_request", "eval.error.message": err.Error()}})
+				return
+			}
+			continue
+		}
+		break
 	}
 	defer resp.Body.Close()
 	if strings.Contains(strings.ToLower(resp.Header.Get("Content-Type")), "text/event-stream") {
@@ -520,7 +565,12 @@ func (s *Server) recordResponse(resp llm.Response, raw []byte, status, responseI
 	attrs := map[string]any{"eval.model.phase": "response", "gen_ai.operation.name": "chat", "gen_ai.request.model": s.target.ID, "gen_ai.response.model": s.target.ID,
 		"eval.model.stream": streamed, "gen_ai.usage.input_tokens": resp.Usage.InputTokens, "gen_ai.usage.output_tokens": resp.Usage.OutputTokens}
 	if responseID != "" { attrs["gen_ai.response.id"] = responseID }
+	if resp.Reasoning != "" { attrs["eval.model.reasoning_chars"] = len(resp.Reasoning) }
 	s.recordPayload(session.Record{Type: session.TypeModel, Status: status, Attrs: attrs}, raw)
+	if resp.Reasoning != "" {
+		s.recordPayload(session.Record{Type: session.TypeModel, Status: status, Attrs: map[string]any{"eval.model.phase": "reasoning",
+			"gen_ai.operation.name": "chat", "gen_ai.request.model": s.target.ID, "eval.model.reasoning_chars": len(resp.Reasoning)}}, []byte(resp.Reasoning))
+	}
 }
 func cleanAttrs(a map[string]any) map[string]any {
 	for k, v := range a {

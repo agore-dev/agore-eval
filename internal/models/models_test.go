@@ -79,3 +79,40 @@ func TestResolveCostAndDefaults(t *testing.T) {
 		t.Fatal("expected missing base_url error")
 	}
 }
+
+func TestZhipuaiAndZaiOfflineFallbacks(t *testing.T) {
+	cases := map[string]struct{ base, env string }{
+		"zhipuai": {base: "https://open.bigmodel.cn/api/paas/v4", env: "ZHIPUAI_API_KEY"},
+		"zai":     {base: "https://api.z.ai/api/paas/v4", env: "ZAI_API_KEY"},
+	}
+	for provider, want := range cases {
+		r, err := ResolveRef(nil, provider+"/glm-4-flash")
+		if err != nil {
+			t.Fatalf("%s resolve: %v", provider, err)
+		}
+		if r.BaseURL != want.base || r.Protocol != "openai" || r.APIKeyEnv != want.env {
+			t.Fatalf("%s resolved = %+v", provider, r)
+		}
+		if got := guessProtocol(provider); got != "openai" {
+			t.Fatalf("guessProtocol(%s) = %q", provider, got)
+		}
+		if got := protocolFromProvider(provider); got != "openai" {
+			t.Fatalf("protocolFromProvider(%s) = %q", provider, got)
+		}
+		r, err = ResolveModel(nil, &config.Model{Ref: "models.dev:" + provider + "/glm-4-flash", TimeoutS: 30, RateLimit: config.ModelRateLimit{Concurrency: 2}})
+		if err != nil || r.TimeoutS != 30 || r.RateLimit.Concurrency != 2 {
+			t.Fatalf("%s ResolveModel = %+v err=%v", provider, r, err)
+		}
+	}
+	raw := `{"zhipuai":{"id":"zhipuai","models":{"glm":{"id":"glm"}}},"zai":{"id":"zai","models":{"glm":{"id":"glm"}}}}`
+	c, err := ParseCatalog([]byte(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, provider := range []string{"zhipuai", "zai"} {
+		p := c.Providers[provider]
+		if p.API != cases[provider].base || p.Protocol != "openai" {
+			t.Fatalf("%s provider = %+v", provider, p)
+		}
+	}
+}

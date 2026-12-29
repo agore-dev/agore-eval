@@ -173,7 +173,7 @@ func protocolFromProvider(id string) string {
 		return "anthropic"
 	case "google":
 		return "google"
-	case "openai", "groq", "xai", "mistral", "openrouter", "deepseek":
+	case "openai", "groq", "xai", "mistral", "openrouter", "deepseek", "zhipuai", "zai":
 		return "openai"
 	}
 	return ""
@@ -196,6 +196,35 @@ func defaultBaseURL(id string) string {
 		return "https://openrouter.ai/api/v1"
 	case "deepseek":
 		return "https://api.deepseek.com"
+	case "zhipuai":
+		return "https://open.bigmodel.cn/api/paas/v4"
+	case "zai":
+		return "https://api.z.ai/api/paas/v4"
+	}
+	return ""
+}
+func defaultAPIKeyEnv(id string) string {
+	switch id {
+	case "openai":
+		return "OPENAI_API_KEY"
+	case "anthropic":
+		return "ANTHROPIC_API_KEY"
+	case "google":
+		return "GEMINI_API_KEY"
+	case "groq":
+		return "GROQ_API_KEY"
+	case "xai":
+		return "XAI_API_KEY"
+	case "mistral":
+		return "MISTRAL_API_KEY"
+	case "openrouter":
+		return "OPENROUTER_API_KEY"
+	case "deepseek":
+		return "DEEPSEEK_API_KEY"
+	case "zhipuai":
+		return "ZHIPUAI_API_KEY"
+	case "zai":
+		return "ZAI_API_KEY"
 	}
 	return ""
 }
@@ -203,6 +232,7 @@ func defaultBaseURL(id string) string {
 type Params struct {
 	Temperature *float64
 	MaxTokens   int
+	Extra       map[string]any
 }
 type Limits struct{ Context, Output int }
 type Cost struct{ Input, Output float64 }
@@ -219,16 +249,21 @@ type Resolved struct {
 	Params                                                Params
 	Limits                                                Limits
 	Cost                                                  Cost
+	TimeoutS                                              int
+	RateLimit                                             config.ModelRateLimit
 }
 
 func ResolveModel(catalog *Catalog, m *config.Model) (*Resolved, error) {
 	if m == nil { return nil, fmt.Errorf("model is not defined") }
 	if strings.EqualFold(m.Protocol, "mock") {
-		return &Resolved{Provider: "mock", ID: "mock", Name: "mock", Protocol: "mock", Params: Params{Temperature: m.Params.Temperature, MaxTokens: m.Params.MaxTokens},
-			Limits: Limits{m.Limits.Context, m.Limits.Output}, Cost: Cost{m.Cost.Input, m.Cost.Output}}, nil
+		return &Resolved{Provider: "mock", ID: "mock", Name: "mock", Protocol: "mock", Params: Params{Temperature: m.Params.Temperature, MaxTokens: m.Params.MaxTokens, Extra: m.Params.Extra},
+			Limits: Limits{m.Limits.Context, m.Limits.Output}, Cost: Cost{m.Cost.Input, m.Cost.Output}, TimeoutS: m.TimeoutS, RateLimit: m.RateLimit}, nil
 	}
-	return catalog.Resolve(Spec{Ref: m.Ref, Provider: m.Provider, ID: m.ID, BaseURL: m.BaseURL, Protocol: m.Protocol, APIKeyEnv: m.APIKeyEnv, Headers: m.Headers,
-		Params: Params{m.Params.Temperature, m.Params.MaxTokens}, Limits: Limits{m.Limits.Context, m.Limits.Output}, Cost: Cost{m.Cost.Input, m.Cost.Output}})
+	r, err := catalog.Resolve(Spec{Ref: m.Ref, Provider: m.Provider, ID: m.ID, BaseURL: m.BaseURL, Protocol: m.Protocol, APIKeyEnv: m.APIKeyEnv, Headers: m.Headers,
+		Params: Params{Temperature: m.Params.Temperature, MaxTokens: m.Params.MaxTokens, Extra: m.Params.Extra}, Limits: Limits{m.Limits.Context, m.Limits.Output}, Cost: Cost{m.Cost.Input, m.Cost.Output}})
+	if err != nil { return nil, err }
+	r.TimeoutS, r.RateLimit = m.TimeoutS, m.RateLimit
+	return r, nil
 }
 func ResolveRef(catalog *Catalog, ref string) (*Resolved, error) {
 	ref = strings.TrimPrefix(strings.TrimSpace(ref), "models.dev:")
@@ -260,9 +295,16 @@ func (c *Catalog) Resolve(spec Spec) (*Resolved, error) {
 		pi = c.Providers[cp]
 		mi = c.Models[cp+"/"+r.ID]
 	}
-	if r.BaseURL == "" { r.BaseURL = pi.API }
-	if r.Protocol == "" { r.Protocol = pi.Protocol }
+	if r.BaseURL == "" {
+		r.BaseURL = pi.API
+		if r.BaseURL == "" { r.BaseURL = defaultBaseURL(cp) }
+	}
+	if r.Protocol == "" {
+		r.Protocol = pi.Protocol
+		if r.Protocol == "" { r.Protocol = protocolFromProvider(cp) }
+	}
 	if r.APIKeyEnv == "" && len(pi.Env) > 0 { r.APIKeyEnv = pi.Env[0] }
+	if r.APIKeyEnv == "" { r.APIKeyEnv = defaultAPIKeyEnv(cp) }
 	if r.Provider == "" { r.Provider = cp }
 	if r.Limits.Context == 0 { r.Limits.Context = mi.LimitContext }
 	if r.Limits.Output == 0 { r.Limits.Output = mi.LimitOutput }
@@ -283,7 +325,7 @@ func guessProtocol(p string) string {
 		return "anthropic"
 	case "google", "gemini":
 		return "google"
-	case "openai", "groq", "xai", "mistral", "openrouter", "deepseek", "openai-compatible":
+	case "openai", "groq", "xai", "mistral", "openrouter", "deepseek", "zhipuai", "zai", "openai-compatible":
 		return "openai"
 	}
 	return ""
