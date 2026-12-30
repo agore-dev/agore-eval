@@ -375,6 +375,199 @@ func TestGateCooldownBlocksSharedEndpoint(t *testing.T) {
 	nilGate.Cooldown(time.Second)
 }
 
+func TestNewClientTransportTunedAndBlocksCrossHostRedirects(t *testing.T) {
+	client := NewClient()
+	tr, ok := client.HTTP.Transport.(*http.Transport)
+	if !ok {
+		t.Fatalf("transport = %T, want *http.Transport", client.HTTP.Transport)
+	}
+	if tr.MaxIdleConns != 128 || tr.MaxIdleConnsPerHost != 32 || tr.IdleConnTimeout != 90*time.Second {
+		t.Fatalf("transport tuning = maxIdle:%d perHost:%d idle:%s", tr.MaxIdleConns, tr.MaxIdleConnsPerHost, tr.IdleConnTimeout)
+	}
+	if client.HTTP.CheckRedirect == nil {
+		t.Fatal("CheckRedirect is nil")
+	}
+}
+
+func TestClientCrossHostRedirectDoesNotLeakAPIKey(t *testing.T) {
+	var destHits atomic.Int32
+	dest := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		destHits.Add(1)
+		_, _ = io.WriteString(w, `{"choices":[{"message":{"content":"leaked"}}]}`)
+	}))
+	defer dest.Close()
+	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, dest.URL+"/v1/chat/completions", http.StatusTemporaryRedirect)
+	}))
+	defer origin.Close()
+	client := NewClient()
+	client.MaxRetries = 0
+	_, err := client.Chat(context.Background(), Request{
+		Protocol: "openai", Model: "m", BaseURL: origin.URL, APIKey: "sk-secret",
+		Headers:  map[string]string{"x-api-key": "secret-key", "x-goog-api-key": "google-key"},
+		Messages: []Message{{Role: "user", Content: "hi"}},
+	})
+	if err == nil {
+		t.Fatal("expected cross-host redirect to stop with an HTTP error")
+	}
+	if got := destHits.Load(); got != 0 {
+		t.Fatalf("cross-host redirect reached destination %d times, want 0", got)
+	}
+}
+
+func TestClientGateReleasesSemaphoreDuring429Backoff(t *testing.T) {
+	var requests atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if requests.Add(1) == 1 {
+			w.WriteHeader(http.StatusTooManyRequests)
+			_, _ = io.WriteString(w, `{"error":"busy"}`)
+			return
+		}
+		_, _ = io.WriteString(w, `{"choices":[{"message":{"content":"ok"}}],"usage":{"prompt_tokens":1,"completion_tokens":1}}`)
+	}))
+	defer srv.Close()
+	gate := NewGate(1, 0)
+	client := NewClient()
+	client.MaxRetries = 2
+	client.RetryBase = 500 * time.Millisecond
+	client.RetryMax = 500 * time.Millisecond
+	firstStatus := make(chan int, 1)
+	firstDone := make(chan error, 1)
+	go func() {
+		_, err := client.Chat(context.Background(), Request{
+			Protocol: "openai", Model: "m", BaseURL: srv.URL, Messages: []Message{{Role: "user", Content: "first"}},
+			Gate: gate,
+			OnResponse: func(status int, _ []byte) {
+				select {
+				case firstStatus <- status:
+				default:
+				}
+			},
+		})
+		firstDone <- err
+	}()
+	status := <-firstStatus
+	if status != http.StatusTooManyRequests {
+		t.Fatalf("first status = %d, want 429", status)
+	}
+	deadline := time.Now().Add(time.Second)
+	for {
+		gate.mu.Lock()
+		cooling := gate.nextAllowed.After(time.Now())
+		gate.mu.Unlock()
+		if cooling {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("429 retry never set shared cooldown")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	if held := len(gate.sem); held != 0 {
+		t.Fatalf("gate semaphore is held during 429 backoff (%d/%d slots in use)", held, cap(gate.sem))
+	}
+	if _, err := client.Chat(context.Background(), Request{
+		Protocol: "openai", Model: "m", BaseURL: srv.URL, Messages: []Message{{Role: "user", Content: "second"}},
+		Gate: gate,
+	}); err != nil {
+		t.Fatalf("second chat: %v", err)
+	}
+	if err := <-firstDone; err != nil {
+		t.Fatalf("first chat: %v", err)
+	}
+	if got := requests.Load(); got != 3 {
+		t.Fatalf("requests = %d, want 3", got)
+	}
+}
+
+func TestClientRetryReacquiresGateRPMWindow(t *testing.T) {
+	var mu sync.Mutex
+	var requestTimes []time.Time
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		requestTimes = append(requestTimes, time.Now())
+		n := len(requestTimes)
+		mu.Unlock()
+		if n == 1 {
+			w.WriteHeader(http.StatusTooManyRequests)
+			_, _ = io.WriteString(w, `{"error":"busy"}`)
+			return
+		}
+		_, _ = io.WriteString(w, `{"choices":[{"message":{"content":"ok"}}],"usage":{"prompt_tokens":1,"completion_tokens":1}}`)
+	}))
+	defer srv.Close()
+	gate := NewGate(0, 1)
+	gate.Window = 220 * time.Millisecond
+	client := NewClient()
+	res, err := client.Chat(context.Background(), Request{
+		Protocol: "openai", Model: "m", BaseURL: srv.URL, Messages: []Message{{Role: "user", Content: "hi"}}, Gate: gate,
+		Retry: RetryPolicy{MaxAttempts: 2, BaseDelay: 5 * time.Millisecond, MaxDelay: 5 * time.Millisecond},
+	})
+	if err != nil || res.Text != "ok" {
+		t.Fatalf("res=%+v err=%v", res, err)
+	}
+	mu.Lock()
+	times := append([]time.Time(nil), requestTimes...)
+	mu.Unlock()
+	if len(times) != 2 {
+		t.Fatalf("request times = %d, want 2", len(times))
+	}
+	if gap := times[1].Sub(times[0]); gap < 150*time.Millisecond {
+		t.Fatalf("retry gap = %s, want retry to wait for the RPM window", gap)
+	}
+}
+
+func TestClientRetryReacquiresGateCooldown(t *testing.T) {
+	var mu sync.Mutex
+	var requestTimes []time.Time
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		requestTimes = append(requestTimes, time.Now())
+		n := len(requestTimes)
+		mu.Unlock()
+		if n == 1 {
+			w.WriteHeader(http.StatusTooManyRequests)
+			_, _ = io.WriteString(w, `{"error":"busy"}`)
+			return
+		}
+		_, _ = io.WriteString(w, `{"choices":[{"message":{"content":"ok"}}],"usage":{"prompt_tokens":1,"completion_tokens":1}}`)
+	}))
+	defer srv.Close()
+	gate := NewGate(1, 0)
+	client := NewClient()
+	cooled := make(chan struct{}, 1)
+	done := make(chan error, 1)
+	go func() {
+		_, err := client.Chat(context.Background(), Request{
+			Protocol: "openai", Model: "m", BaseURL: srv.URL, Messages: []Message{{Role: "user", Content: "hi"}}, Gate: gate,
+			Retry: RetryPolicy{MaxAttempts: 2, BaseDelay: 30 * time.Millisecond, MaxDelay: 30 * time.Millisecond},
+			OnResponse: func(status int, _ []byte) {
+				if status == http.StatusTooManyRequests {
+					select {
+					case cooled <- struct{}{}:
+					default:
+					}
+				}
+			},
+		})
+		done <- err
+	}()
+	<-cooled
+	gate.Cooldown(150 * time.Millisecond)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	times := append([]time.Time(nil), requestTimes...)
+	mu.Unlock()
+	if len(times) != 2 {
+		t.Fatalf("request times = %d, want 2", len(times))
+	}
+	if gap := times[1].Sub(times[0]); gap < 110*time.Millisecond {
+		t.Fatalf("retry gap = %s, want retry to wait for cooldown", gap)
+	}
+}
+
 func TestClientModelRetryPolicyAnd429Cooldown(t *testing.T) {
 	var attempts atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

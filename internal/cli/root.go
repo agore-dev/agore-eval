@@ -10,7 +10,6 @@ import (
 	"github.com/agore-dev/agore-eval/internal/models"
 	"github.com/agore-dev/agore-eval/internal/report"
 	"github.com/agore-dev/agore-eval/internal/runner"
-	"github.com/agore-dev/agore-eval/internal/session"
 	"github.com/agore-dev/agore-eval/internal/store"
 	"github.com/agore-dev/agore-eval/internal/ui"
 	"github.com/charmbracelet/fang"
@@ -68,13 +67,20 @@ func outDir(cmd *cobra.Command) string {
 	return v
 }
 func parseCacheMode(raw string, noCache bool) (cache.Mode, error) {
-	if noCache { return cache.ModeOff, nil }
+	if noCache {
+		return cache.ModeOff, nil
+	}
 	switch strings.ToLower(strings.TrimSpace(raw)) {
-	case "on", "": return cache.ModeReadWrite, nil
-	case "off": return cache.ModeOff, nil
-	case "read": return cache.ModeRead, nil
-	case "refresh": return cache.ModeRefresh, nil
-	case "rollout": return cache.ModeRollout, nil
+	case "on", "":
+		return cache.ModeReadWrite, nil
+	case "off":
+		return cache.ModeOff, nil
+	case "read":
+		return cache.ModeRead, nil
+	case "refresh":
+		return cache.ModeRefresh, nil
+	case "rollout":
+		return cache.ModeRollout, nil
 	default:
 		return "", fmt.Errorf("invalid --cache value %q (valid values: on, off, read, refresh, rollout)", raw)
 	}
@@ -90,7 +96,9 @@ func newEvalCmd() *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
 			mode, err := parseCacheMode(cacheFlag, noCache)
-			if err != nil { return err }
+			if err != nil {
+				return err
+			}
 			ld, err := config.Load(args[0])
 			if err != nil {
 				return err
@@ -112,13 +120,23 @@ func newEvalCmd() *cobra.Command {
 			if ld.Evaluation != nil {
 				ttlText, salt = ld.Evaluation.Cache.TTL, ld.Evaluation.Cache.Salt
 			}
-			if v := strings.TrimSpace(os.Getenv("AGORE_EVAL_CACHE_TTL")); v != "" { ttlText = v }
-			if v := os.Getenv("AGORE_EVAL_CACHE_SALT"); v != "" { salt = v }
+			if v := strings.TrimSpace(os.Getenv("AGORE_EVAL_CACHE_TTL")); v != "" {
+				ttlText = v
+			}
+			if v := os.Getenv("AGORE_EVAL_CACHE_SALT"); v != "" {
+				salt = v
+			}
 			ttl, err := cache.ParseDuration(ttlText)
-			if err != nil { return fmt.Errorf("invalid cache ttl %q: %w", ttlText, err) }
-			if ttl < 0 { return fmt.Errorf("cache ttl must be non-negative") }
+			if err != nil {
+				return fmt.Errorf("invalid cache ttl %q: %w", ttlText, err)
+			}
+			if ttl < 0 {
+				return fmt.Errorf("cache ttl must be non-negative")
+			}
 			cacheObj, err := cache.Open(cache.Options{Dir: cache.ResolveDir(""), Mode: mode, Scope: cache.ScopeAll, TTL: ttl, Salt: salt})
-			if err != nil { return err }
+			if err != nil {
+				return err
+			}
 			catalog, err := loadCatalogFor(ctx, ld, offline)
 			if err != nil {
 				return err
@@ -138,7 +156,7 @@ func newEvalCmd() *cobra.Command {
 				return &ExitError{Code: 1, Err: err}
 			}
 			summary := report.Build(run, results)
-			summary.Sessions = loadReportSessions(st, run, results)
+			summary.Sessions = report.LoadSessions(st.RunDir(run.ID), results)
 			summary.RefreshComparisons()
 			if b, e := report.JSON(summary); e == nil {
 				_, _ = st.WriteFile(run, "summary.json", b)
@@ -249,7 +267,7 @@ func newReportCmd() *cobra.Command {
 				return err
 			}
 			summary := report.Build(run, results)
-			summary.Sessions = loadReportSessions(st, run, results)
+			summary.Sessions = report.LoadSessions(runDir, results)
 			summary.RefreshComparisons()
 			var b []byte
 			switch strings.ToLower(format) {
@@ -489,25 +507,6 @@ func summaryStatus(s *report.Summary) (ui.StatusKind, string) {
 		return kind, "no results"
 	}
 	return kind, strings.Join(parts, " · ")
-}
-func loadReportSessions(st *store.Store, run *core.Run, results []core.Result) map[string]*session.Session {
-	out := make(map[string]*session.Session, len(results))
-	for _, res := range results {
-		if res.SessionPath == "" || res.SessionID == "" {
-			continue
-		}
-		p := res.SessionPath
-		if !filepath.IsAbs(p) {
-			p = filepath.Join(st.RunDir(run.ID), p)
-		}
-		sess, err := session.Read(p)
-		if err != nil {
-			continue
-		}
-		_ = sess.Close()
-		out[res.SessionID] = sess
-	}
-	return out
 }
 func loadReplay(st *store.Store, ref string) (*runner.Replay, error) {
 	dir, err := st.Resolve(ref)
