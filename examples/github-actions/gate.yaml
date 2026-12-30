@@ -1,7 +1,6 @@
 version: 1
 
-check:
-  name: agore-eval / gate
+check_name: agore-eval / gate
 
 rules:
   - metric: errors

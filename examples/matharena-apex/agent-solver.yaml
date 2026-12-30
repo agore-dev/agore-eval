@@ -4,7 +4,6 @@ instruction: |
   Do not use any tools. Reason carefully, then give the final answer as
   required by the problem statement.
 tools: [none]
-temperature: 0
 limits:
   timeout_s: 1800
   max_steps: 1

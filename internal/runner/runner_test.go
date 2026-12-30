@@ -270,7 +270,9 @@ base:
 	}
 	paths := map[string]string{}
 	for _, rec := range resultRecords(t, st, results[0]) {
-		if rec.Type != session.TypeWorkspaceChange { continue }
+		if rec.Type != session.TypeWorkspaceChange {
+			continue
+		}
 		path := fmt.Sprint(rec.Attrs[session.AttrWorkspacePath])
 		paths[path] = fmt.Sprint(rec.Attrs[session.AttrWorkspaceOp])
 		if strings.HasPrefix(path, ".skills/") || strings.HasPrefix(path, ".agore-eval/") {
@@ -498,7 +500,7 @@ models:
     params:
       extra:
         thinking: {type: disabled}
-    timeout_s: 30
+    request_timeout_s: 30
 benchmark:
   cases:
     - id: c
@@ -606,24 +608,24 @@ base: {model: weak}
 func TestRunnerModelTargetAndGateIsolation(t *testing.T) {
 	r := &Runner{modelMap: map[string]*models.Resolved{
 		"a": {Provider: "zhipuai", ID: "glm", Protocol: "openai", BaseURL: "https://api.example/v4", APIKeyEnv: "ZHIPUAI_API_KEY",
-			TimeoutS: 45, RateLimit: config.ModelRateLimit{Concurrency: 2, RPM: 10}, Params: models.Params{Extra: map[string]any{"thinking": map[string]any{"type": "disabled"}}}},
+			RequestTimeoutS: 45, RateLimit: config.ModelRateLimit{Concurrency: 2, RPM: 10}, Params: models.Params{Extra: map[string]any{"thinking": map[string]any{"type": "disabled"}}}},
 		"b": {Provider: "zai", ID: "glm", Protocol: "openai", BaseURL: "https://other.example/v4", APIKeyEnv: "ZAI_API_KEY",
 			RateLimit: config.ModelRateLimit{Concurrency: 1}},
 		"c": {Provider: "zhipuai", ID: "glm-alt", Protocol: "openai", BaseURL: "https://api.example/v4/", APIKeyEnv: "ZHIPUAI_API_KEY",
 			RateLimit: config.ModelRateLimit{Concurrency: 1}},
 	}, gates: map[string]*llm.Gate{}}
-	ta := r.modelTarget("a", nil)
+	ta := r.modelTarget("a")
 	if ta == nil || ta.Timeout != 45*time.Second || ta.Gate == nil || ta.Extra["thinking"] == nil {
 		t.Fatalf("target a = %+v", ta)
 	}
-	tb := r.modelTarget("b", nil)
+	tb := r.modelTarget("b")
 	if tb == nil || tb.Gate == nil {
 		t.Fatalf("target b = %+v", tb)
 	}
 	if ta.Gate == tb.Gate {
 		t.Fatal("different endpoints must not share a rate gate")
 	}
-	tc := r.modelTarget("c", nil)
+	tc := r.modelTarget("c")
 	if tc == nil || tc.Gate != ta.Gate {
 		t.Fatal("same base_url and api_key_env must share one rate gate for subject and judge")
 	}
@@ -679,5 +681,21 @@ base: {agent: solver, model: mock}
 	}
 	if got := ld.Agents["solver"].Limits.MaxSteps; got != 5 {
 		t.Fatalf("loaded agent max_steps mutated to %d, want 5", got)
+	}
+}
+
+func TestBuildEnvOmitsRemovedModelKeyEnvVariable(t *testing.T) {
+	r := &Runner{run: &core.Run{ID: "run_env"}}
+	env, err := r.buildEnv(nil, &drivers.ModelTarget{Protocol: "openai", BaseURL: "https://upstream.example/v1", APIKeyEnv: "DEEPSEEK_API_KEY"}, config.TemplateData{}, "", job{cse: core.CaseSpec{ID: "c1"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, removed := range []string{"AGORE_EVAL_MODEL_API_KEY", "AGORE_EVAL_MODEL_API_KEY_ENV"} {
+		if _, ok := env[removed]; ok {
+			t.Fatalf("removed variable %s still injected: %+v", removed, env)
+		}
+	}
+	if env["AGORE_EVAL_MODEL_BASE_URL"] != "https://upstream.example/v1" {
+		t.Fatalf("AGORE_EVAL_MODEL_BASE_URL = %q", env["AGORE_EVAL_MODEL_BASE_URL"])
 	}
 }

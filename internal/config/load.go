@@ -294,17 +294,8 @@ func loadBenchmark(dir, evalName string, ref BenchmarkRef, locs map[string]Sourc
 	if len(b.Metrics) == 0 {
 		b.Metrics = []string{"pass_rate", "mean_score", "cost_usd", "latency_ms"}
 	}
-	if b.Data != nil {
-		if b.Data.Source == "" {
-			if b.Data.Path != "" {
-				b.Data.Source = "file"
-			} else if b.Data.Repo != "" {
-				b.Data.Source = "huggingface"
-			}
-		}
-		if b.Data.Source == "file" && b.Data.Path != "" && !filepath.IsAbs(b.Data.Path) {
-			b.Data.Path = filepath.Join(b.SourceDir, b.Data.Path)
-		}
+	if b.Data != nil && b.Data.Path != "" && !filepath.IsAbs(b.Data.Path) {
+		b.Data.Path = filepath.Join(b.SourceDir, b.Data.Path)
 	}
 	if b.Name == "" {
 		b.Name = evalName
@@ -331,17 +322,8 @@ func LoadBenchmarkFile(path string) (*Benchmark, error) {
 	if len(bench.Metrics) == 0 {
 		bench.Metrics = []string{"pass_rate", "mean_score", "cost_usd", "latency_ms"}
 	}
-	if bench.Data != nil {
-		if bench.Data.Source == "" {
-			if bench.Data.Path != "" {
-				bench.Data.Source = "file"
-			} else if bench.Data.Repo != "" {
-				bench.Data.Source = "huggingface"
-			}
-		}
-		if bench.Data.Source == "file" && bench.Data.Path != "" && !filepath.IsAbs(bench.Data.Path) {
-			bench.Data.Path = filepath.Join(bench.SourceDir, bench.Data.Path)
-		}
+	if bench.Data != nil && bench.Data.Path != "" && !filepath.IsAbs(bench.Data.Path) {
+		bench.Data.Path = filepath.Join(bench.SourceDir, bench.Data.Path)
 	}
 	if _, msg := validateBenchmark(&bench, nil, abs); msg != "" {
 		return nil, fmt.Errorf("%s", msg)
@@ -614,7 +596,7 @@ func (b *Benchmark) ExpandCasesWithOptions(ctx context.Context, offline bool) ([
 	if len(b.Cases) == 0 {
 		return nil, fmt.Errorf("benchmark %q: data requires at least one case template", b.Name)
 	}
-	src := dataset.Source{Source: b.Data.Source, Repo: b.Data.Repo, Config: b.Data.Config, Split: b.Data.Split, Limit: b.Data.Limit, Path: b.Data.Path, Offline: offline}
+	src := dataset.Source{Source: b.Data.SourceKind(), Repo: b.Data.Repo, Config: b.Data.Config, Split: b.Data.Split, Limit: b.Data.Limit, Path: b.Data.Path, Offline: offline}
 	if b.Lock != nil && b.Lock.Data != nil {
 		d := b.Lock.Data
 		if src.Config == "" {
@@ -682,9 +664,6 @@ func validateAgent(a *Agent) string {
 		return fmt.Sprintf("agent %q: command is required for cli", a.Name)
 	}
 	if kind == "builtin" {
-		if a.Temperature != nil && (*a.Temperature < 0 || *a.Temperature > 2) {
-			return fmt.Sprintf("agent %q: temperature must be between 0 and 2", a.Name)
-		}
 		if a.WorkspaceTreeMaxEntries < 0 {
 			return fmt.Sprintf("agent %q: workspace_tree_max_entries must be non-negative", a.Name)
 		}
@@ -740,8 +719,8 @@ func validateModel(m *Model) string {
 	if m.Retry.MaxAttempts < 0 || m.Retry.BaseDelayMS < 0 || m.Retry.MaxDelayMS < 0 {
 		return fmt.Sprintf("model %q: retry must be non-negative", m.Name)
 	}
-	if m.TimeoutS < 0 {
-		return fmt.Sprintf("model %q: timeout_s must be non-negative", m.Name)
+	if m.RequestTimeoutS < 0 {
+		return fmt.Sprintf("model %q: request_timeout_s must be non-negative", m.Name)
 	}
 	if m.Ref != "" {
 		if !strings.HasPrefix(m.Ref, "models.dev:") || !validModelRef(strings.TrimPrefix(m.Ref, "models.dev:")) {
@@ -821,11 +800,6 @@ func validateMCP(name string, m *MCP) string {
 	default:
 		return fmt.Sprintf("mcp %q: lifecycle %q must be session or run", name, m.Lifecycle)
 	}
-	switch strings.ToLower(strings.TrimSpace(m.Transport)) {
-	case "", "stdio", "http":
-	default:
-		return fmt.Sprintf("mcp %q: transport %q must be stdio or http", name, m.Transport)
-	}
 	cmd, url := len(m.Command) > 0, strings.TrimSpace(m.URL) != ""
 	if cmd && url {
 		return fmt.Sprintf("mcp %q: command and url are mutually exclusive", name)
@@ -873,8 +847,14 @@ func validateBenchmark(b *Benchmark, locs map[string]SourceLoc, evalPath string)
 		return key("benchmark.cases"), "data or cases is required"
 	}
 	if b.Data != nil {
-		switch b.Data.Source {
-		case "file":
+		hasPath, hasRepo := strings.TrimSpace(b.Data.Path) != "", strings.TrimSpace(b.Data.Repo) != ""
+		if hasPath && hasRepo {
+			return key("benchmark.data"), "data.path and data.repo are mutually exclusive"
+		}
+		if !hasPath && !hasRepo {
+			return key("benchmark.data"), "data.path or data.repo is required"
+		}
+		if hasPath {
 			info, err := os.Stat(b.Data.Path)
 			if err != nil {
 				return key("benchmark.data.path"), fmt.Sprintf("data.path: %v", err)
@@ -882,12 +862,6 @@ func validateBenchmark(b *Benchmark, locs map[string]SourceLoc, evalPath string)
 			if info.IsDir() {
 				return key("benchmark.data.path"), fmt.Sprintf("data.path %s is a directory", b.Data.Path)
 			}
-		case "huggingface":
-			if b.Data.Repo == "" {
-				return key("benchmark.data.repo"), "data.repo is required for huggingface source"
-			}
-		default:
-			return key("benchmark.data.source"), fmt.Sprintf("unsupported data.source %q (use file or huggingface)", b.Data.Source)
 		}
 		if len(b.Cases) == 0 {
 			return key("benchmark.cases"), "data requires at least one case template"
@@ -1020,7 +994,7 @@ func (l *Loaded) computeHash() (string, error) {
 				add("benchmark/lock", b.LockPath, "")
 			}
 		}
-		if b.Data != nil && b.Data.Source == "file" && b.Data.Path != "" {
+		if b.Data != nil && b.Data.Path != "" {
 			add("benchmark/data", b.Data.Path, "")
 		}
 	}

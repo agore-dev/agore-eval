@@ -55,7 +55,7 @@ func TestGradeFileRejectsSymlinkEscape(t *testing.T) {
 		t.Skipf("symlink unavailable: %v", err)
 	}
 	gc := &core.GradeContext{Workspace: ws}
-	s, err := (Builtin{Ref: "file_contains", Args: map[string]any{"path": "out.txt", "text": "TOP-SECRET"}}).Grade(context.Background(), gc)
+	s, err := (Builtin{Ref: "file", Args: map[string]any{"path": "out.txt", "contains": "TOP-SECRET"}}).Grade(context.Background(), gc)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -33,6 +33,13 @@ func TestInitInspectEvalReportHTMLFlow(t *testing.T) {
 	if err != nil || len(entries) != 1 || entries[0].Name() != "eval.yaml" {
 		t.Fatalf("init entries = %v err=%v", entries, err)
 	}
+	initYAML, err := os.ReadFile(filepath.Join(dir, "eval.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(initYAML), "\nversion:") {
+		t.Fatalf("init template must not emit a misleading schema version:\n%s", initYAML)
+	}
 
 	inspectCmd := newInspectCmd()
 	var inspectOut bytes.Buffer

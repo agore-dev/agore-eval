@@ -68,7 +68,7 @@ func (b Builtin) Grade(ctx context.Context, gc *core.GradeContext) (core.Score, 
 			return score, fmt.Errorf("regex: %w", err)
 		}
 		score.Value, score.Label, score.Rationale = passValue(re.MatchString(graderText(gc))), "", "answer matches "+pattern
-	case "file", "file_exists", "file_contains", "file_equals":
+	case "file":
 		return gradeFile(gc, b.Ref, b.Args)
 	case "command":
 		return runCommand(ctx, b.Args, gc)
@@ -161,12 +161,6 @@ func gradeFile(gc *core.GradeContext, ref string, args map[string]any) (core.Sco
 	contains, hasContains := args["contains"]
 	equals, hasEquals := args["equals"]
 	pattern, hasRegex := args["regex"]
-	switch ref {
-	case "file_contains":
-		contains, hasContains = args["text"]
-	case "file_equals":
-		equals, hasEquals = args["text"]
-	}
 	var re *regexp.Regexp
 	if hasRegex {
 		compiled, err := regexp.Compile(fmt.Sprint(pattern))

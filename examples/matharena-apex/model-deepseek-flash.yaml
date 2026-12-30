@@ -3,6 +3,8 @@ protocol: openai
 id: deepseek-flash
 base_url: https://api.deepseek.com
 api_key_env: DEEPSEEK_API_KEY
+params:
+  temperature: 0
 limits:
   context: 1048576
   output: 393216

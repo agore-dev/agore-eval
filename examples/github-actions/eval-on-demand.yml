@@ -120,7 +120,7 @@ jobs:
         run: |
           set -euo pipefail
           echo "trigger args: ${TRIGGER_ARGS}"
-          agore eval eval.yaml --cache=read --out eval-out --github-step-summary --github-output
+          agore eval eval eval.yaml --cache=read --out eval-out --github-step-summary --github-output
 
       - name: Prune evaluation cache
         if: always()
@@ -170,12 +170,12 @@ jobs:
             check_args+=(--check-run-id "${CHECK_RUN_ID}")
           fi
           if [ "${EVAL_RESULT}" = "success" ] && [ -n "${summary}" ]; then
-            check_args+=(--summary "${summary}")
+            check_args+=("${summary}")
             if [ -f .agore/gate.yaml ]; then
               check_args+=(--policy .agore/gate.yaml)
             fi
             agore eval ci check "${check_args[@]}" --github-output
-            agore eval ci comment --runs-dir eval-out --pr "${PR_NUMBER}"
+            agore eval ci comment --out eval-out --pr "${PR_NUMBER}"
           else
             check_args+=(--conclusion failure --message "Evaluation job did not complete successfully.")
             agore eval ci check "${check_args[@]}" --github-output

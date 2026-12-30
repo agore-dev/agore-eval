@@ -1049,3 +1049,66 @@ func TestProxyRetryAfterExtraAndReasoningRecord(t *testing.T) {
 		}
 	}
 }
+
+func TestProxyTargetTimeoutIsApplied(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-time.After(2 * time.Second):
+		case <-r.Context().Done():
+		}
+	}))
+	defer upstream.Close()
+	target := &Target{Protocol: "openai", ID: "m", BaseURL: upstream.URL + "/v1", Timeout: 50 * time.Millisecond}
+	srv, _ := startTestProxy(t, target, func(cfg *Config) {
+		cfg.Retry = llm.RetryPolicy{MaxAttempts: 1}
+	})
+	started := time.Now()
+	status, _ := postJSON(t, srv.OpenAIURL()+"/chat/completions", map[string]any{
+		"model": "m", "messages": []any{map[string]any{"role": "user", "content": "hi"}},
+	})
+	if status != http.StatusBadGateway {
+		t.Fatalf("status = %d, want 502", status)
+	}
+	if elapsed := time.Since(started); elapsed > time.Second {
+		t.Fatalf("proxy timeout not applied; request took %s", elapsed)
+	}
+}
+
+func TestProxyMaxTokensDecoupledFromOutputLimit(t *testing.T) {
+	var openAIBody, anthropicBody map[string]any
+	openaiSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		openAIBody = map[string]any{}
+		_ = json.NewDecoder(r.Body).Decode(&openAIBody)
+		_, _ = io.WriteString(w, `{"choices":[{"message":{"content":"ok"}}]}`)
+	}))
+	defer openaiSrv.Close()
+	openTarget := &Target{Protocol: "openai", ID: "m", BaseURL: openaiSrv.URL + "/v1", OutputLimit: 65536}
+	openSrv, _ := startTestProxy(t, openTarget, nil)
+	status, raw := postJSON(t, openSrv.OpenAIURL()+"/chat/completions", map[string]any{
+		"model": "m", "messages": []any{map[string]any{"role": "user", "content": "hi"}},
+	})
+	if status != http.StatusOK {
+		t.Fatalf("status = %d body = %s", status, raw)
+	}
+	if _, ok := openAIBody["max_tokens"]; ok {
+		t.Fatalf("limits.output leaked into proxy max_tokens: %#v", openAIBody)
+	}
+
+	anthropicSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		anthropicBody = map[string]any{}
+		_ = json.NewDecoder(r.Body).Decode(&anthropicBody)
+		_, _ = io.WriteString(w, `{"content":[{"type":"text","text":"ok"}]}`)
+	}))
+	defer anthropicSrv.Close()
+	anthropicTarget := &Target{Protocol: "anthropic", ID: "claude", BaseURL: anthropicSrv.URL, OutputLimit: 65536}
+	anthropicProxy, _ := startTestProxy(t, anthropicTarget, nil)
+	status, raw = postJSON(t, anthropicProxy.AnthropicURL()+"/v1/messages", map[string]any{
+		"model": "claude", "messages": []any{map[string]any{"role": "user", "content": "hi"}},
+	})
+	if status != http.StatusOK {
+		t.Fatalf("anthropic status = %d body = %s", status, raw)
+	}
+	if anthropicBody["max_tokens"] != float64(4096) {
+		t.Fatalf("anthropic fallback max_tokens = %v, want 4096", anthropicBody["max_tokens"])
+	}
+}

@@ -157,10 +157,10 @@ func TestEvalCLICacheModesAndReportOutput(t *testing.T) {
 	if r := latestResult(t, outAfterRefresh); r.Cache == nil || !r.Cache.RolloutHit {
 		t.Fatalf("read after refresh did not hit: %+v", r.Cache)
 	}
-	// --cache=off, --no-cache, and --no-cache overriding --cache=refresh never read or write.
+	// --cache=off never reads or writes, and --no-cache has been removed.
 	offDir := filepath.Join(t.TempDir(), "offcache")
 	t.Setenv("AGORE_EVAL_CACHE_DIR", offDir)
-	for _, flags := range [][]string{{"--cache", "off"}, {"--no-cache"}, {"--cache", "refresh", "--no-cache"}} {
+	for _, flags := range [][]string{{"--cache", "off"}, {"--cache=off"}} {
 		out := filepath.Join(t.TempDir(), "off")
 		runEval(t, out, flags, evalPath)
 		if r := latestResult(t, out); r.Cache != nil && r.Cache.RolloutHit {
@@ -336,7 +336,7 @@ func TestCacheSubcommandsStatsPruneClear(t *testing.T) {
 	evalPath := writeEvalFile(t, t.TempDir())
 	out := filepath.Join(t.TempDir(), "out")
 	runEval(t, out, nil, evalPath)
-	text, err := runCLI(t, "cache", "stats", "--json")
+	text, err := runCLI(t, "cache", "stats", "--format", "json")
 	if err != nil {
 		t.Fatal(err)
 	}

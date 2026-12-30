@@ -11,20 +11,28 @@ import (
 var known = map[string]struct{}{
 	"exact": {}, "regex": {}, "file": {},
 	"trajectory": {}, "llm_judge": {}, "command": {},
-	"contains": {}, "file_exists": {}, "file_contains": {}, "file_equals": {},
+	"contains": {},
 }
-var removed = map[string]struct{}{ "max_usd": {}, "max_steps": {}, "max_latency": {}, }
+var removed = map[string]struct{}{"max_usd": {}, "max_steps": {}, "max_latency": {}}
 
 func Known(ref string) bool {
 	_, ok := known[ref]
 	return ok
 }
 func ValidateSpec(spec core.GraderSpec) error {
-	if spec.Ref == "" { return fmt.Errorf("grader ref is required") }
-	if _, ok := removed[spec.Ref]; ok { return fmt.Errorf("grader %q was removed; use agent.limits or metrics/ci gate instead", spec.Ref) }
-	if !Known(spec.Ref) { return fmt.Errorf("unknown grader %q", spec.Ref) }
+	if spec.Ref == "" {
+		return fmt.Errorf("grader ref is required")
+	}
+	if _, ok := removed[spec.Ref]; ok {
+		return fmt.Errorf("grader %q was removed; use agent.limits or metrics/ci gate instead", spec.Ref)
+	}
+	if !Known(spec.Ref) {
+		return fmt.Errorf("unknown grader %q", spec.Ref)
+	}
 	require := func(key string) error {
-		if _, ok := spec.Args[key]; !ok { return fmt.Errorf("grader %q requires args.%s", spec.Ref, key) }
+		if _, ok := spec.Args[key]; !ok {
+			return fmt.Errorf("grader %q requires args.%s", spec.Ref, key)
+		}
 		return nil
 	}
 	switch spec.Ref {
@@ -32,19 +40,20 @@ func ValidateSpec(spec core.GraderSpec) error {
 		return require("pattern")
 	case "command":
 		return require("command")
-	case "file", "file_exists":
-		if err := require("path"); err != nil { return err }
-		if spec.Ref == "file" {
-			if pattern, ok := spec.Args["regex"]; ok {
-				if _, err := regexp.Compile(fmt.Sprint(pattern)); err != nil { return fmt.Errorf("grader %q: args.regex is not a valid regular expression: %w", spec.Ref, err) }
+	case "file":
+		if err := require("path"); err != nil {
+			return err
+		}
+		if pattern, ok := spec.Args["regex"]; ok {
+			if _, err := regexp.Compile(fmt.Sprint(pattern)); err != nil {
+				return fmt.Errorf("grader %q: args.regex is not a valid regular expression: %w", spec.Ref, err)
 			}
 		}
 		return nil
-	case "file_contains", "file_equals":
-		if err := require("path"); err != nil { return err }
-		return require("text")
 	case "trajectory":
-		if err := require("match"); err != nil { return err }
+		if err := require("match"); err != nil {
+			return err
+		}
 		switch strings.ToLower(strings.TrimSpace(fmt.Sprint(spec.Args["match"]))) {
 		case "exact", "in_order", "in-order", "any_order", "any-order":
 		default:
@@ -52,7 +61,9 @@ func ValidateSpec(spec core.GraderSpec) error {
 		}
 		if v, ok := spec.Args["threshold"]; ok {
 			f, err := strconv.ParseFloat(fmt.Sprint(v), 64)
-			if err != nil || f < 0 || f > 1 { return fmt.Errorf("grader %q: args.threshold must be between 0 and 1", spec.Ref) }
+			if err != nil || f < 0 || f > 1 {
+				return fmt.Errorf("grader %q: args.threshold must be between 0 and 1", spec.Ref)
+			}
 		}
 		return nil
 	}

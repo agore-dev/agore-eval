@@ -6,9 +6,7 @@ import (
 	"github.com/agore-dev/agore-eval/internal/config"
 	"github.com/agore-dev/agore-eval/internal/core"
 	"github.com/agore-dev/agore-eval/internal/llm"
-	"github.com/agore-dev/agore-eval/internal/redact"
 	"github.com/agore-dev/agore-eval/internal/session"
-	"os"
 	"time"
 )
 
@@ -33,7 +31,7 @@ func (Model) Run(ctx context.Context, rc *Context) (*core.Outcome, error) {
 	res, err := client.Chat(ctx, llm.Request{
 		Protocol: rc.Model.Protocol, Model: rc.Model.ID, BaseURL: rc.Model.BaseURL, APIKey: rc.Model.APIKey,
 		Headers: rc.Model.Headers, System: system, Messages: []llm.Message{{Role: "user", Content: user}},
-		MaxTokens: rc.Model.Output, Temperature: rc.Model.Temperature, Extra: rc.Model.Extra, Timeout: rc.Model.Timeout, Gate: rc.Model.Gate, Retry: rc.Model.Retry,
+		MaxTokens: rc.Model.MaxTokens, OutputLimit: rc.Model.Output, Temperature: rc.Model.Temperature, Extra: rc.Model.Extra, Timeout: rc.Model.Timeout, Gate: rc.Model.Gate, Retry: rc.Model.Retry,
 		OnRequest: func(url string, body []byte) {
 			rc.recordPayload(session.Record{Type: session.TypeModel, Turn: 1, Attrs: map[string]any{"eval.model.phase": "request", "gen_ai.operation.name": "chat",
 				"gen_ai.request.model": rc.Model.Ref, "gen_ai.provider.name": rc.Model.Provider, "http.request.method": "POST", "url.full": url}}, body)
@@ -72,10 +70,4 @@ func runMockModel(rc *Context, start time.Time) *core.Outcome {
 	if out.Final == "" { out.Final = "done" }
 	out.Usage.LatencyMS = time.Since(start).Milliseconds()
 	return out
-}
-func APIKeyFromEnv(name string) string {
-	if name == "" { return "" }
-	v := os.Getenv(name)
-	if v != "" { redact.RegisterSecret(v) }
-	return v
 }

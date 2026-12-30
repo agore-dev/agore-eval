@@ -53,7 +53,7 @@ func (CLI) Run(ctx context.Context, rc *Context) (*core.Outcome, error) {
 		}
 		proxy = p
 		defer proxy.Close()
-		injectProxyEnv(env, proxy)
+		injectProxyEnv(env, proxy, rc.Model.APIKeyEnv)
 	}
 	for i, ts := range rc.Case.CaseTurns() {
 		turnNo := i + 1
@@ -103,7 +103,7 @@ func (CLI) Run(ctx context.Context, rc *Context) (*core.Outcome, error) {
 	out.Usage.LatencyMS = time.Since(start).Milliseconds()
 	return out, nil
 }
-func injectProxyEnv(env map[string]string, p *llmproxy.Server) {
+func injectProxyEnv(env map[string]string, p *llmproxy.Server, modelKeyEnv string) {
 	env["OPENAI_BASE_URL"], env["ANTHROPIC_BASE_URL"] = p.OpenAIURL(), p.AnthropicURL()
 	env["GOOGLE_GEMINI_BASE_URL"], env["GEMINI_NEXT_GEN_API_BASE_URL"] = p.GoogleURL(), p.GoogleURL()
 	env["AGORE_EVAL_MODEL_BASE_URL"] = p.BaseURL()
@@ -111,6 +111,7 @@ func injectProxyEnv(env map[string]string, p *llmproxy.Server) {
 	for _, k := range []string{"OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GOOGLE_API_KEY", "GEMINI_API_KEY"} {
 		if env[k] == "" { env[k] = token }
 	}
+	if k := strings.TrimSpace(modelKeyEnv); k != "" { env[k] = token }
 }
 func cliTarget(rc *Context) *llmproxy.Target {
 	m := rc.Model
@@ -118,7 +119,8 @@ func cliTarget(rc *Context) *llmproxy.Target {
 	var mock []llm.MockStep
 	for _, s := range rc.Mock { mock = append(mock, llm.MockStep{Tool: s.Tool, Args: s.Args, Text: s.Text}) }
 	return &llmproxy.Target{Protocol: m.Protocol, ID: m.ID, BaseURL: m.BaseURL, APIKey: m.APIKey, Headers: m.Headers,
-		CostInput: m.CostInput, CostOutput: m.CostOut, Temperature: m.Temperature, MaxTokens: m.Output, Mock: mock, Extra: m.Extra}
+		CostInput: m.CostInput, CostOutput: m.CostOut, Temperature: m.Temperature, MaxTokens: m.MaxTokens, OutputLimit: m.Output,
+		Timeout: m.Timeout, Mock: mock, Extra: m.Extra}
 }
 func cliCommand(rc *Context, data config.TemplateData) ([]string, error) {
 	if rc.Agent == nil {

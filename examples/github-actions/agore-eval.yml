@@ -17,7 +17,7 @@ jobs:
 
       - name: Inspect
         continue-on-error: true
-        run: agore inspect eval.yaml --format sarif -o agore-eval.sarif
+        run: agore eval inspect eval.yaml --format sarif -o agore-eval.sarif
 
       - name: Upload SARIF
         if: always()
@@ -28,7 +28,7 @@ jobs:
 
       - name: Evaluate
         id: eval
-        run: agore eval eval.yaml --out eval-out --github-step-summary --github-output
+        run: agore eval eval eval.yaml --out eval-out --github-step-summary --github-output
 
       - name: Upload run artifacts
         if: always()

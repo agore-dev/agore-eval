@@ -156,7 +156,7 @@ base: {model: weak}
 	if r.gateForResolved(m) != gate {
 		t.Fatal("judge gate lookup did not reuse pre-registered gate")
 	}
-	target := r.modelTarget("weak", nil)
+	target := r.modelTarget("weak")
 	if target == nil || target.Gate != gate {
 		t.Fatalf("subject target gate = %+v, want pre-registered gate", target)
 	}

@@ -19,19 +19,22 @@ func newCacheCmd() *cobra.Command {
 }
 
 func newCacheStatsCmd() *cobra.Command {
-	var asJSON bool
+	var format string
 	cmd := &cobra.Command{
 		Use:   "stats",
 		Short: "Show cache entry, object, and size statistics",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if format != "text" && format != "json" {
+				return fmt.Errorf("unsupported format %q (use text or json)", format)
+			}
 			st := cache.NewLocalStore("")
 			stats, err := st.Stats()
 			if err != nil {
 				return err
 			}
 			w := cmd.OutOrStdout()
-			if asJSON {
+			if format == "json" {
 				payload := struct {
 					Dir string `json:"dir"`
 					cache.Stats
@@ -57,7 +60,7 @@ func newCacheStatsCmd() *cobra.Command {
 			return nil
 		},
 	}
-	cmd.Flags().BoolVar(&asJSON, "json", false, "output stats as JSON")
+	cmd.Flags().StringVar(&format, "format", "text", "output format: text or json")
 	return cmd
 }
 

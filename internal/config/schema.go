@@ -6,6 +6,7 @@ import (
 	"github.com/agore-dev/agore-eval/internal/benchlock"
 	"github.com/agore-dev/agore-eval/internal/core"
 	"gopkg.in/yaml.v3"
+	"strings"
 )
 
 const (
@@ -50,7 +51,12 @@ type CacheConfig struct {
 	TTL  string `yaml:"ttl,omitempty"`
 	Salt string `yaml:"salt,omitempty"`
 }
-type Base struct { Agent, Model, Skill, MCP string }
+type Base struct {
+	Agent string `yaml:"agent,omitempty"`
+	Model string `yaml:"model,omitempty"`
+	Skill string `yaml:"skill,omitempty"`
+	MCP   string `yaml:"mcp,omitempty"`
+}
 type Matrix struct {
 	Agent []string `yaml:"agent,omitempty"`
 	Model []string `yaml:"model,omitempty"`
@@ -63,7 +69,6 @@ type Agent struct {
 	Env                     map[string]string `yaml:"env,omitempty"`
 	Instruction             string            `yaml:"instruction,omitempty"`
 	Tools                   []string          `yaml:"tools,omitempty"`
-	Temperature             *float64          `yaml:"temperature,omitempty"`
 	IncludeWorkspaceTree    *bool             `yaml:"include_workspace_tree,omitempty"`
 	WorkspaceTreeMaxEntries int               `yaml:"workspace_tree_max_entries,omitempty"`
 	Skills                  *SkillInstall     `yaml:"skills,omitempty"`
@@ -74,13 +79,18 @@ type Agent struct {
 }
 
 func (a *Agent) WorkspaceTreeEnabled() bool {
-	if a == nil || a.IncludeWorkspaceTree == nil { return true }
+	if a == nil || a.IncludeWorkspaceTree == nil {
+		return true
+	}
 	return *a.IncludeWorkspaceTree
 }
 func (a *Agent) WorkspaceTreeLimit() int {
-	if a == nil || a.WorkspaceTreeMaxEntries <= 0 { return DefaultWorkspaceTreeMaxEntries }
+	if a == nil || a.WorkspaceTreeMaxEntries <= 0 {
+		return DefaultWorkspaceTreeMaxEntries
+	}
 	return a.WorkspaceTreeMaxEntries
 }
+
 type SkillInstall struct {
 	Install string `yaml:"install,omitempty"`
 	Env     string `yaml:"env,omitempty"`
@@ -95,22 +105,22 @@ type Limits struct {
 	MaxUSD   float64 `yaml:"max_usd,omitempty"`
 }
 type Model struct {
-	Provider   string            `yaml:"provider,omitempty"`
-	ID         string            `yaml:"id,omitempty"`
-	BaseURL    string            `yaml:"base_url,omitempty"`
-	Protocol   string            `yaml:"protocol,omitempty"`
-	APIKeyEnv  string            `yaml:"api_key_env,omitempty"`
-	Headers    map[string]string `yaml:"headers,omitempty"`
-	Params     ModelParams       `yaml:"params,omitempty"`
-	Limits     ModelLimits       `yaml:"limits,omitempty"`
-	Cost       ModelCost         `yaml:"cost,omitempty"`
-	RateLimit  ModelRateLimit    `yaml:"rate_limit,omitempty"`
-	Retry      RetryConfig       `yaml:"retry,omitempty"`
-	TimeoutS   int               `yaml:"timeout_s,omitempty"`
-	Script     []MockStep        `yaml:"script,omitempty"`
-	Ref        string            `yaml:"-"`
-	Name       string            `yaml:"-"`
-	SourcePath string            `yaml:"-"`
+	Provider        string            `yaml:"provider,omitempty"`
+	ID              string            `yaml:"id,omitempty"`
+	BaseURL         string            `yaml:"base_url,omitempty"`
+	Protocol        string            `yaml:"protocol,omitempty"`
+	APIKeyEnv       string            `yaml:"api_key_env,omitempty"`
+	Headers         map[string]string `yaml:"headers,omitempty"`
+	Params          ModelParams       `yaml:"params,omitempty"`
+	Limits          ModelLimits       `yaml:"limits,omitempty"`
+	Cost            ModelCost         `yaml:"cost,omitempty"`
+	RateLimit       ModelRateLimit    `yaml:"rate_limit,omitempty"`
+	Retry           RetryConfig       `yaml:"retry,omitempty"`
+	RequestTimeoutS int               `yaml:"request_timeout_s,omitempty"`
+	Script          []MockStep        `yaml:"script,omitempty"`
+	Ref             string            `yaml:"-"`
+	Name            string            `yaml:"-"`
+	SourcePath      string            `yaml:"-"`
 }
 type ModelParams struct {
 	Temperature *float64       `yaml:"temperature,omitempty"`
@@ -123,9 +133,6 @@ type ModelRateLimit struct {
 	MinIntervalMS int `yaml:"min_interval_ms,omitempty"`
 }
 
-// RateLimit is an alias for ModelRateLimit.
-type RateLimit = ModelRateLimit
-
 type RetryConfig struct {
 	MaxAttempts int `yaml:"max_attempts,omitempty"`
 	BaseDelayMS int `yaml:"base_delay_ms,omitempty"`
@@ -136,6 +143,9 @@ type MockStep struct {
 	Args map[string]any `yaml:"args,omitempty"`
 	Text string         `yaml:"text,omitempty"`
 }
+
+// ModelLimits records model capability metadata. It never sets upstream
+// request limits; params.max_tokens is the sole request-side output cap.
 type ModelLimits struct {
 	Context int `yaml:"context,omitempty"`
 	Output  int `yaml:"output,omitempty"`
@@ -145,7 +155,6 @@ type ModelCost struct {
 	Output float64 `yaml:"output,omitempty"`
 }
 type MCP struct {
-	Transport  string            `yaml:"transport,omitempty"`
 	Command    []string          `yaml:"command,omitempty"`
 	Env        map[string]string `yaml:"env,omitempty"`
 	URL        string            `yaml:"url,omitempty"`
@@ -154,7 +163,7 @@ type MCP struct {
 	Name       string            `yaml:"-"`
 	SourcePath string            `yaml:"-"`
 }
-type Skill struct { Name, Path, SourcePath string }
+type Skill struct{ Name, Path, SourcePath string }
 type Benchmark struct {
 	Name        string            `yaml:"name,omitempty"`
 	Version     string            `yaml:"version,omitempty"`
@@ -176,9 +185,27 @@ type AnswerSpec struct {
 	Fallback string `yaml:"fallback,omitempty"`
 }
 type DataSpec struct {
-	Source, Repo, Config, Split, Path string
-	Limit                             int
+	Repo   string `yaml:"repo,omitempty"`
+	Config string `yaml:"config,omitempty"`
+	Split  string `yaml:"split,omitempty"`
+	Path   string `yaml:"path,omitempty"`
+	Limit  int    `yaml:"limit,omitempty"`
 }
+
+// SourceKind derives the dataset source from whichever of path or repo is set.
+func (d *DataSpec) SourceKind() string {
+	if d == nil {
+		return ""
+	}
+	if strings.TrimSpace(d.Path) != "" {
+		return "file"
+	}
+	if strings.TrimSpace(d.Repo) != "" {
+		return "huggingface"
+	}
+	return ""
+}
+
 type AgentRef struct {
 	Ref string
 	Def *Agent
@@ -190,7 +217,9 @@ func (r *AgentRef) UnmarshalYAML(n *yaml.Node) error {
 		return nil
 	}
 	var a Agent
-	if err := decodeNodeStrict(n, &a); err != nil { return err }
+	if err := decodeNodeStrict(n, &a); err != nil {
+		return err
+	}
 	r.Def = &a
 	return nil
 }
@@ -206,7 +235,9 @@ func (r *ModelRef) UnmarshalYAML(n *yaml.Node) error {
 		return nil
 	}
 	var m Model
-	if err := decodeNodeStrict(n, &m); err != nil { return err }
+	if err := decodeNodeStrict(n, &m); err != nil {
+		return err
+	}
 	r.Def = &m
 	return nil
 }
@@ -222,7 +253,9 @@ func (r *MCPRef) UnmarshalYAML(n *yaml.Node) error {
 		return nil
 	}
 	var m MCP
-	if err := decodeNodeStrict(n, &m); err != nil { return err }
+	if err := decodeNodeStrict(n, &m); err != nil {
+		return err
+	}
 	r.Def = &m
 	return nil
 }
@@ -238,7 +271,9 @@ func (r *BenchmarkRef) UnmarshalYAML(n *yaml.Node) error {
 		return nil
 	}
 	var b Benchmark
-	if err := decodeNodeStrict(n, &b); err != nil { return err }
+	if err := decodeNodeStrict(n, &b); err != nil {
+		return err
+	}
 	r.Def = &b
 	return nil
 }
@@ -255,12 +290,18 @@ type Loaded struct {
 }
 
 func (l *Loaded) Location(key string) (SourceLoc, bool) {
-	if l == nil { return SourceLoc{}, false }
+	if l == nil {
+		return SourceLoc{}, false
+	}
 	loc, ok := l.Locations[key]
 	return loc, ok
 }
 func (l *Loaded) BenchmarkCasesWithOptions(ctx context.Context, offline bool) ([]core.CaseSpec, error) {
-	if l.Benchmark == nil { return nil, fmt.Errorf("benchmark is not defined") }
+	if l.Benchmark == nil {
+		return nil, fmt.Errorf("benchmark is not defined")
+	}
 	return l.Benchmark.ExpandCasesWithOptions(ctx, offline)
 }
-func (l *Loaded) BenchmarkCases(ctx context.Context) ([]core.CaseSpec, error) { return l.BenchmarkCasesWithOptions(ctx, false) }
+func (l *Loaded) BenchmarkCases(ctx context.Context) ([]core.CaseSpec, error) {
+	return l.BenchmarkCasesWithOptions(ctx, false)
+}

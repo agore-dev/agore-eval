@@ -17,7 +17,6 @@ type AgentKey struct {
 	Env                     map[string]string `json:"env,omitempty"`
 	Instruction             string            `json:"instruction,omitempty"`
 	Tools                   []string          `json:"tools"`
-	Temperature             *float64          `json:"temperature,omitempty"`
 	IncludeWorkspaceTree    bool              `json:"include_workspace_tree"`
 	WorkspaceTreeMaxEntries int               `json:"workspace_tree_max_entries"`
 	Skills                  map[string]any    `json:"skills,omitempty"`
@@ -60,7 +59,6 @@ type SkillKey struct {
 
 type MCPKey struct {
 	Name      string            `json:"name,omitempty"`
-	Transport string            `json:"transport,omitempty"`
 	Command   []string          `json:"command,omitempty"`
 	Env       map[string]string `json:"env,omitempty"`
 	URL       string            `json:"url,omitempty"`

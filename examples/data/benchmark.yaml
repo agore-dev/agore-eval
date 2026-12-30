@@ -2,7 +2,6 @@ name: jsonl-echo
 version: "1.0.0"
 description: Expand a local JSONL file into cases.
 data:
-  source: file
   path: ./data.jsonl
 cases:
   - id: "{{ .Row.id }}"

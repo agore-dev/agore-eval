@@ -8,7 +8,7 @@ agore-eval-report.yml   # workflow_run: download artifacts, run gate and comment
 eval-on-demand.yml      # issue_comment / pull_request_target / workflow_dispatch: on-demand eval with Check Runs
 ```
 
-Both templates install the CLI with `agore-dev/setup-agore@v0` and run the Go CLI directly. No custom Action code or build step is required. `agore eval` supports `--github-step-summary` to append the Markdown summary to `GITHUB_STEP_SUMMARY` and `--github-output` to write `run-id` and `run-dir` to `GITHUB_OUTPUT`.
+Both templates install the CLI with `agore-dev/setup-agore@v0` and run the Go CLI directly. No custom Action code or build step is required. `agore eval` supports `--github-step-summary` to append the Markdown summary to `GITHUB_STEP_SUMMARY` and `--github-output` to write `run_id` and `run_dir` to `GITHUB_OUTPUT`.
 
 Usage:
 
@@ -31,39 +31,52 @@ The `workflow_run` workflow runs in the default-branch context with `checks: wri
 `ci` recognizes only GitHub Actions and local mode. Non-GitHub environments never call the GitHub API and print results plus exit codes directly:
 
 ```bash
-agore ci gate --runs-dir runs --policy .agore/gate.yaml --format json
+agore eval ci gate --out runs --policy .agore/gate.yaml --format json
 ```
 
-Exit code 0 means pass, 1 means a policy violation, and 2 means a configuration or read failure. The JSON output includes `provider` (`local` or `github`) and can be consumed by other pipelines. To report to GitHub, pass `--repo owner/name` plus a token, or provide a GitHub event file.
+Exit code 0 means pass, 1 means a policy violation, and 2 means a configuration or read failure. The JSON output includes `provider` (`local` or `github`) and can be consumed by other pipelines. To report to GitHub, pass `--repo owner/name` plus a token environment variable (default `GITHUB_TOKEN`, with `GH_TOKEN` fallback via `--token-env`), or provide a GitHub event file with `--event-path`.
 
 Ratio metrics in policies (`pass_rate`, `pass@k`, `pass^k`, `mean_score`, `error_rate`, `scorer.<id>`) uniformly use `[0, 1]` float thresholds or explicit percentage strings (such as `"90%"`). Non-ratio metrics such as `cost_usd`, `latency_ms`, and `errors` use their native values. Check Runs no longer generate annotations pointing at `gate.yaml`.
 
-Relative gates are optional and backward compatible. An optional `comparisons` block checks A/B lift against `skill=none` baselines:
+`gate.yaml` uses top-level `check_name` and a flat `rules` list; the former `check.name` and `comparisons` blocks are removed. Relative gates use `delta_pass_rate`, `delta_mean_score`, `delta_cost_usd`, and `delta_latency_ms` rules with an optional `skill` selector. Thresholds accept `[0, 1]` floats, explicit percentages such as `"5%"`, and USD strings such as `"$0.02"`.
 
 ```yaml
-comparisons:
-  skill: pdf
-  min_delta_pass_rate: "5%"
-  min_delta_mean_score: 0.05
-  max_delta_cost_usd: 0.02
-  max_delta_latency_ms: 500
+check_name: agore-eval / gate
+rules:
+  - metric: errors
+    op: "=="
+    value: 0
+  - metric: delta_pass_rate
+    skill: pdf
+    op: ">="
+    value: "5%"
+  - metric: delta_mean_score
+    skill: pdf
+    op: ">="
+    value: "5%"
+  - metric: delta_cost_usd
+    op: "<="
+    value: "$0.02"
+  - metric: delta_latency_ms
+    op: "<="
+    value: 500
 ```
 
-`rules` can also use `delta_pass_rate`, `delta_mean_score`, `delta_cost_usd`, and `delta_latency_ms` metrics with an optional `skill` selector. When a relative rule has no `skill`/`cell` selector, every matching comparison must pass (the worst lift or highest added cost/latency is checked).
+When a relative rule has no `skill`/`cell` selector, every matching comparison must pass (the worst lift or highest added cost/latency is checked).
 
-Comment rendering can also be used standalone; its body reuses the `internal/report` Markdown summary directly:
+Comment rendering can also be used standalone; its body reuses the `internal/report` Markdown summary directly (`--output` has a `-o` alias):
 
 ```bash
-agore ci comment --runs-dir runs --dry-run --output comment.md
+agore eval ci comment --out runs --dry-run --output comment.md
 ```
 
 ## On-demand evaluation and GitHub Checks
 
-`eval-on-demand.yml` resolves trusted PR triggers with `agore eval ci trigger`, runs the evaluation in a read-only job, and reports the lifecycle with `agore eval ci check` plus `agore eval ci comment`. The trigger accepts `issue_comment` with a standalone `/eval` line from `OWNER`, `MEMBER`, or `COLLABORATOR`, `pull_request_target` labels named `run-eval`, and `workflow_dispatch`.
+`eval-on-demand.yml` resolves trusted PR triggers with `agore eval ci trigger` (the `agore eval` wrapper dispatches to `agore-eval ci trigger`), runs the evaluation in a read-only job, and reports the lifecycle with `agore eval ci check` plus `agore eval ci comment`. The trigger accepts `issue_comment` with a standalone `/eval` line from `OWNER`, `MEMBER`, or `COLLABORATOR`, `pull_request_target` labels named `run-eval`, and `workflow_dispatch`.
 
 ```bash
-agore eval ci trigger --event-name issue_comment --event-path event.json --dry-run --json
-agore eval ci check --summary runs/latest/summary.json --policy .agore/gate.yaml --dry-run
+agore eval ci trigger --event-name issue_comment --event-path event.json --dry-run --format json
+agore eval ci check runs/latest/summary.json --policy .agore/gate.yaml --dry-run
 agore eval ci check --status completed --conclusion cancelled --title "Agore Eval" --message "Run cancelled" --dry-run
 ```
 

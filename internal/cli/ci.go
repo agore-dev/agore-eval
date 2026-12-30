@@ -13,50 +13,40 @@ func newCICmd() *cobra.Command {
 		Use:   "ci",
 		Short: "CI gate and pull request report helpers",
 	}
-	cmd.AddCommand(newCIGateCmd(), newCICommentCmd(), newCITriggerCmd(), newCICheckCmd())
+	flags := &ciContextFlags{tokenEnv: "GITHUB_TOKEN"}
+	pf := cmd.PersistentFlags()
+	pf.StringVar(&flags.repo, "repo", "", "repository owner/name; implies GitHub reporting (default: detected CI repository)")
+	pf.StringVar(&flags.sha, "sha", "", "commit SHA (default: event or detected CI revision)")
+	pf.StringVar(&flags.eventPath, "event-path", "", "GitHub event JSON path; implies GitHub reporting (default: GITHUB_EVENT_PATH)")
+	pf.StringVar(&flags.tokenEnv, "token-env", "GITHUB_TOKEN", "environment variable holding the GitHub token (falls back to GH_TOKEN for the default GITHUB_TOKEN)")
+	pf.StringVar(&flags.apiURL, "api-url", "", "GitHub API base URL (default: GITHUB_API_URL or https://api.github.com)")
+	pf.StringVar(&flags.detailsURL, "details-url", "", "URL for the run details (default: event or detected CI variables)")
+	cmd.AddCommand(newCIGateCmd(flags), newCICommentCmd(flags), newCITriggerCmd(flags), newCICheckCmd(flags))
 	return cmd
 }
 
 type ciContextFlags struct {
-	runsDir   string
-	repo      string
-	sha       string
-	pr        int
-	runURL    string
-	eventPath string
-	tokenEnv  string
-	apiURL    string
+	repo       string
+	sha        string
+	pr         int
+	detailsURL string
+	eventPath  string
+	tokenEnv   string
+	apiURL     string
 }
 
-func (f *ciContextFlags) add(cmd *cobra.Command) {
-	cmd.Flags().StringVar(&f.runsDir, "runs-dir", "", "directory containing run artifacts (default: global --out)")
-	cmd.Flags().StringVar(&f.repo, "repo", "", "repository owner/name; implies GitHub reporting (default: detected CI repository)")
-	cmd.Flags().StringVar(&f.sha, "sha", "", "commit SHA (default: event or detected CI revision)")
-	cmd.Flags().IntVar(&f.pr, "pr", 0, "pull request number (default: event, CI variables, or API lookup)")
-	cmd.Flags().StringVar(&f.runURL, "run-url", "", "URL for the run details (default: event or detected CI variables)")
-	cmd.Flags().StringVar(&f.eventPath, "event", "", "GitHub event JSON path; implies GitHub reporting (default: GITHUB_EVENT_PATH)")
-	cmd.Flags().StringVar(&f.tokenEnv, "token-env", "GITHUB_TOKEN", "environment variable holding the GitHub token")
-	cmd.Flags().StringVar(&f.apiURL, "api-url", "", "GitHub API base URL (default: GITHUB_API_URL)")
-}
-func (f *ciContextFlags) effectiveRunsDir(cmd *cobra.Command) string {
-	if f.runsDir != "" {
-		return f.runsDir
-	}
-	return outDir(cmd)
-}
 func (f *ciContextFlags) resolve() (*ci.Context, error) {
 	return ci.ResolveContext(ci.ContextOptions{
 		Repo:      f.repo,
 		SHA:       f.sha,
 		PR:        f.pr,
-		RunURL:    f.runURL,
+		RunURL:    f.detailsURL,
 		EventPath: f.eventPath,
 		TokenEnv:  f.tokenEnv,
 		APIURL:    f.apiURL,
 	})
 }
-func newCIGateCmd() *cobra.Command {
-	var flags ciContextFlags
+func newCIGateCmd(flags *ciContextFlags) *cobra.Command {
 	var (
 		policyPath string
 		checkName  string
@@ -82,7 +72,7 @@ func newCIGateCmd() *cobra.Command {
 			if err != nil {
 				return &ExitError{Code: 2, Err: err}
 			}
-			run, _, summary, _, err := ci.LoadRun(flags.effectiveRunsDir(cmd), ref)
+			run, _, summary, _, err := ci.LoadRun(outDir(cmd), ref)
 			if err != nil {
 				return &ExitError{Code: 2, Err: err}
 			}
@@ -97,13 +87,10 @@ func newCIGateCmd() *cobra.Command {
 			var checkID int64
 			var checkURL string
 			if ctx.GitHubEnabled() {
-				if err := ctx.ResolvePR(cmd.Context()); err != nil {
-					fmt.Fprintf(cmd.ErrOrStderr(), "warning: resolve pull request: %v\n", err)
-				}
 				gh := ci.NewGitHub(ctx)
 				name := checkName
 				if name == "" {
-					name = p.Check.Name
+					name = p.CheckName
 				}
 				if ctx.SHA == "" {
 					return &ExitError{Code: 2, Err: fmt.Errorf("check run requires a SHA; set --sha or use a GitHub event")}
@@ -156,21 +143,18 @@ func newCIGateCmd() *cobra.Command {
 			return nil
 		},
 	}
-	flags.add(cmd)
 	cmd.Flags().StringVar(&policyPath, "policy", "", "gate policy path (default: .agore/gate.yaml)")
-	cmd.Flags().StringVar(&checkName, "check-name", "", "check run name (default: policy check.name)")
+	cmd.Flags().StringVar(&checkName, "check-name", "", "check run name (default: policy check_name or "+ci.DefaultCheckName+")")
 	cmd.Flags().Int64Var(&checkRunID, "check-run-id", 0, "update an existing check run instead of creating one")
 	cmd.Flags().StringVar(&format, "format", "text", "output format: text or json")
 	return cmd
 }
-func newCICommentCmd() *cobra.Command {
-	var flags ciContextFlags
+func newCICommentCmd(flags *ciContextFlags) *cobra.Command {
 	var (
-		marker      string
-		reportURL   string
-		maxFailures int
-		dryRun      bool
-		output      string
+		marker    string
+		reportURL string
+		dryRun    bool
+		output    string
 	)
 	cmd := &cobra.Command{
 		Use:   "comment [run]",
@@ -181,7 +165,7 @@ func newCICommentCmd() *cobra.Command {
 			if len(args) > 0 {
 				ref = args[0]
 			}
-			run, results, summary, _, err := ci.LoadRun(flags.effectiveRunsDir(cmd), ref)
+			run, results, summary, _, err := ci.LoadRun(outDir(cmd), ref)
 			if err != nil {
 				return &ExitError{Code: 2, Err: err}
 			}
@@ -199,10 +183,9 @@ func newCICommentCmd() *cobra.Command {
 				}
 			}
 			body := ci.RenderComment(run, summary, results, ci.CommentOptions{
-				Marker:      marker,
-				RunURL:      ctx.RunURL,
-				ReportURL:   reportURL,
-				MaxFailures: maxFailures,
+				Marker:    marker,
+				RunURL:    ctx.RunURL,
+				ReportURL: reportURL,
 			})
 			if output != "" {
 				if err := os.WriteFile(output, []byte(body), 0o644); err != nil {
@@ -229,11 +212,10 @@ func newCICommentCmd() *cobra.Command {
 			return nil
 		},
 	}
-	flags.add(cmd)
+	cmd.Flags().IntVar(&flags.pr, "pr", 0, "pull request number (default: event or API lookup)")
 	cmd.Flags().StringVar(&marker, "marker", "<!-- agore-eval-report:v1 -->", "comment marker used for updates")
 	cmd.Flags().StringVar(&reportURL, "report-url", "", "full report URL")
-	cmd.Flags().IntVar(&maxFailures, "max-failures", 5, "maximum failed cases in the comment")
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "render the comment without calling GitHub")
-	cmd.Flags().StringVar(&output, "output", "", "write the rendered comment to a file")
+	cmd.Flags().StringVarP(&output, "output", "o", "", "write the rendered comment to a file")
 	return cmd
 }

@@ -151,7 +151,7 @@ func TestJudgeNamedModelFromEvalAndDefaultTemperatureZero(t *testing.T) {
 		"judge-glm": {
 			Provider: "zhipuai", ID: "glm-4-flash", Protocol: "openai", BaseURL: srv.URL, APIKeyEnv: "TEST_NAMED_JUDGE_KEY",
 			Limits: models.Limits{Output: 128},
-			Params: models.Params{Extra: map[string]any{"thinking": map[string]any{"type": "disabled"}}},
+			Params: models.Params{MaxTokens: 64, Extra: map[string]any{"thinking": map[string]any{"type": "disabled"}}},
 		},
 	}
 	judge := NewJudge(nil)
@@ -166,7 +166,7 @@ func TestJudgeNamedModelFromEvalAndDefaultTemperatureZero(t *testing.T) {
 	if gotPath != "/v1/chat/completions" || gotAuth != "Bearer sk-named" {
 		t.Fatalf("path=%q auth=%q", gotPath, gotAuth)
 	}
-	if gotBody["model"] != "glm-4-flash" || gotBody["max_tokens"] != float64(128) {
+	if gotBody["model"] != "glm-4-flash" || gotBody["max_tokens"] != float64(64) {
 		t.Fatalf("body = %#v", gotBody)
 	}
 	if temp, ok := gotBody["temperature"].(float64); !ok || temp != 0 {
@@ -198,5 +198,58 @@ func TestJudgeDoesNotSilentlyFallbackToOpenAI(t *testing.T) {
 	}
 	if target.Temperature == nil || *target.Temperature != 0 {
 		t.Fatalf("default temperature = %v, want 0", target.Temperature)
+	}
+}
+
+func TestJudgeRespectsParamsMaxTokensAndDecouplesLimitsOutput(t *testing.T) {
+	t.Setenv("AGORE_EVAL_JUDGE_API_KEY", "")
+	t.Setenv("AGORE_EVAL_JUDGE_BASE_URL", "")
+	t.Setenv("TEST_JUDGE_KEY", "sk-judge")
+	var body map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body = map[string]any{}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		_, _ = io.WriteString(w, `{"choices":[{"message":{"content":"{}"}}],"usage":{"prompt_tokens":1,"completion_tokens":1}}`)
+	}))
+	defer srv.Close()
+	named := map[string]*models.Resolved{
+		"j": {
+			Provider: "custom", ID: "m", Protocol: "openai", BaseURL: srv.URL, APIKeyEnv: "TEST_JUDGE_KEY",
+			Limits: models.Limits{Output: 65536},
+			Params: models.Params{MaxTokens: 32},
+		},
+	}
+	judge := NewJudge(nil)
+	judge.Configure(nil, named, nil, nil)
+	if _, err := judge.Judge(context.Background(), core.JudgeRequest{Model: "j"}); err != nil {
+		t.Fatal(err)
+	}
+	if body["max_tokens"] != float64(32) {
+		t.Fatalf("judge max_tokens = %v, want 32", body["max_tokens"])
+	}
+	named["j"].Params.MaxTokens = 0
+	if _, err := judge.Judge(context.Background(), core.JudgeRequest{Model: "j"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := body["max_tokens"]; ok {
+		t.Fatalf("limits.output leaked into judge max_tokens: %#v", body)
+	}
+}
+
+func TestJudgeGoogleAPIKeyFallbackMatchesSubject(t *testing.T) {
+	t.Setenv("AGORE_EVAL_JUDGE_API_KEY", "")
+	t.Setenv("GEMINI_API_KEY", "")
+	t.Setenv("GOOGLE_GENERATIVE_AI_API_KEY", "")
+	t.Setenv("GOOGLE_API_KEY", "sk-google-fallback")
+	judge := NewJudge(nil)
+	target, err := judge.resolve("google/gemini-2.0-flash")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if target.APIKey != "sk-google-fallback" {
+		t.Fatalf("google judge key = %q", target.APIKey)
+	}
+	if got := models.ResolveAPIKey(target.APIKeyEnv, target.Protocol); got != "sk-google-fallback" {
+		t.Fatalf("subject ResolveAPIKey = %q", got)
 	}
 }

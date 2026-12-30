@@ -56,10 +56,10 @@ func TestEvalAndReportGitHubStepSummaryAndOutput(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(output), "existing=1") || !strings.Contains(string(output), "run-id=run_") {
+	if !strings.Contains(string(output), "existing=1") || !strings.Contains(string(output), "run_id=run_") {
 		t.Fatalf("github output = %q", output)
 	}
-	firstDir := outputValue(t, string(output), "run-dir")
+	firstDir := outputValue(t, string(output), "run_dir")
 	if !filepath.IsAbs(firstDir) {
 		t.Fatalf("run-dir is not absolute: %q", firstDir)
 	}
@@ -85,10 +85,10 @@ func TestEvalAndReportGitHubStepSummaryAndOutput(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Count(string(output), "run-id=run_") != 2 {
+	if strings.Count(string(output), "run_id=run_") != 2 {
 		t.Fatalf("report did not append github output: %q", output)
 	}
-	if got := outputValue(t, string(output), "run-dir"); got != firstDir {
+	if got := outputValue(t, string(output), "run_dir"); got != firstDir {
 		t.Fatalf("report run-dir = %q, want %q", got, firstDir)
 	}
 }

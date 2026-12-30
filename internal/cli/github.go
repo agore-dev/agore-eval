@@ -26,23 +26,41 @@ func appendGitHubStepSummary(enabled bool, summary *report.Summary) error {
 	return nil
 }
 
-func appendGitHubOutput(enabled bool, run *core.Run, runDir string) error {
-	if !enabled || run == nil {
+// appendGitHubOutput appends key=value pairs to GITHUB_OUTPUT when enabled.
+func appendGitHubOutput(enabled bool, pairs ...githubOutputPair) error {
+	if !enabled {
 		return nil
 	}
 	target := strings.TrimSpace(os.Getenv("GITHUB_OUTPUT"))
 	if target == "" {
 		return nil
 	}
+	var b strings.Builder
+	for _, pair := range pairs {
+		fmt.Fprintf(&b, "%s=%s\n", pair.Key, sanitizeOutputValue(pair.Value))
+	}
+	if err := appendFile(target, []byte(b.String())); err != nil {
+		return fmt.Errorf("write GITHUB_OUTPUT: %w", err)
+	}
+	return nil
+}
+
+type githubOutputPair struct {
+	Key, Value string
+}
+
+func appendRunGitHubOutput(enabled bool, run *core.Run, runDir string) error {
+	if !enabled || run == nil {
+		return nil
+	}
 	absDir, err := filepath.Abs(runDir)
 	if err != nil {
 		return fmt.Errorf("resolve run directory: %w", err)
 	}
-	payload := fmt.Sprintf("run-id=%s\nrun-dir=%s\n", sanitizeOutputValue(run.ID), sanitizeOutputValue(filepath.ToSlash(absDir)))
-	if err := appendFile(target, []byte(payload)); err != nil {
-		return fmt.Errorf("write GITHUB_OUTPUT: %w", err)
-	}
-	return nil
+	return appendGitHubOutput(true,
+		githubOutputPair{"run_id", run.ID},
+		githubOutputPair{"run_dir", filepath.ToSlash(absDir)},
+	)
 }
 
 func sanitizeOutputValue(v string) string {

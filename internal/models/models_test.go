@@ -99,8 +99,8 @@ func TestZhipuaiAndZaiOfflineFallbacks(t *testing.T) {
 		if got := protocolFromProvider(provider); got != "openai" {
 			t.Fatalf("protocolFromProvider(%s) = %q", provider, got)
 		}
-		r, err = ResolveModel(nil, &config.Model{Ref: "models.dev:" + provider + "/glm-4-flash", TimeoutS: 30, RateLimit: config.ModelRateLimit{Concurrency: 2}})
-		if err != nil || r.TimeoutS != 30 || r.RateLimit.Concurrency != 2 {
+		r, err = ResolveModel(nil, &config.Model{Ref: "models.dev:" + provider + "/glm-4-flash", RequestTimeoutS: 30, RateLimit: config.ModelRateLimit{Concurrency: 2}})
+		if err != nil || r.RequestTimeoutS != 30 || r.RateLimit.Concurrency != 2 {
 			t.Fatalf("%s ResolveModel = %+v err=%v", provider, r, err)
 		}
 	}
@@ -133,5 +133,21 @@ func TestResolveModelPassesPacingAndRetry(t *testing.T) {
 	mock, err := ResolveModel(nil, &config.Model{Protocol: "mock", Script: []config.MockStep{{Text: "ok"}}, Retry: config.RetryConfig{MaxAttempts: 3}})
 	if err != nil || mock.Retry.MaxAttempts != 3 {
 		t.Fatalf("mock resolved = %+v err=%v", mock, err)
+	}
+}
+
+func TestResolveAPIKeySharedProtocolFallback(t *testing.T) {
+	t.Setenv("GEMINI_API_KEY", "")
+	t.Setenv("GOOGLE_GENERATIVE_AI_API_KEY", "")
+	t.Setenv("GOOGLE_API_KEY", "google-key")
+	if got := ResolveAPIKey("GEMINI_API_KEY", "google"); got != "google-key" {
+		t.Fatalf("google fallback = %q", got)
+	}
+	if got := ResolveAPIKey("MISSING_CUSTOM_KEY", "google"); got != "google-key" {
+		t.Fatalf("google fallback from custom env = %q", got)
+	}
+	t.Setenv("CUSTOM_KEY", "custom-key")
+	if got := ResolveAPIKey("CUSTOM_KEY", "google"); got != "custom-key" {
+		t.Fatalf("explicit env should win: %q", got)
 	}
 }

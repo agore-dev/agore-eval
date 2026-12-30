@@ -149,7 +149,7 @@ func TestDataExpansionAndTemplates(t *testing.T) {
 	writeFile(t, dir, "data.jsonl", "{\"q\":\"a\",\"a\":\"a\"}\n{\"q\":\"b\",\"a\":\"b\"}\n")
 	benchPath := writeFile(t, dir, "benchmark.yaml", `
 name: data
-data: {source: file, path: ./data.jsonl}
+data: {path: ./data.jsonl}
 cases:
   - id: "{{ .RowIndex }}"
     input: "{{ .Row.q }}"
@@ -182,7 +182,7 @@ func TestDuplicateExpandedIDs(t *testing.T) {
 	writeFile(t, dir, "data.jsonl", "{\"q\":\"a\"}\n{\"q\":\"b\"}\n")
 	benchPath := writeFile(t, dir, "benchmark.yaml", `
 name: dup
-data: {source: file, path: ./data.jsonl}
+data: {path: ./data.jsonl}
 cases:
   - id: same
     input: "{{ .Row.q }}"
@@ -289,7 +289,9 @@ benchmark:
 base: {model: mock}
 `)
 	ld, err := Load(path)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if ld.Evaluation.Cache.TTL != "14d" || ld.Evaluation.Cache.Salt != "sampling-a" {
 		t.Fatalf("cache config = %+v", ld.Evaluation.Cache)
 	}
@@ -327,16 +329,26 @@ benchmark:
 base: {agent: a, model: m, skill: pdf}
 `)
 	first, err := Load(evalPath)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	writeFile(t, dir, "skills/pdf/tests/test_skill.py", "ignored test")
 	writeFile(t, dir, "skills/pdf/evals/benchmark.yaml", "ignored eval")
 	second, err := Load(evalPath)
-	if err != nil { t.Fatal(err) }
-	if first.Hash != second.Hash { t.Fatal("config hash changed after writing skill tests/ and evals/") }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.Hash != second.Hash {
+		t.Fatal("config hash changed after writing skill tests/ and evals/")
+	}
 	writeFile(t, dir, "skills/pdf/SKILL.md", "---\nname: pdf\ndescription: v2\n---\nchanged\n")
 	third, err := Load(evalPath)
-	if err != nil { t.Fatal(err) }
-	if first.Hash == third.Hash { t.Fatal("config hash ignored a SKILL.md change") }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.Hash == third.Hash {
+		t.Fatal("config hash ignored a SKILL.md change")
+	}
 }
 
 func TestConfigHashIncludesLockAndBlocksDrift(t *testing.T) {
@@ -443,7 +455,7 @@ models:
     rate_limit:
       concurrency: 2
       rpm: 30
-    timeout_s: 45
+    request_timeout_s: 45
   catalog:
     zhipuai/glm-4-flash
 benchmark:
@@ -461,7 +473,7 @@ matrix:
 		t.Fatal(err)
 	}
 	m := ld.Models["glm"]
-	if m.RateLimit.Concurrency != 2 || m.RateLimit.RPM != 30 || m.TimeoutS != 45 {
+	if m.RateLimit.Concurrency != 2 || m.RateLimit.RPM != 30 || m.RequestTimeoutS != 45 {
 		t.Fatalf("resilience fields = %+v", m)
 	}
 	thinking, _ := m.Params.Extra["thinking"].(map[string]any)
@@ -477,7 +489,7 @@ func TestLoadModelRejectsNegativeRateLimitAndTimeout(t *testing.T) {
 	dir := t.TempDir()
 	for _, tc := range []struct{ name, body string }{
 		{"rate_limit", "rate_limit: {concurrency: -1}"},
-		{"timeout", "timeout_s: -5"},
+		{"timeout", "request_timeout_s: -5"},
 	} {
 		path := writeFile(t, dir, tc.name+".yaml", `
 name: bad
@@ -637,5 +649,58 @@ base: {agent: solver, model: mock}
 `)
 	if _, err := Load(evalPath); err == nil || !strings.Contains(err.Error(), "workspace_tree_max_entries") {
 		t.Fatalf("err = %v, want workspace_tree_max_entries validation error", err)
+	}
+}
+
+func TestRemovedSchemaFieldsAndDataValidation(t *testing.T) {
+	cases := []struct {
+		name string
+		body string
+		want string
+	}{
+		{
+			"agent temperature removed",
+			"name: x\nagents: {a: {driver: builtin, temperature: 0}}\nmodels: {m: {protocol: mock, script: [{text: ok}]}}\nbenchmark:\n  cases: [{id: c, input: hi}]\n  scorers: [{ref: exact, args: {value: ok}}]\nbase: {agent: a, model: m}\n",
+			"field temperature not found",
+		},
+		{
+			"model timeout_s removed",
+			"name: x\nmodels: {m: {protocol: openai, id: m, base_url: https://example.test/v1, timeout_s: 10}}\nbenchmark:\n  cases: [{id: c, input: hi}]\n  scorers: [{ref: exact, args: {value: ok}}]\nbase: {model: m}\n",
+			"field timeout_s not found",
+		},
+		{
+			"mcp transport removed",
+			"name: x\nagents: {a: {driver: builtin}}\nmodels: {m: {protocol: mock, script: [{text: ok}]}}\nmcps: {s: {transport: stdio, command: [sh]}}\nbenchmark:\n  cases: [{id: c, input: hi}]\n  scorers: [{ref: exact, args: {value: ok}}]\nbase: {agent: a, model: m, mcp: s}\n",
+			"field transport not found",
+		},
+		{
+			"benchmark data source removed",
+			"name: x\nbenchmark:\n  data: {source: file, path: ./data.jsonl}\n  cases: [{id: c, input: hi}]\n  scorers: [{ref: exact, args: {value: ok}}]\nbase: {model: openai/gpt-4o}\n",
+			"field source not found",
+		},
+		{
+			"benchmark data both path and repo",
+			"name: x\nbenchmark:\n  data: {path: ./data.jsonl, repo: a/b}\n  cases: [{id: c, input: hi}]\n  scorers: [{ref: exact, args: {value: ok}}]\nbase: {model: openai/gpt-4o}\n",
+			"mutually exclusive",
+		},
+		{
+			"benchmark data neither path nor repo",
+			"name: x\nbenchmark:\n  data: {config: main}\n  cases: [{id: c, input: hi}]\n  scorers: [{ref: exact, args: {value: ok}}]\nbase: {model: openai/gpt-4o}\n",
+			"data.path or data.repo is required",
+		},
+		{
+			"removed file scorer alias",
+			"name: x\nbenchmark:\n  cases: [{id: c, input: hi}]\n  scorers: [{ref: file_exists, args: {path: out.txt}}]\nbase: {model: openai/gpt-4o}\n",
+			"unknown grader",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			path := writeFile(t, dir, "eval.yaml", tc.body)
+			if _, err := Load(path); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("err = %v, want contains %q", err, tc.want)
+			}
+		})
 	}
 }

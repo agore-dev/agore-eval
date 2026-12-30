@@ -31,6 +31,8 @@ type Target struct {
 	CostInput, CostOutput         float64
 	Temperature                   *float64
 	MaxTokens                     int
+	OutputLimit                   int
+	Timeout                       time.Duration
 	Mock                          []llm.MockStep
 	Extra                         map[string]any
 }
@@ -110,6 +112,11 @@ func Start(cfg Config) (*Server, error) {
 	client := cfg.Client
 	if client == nil {
 		client = &http.Client{Timeout: 10 * time.Minute}
+	}
+	if target.Timeout > 0 {
+		cloned := *client
+		cloned.Timeout = target.Timeout
+		client = &cloned
 	}
 	s := &Server{cfg: cfg, target: target, ln: ln, client: client, token: token,
 		mcpTools: map[string]bool{}, mcpCalls: map[string]bool{}, seenToolResults: map[string]bool{},
@@ -498,6 +505,14 @@ func (s *Server) rewriteRequest(kind string, req map[string]any) {
 		if s.target.MaxTokens > 0 {
 			if _, ok := req["max_tokens"]; !ok {
 				req["max_tokens"] = s.target.MaxTokens
+			}
+		} else if kind == "anthropic" {
+			if existing, ok := req["max_tokens"]; !ok || existing == nil || existing == float64(0) {
+				fallback := 4096
+				if s.target.OutputLimit > 0 && s.target.OutputLimit < fallback {
+					fallback = s.target.OutputLimit
+				}
+				req["max_tokens"] = fallback
 			}
 		}
 	case "google":

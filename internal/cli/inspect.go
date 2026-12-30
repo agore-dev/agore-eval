@@ -32,13 +32,13 @@ func newInspectCmd() *cobra.Command {
 				case ".json":
 					format = "json"
 				case ".md", ".markdown":
-					format = "markdown"
+					format = "md"
 				}
 			}
 			switch format {
-			case "text", "json", "sarif", "markdown", "md":
+			case "text", "json", "sarif", "md", "markdown":
 			default:
-				return &ExitError{Code: 2, Err: fmt.Errorf("unsupported format %q (use text, json, sarif, or markdown)", format)}
+				return &ExitError{Code: 2, Err: fmt.Errorf("unsupported format %q (use text, json, sarif, or md)", format)}
 			}
 			report := buildInspectReport(cmd.Context(), args[0], inspectOptions{Offline: offline, Strict: strict})
 			if output != "" && output != "-" && format == "text" { ui.Init(true) }
@@ -67,7 +67,7 @@ func newInspectCmd() *cobra.Command {
 			return nil
 		},
 	}
-	cmd.Flags().StringVar(&format, "format", "text", "output format: text, json, sarif, or markdown")
+	cmd.Flags().StringVar(&format, "format", "text", "output format: text, json, sarif, or md")
 	cmd.Flags().StringVarP(&output, "output", "o", "", "write to a file instead of stdout")
 	cmd.Flags().BoolVar(&strict, "strict", false, "treat warnings as failures")
 	cmd.Flags().BoolVar(&offline, "offline", false, "do not fetch models.dev or remote data")
@@ -278,7 +278,7 @@ func inspectCount(n int, singular, plural string) string {
 }
 func dataSource(b *config.Benchmark) string {
 	if b == nil || b.Data == nil { return "" }
-	return b.Data.Source
+	return b.Data.SourceKind()
 }
 func axisList(base string, matrix []string) []string {
 	seen := map[string]bool{}

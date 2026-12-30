@@ -14,7 +14,7 @@ import (
 type ModelTarget struct {
 	Provider, ID, Ref, Protocol, BaseURL, APIKey, APIKeyEnv string
 	Headers                                                 map[string]string
-	Context, Output                                         int
+	Context, Output, MaxTokens                              int
 	Temperature                                             *float64
 	CostInput, CostOut                                      float64
 	Timeout                                                 time.Duration
