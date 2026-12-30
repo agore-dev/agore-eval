@@ -43,11 +43,21 @@ type Cell struct {
 
 func (c Cell) Label() string {
 	parts := make([]string, 0, 4)
-	if c.Agent != "" { parts = append(parts, "agent="+c.Agent) }
-	if c.Model != "" { parts = append(parts, "model="+c.Model) }
-	if c.Skill != "" && c.Skill != "none" { parts = append(parts, "skill="+c.Skill) }
-	if c.MCP != "" && c.MCP != "none" { parts = append(parts, "mcp="+c.MCP) }
-	if len(parts) == 0 { return c.Benchmark }
+	if c.Agent != "" {
+		parts = append(parts, "agent="+c.Agent)
+	}
+	if c.Model != "" {
+		parts = append(parts, "model="+c.Model)
+	}
+	if c.Skill != "" && c.Skill != "none" {
+		parts = append(parts, "skill="+c.Skill)
+	}
+	if c.MCP != "" && c.MCP != "none" {
+		parts = append(parts, "mcp="+c.MCP)
+	}
+	if len(parts) == 0 {
+		return c.Benchmark
+	}
 	return strings.Join(parts, " ")
 }
 
@@ -84,7 +94,9 @@ type TurnSpec struct {
 }
 
 func (c CaseSpec) CaseTurns() []TurnSpec {
-	if len(c.Turns) > 0 { return c.Turns }
+	if len(c.Turns) > 0 {
+		return c.Turns
+	}
 	return []TurnSpec{{Input: c.Input, Expected: c.Expected, Trajectory: c.Trajectory}}
 }
 
@@ -95,7 +107,9 @@ type GraderSpec struct {
 }
 
 func (g GraderSpec) SpecID() string {
-	if g.ID != "" { return g.ID }
+	if g.ID != "" {
+		return g.ID
+	}
 	return g.Ref
 }
 
@@ -160,20 +174,23 @@ type Outcome struct {
 	SessionID string
 }
 type GradeContext struct {
-	Case       CaseSpec
-	Result     *Result
-	Final      string
-	Trajectory Trajectory
-	Records    []session.Record
-	Workspace  string
-	BaseDir    string
-	Artifacts  []Artifact
-	Usage      Usage
-	Pricing    CostTable
-	Judge      JudgeClient
-	Session    *session.Session
+	Case        CaseSpec
+	Result      *Result
+	Final       string
+	Trajectory  Trajectory
+	Records     []session.Record
+	Workspace   string
+	BaseDir     string
+	Artifacts   []Artifact
+	Usage       Usage
+	Pricing     CostTable
+	Judge       JudgeClient
+	JudgePrompt string
+	Session     *session.Session
 }
-type CostTable interface { Cost(model string, inputTokens, outputTokens int) float64 }
+type CostTable interface {
+	Cost(model string, inputTokens, outputTokens int) float64
+}
 type JudgeRequest struct {
 	Model  string
 	System string
@@ -184,15 +201,21 @@ type JudgeResponse struct {
 	Text  string
 	Usage Usage
 }
-type JudgeClient interface { Judge(ctx context.Context, req JudgeRequest) (JudgeResponse, error) }
+type JudgeClient interface {
+	Judge(ctx context.Context, req JudgeRequest) (JudgeResponse, error)
+}
 
 var ErrJudgeUnconfigured = errors.New("llm judge is not configured")
 
 func SortResults(results []Result) {
 	sort.SliceStable(results, func(i, j int) bool {
 		li, lj := results[i].Cell.Label(), results[j].Cell.Label()
-		if li != lj { return li < lj }
-		if results[i].CaseID != results[j].CaseID { return results[i].CaseID < results[j].CaseID }
+		if li != lj {
+			return li < lj
+		}
+		if results[i].CaseID != results[j].CaseID {
+			return results[i].CaseID < results[j].CaseID
+		}
 		return results[i].Trial < results[j].Trial
 	})
 }

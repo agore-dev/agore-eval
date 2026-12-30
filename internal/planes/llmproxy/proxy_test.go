@@ -7,7 +7,9 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -31,19 +33,34 @@ func startTestProxy(t *testing.T, target *Target, configure func(*Config)) (*Ser
 	if err != nil {
 		t.Fatalf("Start: %v", err)
 	}
+	testTokens.Store(srv.ln.Addr().String(), srv.Token())
 	t.Cleanup(func() { _ = srv.Close() })
 	return srv, sess
 }
 
-func postJSON(t *testing.T, url string, body any) (int, []byte) {
+var testTokens sync.Map
+
+func postJSON(t *testing.T, rawURL string, body any) (int, []byte) {
 	t.Helper()
 	b, err := json.Marshal(body)
 	if err != nil {
 		t.Fatalf("marshal: %v", err)
 	}
-	resp, err := http.Post(url, "application/json", bytes.NewReader(b))
+	req, err := http.NewRequest(http.MethodPost, rawURL, bytes.NewReader(b))
 	if err != nil {
-		t.Fatalf("POST %s: %v", url, err)
+		t.Fatalf("request: %v", err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	if u, perr := url.Parse(rawURL); perr == nil {
+		if tok, ok := testTokens.Load(u.Host); ok {
+			req.Header.Set("Authorization", "Bearer "+tok.(string))
+			req.Header.Set("x-api-key", tok.(string))
+			req.Header.Set("x-goog-api-key", tok.(string))
+		}
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("POST %s: %v", rawURL, err)
 	}
 	defer resp.Body.Close()
 	raw, err := io.ReadAll(resp.Body)

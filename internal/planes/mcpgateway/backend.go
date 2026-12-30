@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"github.com/agore-dev/agore-eval/internal/config"
 	"github.com/agore-dev/agore-eval/internal/procgroup"
+	"github.com/agore-dev/agore-eval/internal/util"
 	"io"
 	"net/http"
 	"os"
@@ -22,45 +23,52 @@ type backend interface {
 	Close() error
 }
 type stdioBackend struct {
-	name                               string
-	cmd                                *exec.Cmd
-	stdin                              io.WriteCloser
-	cancel                             context.CancelFunc
-	writeMu, roundMu, stderrMu, pendMu sync.Mutex
-	pending                            map[string]chan rpcResponse
-	stderr                             bytes.Buffer
-	done                               chan struct{}
-	waitErr                            error
-	once                               sync.Once
+	name                      string
+	cmd                       *exec.Cmd
+	stdin                     io.WriteCloser
+	cancel                    context.CancelFunc
+	writeMu, stderrMu, pendMu sync.Mutex
+	pending                   map[string]chan rpcResponse
+	stderr                    *procgroup.Buffer
+	cleanup                   func()
+	done                      chan struct{}
+	waitErr                   error
+	once                      sync.Once
 }
 
 func startStdioBackend(cfg Config) (*stdioBackend, error) {
 	command, env, err := renderMCP(cfg)
 	if err != nil { return nil, fmt.Errorf("mcpgateway: %s: %w", cfg.Name, err) }
 	if len(command) == 0 { return nil, fmt.Errorf("mcpgateway: %s: command is empty after rendering", cfg.Name) }
+	home, tmp, cleanup, err := util.NewIsolatedTemp("agore-eval-mcp-")
+	if err != nil { return nil, fmt.Errorf("mcpgateway: %s: %w", cfg.Name, err) }
 	ctx, cancel := context.WithCancel(context.Background())
 	cmd := exec.CommandContext(ctx, command[0], command[1:]...)
 	cmd.Dir = cfg.Workspace
-	cmd.Env = config.MergeEnv(os.Environ(), env)
+	cmd.Env = config.MergeEnv(util.BaseEnv(home, tmp), env)
 	procgroup.Configure(cmd)
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		cancel()
+		cleanup()
 		return nil, fmt.Errorf("mcpgateway: %s: stdin: %w", cfg.Name, err)
 	}
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		cancel()
+		cleanup()
 		return nil, fmt.Errorf("mcpgateway: %s: stdout: %w", cfg.Name, err)
 	}
-	b := &stdioBackend{name: cfg.Name, cmd: cmd, stdin: stdin, cancel: cancel, pending: map[string]chan rpcResponse{}, done: make(chan struct{})}
-	cmd.Stderr = lockedWriter{&b.stderrMu, &b.stderr}
+	b := &stdioBackend{name: cfg.Name, cmd: cmd, stdin: stdin, cancel: cancel, pending: map[string]chan rpcResponse{},
+		stderr: procgroup.NewBuffer(64 << 10), cleanup: cleanup, done: make(chan struct{})}
+	cmd.Stderr = lockedWriter{&b.stderrMu, b.stderr}
 	if err := cmd.Start(); err != nil {
 		cancel()
+		cleanup()
 		return nil, fmt.Errorf("mcpgateway: %s: start %q: %w", cfg.Name, command[0], err)
 	}
 	go b.readLoop(stdout)
-	go func() { b.waitErr = b.cmd.Wait(); close(b.done) }()
+	go func() { b.waitErr = b.cmd.Wait(); procgroup.Cleanup(b.cmd); close(b.done) }()
 	return b, nil
 }
 func (b *stdioBackend) readLoop(stdout io.Reader) {
@@ -85,8 +93,6 @@ func (b *stdioBackend) readLoop(stdout io.Reader) {
 	}
 }
 func (b *stdioBackend) RoundTrip(ctx context.Context, body []byte, reqs []rpcRequest, batch bool) ([]byte, string, error) {
-	b.roundMu.Lock()
-	defer b.roundMu.Unlock()
 	var responses []rpcResponse
 	for _, req := range reqs {
 		raw, err := json.Marshal(req)
@@ -156,6 +162,7 @@ func (b *stdioBackend) Close() error {
 			}
 		}
 		b.cancel()
+		if b.cleanup != nil { b.cleanup() }
 	})
 	return nil
 }
@@ -235,7 +242,10 @@ type mcpTemplateData struct {
 }
 
 func renderMCP(cfg Config) ([]string, map[string]string, error) {
-	data := mcpTemplateData{Workspace: cfg.Workspace, Env: config.Environment()}
+	data := mcpTemplateData{Workspace: cfg.Workspace, Env: map[string]string{}}
+	for _, k := range []string{"PATH", "LANG", "LC_ALL"} {
+		if v, ok := os.LookupEnv(k); ok { data.Env[k] = v }
+	}
 	for k, v := range cfg.Env { data.Env[k] = v }
 	outEnv := make(map[string]string, len(cfg.Env))
 	for k, v := range cfg.Env {
