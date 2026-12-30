@@ -125,16 +125,29 @@ jobs:
 
       - uses: agore-dev/setup-agore@v0
 
+      - name: Restore evaluation cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/agore-eval/cache/v1
+          key: agore-eval-cache-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            agore-eval-cache-${{ runner.os }}-
+
       - name: Run evaluation
         id: eval
         env:
           TRIGGER_ARGS: ${{ needs.trigger.outputs.args }}
+          AGORE_EVAL_CACHE_TTL: 14d
           # Add model credentials only when untrusted PR code is not executed.
           # DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
         run: |
           set -euo pipefail
           echo "trigger args: ${TRIGGER_ARGS}"
           agore eval eval.yaml --out eval-out --github-step-summary --github-output
+
+      - name: Prune evaluation cache
+        if: always()
+        run: agore eval cache prune --max-size 2GB --max-age 30d
 
       - uses: actions/upload-artifact@v4
         if: always()
@@ -191,6 +204,18 @@ jobs:
             agore eval ci check "${check_args[@]}" --github-output
           fi
 ```
+
+## Cross-PR cache sharing in GitHub Actions
+
+`actions/cache@v4` persists the local evaluation cache between workflow runs. The `restore-keys` prefix matches caches created on the default branch, so pull request evaluations reuse the baseline and model results produced on `main` without re-running the subject or judge. Cache keys contain a unique workflow run suffix, which allows each run to save an updated snapshot while restore-keys always select the most recent compatible snapshot. Seed the default branch cache by dispatching the workflow once on `main`, or by running `agore eval` in a workflow on the default branch.
+
+| Recommendation | Setting | Effect |
+|---|---|---|
+| Cache path | `~/.cache/agore-eval/cache/v1` | Matches the default local cache directory; set `AGORE_EVAL_CACHE_DIR` when overriding the location |
+| Restore prefix | `agore-eval-cache-${{ runner.os }}-` | Shares content-addressed rollout and score entries across pull requests and the default branch |
+| Freshness limit | `AGORE_EVAL_CACHE_TTL: 14d` or `cache.ttl: 14d` in `eval.yaml` | Ignores cache entries older than fourteen days while still refreshing the cache on misses |
+| Size and age cleanup | `agore eval cache prune --max-size 2GB --max-age 30d` | Evicts stale or oversized entries and mark-and-sweep collects unreferenced objects before the cache is saved |
+| Manual cleanup | `agore eval cache clear` | Removes all cached rollouts, scores, objects, and orphan data for a clean baseline |
 
 ## Trigger contract
 

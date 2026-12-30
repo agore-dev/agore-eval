@@ -83,15 +83,21 @@ func passValue(ok bool) float64 {
 func RunSpecs(ctx context.Context, specs []core.GraderSpec, gc *core.GradeContext) ([]core.Score, error) {
 	var out []core.Score
 	for _, spec := range specs {
-		g := Builtin{Ref: spec.Ref, Args: spec.Args}
-		id := spec.SpecID()
-		s, err := g.Grade(ctx, gc)
-		if err != nil {
-			s = core.Score{GraderID: id, Kind: string(g.Kind()), Dimension: g.Dimensions()[0], Status: "error", Label: "error", Rationale: err.Error()}
-		} else { s.GraderID = id }
-		out = append(out, s)
+		out = append(out, RunSpec(ctx, spec, gc))
 	}
 	return out, nil
+}
+
+// RunSpec grades one rendered GraderSpec using the builtin grader registry.
+func RunSpec(ctx context.Context, spec core.GraderSpec, gc *core.GradeContext) core.Score {
+	g := Builtin{Ref: spec.Ref, Args: spec.Args}
+	id := spec.SpecID()
+	s, err := g.Grade(ctx, gc)
+	if err != nil {
+		return core.Score{GraderID: id, Kind: string(g.Kind()), Dimension: g.Dimensions()[0], Status: "error", Label: "error", Rationale: err.Error()}
+	}
+	s.GraderID = id
+	return s
 }
 func gradeFile(gc *core.GradeContext, ref string, args map[string]any) (core.Score, error) {
 	score := core.Score{GraderID: ref, Kind: string(core.GraderProgrammatic), Dimension: "correctness", Status: "scored", Confidence: 1}

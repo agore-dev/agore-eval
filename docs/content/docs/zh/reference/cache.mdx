@@ -1,0 +1,98 @@
+---
+title: 缓存
+description: 两阶段通用内容寻址缓存，覆盖 Rollout 与 Score 的键设计、参数与维护命令。
+icon: Database
+---
+
+通用内容寻址缓存按确定性键保存阶段产物，使 Skill 变更不重跑基线、Rubric 或评分脚本变更不重跑被测对象、中断运行自动续跑、扩展 trials 复用已有结果。缓存分为两个相互独立的阶段：
+
+```mermaid
+flowchart LR
+  A["评测任务"] --> B["Stage 1 键：Agent、Model、Benchmark prompt、用例、Fixture、当前 Skill、当前 MCP、Trial"]
+  B --> C{"Rollout 缓存"}
+  C -->|命中| D["将会话物化到当前运行目录"]
+  C -->|未命中| E["执行被测 driver"]
+  E --> F["无错误且未触发熔断时写入 Rollout 条目"]
+  D --> G["Stage 2 评分键：Rollout 证据、评分器规格、Rubric 或脚本"]
+  F --> G
+  G --> H{"llm_judge 与 command 的 Score 缓存"}
+  H -->|命中| I["恢复记录的分数与成本"]
+  H -->|未命中| J["执行评分器"]
+  J --> K["仅 status=scored 时写入 Score 条目"]
+  I --> L["汇总结果、用量与缓存观测字段"]
+  K --> L
+```
+
+## Stage 1：Rollout 缓存
+
+Rollout 键采用规范化 JSON 加域分离标签 `agore-eval.rollout-key/v1`，经 SHA-256 生成。键输入包含按 driver 独立的实现版本、规范化 Agent 定义、解析后的 Model 定义、Benchmark prompt、用例 system 与 turns 与 setup、Fixture 目录树哈希、当前 Cell 单独挂载的 Skill、当前 Cell 的 MCP 配置、Trial 编号与缓存盐值。
+
+| 纳入范围 | 严格排除 |
+|---|---|
+| Driver 实现版本、Agent instruction 与有效 tools、工作区树设置、生效的 Skill 与 MCP 安装设置、Agent limits | API Key、鉴权 Header、名称含 `KEY`、`TOKEN`、`SECRET`、`AUTH` 或 `PASSWORD` 的环境变量 |
+| 解析后的 Model provider、id、protocol、规范化 base URL、有效 temperature 与 max tokens、`extra`、非密 Header、mock script | `run_id`、`result_id`、`session_id`、时间戳、临时工作区路径、YAML 注释 |
+| Benchmark prompt、用例 system 与 turn 输入与 setup、Fixture 目录树哈希 | 并发度、限流、重试设置、Model 的 `timeout_s` |
+| 当前 Cell 的 Skill 名称与过滤后的目录树哈希，Skill 为 `none` 时为 null | 同一配置文件中其他未参与当前 Cell 的矩阵成员 |
+| 当前 Cell 的 MCP 配置、Trial 编号、缓存盐值 | Scorers、Rubric、`case.expected`、`case.trajectory` |
+
+Skill 目录哈希复用安装过滤规则，`tests/`、`evals/`、点目录、`__pycache__/` 与 `*_test.*` 的变更不会改变缓存键。仅当被测对象无错误且未触发 `max_usd` 或 `max_steps` 熔断时写入 Rollout 条目。命中后将记录的会话、Manifest、Payload、工作区树与 Blob 物化到当前 `runs/<run-id>/sessions/<result-id>/` 目录，同盘优先硬链接，失败时回退拷贝，保证每个运行目录自包含且可直接打包上传。
+
+## Stage 2：逐评分器缓存
+
+Score 键采用规范化 JSON 加域分离标签 `agore-eval.score-key/v1`，经 SHA-256 生成。仅 `llm_judge` 与 `command` 评分器落盘缓存。`exact`、`contains`、`regex`、`file*`、`trajectory` 等纯内存微秒级评分器直接重算，不写入磁盘。
+
+| 评分器 | 键输入 |
+|---|---|
+| `llm_judge` | 评分器实现版本（包含 judge 系统提示词的 SHA-256 真实值及截断常量）、Rollout 证据（`final`、提取答案、turns、轨迹）、规范化评分器规格、规范化 judge prompt、外部 rubric 文件内容哈希、完整解析后的 judge 模型列表、采样次数 |
+| `command` | 评分器实现版本、Rollout 证据、规范化评分器规格、用例期望与轨迹证据、初始与最终工作区树哈希、命令脚本内容哈希、脚本所在目录树哈希、Rollout 用量 |
+
+临时工作区绝对路径在评分器参数、Prompt 与证据中统一归一化剔除。仅当分数状态为 `scored` 时写入条目。命中 Score 缓存时恢复记录的分数、理由、证据与 judge 成本。
+
+## 指标保真与可观测性
+
+缓存命中不会将用量清零。记录的输入 token、输出 token、被测成本、judge 成本、步数与延迟完整保留，Skill Lift 对比与相对 CI 门禁维持准确。每条结果携带可选 `cache` 对象，字段包含 `rollout_hit`、`rollout_key`、`scored_cached`、`saved_cost_usd` 与 `saved_latency_ms`。`summary.json`、Markdown 报告、终端输出以及 CI Check 与评论展示类似 `Cache: 3/6 rollouts hit, saved $0.0000 / ~6m` 的统计行。
+
+## 项目缓存策略与环境变量
+
+`eval.yaml` 顶层可选 `cache` 配置段提供项目级缓存默认值：
+
+```yaml
+cache:
+  ttl: 14d   # 可选时长，支持 h、d 等单位
+  salt: ""   # 可选采样盐值
+```
+
+| 配置项 | 环境变量 | 优先级 | 说明 |
+|---|---|---|---|
+| 缓存年龄上限 | `AGORE_EVAL_CACHE_TTL` | 环境变量高于 `eval.yaml` 高于未设置 | 忽略超龄条目，不进入 Rollout 键与 Score 键，调整该值不改变无关缓存行为 |
+| 采样盐值 | `AGORE_EVAL_CACHE_SALT` | 环境变量高于 `eval.yaml` 高于空值 | 仅附加到 Rollout 键，Score 键不受影响 |
+| 缓存目录 | `AGORE_EVAL_CACHE_DIR` | 环境变量高于默认用户缓存目录 `agore-eval/cache/v1` | `eval` 与全部 `cache` 子命令共用同一目录 |
+
+## `eval` 缓存选项
+
+| 选项 | 默认值 | 说明 |
+|---|---|---|
+| `--cache` | `on` | 缓存模式：`on`、`off`、`read`、`refresh` 或 `rollout` |
+| `--no-cache` | `false` | 禁用缓存读写并优先于 `--cache`，等价于 `--cache=off` |
+
+| 模式 | 行为 |
+|---|---|
+| `on` | 读写 Rollout 与 Score 两个阶段的缓存 |
+| `off` | 禁用全部缓存读写 |
+| `read` | 仅读取缓存条目不写入新条目，适合只读 CI |
+| `refresh` | 跳过缓存读取，强制重跑被测对象与评分器并覆盖写回 |
+| `rollout` | 复用 Rollout 缓存轨迹，跳过 Score 读取，重评全部可缓存评分器并写回新的 Score 条目 |
+
+非法 `--cache` 取值返回列出全部五个有效值的错误。条目 JSON 反序列化失败或依赖对象缺失时自动视为未命中并安全回退重跑，不会中断评测。命中会更新条目修改时间，用于近似 LRU 清理。
+
+## 缓存管理命令
+
+```bash
+agore-eval cache stats [--json]
+agore-eval cache prune [--max-size 2GB] [--max-age 30d] [--dry-run]
+agore-eval cache clear
+```
+
+全部命令通过 `AGORE_EVAL_CACHE_DIR` 或默认用户缓存目录解析缓存位置。`cache stats` 输出 Rollout 与 Score 条目数、对象数、孤儿对象数与字节大小，`--json` 额外给出解析后的 `dir`。`cache prune` 清理超过 `--max-age` 的条目，按 `--max-size` 淘汰旧条目，并通过标记清扫回收未引用对象，`--dry-run` 仅报告计划删除量。默认容量上限为 2 GiB，默认年龄上限为 30 天，传入 `0` 可停用对应淘汰规则。`cache clear` 清除全部缓存 Rollout、Score、对象与孤儿数据。
+
+GitHub Actions 中配合 `actions/cache@v4` 的唯一 key 后缀与共享 `restore-keys` 前缀，可让 PR 运行复用主干基线缓存，设置 `AGORE_EVAL_CACHE_TTL=14d` 或在 `eval.yaml` 中配置 `cache.ttl: 14d`，评测后执行 `agore eval cache prune --max-size 2GB --max-age 30d` 可保持保存的缓存规模受控。

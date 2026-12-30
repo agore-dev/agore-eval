@@ -3,6 +3,7 @@ package session
 import (
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 )
@@ -62,6 +63,39 @@ func TestWorkspaceSnapshotRestoreDiff(t *testing.T) {
 	if got, err := w.Snapshot(t.TempDir()); err != nil || got != "" {
 		t.Fatalf("empty snapshot = %q err=%v, want empty ref", got, err)
 	}
+}
+
+func TestPayloadStoreConcurrentPut(t *testing.T) {
+	s := &PayloadStore{dir: filepath.Join(t.TempDir(), "payloads")}
+	var wg sync.WaitGroup
+	for i := 0; i < 16; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for j := 0; j < 8; j++ {
+				ref, err := s.Put([]byte("concurrent-payload"))
+				if err != nil { t.Errorf("Put: %v", err); return }
+				b, err := s.Get(ref)
+				if err != nil || string(b) != "concurrent-payload" { t.Errorf("Get = %q err=%v", b, err); return }
+			}
+		}()
+	}
+	wg.Wait()
+}
+
+func TestWorkspaceRestoreCleansExistingDestination(t *testing.T) {
+	src := t.TempDir()
+	if err := os.WriteFile(filepath.Join(src, "present.txt"), []byte("yes"), 0o644); err != nil { t.Fatal(err) }
+	w := NewWorkspace(filepath.Join(t.TempDir(), "workspace"))
+	ref, err := w.Snapshot(src)
+	if err != nil { t.Fatal(err) }
+	dest := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dest, "stale.txt"), []byte("stale"), 0o644); err != nil { t.Fatal(err) }
+	if err := os.MkdirAll(filepath.Join(dest, "stale-dir"), 0o755); err != nil { t.Fatal(err) }
+	if err := w.Restore(ref, dest); err != nil { t.Fatal(err) }
+	if _, err := os.Stat(filepath.Join(dest, "stale.txt")); !os.IsNotExist(err) { t.Fatalf("stale file survived restore: %v", err) }
+	if _, err := os.Stat(filepath.Join(dest, "stale-dir")); !os.IsNotExist(err) { t.Fatalf("stale directory survived restore: %v", err) }
+	if b, err := os.ReadFile(filepath.Join(dest, "present.txt")); err != nil || string(b) != "yes" { t.Fatalf("restored file = %q err=%v", b, err) }
 }
 
 func TestSessionAppendRead(t *testing.T) {

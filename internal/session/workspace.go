@@ -81,6 +81,7 @@ func (w *Workspace) Restore(ref, dest string) error {
 	if ref == "" { return nil }
 	tree, err := w.LoadTree(ref)
 	if err != nil { return err }
+	if err := cleanDir(dest); err != nil { return err }
 	var paths []string
 	for p := range tree.Entries { paths = append(paths, p) }
 	sort.Strings(paths)
@@ -143,6 +144,19 @@ func ChangeAttrs(c Change) map[string]any {
 	if c.Entry.Mode != 0 { a[AttrWorkspaceMode] = c.Entry.Mode }
 	if c.Entry.Target != "" { a[AttrWorkspaceTarget] = c.Entry.Target }
 	return a
+}
+// cleanDir empties dest so restores never leave stale fixture files behind.
+func cleanDir(dest string) error {
+	if strings.TrimSpace(dest) == "" { return fmt.Errorf("session: restore destination is empty") }
+	entries, err := os.ReadDir(dest)
+	if err != nil {
+		if os.IsNotExist(err) { return os.MkdirAll(dest, 0o755) }
+		return err
+	}
+	for _, entry := range entries {
+		if err := os.RemoveAll(filepath.Join(dest, entry.Name())); err != nil { return err }
+	}
+	return nil
 }
 func safeJoin(root, rel string) (string, error) {
 	rel = filepath.FromSlash(rel)

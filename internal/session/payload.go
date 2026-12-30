@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"github.com/agore-dev/agore-eval/internal/util"
 )
 
 type PayloadStore struct { dir string }
@@ -18,9 +19,7 @@ func (s *PayloadStore) Put(b []byte) (string, error) {
 	if err := os.MkdirAll(s.dir, 0o755); err != nil { return "", err }
 	path := filepath.Join(s.dir, hexSum)
 	if _, err := os.Stat(path); err == nil { return ref, nil }
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o644); err != nil { return "", err }
-	if err := os.Rename(tmp, path); err != nil { return "", err }
+	if err := util.WriteFileAtomic(path, b, 0o644); err != nil { return "", err }
 	return ref, nil
 }
 func (s *PayloadStore) Get(ref string) ([]byte, error) {

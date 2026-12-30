@@ -16,10 +16,21 @@ func NewID(prefix string) string {
 	return fmt.Sprintf("%s_%s%s", prefix, time.Now().UTC().Format("20060102T150405"), hex.EncodeToString(b)[:8])
 }
 func WriteFileAtomic(path string, b []byte, perm os.FileMode) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil { return err }
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, b, perm); err != nil { return err }
-	return os.Rename(tmp, path)
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o755); err != nil { return err }
+	f, err := os.CreateTemp(dir, ".tmp-*")
+	if err != nil { return err }
+	tmp := f.Name()
+	cleanup := func() { _ = os.Remove(tmp) }
+	if _, err := f.Write(b); err != nil { _ = f.Close(); cleanup(); return err }
+	if err := f.Chmod(perm); err != nil { _ = f.Close(); cleanup(); return err }
+	if err := f.Close(); err != nil { cleanup(); return err }
+	if err := os.Rename(tmp, path); err != nil {
+		cleanup()
+		if _, statErr := os.Stat(path); statErr == nil { return nil }
+		return err
+	}
+	return nil
 }
 func WriteJSON(path string, v any) error {
 	b, err := json.MarshalIndent(v, "", "  ")

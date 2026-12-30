@@ -17,6 +17,7 @@ icon: Terminal
 | `ci` | 按策略判定 PR 门禁、发布/更新 GitHub 评论、解析按需触发并上报 Check Run | `gate`、`comment`、`trigger`、`check` |
 | `benchmark` | 检查数据集与本地文件漂移，或封存锁文件 | `sync` |
 | `models` | 查询 `models.dev` 可用模型与价格，或刷新本地缓存 | `show`、`refresh` |
+| `cache` | 查看与维护通用内容寻址评测缓存 | `stats`、`prune`、`clear` |
 | `completion` | 生成 shell 自动补全脚本 | 无 |
 | `version` | 打印版本号、commit 与构建日期 | 无 |
 
@@ -59,13 +60,15 @@ agore-eval eval <evaluation.yaml> [flags]
 | `--limit` | `0` | 过滤后仅运行前 N 个用例（仅用于冒烟） |
 | `--max-steps` | `0` | 大于 `0` 时覆盖所有 `builtin` Agent 的 `limits.max_steps` |
 | `--replay` | 空 | 复用已有运行（运行 ID、目录或 `latest`）的录制重新判分，不执行被测对象 |
+| `--cache` | `on` | 缓存模式：`on`、`off`、`read`、`refresh` 或 `rollout` |
+| `--no-cache` | `false` | 禁用缓存读写，等价于 `--cache=off`，并优先于 `--cache` |
 | `--offline` | `false` | 仅使用本地缓存目录；无缓存时自定义 Model 仍可运行 |
 | `--keep-workspace` | `false` | 保留每个用例的临时工作区目录 |
 | `--quiet` | `false` | 不打印逐条进度 |
 | `--github-step-summary` | `false` | 将 Markdown 摘要追加写入 `GITHUB_STEP_SUMMARY` 指向的文件 |
 | `--github-output` | `false` | 将 `run-id` 与 `run-dir` 追加写入 `GITHUB_OUTPUT` 指向的文件 |
 
-**行为**：TTY 下 `eval` 在 stderr 渲染非全屏 Charm v2 实时进度（旋转指示器、进度条与按 Cell 更新的表格）；非 TTY 或 `--quiet` 退化为单行纯文本日志写到 stderr。结束后向 stdout 打印汇总表、运行目录与下一步提示，并在每个运行目录中写入 `summary.json`、`report.md` 与单文件离线可交互的 `report.html`。脚本消费请使用 `report --format json`。
+**行为**：TTY 下 `eval` 在 stderr 渲染非全屏 Charm v2 实时进度（旋转指示器、进度条与按 Cell 更新的表格）；非 TTY 或 `--quiet` 退化为单行纯文本日志写到 stderr。结束后向 stdout 打印汇总表、运行目录与下一步提示，并在每个运行目录中写入 `summary.json`、`report.md` 与单文件离线可交互的 `report.html`。脚本消费请使用 `report --format json`。缓存命中会将自包含会话物化到当前运行目录，并保留记录的用量与 judge 成本。项目级默认值位于 `eval.yaml` 顶层可选 `cache` 配置段（`ttl` 与 `salt`），并支持 `AGORE_EVAL_CACHE_DIR`、`AGORE_EVAL_CACHE_TTL` 与 `AGORE_EVAL_CACHE_SALT` 环境变量覆盖。键输入、模式与维护行为见《缓存》参考。
 
 **退出码**：`0` 运行完成（即使存在 `failed` 或 `error` 用例也返回 `0`）；`1` 执行层错误；`2` 参数或配置错误。
 
@@ -198,6 +201,24 @@ agore-eval ci check [flags]
 - `ci comment`：`0` 完成；`1` GitHub API 调用失败；`2` 参数或读取错误。
 - `ci trigger`：`0` 解析完成（包括 `should_run=false`）；`1` 或 `2` 表示 GitHub 查询、事件读取或配置错误。
 - `ci check`：`0` 上报完成（包括 `failure` 结论）；`1` GitHub API 调用失败；`2` 摘要、策略或参数错误。
+
+## `cache`
+
+查看与维护本地通用内容寻址评测缓存。全部子命令通过 `AGORE_EVAL_CACHE_DIR` 或默认用户缓存目录解析缓存位置。
+
+```bash
+agore-eval cache stats [--json]
+agore-eval cache prune [--max-size 2GB] [--max-age 30d] [--dry-run]
+agore-eval cache clear
+```
+
+| 命令 | 选项 | 行为 |
+|---|---|---|
+| `cache stats` | `--json` | 输出条目、对象、孤儿对象与大小统计，JSON 输出包含解析后的目录路径 |
+| `cache prune` | `--max-size 2GB`、`--max-age 30d`、`--dry-run` | 淘汰过期或超量条目，并通过标记清扫回收未引用对象 |
+| `cache clear` | 无 | 清除全部缓存 Rollout、Score、对象与孤儿数据 |
+
+**退出码**：`0` 成功，`2` 参数、大小、时长或范围取值非法。
 
 ## `benchmark`
 

@@ -7,9 +7,12 @@ import (
 	"encoding/hex"
 	"fmt"
 	"github.com/agore-dev/agore-eval/internal/benchlock"
+	"github.com/agore-dev/agore-eval/internal/cache"
 	"github.com/agore-dev/agore-eval/internal/core"
 	"github.com/agore-dev/agore-eval/internal/dataset"
 	"github.com/agore-dev/agore-eval/internal/graders"
+	"github.com/agore-dev/agore-eval/internal/planes/sandbox"
+	"github.com/agore-dev/agore-eval/internal/util"
 	"gopkg.in/yaml.v3"
 	"os"
 	"path/filepath"
@@ -276,6 +279,11 @@ func (l *Loaded) validate() *Issue {
 	bad := func(key, format string, args ...any) *Issue { return &Issue{Stage: "eval.schema", Key: key, Message: fmt.Sprintf(format, args...)} }
 	if strings.TrimSpace(ev.Name) == "" { return bad("name", "name is required") }
 	if ev.Concurrency < 0 { return bad("concurrency", "concurrency must be non-negative") }
+	if strings.TrimSpace(ev.Cache.TTL) != "" {
+		if d, err := cache.ParseDuration(ev.Cache.TTL); err != nil || d < 0 {
+			return bad("cache.ttl", "cache.ttl must be a non-negative duration (e.g. 168h or 14d)")
+		}
+	}
 	if l.Benchmark == nil { return bad("benchmark", "benchmark is required") }
 	axes := []struct {
 		name   string
@@ -690,19 +698,9 @@ func (l *Loaded) computeHash() (string, error) {
 	for _, n := range names {
 		h.Write([]byte("skill-tree/" + n))
 		h.Write([]byte{0})
-		err := filepath.Walk(l.Skills[n].Path, func(path string, info os.FileInfo, err error) error {
-			if err != nil || info.IsDir() { return err }
-			rel, err := filepath.Rel(l.Skills[n].Path, path)
-			if err != nil { return err }
-			b, err := os.ReadFile(path)
-			if err != nil { return err }
-			h.Write([]byte(rel))
-			h.Write([]byte{0})
-			h.Write(b)
-			_, err = h.Write([]byte{0})
-			return err
-		})
+		treeHash, err := util.TreeHash(l.Skills[n].Path, sandbox.SkipSkillEntry)
 		if err != nil { return "", err }
+		h.Write([]byte(treeHash))
 		h.Write([]byte{0})
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil

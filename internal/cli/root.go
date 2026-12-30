@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/agore-dev/agore-eval/internal/cache"
 	"github.com/agore-dev/agore-eval/internal/config"
 	"github.com/agore-dev/agore-eval/internal/core"
 	"github.com/agore-dev/agore-eval/internal/models"
@@ -37,7 +38,7 @@ func NewRootCmd() *cobra.Command {
 		ui.Init(noColor)
 		return nil
 	}
-	root.AddCommand(newEvalCmd(), newInitCmd(), newInspectCmd(), newReportCmd(), newModelsCmd(), newBenchmarkCmd(), newCICmd(), newVersionCmd())
+	root.AddCommand(newEvalCmd(), newInitCmd(), newInspectCmd(), newReportCmd(), newModelsCmd(), newBenchmarkCmd(), newCICmd(), newCacheCmd(), newVersionCmd())
 	return root
 }
 
@@ -66,14 +67,30 @@ func outDir(cmd *cobra.Command) string {
 	}
 	return v
 }
+func parseCacheMode(raw string, noCache bool) (cache.Mode, error) {
+	if noCache { return cache.ModeOff, nil }
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "on", "": return cache.ModeReadWrite, nil
+	case "off": return cache.ModeOff, nil
+	case "read": return cache.ModeRead, nil
+	case "refresh": return cache.ModeRefresh, nil
+	case "rollout": return cache.ModeRollout, nil
+	default:
+		return "", fmt.Errorf("invalid --cache value %q (valid values: on, off, read, refresh, rollout)", raw)
+	}
+}
 func newEvalCmd() *cobra.Command {
 	var concurrency, trials, limit, maxSteps int
 	var filter, replay string
+	var cacheFlag string
+	var noCache bool
 	var offline, keepWorkspace, quiet bool
 	var githubStepSummary, githubOutput bool
 	cmd := &cobra.Command{Use: "eval <evaluation.yaml>", Short: "Run an Evaluation and persist its results", Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
+			mode, err := parseCacheMode(cacheFlag, noCache)
+			if err != nil { return err }
 			ld, err := config.Load(args[0])
 			if err != nil {
 				return err
@@ -90,6 +107,18 @@ func newEvalCmd() *cobra.Command {
 					return fmt.Errorf("invalid --filter: %w", err)
 				}
 			}
+			ttlText := ""
+			salt := ""
+			if ld.Evaluation != nil {
+				ttlText, salt = ld.Evaluation.Cache.TTL, ld.Evaluation.Cache.Salt
+			}
+			if v := strings.TrimSpace(os.Getenv("AGORE_EVAL_CACHE_TTL")); v != "" { ttlText = v }
+			if v := os.Getenv("AGORE_EVAL_CACHE_SALT"); v != "" { salt = v }
+			ttl, err := cache.ParseDuration(ttlText)
+			if err != nil { return fmt.Errorf("invalid cache ttl %q: %w", ttlText, err) }
+			if ttl < 0 { return fmt.Errorf("cache ttl must be non-negative") }
+			cacheObj, err := cache.Open(cache.Options{Dir: cache.ResolveDir(""), Mode: mode, Scope: cache.ScopeAll, TTL: ttl, Salt: salt})
+			if err != nil { return err }
 			catalog, err := loadCatalogFor(ctx, ld, offline)
 			if err != nil {
 				return err
@@ -103,7 +132,7 @@ func newEvalCmd() *cobra.Command {
 			}
 			cells, _ := ld.Plan()
 			run, results, err := runWithProgress(ctx, cells, ui.Interactive() && replay == "", quiet, func(runCtx context.Context, onPlan func(int), onResult func(core.Result)) (*core.Run, []core.Result, error) {
-				return runner.Run(runCtx, runner.Options{Loaded: ld, Store: st, Catalog: catalog, Concurrency: concurrency, Trials: trials, Filter: re, Limit: limit, MaxSteps: maxSteps, Replay: replayData, KeepWorkspace: keepWorkspace, OnPlan: onPlan, Progress: onResult})
+				return runner.Run(runCtx, runner.Options{Loaded: ld, Store: st, Catalog: catalog, Cache: cacheObj, Concurrency: concurrency, Trials: trials, Filter: re, Limit: limit, MaxSteps: maxSteps, Replay: replayData, KeepWorkspace: keepWorkspace, OnPlan: onPlan, Progress: onResult})
 			})
 			if err != nil {
 				return &ExitError{Code: 1, Err: err}
@@ -131,6 +160,8 @@ func newEvalCmd() *cobra.Command {
 	cmd.Flags().IntVar(&limit, "limit", 0, "run only the first N cases after filtering (smoke tests only)")
 	cmd.Flags().IntVar(&maxSteps, "max-steps", 0, "override max_steps for all builtin agents when > 0")
 	cmd.Flags().StringVar(&replay, "replay", "", "replay recorded results from a run instead of executing agents")
+	cmd.Flags().StringVar(&cacheFlag, "cache", "on", "cache mode: on, off, read, refresh, or rollout")
+	cmd.Flags().BoolVar(&noCache, "no-cache", false, "disable cache reads and writes (equivalent to --cache=off)")
 	cmd.Flags().BoolVar(&offline, "offline", false, "use only the cached models.dev catalog")
 	cmd.Flags().BoolVar(&keepWorkspace, "keep-workspace", false, "keep case workspaces after the run")
 	cmd.Flags().BoolVar(&quiet, "quiet", false, "suppress progress output")
@@ -429,6 +460,7 @@ func printSummary(w io.Writer, s *report.Summary) {
 	}
 	t.Footer(footer...)
 	fmt.Fprintln(w, t.Render())
+	fmt.Fprintln(w, report.CacheText(s.Total))
 }
 func summaryStatus(s *report.Summary) (ui.StatusKind, string) {
 	t := s.Total

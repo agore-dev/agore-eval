@@ -1,0 +1,98 @@
+---
+title: Cache
+description: Two-stage universal content-addressed cache for rollouts and scores, including keys, flags, and maintenance commands.
+icon: Database
+---
+
+The universal content-addressed cache stores stage outputs by deterministic keys so a changed Skill does not rerun its baseline, a changed rubric or grader does not rerun the subject, interrupted runs resume, and added trials reuse completed work. The cache operates in two independent stages:
+
+```mermaid
+flowchart LR
+  A["eval job"] --> B["Stage 1 key: agent, model, benchmark prompt, case, fixture, skill cell, MCP cell, trial"]
+  B --> C{"Rollout cache"}
+  C -->|hit| D["Materialize session into current run directory"]
+  C -->|miss| E["Run subject driver"]
+  E --> F["Write rollout entry when no error or limit breaker"]
+  D --> G["Stage 2 scorer key: rollout evidence, scorer spec, rubric or script"]
+  F --> G
+  G --> H{"Score cache for llm_judge and command"}
+  H -->|hit| I["Restore recorded score and cost"]
+  H -->|miss| J["Run scorer"]
+  J --> K["Write score entry when status is scored"]
+  I --> L["Aggregate result, usage, and cache observability"]
+  K --> L
+```
+
+## Stage 1: Rollout cache
+
+The rollout key uses canonical JSON with domain separation (`agore-eval.rollout-key/v1`) and SHA-256. It includes the per-driver implementation version, normalized Agent definition, resolved Model definition, benchmark prompt, case system and turns and setup, fixture tree hash, the single Skill mounted in the current Cell, the MCP configuration for the current Cell, trial number, and cache salt.
+
+| Included | Excluded |
+|---|---|
+| Driver implementation version, Agent instruction and effective tools, workspace tree settings, active Skill and MCP install settings, Agent limits | API keys, authentication headers, and environment variables whose names contain `KEY`, `TOKEN`, `SECRET`, `AUTH`, or `PASSWORD` |
+| Resolved Model provider, id, protocol, normalized base URL, effective temperature and max tokens, `extra`, non-secret headers, mock script | `run_id`, `result_id`, `session_id`, timestamps, temporary workspace paths, YAML comments |
+| Benchmark prompt, case system, turn inputs, setup commands, fixture tree hash | Concurrency, rate limits, retry settings, model `timeout_s` |
+| Current Cell Skill name and filtered tree hash, or null when Skill is `none` | Other matrix members in the same configuration file |
+| Current Cell MCP configuration, trial number, cache salt | Scorers, rubrics, `case.expected`, `case.trajectory` |
+
+Skill directory hashing reuses the installation filter, so files under `tests/`, `evals/`, dot directories, `__pycache__/`, and `*_test.*` do not change the key. A rollout entry is written only when the subject finishes without an error and neither `max_usd` nor `max_steps` trips. A cache hit materializes the recorded session, manifest, payloads, and workspace trees and blobs into the current `runs/<run-id>/sessions/<result-id>/` directory, preferring hard links on the same filesystem and falling back to copies, so every run directory remains self-contained.
+
+## Stage 2: Per-scorer cache
+
+The score key uses canonical JSON with domain separation (`agore-eval.score-key/v1`) and SHA-256. Only `llm_judge` and `command` scorers persist entries. Pure in-memory scorers such as `exact`, `contains`, `regex`, `file*`, and `trajectory` are recomputed in microseconds and never touch disk.
+
+| Scorer | Key inputs |
+|---|---|
+| `llm_judge` | Grader implementation version with the real SHA-256 of the judge system prompt and truncation constants, rollout evidence (`final`, extracted answer, turns, trajectory), normalized scorer spec, normalized judge prompt, external rubric content hash, full resolved judge model definitions, and sample count |
+| `command` | Grader implementation version, rollout evidence, normalized scorer spec, case expectation and trajectory evidence, initial and final workspace tree hashes, command script hash, directory tree hash of the script directory, and rollout usage |
+
+Temporary workspace absolute paths are normalized out of scorer arguments, prompts, and evidence. Only scores with status `scored` are written. A score cache hit restores the recorded value, rationale, evidence, and judge cost.
+
+## Metrics fidelity and observability
+
+Cache hits never zero usage. The recorded input tokens, output tokens, subject cost, judge cost, steps, and latency are preserved, so Skill Lift comparisons and relative CI gates remain accurate. Every result carries an optional `cache` object with `rollout_hit`, `rollout_key`, `scored_cached`, `saved_cost_usd`, and `saved_latency_ms`. Summary JSON, Markdown reports, terminal output, and CI checks and comments display a line such as `Cache: 3/6 rollouts hit, saved $0.0000 / ~6m`.
+
+## Project cache policy and environment variables
+
+The optional top-level `cache` section in `eval.yaml` supplies project-wide cache defaults:
+
+```yaml
+cache:
+  ttl: 14d   # optional duration supporting h, d, and related units
+  salt: ""   # optional sampling salt
+```
+
+| Setting | Environment variable | Precedence | Notes |
+|---|---|---|---|
+| Cache age limit | `AGORE_EVAL_CACHE_TTL` | Environment variable > `eval.yaml` > unset | Ignores entries older than this age. Never enters rollout or score keys, so changing it preserves unrelated cache behavior |
+| Sampling salt | `AGORE_EVAL_CACHE_SALT` | Environment variable > `eval.yaml` > empty | Appended to rollout keys only. Score keys are unaffected |
+| Cache directory | `AGORE_EVAL_CACHE_DIR` | Environment variable > default user cache directory `agore-eval/cache/v1` | Shared by `eval` and every `cache` subcommand |
+
+## `eval` cache flags
+
+| Flag | Default | Description |
+|---|---|---|
+| `--cache` | `on` | Cache mode: `on`, `off`, `read`, `refresh`, or `rollout` |
+| `--no-cache` | `false` | Disables cache reads and writes and takes precedence over `--cache` (equivalent to `--cache=off`) |
+
+| Mode | Behavior |
+|---|---|
+| `on` | Reads and writes both the Rollout and Score caches |
+| `off` | Disables all cache reads and writes |
+| `read` | Reads cached entries without writing new entries, suitable for read-only CI |
+| `refresh` | Skips cache reads, reruns the subject and scorers, and overwrites entries |
+| `rollout` | Reuses cached Rollout trajectories, skips Score reads, rescores every cacheable scorer, and writes updated Score entries |
+
+An invalid `--cache` value fails with an error listing all five valid values. A corrupt entry JSON file or a missing dependent object is treated as a cache miss and the evaluation falls back to normal execution without failing. Cache hits refresh the entry modification time for least-recently-used eviction.
+
+## Cache management commands
+
+```bash
+agore-eval cache stats [--json]
+agore-eval cache prune [--max-size 2GB] [--max-age 30d] [--dry-run]
+agore-eval cache clear
+```
+
+Every command resolves its directory from `AGORE_EVAL_CACHE_DIR` or the default user cache directory. `cache stats` reports rollout and score entry counts, object counts, orphan object counts, and byte sizes, and `--json` emits machine-readable output including the resolved `dir`. `cache prune` removes entries older than `--max-age`, erases entries to stay under `--max-size`, and performs mark-and-sweep garbage collection of unreferenced objects. `--dry-run` reports planned removals without deleting data. Defaults are a 2 GiB size limit and a 30-day age limit, and `0` disables the corresponding eviction rule. `cache clear` removes all cached rollouts, scores, objects, and orphan data.
+
+In GitHub Actions, combine `actions/cache@v4` with a unique key suffix and a shared `restore-keys` prefix so pull request runs reuse default-branch baselines, set `AGORE_EVAL_CACHE_TTL=14d` or `cache.ttl: 14d` in `eval.yaml`, and run `agore eval cache prune --max-size 2GB --max-age 30d` after evaluation to keep the saved cache bounded.

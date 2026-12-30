@@ -60,12 +60,12 @@ func InstallSkill(workspace, skillPath, installDir, name string) (string, error)
 	if strings.ContainsAny(name, `/\`) || name == "." || name == ".." { return "", fmt.Errorf("skill name %q is not a valid directory name", name) }
 	dst := filepath.Join(workspace, clean, name)
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil { return "", err }
-	if err := copyDirFiltered(skillPath, dst, skipSkillEntry); err != nil { return "", err }
+	if err := copyDirFiltered(skillPath, dst, SkipSkillEntry); err != nil { return "", err }
 	return dst, nil
 }
-// skipSkillEntry mirrors agore-skill's filefilter funnel so evaluation
+// SkipSkillEntry mirrors agore-skill's filefilter funnel so evaluation
 // metadata, tests, and VCS metadata never leak into the subject sandbox.
-func skipSkillEntry(rel string, isDir bool) bool {
+func SkipSkillEntry(rel string, isDir bool) bool {
 	parts := strings.Split(filepath.ToSlash(rel), "/")
 	for _, p := range parts {
 		if strings.HasPrefix(p, ".") || p == "evals" || p == "tests" || p == "__pycache__" { return true }
@@ -74,3 +74,5 @@ func skipSkillEntry(rel string, isDir bool) bool {
 	matched, err := filepath.Match("*_test.*", filepath.Base(rel))
 	return err == nil && matched
 }
+
+func skipSkillEntry(rel string, isDir bool) bool { return SkipSkillEntry(rel, isDir) }

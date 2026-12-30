@@ -102,16 +102,29 @@ jobs:
 
       - uses: agore-dev/setup-agore@v0
 
+      - name: Restore evaluation cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/agore-eval/cache/v1
+          key: agore-eval-cache-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            agore-eval-cache-${{ runner.os }}-
+
       - name: Run evaluation
         id: eval
         env:
           TRIGGER_ARGS: ${{ needs.trigger.outputs.args }}
+          AGORE_EVAL_CACHE_TTL: 14d
           # Add model credentials only when untrusted PR code is not executed.
           # DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
         run: |
           set -euo pipefail
           echo "trigger args: ${TRIGGER_ARGS}"
           agore eval eval.yaml --out eval-out --github-step-summary --github-output
+
+      - name: Prune evaluation cache
+        if: always()
+        run: agore eval cache prune --max-size 2GB --max-age 30d
 
       - uses: actions/upload-artifact@v4
         if: always()

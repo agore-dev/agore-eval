@@ -71,13 +71,13 @@ base: {model: m}
 			t.Fatalf("cli %v: %v", args, err)
 		}
 	}
-	run("--out", "runs", "eval", "--quiet", "eval.yaml")
+	run("--out", "runs", "eval", "--quiet", "--no-cache", "eval.yaml")
 	if got := maxActive.Load(); got != 1 {
 		t.Fatalf("eval.yaml concurrency=1 max active = %d, want 1", got)
 	}
 	active.Store(0)
 	maxActive.Store(0)
-	run("--out", "runs", "eval", "--quiet", "--concurrency", "2", "eval.yaml")
+	run("--out", "runs", "eval", "--quiet", "--no-cache", "--concurrency", "2", "eval.yaml")
 	if got := maxActive.Load(); got < 2 {
 		t.Fatalf("--concurrency 2 max active = %d, want >= 2", got)
 	}
