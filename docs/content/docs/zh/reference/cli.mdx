@@ -57,6 +57,7 @@ agore-eval eval <evaluation.yaml> [flags]
 | `--trials` | Evaluation 的 `trials` | 覆盖每个用例与组合的重复次数 |
 | `--filter` | 空 | 正则表达式，匹配用例 ID 或 `tags` |
 | `--limit` | `0` | 过滤后仅运行前 N 个用例（仅用于冒烟） |
+| `--max-steps` | `0` | 大于 `0` 时覆盖所有 `builtin` Agent 的 `limits.max_steps` |
 | `--replay` | 空 | 复用已有运行（运行 ID、目录或 `latest`）的录制重新判分，不执行被测对象 |
 | `--offline` | `false` | 仅使用本地缓存目录；无缓存时自定义 Model 仍可运行 |
 | `--keep-workspace` | `false` | 保留每个用例的临时工作区目录 |

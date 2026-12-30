@@ -57,6 +57,7 @@ agore-eval eval <evaluation.yaml> [flags]
 | `--trials` | Evaluation's `trials` | Override trial count per case and cell |
 | `--filter` | Empty | Regex matching case ID or `tags` |
 | `--limit` | `0` | Run only the first N cases after filtering (smoke tests only) |
+| `--max-steps` | `0` | When `> 0`, override `limits.max_steps` for all `builtin` agents |
 | `--replay` | Empty | Re-score from an existing run (`run-id`, directory, or `latest`) without running the subject |
 | `--offline` | `false` | Use local catalog cache only; custom Models still run without cache |
 | `--keep-workspace` | `false` | Preserve per-case temporary workspaces on disk |

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/agore-dev/agore-eval/internal/config"
 	"github.com/agore-dev/agore-eval/internal/core"
 	"github.com/agore-dev/agore-eval/internal/llm"
 	"github.com/agore-dev/agore-eval/internal/procgroup"
@@ -49,7 +50,9 @@ func (Builtin) Run(ctx context.Context, rc *Context) (*core.Outcome, error) {
 	}
 	start := time.Now()
 	out := &core.Outcome{}
-	lim := &llm.Limiter{MaxSteps: rc.Agent.Limits.MaxSteps, MaxUSD: rc.Agent.Limits.MaxUSD}
+	maxSteps := rc.Agent.Limits.MaxSteps
+	if maxSteps <= 0 { maxSteps = config.DefaultBuiltinMaxSteps }
+	lim := &llm.Limiter{MaxSteps: maxSteps, MaxUSD: rc.Agent.Limits.MaxUSD}
 	var mock *llm.Mock
 	if llm.NormalizeProtocol(rc.Model.Protocol) == "mock" {
 		steps := make([]llm.MockStep, 0, len(rc.Mock))
@@ -69,6 +72,11 @@ func (Builtin) Run(ctx context.Context, rc *Context) (*core.Outcome, error) {
 		if name == "" { name = filepath.Base(rc.SkillDir) }
 		system += "\n\n" + skillDisclosurePrompt(name, description)
 	}
+	if rc.Agent.WorkspaceTreeEnabled() {
+		if tree := workspaceTreePrompt(rc.Workspace, rc.SkillDir, rc.Agent.WorkspaceTreeLimit()); tree != "" {
+			system += "\n\n" + tree
+		}
+	}
 	var messages []llm.Message
 	for i, turn := range rc.Case.CaseTurns() {
 		turnNo := i + 1
@@ -80,7 +88,15 @@ func (Builtin) Run(ctx context.Context, rc *Context) (*core.Outcome, error) {
 		for {
 			if err := lim.Check(); err != nil {
 				out.Error = err.Error()
-				rc.record(session.Record{Type: session.TypeError, Turn: turnNo, Status: "error", Attrs: map[string]any{"eval.error.kind": "limit_exceeded", "eval.error.message": err.Error()}})
+				attrs := map[string]any{"eval.error.kind": "limit_exceeded", "eval.error.message": err.Error()}
+				if lim.MaxSteps > 0 && lim.Steps >= lim.MaxSteps {
+					lastTool := strings.TrimSpace(lim.LastTool)
+					if lastTool == "" { lastTool = "none" }
+					attrs["eval.limit.max_steps"] = lim.MaxSteps
+					attrs["eval.usage.steps"] = lim.Steps
+					attrs["eval.last_tool.name"] = lastTool
+				}
+				rc.record(session.Record{Type: session.TypeError, Turn: turnNo, Status: "error", Attrs: attrs})
 				break
 			}
 			req := llm.Request{Protocol: rc.Model.Protocol, Model: rc.Model.ID, BaseURL: rc.Model.BaseURL, APIKey: rc.Model.APIKey,
@@ -125,6 +141,7 @@ func (Builtin) Run(ctx context.Context, rc *Context) (*core.Outcome, error) {
 			}
 			messages = append(messages, llm.Message{Role: "assistant", Content: resp.Text, ToolCalls: resp.ToolCalls})
 			for _, call := range resp.ToolCalls {
+				lim.SetLastTool(call.Name)
 				_, content, toolErr := rc.executeTool(ctx, tools, mcpTools, call, turnNo)
 				if toolErr != nil { content = "error: " + toolErr.Error() }
 				messages = append(messages, llm.Message{Role: "tool", ToolCallID: call.ID, Name: call.Name, Content: content})

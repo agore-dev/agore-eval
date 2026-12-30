@@ -501,3 +501,74 @@ base: {model: m}
 		})
 	}
 }
+
+func TestBuiltinDefaultMaxStepsAndWorkspaceTreeConfig(t *testing.T) {
+	dir := t.TempDir()
+	evalPath := writeFile(t, dir, "eval.yaml", `
+name: defaults
+agents:
+  defaulted:
+    driver: builtin
+    tools: [none]
+  explicit:
+    driver: builtin
+    tools: [none]
+    include_workspace_tree: false
+    workspace_tree_max_entries: 25
+    limits: {max_steps: 7}
+models:
+  mock:
+    protocol: mock
+    script:
+      - text: ok
+benchmark:
+  cases:
+    - id: c
+      input: hi
+  scorers:
+    - ref: exact
+      args: {value: ok}
+base: {agent: defaulted, model: mock}
+`)
+	ld, err := Load(evalPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	def := ld.Agents["defaulted"]
+	if def.Limits.MaxSteps != DefaultBuiltinMaxSteps || DefaultBuiltinMaxSteps != 20 {
+		t.Fatalf("default max_steps = %d, want 20", def.Limits.MaxSteps)
+	}
+	if !def.WorkspaceTreeEnabled() || def.WorkspaceTreeLimit() != 200 || def.WorkspaceTreeMaxEntries != 200 {
+		t.Fatalf("default workspace tree = enabled:%v limit:%d raw:%d", def.WorkspaceTreeEnabled(), def.WorkspaceTreeLimit(), def.WorkspaceTreeMaxEntries)
+	}
+	exp := ld.Agents["explicit"]
+	if exp.Limits.MaxSteps != 7 {
+		t.Fatalf("explicit max_steps = %d, want 7", exp.Limits.MaxSteps)
+	}
+	if exp.WorkspaceTreeEnabled() || exp.WorkspaceTreeLimit() != 25 {
+		t.Fatalf("explicit workspace tree = enabled:%v limit:%d", exp.WorkspaceTreeEnabled(), exp.WorkspaceTreeLimit())
+	}
+}
+
+func TestWorkspaceTreeMaxEntriesRejectsNegative(t *testing.T) {
+	dir := t.TempDir()
+	evalPath := writeFile(t, dir, "eval.yaml", `
+name: negative-tree
+agents:
+  solver:
+    driver: builtin
+    tools: [none]
+    workspace_tree_max_entries: -1
+models:
+  mock:
+    protocol: mock
+    script: [{text: ok}]
+benchmark:
+  cases: [{id: c, input: hi}]
+  scorers: [{ref: exact, args: {value: ok}}]
+base: {agent: solver, model: mock}
+`)
+	if _, err := Load(evalPath); err == nil || !strings.Contains(err.Error(), "workspace_tree_max_entries") {
+		t.Fatalf("err = %v, want workspace_tree_max_entries validation error", err)
+	}
+}

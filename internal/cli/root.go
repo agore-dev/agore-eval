@@ -67,7 +67,7 @@ func outDir(cmd *cobra.Command) string {
 	return v
 }
 func newEvalCmd() *cobra.Command {
-	var concurrency, trials, limit int
+	var concurrency, trials, limit, maxSteps int
 	var filter, replay string
 	var offline, keepWorkspace, quiet bool
 	var githubStepSummary, githubOutput bool
@@ -77,6 +77,9 @@ func newEvalCmd() *cobra.Command {
 			ld, err := config.Load(args[0])
 			if err != nil {
 				return err
+			}
+			if maxSteps < 0 {
+				return fmt.Errorf("--max-steps must be >= 0")
 			}
 			if !cmd.Flags().Changed("concurrency") && ld.Evaluation != nil {
 				concurrency = ld.Evaluation.Concurrency
@@ -100,7 +103,7 @@ func newEvalCmd() *cobra.Command {
 			}
 			cells, _ := ld.Plan()
 			run, results, err := runWithProgress(ctx, cells, ui.Interactive() && replay == "", quiet, func(runCtx context.Context, onPlan func(int), onResult func(core.Result)) (*core.Run, []core.Result, error) {
-				return runner.Run(runCtx, runner.Options{Loaded: ld, Store: st, Catalog: catalog, Concurrency: concurrency, Trials: trials, Filter: re, Limit: limit, Replay: replayData, KeepWorkspace: keepWorkspace, OnPlan: onPlan, Progress: onResult})
+				return runner.Run(runCtx, runner.Options{Loaded: ld, Store: st, Catalog: catalog, Concurrency: concurrency, Trials: trials, Filter: re, Limit: limit, MaxSteps: maxSteps, Replay: replayData, KeepWorkspace: keepWorkspace, OnPlan: onPlan, Progress: onResult})
 			})
 			if err != nil {
 				return &ExitError{Code: 1, Err: err}
@@ -126,6 +129,7 @@ func newEvalCmd() *cobra.Command {
 	cmd.Flags().IntVar(&trials, "trials", 0, "override trials per case")
 	cmd.Flags().StringVar(&filter, "filter", "", "only run cases whose id or tags match this regexp")
 	cmd.Flags().IntVar(&limit, "limit", 0, "run only the first N cases after filtering (smoke tests only)")
+	cmd.Flags().IntVar(&maxSteps, "max-steps", 0, "override max_steps for all builtin agents when > 0")
 	cmd.Flags().StringVar(&replay, "replay", "", "replay recorded results from a run instead of executing agents")
 	cmd.Flags().BoolVar(&offline, "offline", false, "use only the cached models.dev catalog")
 	cmd.Flags().BoolVar(&keepWorkspace, "keep-workspace", false, "keep case workspaces after the run")

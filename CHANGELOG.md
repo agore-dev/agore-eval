@@ -6,6 +6,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/), 
 
 ## [Unreleased]
 
+### Added
+
+- **Builtin workspace tree injection**: After sandbox preparation and Skill installation, the `builtin` driver scans the workspace and appends a compact lexicographically sorted relative path tree (`Workspace files (<N> files, <M> directories):`, directories ending with `/`) to the System Prompt before the first model turn. Hidden paths (`.git/`, `.agore-eval/`, `.agore-skill/`, `.venv/`), tool/eval metadata (`node_modules/`, `__pycache__/`, `evals/`, `tests/`, `*_test.*`), and the installed Skill directory are filtered out. Agent fields `include_workspace_tree` (default `true`) and `workspace_tree_max_entries` (default `200`, overflow truncated as `... (N more entries truncated)`) control the block.
+- **`--max-steps` CLI override**: `agore-eval eval --max-steps <n>` overrides `limits.max_steps` for every `builtin` agent when `n > 0`, without mutating the loaded config or affecting explicit `eval.yaml` values when omitted.
+
+### Changed
+
+- **Builtin `max_steps` default and diagnostics**: The `builtin` driver default `limits.max_steps` is now `20` (explicit `eval.yaml` values still take precedence; `cli` agents remain unlimited by default). Stopping at the cap now reports `agent max_steps exceeded: steps=<n> max_steps=<limit> last_tool=<name|none>` in result errors, session error records, and LLM Proxy responses.
+
 ## [0.4.0] - 2026-12-29
 
 ### Added

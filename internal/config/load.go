@@ -161,6 +161,10 @@ func loadAgent(dir, name string, ref AgentRef, locs map[string]SourceLoc, evalPa
 }
 func normalizeAgent(a *Agent) *Agent {
 	if a.Limits.TimeoutS == 0 { a.Limits.TimeoutS = 300 }
+	if strings.EqualFold(strings.TrimSpace(a.Driver), "builtin") {
+		if a.Limits.MaxSteps == 0 { a.Limits.MaxSteps = DefaultBuiltinMaxSteps }
+		if a.WorkspaceTreeMaxEntries == 0 { a.WorkspaceTreeMaxEntries = DefaultWorkspaceTreeMaxEntries }
+	}
 	return a
 }
 func loadModel(dir, name string, ref ModelRef, locs map[string]SourceLoc, evalPath string) (*Model, *Issue) {
@@ -459,6 +463,7 @@ func validateAgent(a *Agent) string {
 	if kind == "cli" && len(a.Command) == 0 { return fmt.Sprintf("agent %q: command is required for cli", a.Name) }
 	if kind == "builtin" {
 		if a.Temperature != nil && (*a.Temperature < 0 || *a.Temperature > 2) { return fmt.Sprintf("agent %q: temperature must be between 0 and 2", a.Name) }
+		if a.WorkspaceTreeMaxEntries < 0 { return fmt.Sprintf("agent %q: workspace_tree_max_entries must be non-negative", a.Name) }
 		none := false
 		for _, t := range a.Tools {
 			switch t {

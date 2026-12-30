@@ -539,7 +539,9 @@ func (s *Server) respondMock(w http.ResponseWriter, kind string, streaming bool)
 }
 func (s *Server) complete(resp llm.Response, raw []byte, responseID string, streamed bool) {
 	s.recordResponse(resp, raw, "ok", responseID, streamed)
+	lastTool := ""
 	for _, call := range resp.ToolCalls {
+		if call.Name != "" { lastTool = call.Name }
 		if s.markMCPCall(call.ID, call.Name) { continue }
 		args := call.RawArguments
 		if args == "" {
@@ -557,6 +559,7 @@ func (s *Server) complete(resp llm.Response, raw []byte, responseID string, stre
 	cost := s.target.CostUSD(resp.Usage.InputTokens, resp.Usage.OutputTokens)
 	s.stats.CostUSD += cost
 	s.limiter.Add(resp.Usage.InputTokens, resp.Usage.OutputTokens, cost)
+	s.limiter.SetLastTool(lastTool)
 	stats := s.stats
 	s.mu.Unlock()
 	s.record(session.Record{Type: session.TypeUsage, Attrs: map[string]any{"gen_ai.usage.input_tokens": resp.Usage.InputTokens, "gen_ai.usage.output_tokens": resp.Usage.OutputTokens,
