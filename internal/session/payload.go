@@ -19,7 +19,7 @@ func (s *PayloadStore) Put(b []byte) (string, error) {
 	if err := os.MkdirAll(s.dir, 0o755); err != nil { return "", err }
 	path := filepath.Join(s.dir, hexSum)
 	if _, err := os.Stat(path); err == nil { return ref, nil }
-	if err := util.WriteFileAtomic(path, b, 0o644); err != nil { return "", err }
+	if err := util.WriteFileAtomicOnce(path, b, 0o644); err != nil { return "", err }
 	return ref, nil
 }
 func (s *PayloadStore) Get(ref string) ([]byte, error) {

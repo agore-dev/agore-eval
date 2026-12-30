@@ -1,18 +1,23 @@
 package cache
 
 import (
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
+	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"sort"
 	"strings"
 	"time"
-
-	"github.com/agore-dev/agore-eval/internal/util"
 )
+
+const orphanGrace = 5 * time.Minute
 
 type LocalStore struct {
 	root string
@@ -24,7 +29,9 @@ func DefaultDir() string {
 	}
 	dir, err := os.UserCacheDir()
 	if err != nil || strings.TrimSpace(dir) == "" {
-		dir = os.TempDir()
+		// Bind the fallback to the current UID so cache entries on a shared
+		// temp directory cannot be read or poisoned across users.
+		return filepath.Join(os.TempDir(), "agore-eval-"+currentUID(), "cache", "v1")
 	}
 	return filepath.Join(dir, "agore-eval", "cache", "v1")
 }
@@ -39,6 +46,23 @@ func ResolveDir(explicit string) string {
 func NewLocalStore(dir string) *LocalStore { return &LocalStore{root: ResolveDir(dir)} }
 func (s *LocalStore) Root() string         { return s.root }
 func (s *LocalStore) Dir() string          { return s.root }
+
+func (s *LocalStore) openRoot(create bool) (*os.Root, error) {
+	if create {
+		if err := os.MkdirAll(s.root, 0o700); err != nil {
+			return nil, err
+		}
+		_ = os.Chmod(s.root, 0o700)
+	} else {
+		if _, err := os.Stat(s.root); err != nil {
+			if os.IsNotExist(err) {
+				return nil, nil
+			}
+			return nil, err
+		}
+	}
+	return os.OpenRoot(s.root)
+}
 
 func validateHash(hash string) error {
 	if len(hash) != 64 {
@@ -56,40 +80,68 @@ func (s *LocalStore) blobPath(hash string) string {
 	return filepath.Join(s.root, "objects", "sha256", hash[:2], hash[2:])
 }
 
+func blobRel(hash string) string {
+	return path.Join("objects", "sha256", hash[:2], hash[2:])
+}
+
 func (s *LocalStore) BlobPath(hash string) (string, bool) {
 	if validateHash(hash) != nil {
 		return "", false
 	}
-	path := s.blobPath(hash)
-	if info, err := os.Stat(path); err == nil && !info.IsDir() {
-		return path, true
+	root, err := s.openRoot(false)
+	if err != nil || root == nil {
+		return "", false
 	}
-	return "", false
+	defer root.Close()
+	info, err := root.Lstat(blobRel(hash))
+	if err != nil || !info.Mode().IsRegular() {
+		return "", false
+	}
+	return s.blobPath(hash), true
 }
 
 func (s *LocalStore) HasBlob(hash string) (bool, error) {
 	if validateHash(hash) != nil {
 		return false, nil
 	}
-	info, err := os.Stat(s.blobPath(hash))
+	root, err := s.openRoot(false)
+	if err != nil || root == nil {
+		return false, err
+	}
+	defer root.Close()
+	info, err := root.Lstat(blobRel(hash))
 	if err != nil {
 		if os.IsNotExist(err) {
 			return false, nil
 		}
 		return false, err
 	}
-	return !info.IsDir(), nil
+	return info.Mode().IsRegular(), nil
 }
 
-func (s *LocalStore) GetBlob(hash string) ([]byte, error) {
+func (s *LocalStore) BlobReader(hash string) ([]byte, error) {
 	if validateHash(hash) != nil {
 		return nil, ErrMiss
 	}
-	b, err := os.ReadFile(s.blobPath(hash))
+	root, err := s.openRoot(false)
+	if err != nil || root == nil {
+		return nil, ErrMiss
+	}
+	defer root.Close()
+	info, err := root.Lstat(blobRel(hash))
+	if err != nil || !info.Mode().IsRegular() {
+		return nil, ErrMiss
+	}
+	f, err := root.Open(blobRel(hash))
 	if err != nil {
 		if os.IsNotExist(err) {
 			return nil, ErrMiss
 		}
+		return nil, err
+	}
+	defer f.Close()
+	b, err := io.ReadAll(f)
+	if err != nil {
 		return nil, err
 	}
 	if sum := sha256.Sum256(b); hex.EncodeToString(sum[:]) != hash {
@@ -98,14 +150,28 @@ func (s *LocalStore) GetBlob(hash string) ([]byte, error) {
 	return b, nil
 }
 
+func (s *LocalStore) GetBlob(hash string) ([]byte, error) {
+	return s.BlobReader(hash)
+}
+
 func (s *LocalStore) PutBlob(data []byte) (string, error) {
 	sum := sha256.Sum256(data)
 	hash := hex.EncodeToString(sum[:])
-	path := s.blobPath(hash)
-	if info, err := os.Stat(path); err == nil && !info.IsDir() {
-		return hash, nil
+	root, err := s.openRoot(true)
+	if err != nil {
+		return "", err
 	}
-	if err := util.WriteFileAtomic(path, data, 0o644); err != nil {
+	defer root.Close()
+	rel := blobRel(hash)
+	if info, err := root.Lstat(rel); err == nil {
+		if info.Mode().IsRegular() {
+			return hash, nil
+		}
+		if err := root.Remove(rel); err != nil {
+			return "", err
+		}
+	}
+	if err := atomicWriteRoot(root, rel, data, 0o444, true); err != nil {
 		return "", err
 	}
 	return hash, nil
@@ -113,19 +179,42 @@ func (s *LocalStore) PutBlob(data []byte) (string, error) {
 
 func validKind(kind string) bool { return kind == KindRollout || kind == KindScore }
 
-func (s *LocalStore) entryPath(kind, key string) (string, error) {
+func entryRel(kind, key string) (string, error) {
 	if !validKind(kind) || validateHash(key) != nil {
 		return "", ErrMiss
 	}
-	return filepath.Join(s.root, kind, key[:2], key+".json"), nil
+	return path.Join(kind, key[:2], key+".json"), nil
+}
+
+func (s *LocalStore) entryPath(kind, key string) (string, error) {
+	rel, err := entryRel(kind, key)
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(s.root, filepath.FromSlash(rel)), nil
 }
 
 func (s *LocalStore) GetEntry(kind, key string) ([]byte, error) {
-	path, err := s.entryPath(kind, key)
+	rel, err := entryRel(kind, key)
 	if err != nil {
 		return nil, err
 	}
-	b, err := os.ReadFile(path)
+	root, err := s.openRoot(false)
+	if err != nil || root == nil {
+		return nil, ErrMiss
+	}
+	defer root.Close()
+	info, err := root.Lstat(rel)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, ErrMiss
+		}
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, ErrMiss
+	}
+	b, err := root.ReadFile(rel)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return nil, ErrMiss
@@ -136,19 +225,29 @@ func (s *LocalStore) GetEntry(kind, key string) ([]byte, error) {
 }
 
 func (s *LocalStore) PutEntry(kind, key string, data []byte) error {
-	path, err := s.entryPath(kind, key)
+	rel, err := entryRel(kind, key)
 	if err != nil {
 		return err
 	}
-	return util.WriteFileAtomic(path, data, 0o644)
+	root, err := s.openRoot(true)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	return atomicWriteRoot(root, rel, data, 0o600, false)
 }
 
 func (s *LocalStore) EntryModTime(kind, key string) (time.Time, error) {
-	path, err := s.entryPath(kind, key)
+	rel, err := entryRel(kind, key)
 	if err != nil {
 		return time.Time{}, err
 	}
-	info, err := os.Stat(path)
+	root, err := s.openRoot(false)
+	if err != nil || root == nil {
+		return time.Time{}, ErrMiss
+	}
+	defer root.Close()
+	info, err := root.Lstat(rel)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return time.Time{}, ErrMiss
@@ -159,35 +258,103 @@ func (s *LocalStore) EntryModTime(kind, key string) (time.Time, error) {
 }
 
 func (s *LocalStore) TouchEntry(kind, key string) error {
-	path, err := s.entryPath(kind, key)
+	rel, err := entryRel(kind, key)
 	if err != nil {
 		return err
 	}
+	root, err := s.openRoot(false)
+	if err != nil || root == nil {
+		return ErrMiss
+	}
+	defer root.Close()
 	now := time.Now()
-	return os.Chtimes(path, now, now)
+	return root.Chtimes(rel, now, now)
+}
+
+func atomicWriteRoot(root *os.Root, rel string, b []byte, perm os.FileMode, tolerateExisting bool) error {
+	rel = path.Clean(strings.TrimPrefix(filepath.ToSlash(rel), "/"))
+	dir := path.Dir(rel)
+	if dir != "." {
+		if err := root.MkdirAll(dir, 0o700); err != nil {
+			return err
+		}
+	}
+	var f *os.File
+	var tmp string
+	for attempt := 0; attempt < 16; attempt++ {
+		var rb [8]byte
+		if _, err := rand.Read(rb[:]); err != nil {
+			return err
+		}
+		tmp = path.Join(dir, ".tmp-"+hex.EncodeToString(rb[:]))
+		if dir == "." {
+			tmp = ".tmp-" + hex.EncodeToString(rb[:])
+		}
+		var err error
+		f, err = root.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, perm)
+		if err == nil {
+			break
+		}
+		if !os.IsExist(err) {
+			return err
+		}
+	}
+	if f == nil {
+		return fmt.Errorf("cache: could not create temporary file in %s", dir)
+	}
+	cleanup := func() {
+		_ = f.Close()
+		_ = root.Remove(tmp)
+	}
+	if _, err := f.Write(b); err != nil {
+		cleanup()
+		return err
+	}
+	if err := f.Chmod(perm); err != nil {
+		cleanup()
+		return err
+	}
+	if err := f.Close(); err != nil {
+		_ = root.Remove(tmp)
+		return err
+	}
+	if err := root.Rename(tmp, rel); err != nil {
+		_ = root.Remove(tmp)
+		if tolerateExisting {
+			if info, statErr := root.Lstat(rel); statErr == nil && info.Mode().IsRegular() {
+				return nil
+			}
+		}
+		return err
+	}
+	return nil
 }
 
 type scannedEntry struct {
 	kind    string
 	key     string
+	rel     string
 	path    string
 	modTime time.Time
+	created time.Time
 	size    int64
 	blobs   []string
 	valid   bool
 }
 
 type scannedObject struct {
-	hash string
-	path string
-	size int64
+	hash    string
+	rel     string
+	path    string
+	size    int64
+	modTime time.Time
 }
 
-func scanEntries(root string) []scannedEntry {
+func scanEntries(root *os.Root, rootAbs string) []scannedEntry {
 	var out []scannedEntry
 	for _, kind := range []string{KindRollout, KindScore} {
-		dir := filepath.Join(root, kind)
-		_ = filepath.WalkDir(dir, func(path string, d os.DirEntry, err error) error {
+		base := kind
+		_ = fs.WalkDir(root.FS(), base, func(p string, d fs.DirEntry, err error) error {
 			if err != nil || d.IsDir() || !strings.HasSuffix(d.Name(), ".json") {
 				return nil
 			}
@@ -196,18 +363,20 @@ func scanEntries(root string) []scannedEntry {
 				return nil
 			}
 			info, err := d.Info()
-			if err != nil {
+			if err != nil || !info.Mode().IsRegular() {
 				return nil
 			}
-			entry := scannedEntry{kind: kind, key: name, path: path, modTime: info.ModTime(), size: info.Size()}
-			b, err := os.ReadFile(path)
+			entry := scannedEntry{kind: kind, key: name, rel: p, path: filepath.Join(rootAbs, filepath.FromSlash(p)), modTime: info.ModTime(), size: info.Size()}
+			b, err := root.ReadFile(p)
 			if err == nil {
 				var envelope struct {
-					Blobs []string `json:"blobs"`
+					Blobs     []string  `json:"blobs"`
+					CreatedAt time.Time `json:"created_at"`
 				}
 				if json.Unmarshal(b, &envelope) == nil {
 					entry.valid = true
 					entry.blobs = envelope.Blobs
+					entry.created = envelope.CreatedAt
 				}
 			}
 			out = append(out, entry)
@@ -223,23 +392,23 @@ func scanEntries(root string) []scannedEntry {
 	return out
 }
 
-func scanObjects(root string) []scannedObject {
+func scanObjects(root *os.Root, rootAbs string) []scannedObject {
 	var out []scannedObject
-	dir := filepath.Join(root, "objects", "sha256")
-	_ = filepath.WalkDir(dir, func(path string, d os.DirEntry, err error) error {
+	base := path.Join("objects", "sha256")
+	_ = fs.WalkDir(root.FS(), base, func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return nil
 		}
-		info, err := d.Info()
-		if err != nil {
-			return nil
-		}
-		parent := filepath.Base(filepath.Dir(path))
+		parent := path.Base(path.Dir(p))
 		hash := parent + d.Name()
 		if validateHash(hash) != nil {
 			return nil
 		}
-		out = append(out, scannedObject{hash: hash, path: path, size: info.Size()})
+		info, err := d.Info()
+		if err != nil || !info.Mode().IsRegular() {
+			return nil
+		}
+		out = append(out, scannedObject{hash: hash, rel: p, path: filepath.Join(rootAbs, filepath.FromSlash(p)), size: info.Size(), modTime: info.ModTime()})
 		return nil
 	})
 	return out
@@ -247,8 +416,16 @@ func scanObjects(root string) []scannedObject {
 
 func (s *LocalStore) Stats() (Stats, error) {
 	var st Stats
-	entries := scanEntries(s.root)
-	objects := scanObjects(s.root)
+	root, err := s.openRoot(false)
+	if err != nil {
+		return st, err
+	}
+	if root == nil {
+		return st, nil
+	}
+	defer root.Close()
+	entries := scanEntries(root, s.root)
+	objects := scanObjects(root, s.root)
 	refs := map[string]bool{}
 	for _, e := range entries {
 		if e.kind == KindRollout {
@@ -279,9 +456,23 @@ func (s *LocalStore) Prune(opts PruneOptions) (PruneResult, error) {
 	if opts.Now.IsZero() {
 		opts.Now = time.Now()
 	}
+	grace := opts.OrphanGrace
+	if grace <= 0 {
+		grace = orphanGrace
+	}
 	res := PruneResult{DryRun: opts.DryRun}
-	entries := scanEntries(s.root)
-	objects := scanObjects(s.root)
+	root, err := s.openRoot(true)
+	if err != nil {
+		return res, err
+	}
+	defer root.Close()
+	unlock, err := lockPrune(filepath.Join(s.root, ".prune.lock"))
+	if err != nil {
+		return res, err
+	}
+	defer unlock()
+	entries := scanEntries(root, s.root)
+	objects := scanObjects(root, s.root)
 	objByHash := map[string]scannedObject{}
 	for _, obj := range objects {
 		objByHash[obj.hash] = obj
@@ -289,7 +480,11 @@ func (s *LocalStore) Prune(opts PruneOptions) (PruneResult, error) {
 	var keep []scannedEntry
 	var remove []scannedEntry
 	for _, e := range entries {
-		if !e.valid || (opts.MaxAge > 0 && opts.Now.Sub(e.modTime) > opts.MaxAge) {
+		ageBase := e.modTime
+		if !e.created.IsZero() {
+			ageBase = e.created
+		}
+		if !e.valid || (opts.MaxAge > 0 && opts.Now.Sub(ageBase) > opts.MaxAge) {
 			remove = append(remove, e)
 			continue
 		}
@@ -346,21 +541,36 @@ func (s *LocalStore) Prune(opts PruneOptions) (PruneResult, error) {
 		}
 		res.FreedBytes += e.size
 	}
-	for hash, obj := range orphan {
-		if opts.DryRun {
-			res.RemovedObjects++
-			res.FreedBytes += obj.size
-			continue
-		}
-		if err := os.Remove(obj.path); err == nil || os.IsNotExist(err) {
-			res.RemovedObjects++
-			res.FreedBytes += obj.size
-		}
-		delete(orphan, hash)
+	// Delete expired/evicted entries first, then reclaim orphan blobs that
+	// have outlived the grace period. Fresh orphans may still be in-flight
+	// writes from another process.
+	type objPlan struct {
+		obj scannedObject
+		del bool
 	}
+	var plans []objPlan
+	for _, obj := range orphan {
+		del := opts.Now.Sub(obj.modTime) > grace
+		plans = append(plans, objPlan{obj: obj, del: del})
+	}
+	sort.Slice(plans, func(i, j int) bool { return plans[i].obj.rel < plans[j].obj.rel })
 	if !opts.DryRun {
 		for _, e := range remove {
-			_ = os.Remove(e.path)
+			_ = root.Remove(e.rel)
+		}
+	}
+	for _, p := range plans {
+		if !p.del {
+			continue
+		}
+		if opts.DryRun {
+			res.RemovedObjects++
+			res.FreedBytes += p.obj.size
+			continue
+		}
+		if err := root.Remove(p.obj.rel); err == nil || os.IsNotExist(err) {
+			res.RemovedObjects++
+			res.FreedBytes += p.obj.size
 		}
 	}
 	for _, e := range keep {
@@ -370,43 +580,53 @@ func (s *LocalStore) Prune(opts PruneOptions) (PruneResult, error) {
 			res.KeptScores++
 		}
 	}
-	res.RemainingBytes = total
-	if opts.DryRun {
-		// Project the remaining size after the planned removals.
-		var rem int64
-		for _, e := range keep {
-			rem += e.size
-		}
-		keptRefs := map[string]bool{}
-		for _, e := range keep {
-			for _, b := range e.blobs {
-				keptRefs[b] = true
-			}
-		}
-		for hash := range keptRefs {
-			if obj, ok := objByHash[hash]; ok {
-				rem += obj.size
-			}
-		}
-		res.RemainingBytes = rem
+	// Remaining bytes: kept entries plus all objects that remain (referenced
+	// objects and fresh orphans that were not reclaimed yet).
+	rem := int64(0)
+	for _, e := range keep {
+		rem += e.size
 	}
+	deletedObj := map[string]bool{}
+	for _, p := range plans {
+		if p.del {
+			deletedObj[p.obj.hash] = true
+		}
+	}
+	for _, obj := range objects {
+		if !deletedObj[obj.hash] {
+			rem += obj.size
+		}
+	}
+	res.RemainingBytes = rem
 	return res, nil
 }
 
 func (s *LocalStore) Clear(scope string) error {
 	switch scope {
+	case "all", "rollout", "score":
+	default:
+		return errors.New("cache: invalid clear scope " + scope)
+	}
+	root, err := s.openRoot(false)
+	if err != nil {
+		return err
+	}
+	if root == nil {
+		return nil
+	}
+	defer root.Close()
+	switch scope {
 	case "all":
-		for _, d := range []string{"objects", "rollouts", "scores"} {
-			if err := os.RemoveAll(filepath.Join(s.root, d)); err != nil {
+		for _, d := range []string{"objects", KindRollout, KindScore} {
+			if err := root.RemoveAll(d); err != nil && !os.IsNotExist(err) {
 				return err
 			}
 		}
 		return nil
 	case "rollout":
-		return os.RemoveAll(filepath.Join(s.root, KindRollout))
+		return root.RemoveAll(KindRollout)
 	case "score":
-		return os.RemoveAll(filepath.Join(s.root, KindScore))
-	default:
-		return errors.New("cache: invalid clear scope " + scope)
+		return root.RemoveAll(KindScore)
 	}
+	return errors.New("cache: invalid clear scope " + scope)
 }

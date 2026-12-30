@@ -299,6 +299,26 @@ func TestRolloutCacheSaveLookupMaterializeAndFallback(t *testing.T) {
 	}
 }
 
+func backdateEntryCreatedAt(t *testing.T, path string, ts time.Time) {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(b, &doc); err != nil {
+		t.Fatal(err)
+	}
+	doc["created_at"] = ts.UTC().Format(time.RFC3339Nano)
+	out, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, out, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestCacheTTLAndTouch(t *testing.T) {
 	store := NewLocalStore(t.TempDir())
 	write, _ := Open(Options{Backend: store, Mode: ModeReadWrite})
@@ -308,16 +328,15 @@ func TestCacheTTLAndTouch(t *testing.T) {
 	}
 	path := filepath.Join(store.Root(), KindScore, key[:2], key+".json")
 	old := time.Now().Add(-48 * time.Hour)
-	if err := os.Chtimes(path, old, old); err != nil {
+	backdateEntryCreatedAt(t, path, old)
+	if err := os.Chtimes(path, time.Now(), time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	read, _ := Open(Options{Backend: store, Mode: ModeRead, TTL: 24 * time.Hour})
 	if _, ok := read.LookupScore(key); ok {
 		t.Fatal("expired entry should miss")
 	}
-	if err := os.Chtimes(path, time.Now(), time.Now()); err != nil {
-		t.Fatal(err)
-	}
+	backdateEntryCreatedAt(t, path, time.Now())
 	before, _ := os.Stat(path)
 	if _, ok := read.LookupScore(key); !ok {
 		t.Fatal("fresh entry should hit")
@@ -355,6 +374,13 @@ func TestPruneMarkSweepStatsAndClear(t *testing.T) {
 	oldTime := time.Now().Add(-60 * 24 * time.Hour)
 	if err := os.Chtimes(oldPath, oldTime, oldTime); err != nil {
 		t.Fatal(err)
+	}
+	blobOld := time.Now().Add(-10 * time.Minute)
+	for _, h := range []string{oldHash, keepHash, orphanHash} {
+		p, _ := store.BlobPath(h)
+		if err := os.Chtimes(p, blobOld, blobOld); err != nil {
+			t.Fatal(err)
+		}
 	}
 	stats, err := store.Stats()
 	if err != nil {
@@ -413,17 +439,33 @@ func TestRolloutModeReadsRolloutButSkipsScoreReadsAndWritesScores(t *testing.T) 
 	write, _ := Open(Options{Backend: store, Mode: ModeReadWrite})
 	rolloutKey, scoreKey := testKey("rollout-mode-r"), testKey("rollout-mode-s")
 	src := createSessionDir(t)
-	if err := write.SaveRollout(rolloutKey, RolloutData{Final: "done", Usage: core.Usage{InputTokens: 1}, SessionDir: src}); err != nil { t.Fatal(err) }
-	if err := write.SaveScore(scoreKey, core.Score{GraderID: "command", Value: 0.2, Status: "scored"}); err != nil { t.Fatal(err) }
+	if err := write.SaveRollout(rolloutKey, RolloutData{Final: "done", Usage: core.Usage{InputTokens: 1}, SessionDir: src}); err != nil {
+		t.Fatal(err)
+	}
+	if err := write.SaveScore(scoreKey, core.Score{GraderID: "command", Value: 0.2, Status: "scored"}); err != nil {
+		t.Fatal(err)
+	}
 	mode, err := Open(Options{Backend: store, Mode: ModeRollout})
-	if err != nil { t.Fatal(err) }
-	if _, ok := mode.LookupRollout(rolloutKey); !ok { t.Fatal("rollout mode should read rollout entries") }
-	if _, ok := mode.LookupScore(scoreKey); ok { t.Fatal("rollout mode should skip score reads") }
-	if err := mode.SaveScore(scoreKey, core.Score{GraderID: "command", Value: 0.9, Status: "scored"}); err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := mode.LookupRollout(rolloutKey); !ok {
+		t.Fatal("rollout mode should read rollout entries")
+	}
+	if _, ok := mode.LookupScore(scoreKey); ok {
+		t.Fatal("rollout mode should skip score reads")
+	}
+	if err := mode.SaveScore(scoreKey, core.Score{GraderID: "command", Value: 0.9, Status: "scored"}); err != nil {
+		t.Fatal(err)
+	}
 	read, _ := Open(Options{Backend: store, Mode: ModeRead})
 	got, ok := read.LookupScore(scoreKey)
-	if !ok || got.Value != 0.9 { t.Fatalf("rollout mode did not write updated score: %+v ok=%v", got, ok) }
-	if err := mode.SaveRollout(rolloutKey, RolloutData{Final: "done2", Usage: core.Usage{InputTokens: 2}, SessionDir: src}); err != nil { t.Fatal(err) }
+	if !ok || got.Value != 0.9 {
+		t.Fatalf("rollout mode did not write updated score: %+v ok=%v", got, ok)
+	}
+	if err := mode.SaveRollout(rolloutKey, RolloutData{Final: "done2", Usage: core.Usage{InputTokens: 2}, SessionDir: src}); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestParseDurationAndSize(t *testing.T) {

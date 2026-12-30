@@ -82,11 +82,28 @@ type RolloutKeyInput struct {
 }
 
 func IsSensitiveName(name string) bool {
-	upper := strings.ToUpper(strings.NewReplacer("-", "", "_", "", ".", "").Replace(name))
-	for _, token := range []string{"KEY", "TOKEN", "SECRET", "AUTH", "PASSWORD"} {
-		if strings.Contains(upper, token) {
+	upper := strings.ToUpper(strings.TrimSpace(name))
+	norm := strings.NewReplacer("-", "", "_", "", ".", "").Replace(upper)
+	for _, token := range []string{
+		"PASSWORD", "PASS", "PWD", "CREDENTIAL", "CRED", "BEARER", "COOKIE",
+		"SESSION", "PRIVATE", "SIGN", "JWT", "KEY", "TOKEN", "SECRET", "AUTH",
+	} {
+		if strings.Contains(norm, token) {
 			return true
 		}
+	}
+	// Match PAT as a token segment or suffix without misclassifying PATH
+	// or COMPAT-like names.
+	segments := strings.FieldsFunc(upper, func(r rune) bool {
+		return !(r >= 'A' && r <= 'Z') && !(r >= '0' && r <= '9')
+	})
+	for _, seg := range segments {
+		if seg == "PAT" {
+			return true
+		}
+	}
+	if norm == "PAT" || strings.HasSuffix(norm, "PAT") {
+		return true
 	}
 	return false
 }
@@ -136,6 +153,17 @@ func NormalizeBaseURL(raw string) string {
 	}
 	u.Scheme = strings.ToLower(u.Scheme)
 	u.Host = strings.ToLower(u.Host)
+	u.User = nil
+	u.Fragment = ""
+	if u.RawQuery != "" {
+		q := u.Query()
+		for key := range q {
+			if IsSensitiveName(key) {
+				q.Del(key)
+			}
+		}
+		u.RawQuery = q.Encode()
+	}
 	u.Path = strings.TrimRight(u.Path, "/")
 	return u.String()
 }
@@ -157,6 +185,7 @@ func ComputeRolloutKey(in RolloutKeyInput) (string, error) {
 	if in.MCP != nil {
 		in.MCP.Env = FilterEnv(in.MCP.Env)
 		in.MCP.Headers = FilterHeaders(in.MCP.Headers)
+		in.MCP.URL = NormalizeBaseURL(in.MCP.URL)
 	}
 	type payload struct {
 		CacheSchema string `json:"cache_schema"`
@@ -248,15 +277,23 @@ func scrubValue(v any, workspace string) any {
 	case string:
 		return scrubString(t, workspace)
 	case []any:
+		out := make([]any, len(t))
 		for i := range t {
-			t[i] = scrubValue(t[i], workspace)
+			out[i] = scrubValue(t[i], workspace)
 		}
-		return t
+		return out
+	case []string:
+		out := make([]string, len(t))
+		for i := range t {
+			out[i] = scrubString(t[i], workspace)
+		}
+		return out
 	case map[string]any:
-		for k := range t {
-			t[k] = scrubValue(t[k], workspace)
+		out := make(map[string]any, len(t))
+		for k, val := range t {
+			out[k] = scrubValue(val, workspace)
 		}
-		return t
+		return out
 	case map[string]string:
 		out := map[string]string{}
 		for k, val := range t {
