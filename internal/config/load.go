@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"github.com/agore-dev/agore-eval/internal/benchlock"
+	"github.com/agore-dev/agore-eval/internal/cache"
 	"github.com/agore-dev/agore-eval/internal/core"
 	"github.com/agore-dev/agore-eval/internal/dataset"
 	"github.com/agore-dev/agore-eval/internal/graders"
@@ -278,6 +279,11 @@ func (l *Loaded) validate() *Issue {
 	bad := func(key, format string, args ...any) *Issue { return &Issue{Stage: "eval.schema", Key: key, Message: fmt.Sprintf(format, args...)} }
 	if strings.TrimSpace(ev.Name) == "" { return bad("name", "name is required") }
 	if ev.Concurrency < 0 { return bad("concurrency", "concurrency must be non-negative") }
+	if strings.TrimSpace(ev.Cache.TTL) != "" {
+		if d, err := cache.ParseDuration(ev.Cache.TTL); err != nil || d < 0 {
+			return bad("cache.ttl", "cache.ttl must be a non-negative duration (e.g. 168h or 14d)")
+		}
+	}
 	if l.Benchmark == nil { return bad("benchmark", "benchmark is required") }
 	axes := []struct {
 		name   string

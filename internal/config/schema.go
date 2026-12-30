@@ -41,9 +41,14 @@ type Evaluation struct {
 	Benchmark   BenchmarkRef         `yaml:"benchmark"`
 	Base        Base                 `yaml:"base,omitempty"`
 	Matrix      Matrix               `yaml:"matrix,omitempty"`
+	Cache       CacheConfig          `yaml:"cache,omitempty"`
 	SourcePath  string               `yaml:"-"`
 	SourceDir   string               `yaml:"-"`
 	Locations   map[string]SourceLoc `yaml:"-"`
+}
+type CacheConfig struct {
+	TTL  string `yaml:"ttl,omitempty"`
+	Salt string `yaml:"salt,omitempty"`
 }
 type Base struct { Agent, Model, Skill, MCP string }
 type Matrix struct {

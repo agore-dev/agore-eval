@@ -3,7 +3,6 @@ package cli
 import (
 	"encoding/json"
 	"fmt"
-	"strings"
 
 	"github.com/agore-dev/agore-eval/internal/cache"
 	"github.com/agore-dev/agore-eval/internal/ui"
@@ -20,14 +19,13 @@ func newCacheCmd() *cobra.Command {
 }
 
 func newCacheStatsCmd() *cobra.Command {
-	var cacheDir string
 	var asJSON bool
 	cmd := &cobra.Command{
 		Use:   "stats",
 		Short: "Show cache entry, object, and size statistics",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			st := cache.NewLocalStore(cacheDir)
+			st := cache.NewLocalStore("")
 			stats, err := st.Stats()
 			if err != nil {
 				return err
@@ -59,13 +57,12 @@ func newCacheStatsCmd() *cobra.Command {
 			return nil
 		},
 	}
-	cmd.Flags().StringVar(&cacheDir, "cache-dir", "", "cache directory (default: $AGORE_EVAL_CACHE_DIR or user cache dir)")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "output stats as JSON")
 	return cmd
 }
 
 func newCachePruneCmd() *cobra.Command {
-	var cacheDir, maxSizeText, maxAgeText string
+	var maxSizeText, maxAgeText string
 	var dryRun bool
 	cmd := &cobra.Command{
 		Use:   "prune",
@@ -83,7 +80,7 @@ func newCachePruneCmd() *cobra.Command {
 			if maxAge < 0 {
 				return fmt.Errorf("--max-age must be non-negative")
 			}
-			st := cache.NewLocalStore(cacheDir)
+			st := cache.NewLocalStore("")
 			res, err := st.Prune(cache.PruneOptions{MaxSizeBytes: maxSize, MaxAge: maxAge, DryRun: dryRun})
 			if err != nil {
 				return err
@@ -98,7 +95,6 @@ func newCachePruneCmd() *cobra.Command {
 			return nil
 		},
 	}
-	cmd.Flags().StringVar(&cacheDir, "cache-dir", "", "cache directory (default: $AGORE_EVAL_CACHE_DIR or user cache dir)")
 	cmd.Flags().StringVar(&maxSizeText, "max-size", "2GB", "maximum cache size (0 disables size eviction)")
 	cmd.Flags().StringVar(&maxAgeText, "max-age", "30d", "maximum entry age (0 disables age eviction)")
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "report planned removals without deleting data")
@@ -106,22 +102,18 @@ func newCachePruneCmd() *cobra.Command {
 }
 
 func newCacheClearCmd() *cobra.Command {
-	var cacheDir, scope string
 	cmd := &cobra.Command{
 		Use:   "clear",
-		Short: "Remove cached rollouts, scores, or all cache data",
+		Short: "Remove all cached eval data",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			scope = strings.ToLower(strings.TrimSpace(scope))
-			st := cache.NewLocalStore(cacheDir)
-			if err := cache.Clear(st, scope); err != nil {
+			st := cache.NewLocalStore("")
+			if err := cache.Clear(st, "all"); err != nil {
 				return err
 			}
-			fmt.Fprintf(cmd.OutOrStdout(), "cleared cache scope %s in %s\n", scope, st.Root())
+			fmt.Fprintf(cmd.OutOrStdout(), "cleared cache in %s\n", st.Root())
 			return nil
 		},
 	}
-	cmd.Flags().StringVar(&cacheDir, "cache-dir", "", "cache directory (default: $AGORE_EVAL_CACHE_DIR or user cache dir)")
-	cmd.Flags().StringVar(&scope, "scope", "all", "clear scope: rollout, score, or all")
 	return cmd
 }

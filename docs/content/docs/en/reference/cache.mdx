@@ -52,31 +52,47 @@ Temporary workspace absolute paths are normalized out of scorer arguments, promp
 
 Cache hits never zero usage. The recorded input tokens, output tokens, subject cost, judge cost, steps, and latency are preserved, so Skill Lift comparisons and relative CI gates remain accurate. Every result carries an optional `cache` object with `rollout_hit`, `rollout_key`, `scored_cached`, `saved_cost_usd`, and `saved_latency_ms`. Summary JSON, Markdown reports, terminal output, and CI checks and comments display a line such as `Cache: 3/6 rollouts hit, saved $0.0000 / ~6m`.
 
+## Project cache policy and environment variables
+
+The optional top-level `cache` section in `eval.yaml` supplies project-wide cache defaults:
+
+```yaml
+cache:
+  ttl: 14d   # optional duration supporting h, d, and related units
+  salt: ""   # optional sampling salt
+```
+
+| Setting | Environment variable | Precedence | Notes |
+|---|---|---|---|
+| Cache age limit | `AGORE_EVAL_CACHE_TTL` | Environment variable > `eval.yaml` > unset | Ignores entries older than this age. Never enters rollout or score keys, so changing it preserves unrelated cache behavior |
+| Sampling salt | `AGORE_EVAL_CACHE_SALT` | Environment variable > `eval.yaml` > empty | Appended to rollout keys only. Score keys are unaffected |
+| Cache directory | `AGORE_EVAL_CACHE_DIR` | Environment variable > default user cache directory `agore-eval/cache/v1` | Shared by `eval` and every `cache` subcommand |
+
 ## `eval` cache flags
 
 | Flag | Default | Description |
 |---|---|---|
-| `--cache-mode` | `read-write` | `off` disables reads and writes, `read` only reads, `read-write` reads and writes, `refresh` ignores existing entries and writes fresh ones |
-| `--no-cache` | `false` | Equivalent to `--cache-mode=off` |
-| `--cache-dir` | `$AGORE_EVAL_CACHE_DIR`, then the user cache directory under `agore-eval/cache/v1` | Cache root directory |
-| `--cache-scope` | `all` | `all`, `rollout` (Stage 1 only), or `score` (Stage 2 only) |
-| `--cache-ttl` | Unset | Ignore entries older than this age, accepting Go duration syntax plus day units such as `168h` or `14d` |
-| `--cache-salt` | Empty | Sampling salt appended to rollout keys to separate arbitrary groups of runs |
+| `--cache` | `on` | Cache mode: `on`, `off`, `read`, `refresh`, or `rollout` |
+| `--no-cache` | `false` | Disables cache reads and writes and takes precedence over `--cache` (equivalent to `--cache=off`) |
 
-A corrupt entry JSON file or a missing dependent object is treated as a cache miss and the evaluation falls back to normal execution without failing. Cache hits refresh the entry modification time for least-recently-used eviction.
+| Mode | Behavior |
+|---|---|
+| `on` | Reads and writes both the Rollout and Score caches |
+| `off` | Disables all cache reads and writes |
+| `read` | Reads cached entries without writing new entries, suitable for read-only CI |
+| `refresh` | Skips cache reads, reruns the subject and scorers, and overwrites entries |
+| `rollout` | Reuses cached Rollout trajectories, skips Score reads, rescores every cacheable scorer, and writes updated Score entries |
+
+An invalid `--cache` value fails with an error listing all five valid values. A corrupt entry JSON file or a missing dependent object is treated as a cache miss and the evaluation falls back to normal execution without failing. Cache hits refresh the entry modification time for least-recently-used eviction.
 
 ## Cache management commands
 
 ```bash
-agore-eval cache stats [--cache-dir <path>] [--json]
-agore-eval cache prune [--cache-dir <path>] [--max-size 2GB] [--max-age 30d] [--dry-run]
-agore-eval cache clear [--cache-dir <path>] [--scope rollout|score|all]
+agore-eval cache stats [--json]
+agore-eval cache prune [--max-size 2GB] [--max-age 30d] [--dry-run]
+agore-eval cache clear
 ```
 
-| Command | Behavior |
-|---|---|
-| `cache stats` | Reports rollout and score entry counts, object counts, orphan object counts, and byte sizes. `--json` emits machine-readable output including the resolved `dir` |
-| `cache prune` | Removes entries older than `--max-age`, erases entries to stay under `--max-size`, and performs mark-and-sweep garbage collection of unreferenced objects. `--dry-run` reports planned removals without deleting data |
-| `cache clear` | Removes cached rollouts, scores, or all entries and objects. Clearing one scope also collects objects orphaned by the removal |
+Every command resolves its directory from `AGORE_EVAL_CACHE_DIR` or the default user cache directory. `cache stats` reports rollout and score entry counts, object counts, orphan object counts, and byte sizes, and `--json` emits machine-readable output including the resolved `dir`. `cache prune` removes entries older than `--max-age`, erases entries to stay under `--max-size`, and performs mark-and-sweep garbage collection of unreferenced objects. `--dry-run` reports planned removals without deleting data. Defaults are a 2 GiB size limit and a 30-day age limit, and `0` disables the corresponding eviction rule. `cache clear` removes all cached rollouts, scores, objects, and orphan data.
 
-Default values for `cache prune` are a 2 GiB size limit and a 30-day age limit. Passing `0` disables the corresponding eviction rule. In GitHub Actions, pair `actions/cache@v4` with a unique key suffix and a shared `restore-keys` prefix so pull request runs reuse default-branch baselines, and run `agore eval cache prune` after evaluation to keep the saved cache bounded.
+In GitHub Actions, combine `actions/cache@v4` with a unique key suffix and a shared `restore-keys` prefix so pull request runs reuse default-branch baselines, set `AGORE_EVAL_CACHE_TTL=14d` or `cache.ttl: 14d` in `eval.yaml`, and run `agore eval cache prune --max-size 2GB --max-age 30d` after evaluation to keep the saved cache bounded.

@@ -8,7 +8,7 @@ import (
 )
 
 // ParseDuration extends time.ParseDuration with day units (for example 14d,
-// 1d12h, 168h) used by --cache-ttl and cache prune --max-age.
+// 1d12h, 168h) used by eval.yaml cache.ttl, AGORE_EVAL_CACHE_TTL, and cache prune --max-age.
 func ParseDuration(raw string) (time.Duration, error) {
 	s := strings.TrimSpace(strings.ToLower(raw))
 	if s == "" {

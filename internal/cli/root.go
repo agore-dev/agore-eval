@@ -67,16 +67,30 @@ func outDir(cmd *cobra.Command) string {
 	}
 	return v
 }
+func parseCacheMode(raw string, noCache bool) (cache.Mode, error) {
+	if noCache { return cache.ModeOff, nil }
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "on", "": return cache.ModeReadWrite, nil
+	case "off": return cache.ModeOff, nil
+	case "read": return cache.ModeRead, nil
+	case "refresh": return cache.ModeRefresh, nil
+	case "rollout": return cache.ModeRollout, nil
+	default:
+		return "", fmt.Errorf("invalid --cache value %q (valid values: on, off, read, refresh, rollout)", raw)
+	}
+}
 func newEvalCmd() *cobra.Command {
 	var concurrency, trials, limit, maxSteps int
 	var filter, replay string
-	var cacheMode, cacheDir, cacheScope, cacheTTLText, cacheSalt string
+	var cacheFlag string
 	var noCache bool
 	var offline, keepWorkspace, quiet bool
 	var githubStepSummary, githubOutput bool
 	cmd := &cobra.Command{Use: "eval <evaluation.yaml>", Short: "Run an Evaluation and persist its results", Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
+			mode, err := parseCacheMode(cacheFlag, noCache)
+			if err != nil { return err }
 			ld, err := config.Load(args[0])
 			if err != nil {
 				return err
@@ -93,13 +107,17 @@ func newEvalCmd() *cobra.Command {
 					return fmt.Errorf("invalid --filter: %w", err)
 				}
 			}
-			if noCache { cacheMode = "off" }
-			ttl, err := cache.ParseDuration(cacheTTLText)
-			if err != nil { return fmt.Errorf("invalid --cache-ttl: %w", err) }
-			cacheObj, err := cache.Open(cache.Options{
-				Dir: cache.ResolveDir(cacheDir), Mode: cache.Mode(strings.ToLower(strings.TrimSpace(cacheMode))),
-				Scope: cache.Scope(strings.ToLower(strings.TrimSpace(cacheScope))), TTL: ttl, Salt: cacheSalt,
-			})
+			ttlText := ""
+			salt := ""
+			if ld.Evaluation != nil {
+				ttlText, salt = ld.Evaluation.Cache.TTL, ld.Evaluation.Cache.Salt
+			}
+			if v := strings.TrimSpace(os.Getenv("AGORE_EVAL_CACHE_TTL")); v != "" { ttlText = v }
+			if v := os.Getenv("AGORE_EVAL_CACHE_SALT"); v != "" { salt = v }
+			ttl, err := cache.ParseDuration(ttlText)
+			if err != nil { return fmt.Errorf("invalid cache ttl %q: %w", ttlText, err) }
+			if ttl < 0 { return fmt.Errorf("cache ttl must be non-negative") }
+			cacheObj, err := cache.Open(cache.Options{Dir: cache.ResolveDir(""), Mode: mode, Scope: cache.ScopeAll, TTL: ttl, Salt: salt})
 			if err != nil { return err }
 			catalog, err := loadCatalogFor(ctx, ld, offline)
 			if err != nil {
@@ -142,12 +160,8 @@ func newEvalCmd() *cobra.Command {
 	cmd.Flags().IntVar(&limit, "limit", 0, "run only the first N cases after filtering (smoke tests only)")
 	cmd.Flags().IntVar(&maxSteps, "max-steps", 0, "override max_steps for all builtin agents when > 0")
 	cmd.Flags().StringVar(&replay, "replay", "", "replay recorded results from a run instead of executing agents")
-	cmd.Flags().StringVar(&cacheMode, "cache-mode", "read-write", "cache mode: off, read, read-write, or refresh")
-	cmd.Flags().BoolVar(&noCache, "no-cache", false, "disable the cache (equivalent to --cache-mode=off)")
-	cmd.Flags().StringVar(&cacheDir, "cache-dir", "", "cache directory (default: $AGORE_EVAL_CACHE_DIR or user cache dir)")
-	cmd.Flags().StringVar(&cacheScope, "cache-scope", "all", "cache scope: all, rollout, or score")
-	cmd.Flags().StringVar(&cacheTTLText, "cache-ttl", "", "ignore cache entries older than this age (e.g. 168h or 14d)")
-	cmd.Flags().StringVar(&cacheSalt, "cache-salt", "", "sampling salt appended to rollout cache keys")
+	cmd.Flags().StringVar(&cacheFlag, "cache", "on", "cache mode: on, off, read, refresh, or rollout")
+	cmd.Flags().BoolVar(&noCache, "no-cache", false, "disable cache reads and writes (equivalent to --cache=off)")
 	cmd.Flags().BoolVar(&offline, "offline", false, "use only the cached models.dev catalog")
 	cmd.Flags().BoolVar(&keepWorkspace, "keep-workspace", false, "keep case workspaces after the run")
 	cmd.Flags().BoolVar(&quiet, "quiet", false, "suppress progress output")

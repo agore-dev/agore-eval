@@ -21,6 +21,7 @@ const (
 	ModeRead      Mode = "read"
 	ModeReadWrite Mode = "read-write"
 	ModeRefresh   Mode = "refresh"
+	ModeRollout   Mode = "rollout"
 )
 
 type Scope string
@@ -53,9 +54,9 @@ func Open(opts Options) (*Cache, error) {
 		opts.Mode = ModeReadWrite
 	}
 	switch opts.Mode {
-	case ModeOff, ModeRead, ModeReadWrite, ModeRefresh:
+	case ModeOff, ModeRead, ModeReadWrite, ModeRefresh, ModeRollout:
 	default:
-		return nil, fmt.Errorf("invalid cache mode %q (use off, read, read-write, or refresh)", opts.Mode)
+		return nil, fmt.Errorf("invalid cache mode %q (use off, read, read-write, refresh, or rollout)", opts.Mode)
 	}
 	if opts.Scope == "" {
 		opts.Scope = ScopeAll
@@ -82,10 +83,22 @@ func (c *Cache) Mode() Mode         { return c.mode }
 func (c *Cache) Scope() Scope       { return c.scope }
 
 func (c *Cache) ReadEnabled() bool {
-	return c != nil && (c.mode == ModeRead || c.mode == ModeReadWrite)
+	return c != nil && (c.mode == ModeRead || c.mode == ModeReadWrite || c.mode == ModeRollout)
 }
 func (c *Cache) WriteEnabled() bool {
-	return c != nil && (c.mode == ModeReadWrite || c.mode == ModeRefresh)
+	return c != nil && (c.mode == ModeReadWrite || c.mode == ModeRefresh || c.mode == ModeRollout)
+}
+func (c *Cache) RolloutReadEnabled() bool {
+	return c != nil && (c.mode == ModeRead || c.mode == ModeReadWrite || c.mode == ModeRollout)
+}
+func (c *Cache) ScoreReadEnabled() bool {
+	return c != nil && (c.mode == ModeRead || c.mode == ModeReadWrite)
+}
+func (c *Cache) RolloutWriteEnabled() bool {
+	return c != nil && (c.mode == ModeReadWrite || c.mode == ModeRefresh || c.mode == ModeRollout)
+}
+func (c *Cache) ScoreWriteEnabled() bool {
+	return c != nil && (c.mode == ModeReadWrite || c.mode == ModeRefresh || c.mode == ModeRollout)
 }
 func (c *Cache) RolloutEnabled() bool {
 	return c != nil && c.mode != ModeOff && (c.scope == ScopeAll || c.scope == ScopeRollout)
@@ -95,7 +108,9 @@ func (c *Cache) ScoreEnabled() bool {
 }
 
 func (c *Cache) readEntry(kind, key string, out any) (bool, error) {
-	if !c.ReadEnabled() || key == "" {
+	allowed := false
+	if kind == KindRollout { allowed = c.RolloutReadEnabled() } else { allowed = c.ScoreReadEnabled() }
+	if !allowed || key == "" {
 		return false, nil
 	}
 	if st, ok := c.backend.(entryStatter); ok && c.ttl > 0 {
@@ -152,7 +167,7 @@ type RolloutMatch struct {
 }
 
 func (c *Cache) SaveRollout(key string, data RolloutData) error {
-	if !c.WriteEnabled() || !c.RolloutEnabled() || key == "" {
+	if !c.RolloutWriteEnabled() || !c.RolloutEnabled() || key == "" {
 		return nil
 	}
 	if strings.TrimSpace(data.SessionDir) == "" {
@@ -211,7 +226,7 @@ func (c *Cache) SaveRollout(key string, data RolloutData) error {
 }
 
 func (c *Cache) LookupRollout(key string) (*RolloutMatch, bool) {
-	if !c.RolloutEnabled() || !c.ReadEnabled() || key == "" {
+	if !c.RolloutEnabled() || !c.RolloutReadEnabled() || key == "" {
 		return nil, false
 	}
 	var rec rolloutRecord
@@ -310,7 +325,7 @@ type scoreRecord struct {
 }
 
 func (c *Cache) SaveScore(key string, score core.Score) error {
-	if !c.WriteEnabled() || !c.ScoreEnabled() || key == "" || score.Status != "scored" {
+	if !c.ScoreWriteEnabled() || !c.ScoreEnabled() || key == "" || score.Status != "scored" {
 		return nil
 	}
 	rec := scoreRecord{Schema: SchemaScoreEntry, Key: key, CreatedAt: time.Now().UTC(), Score: score}
@@ -322,7 +337,7 @@ func (c *Cache) SaveScore(key string, score core.Score) error {
 }
 
 func (c *Cache) LookupScore(key string) (*core.Score, bool) {
-	if !c.ScoreEnabled() || !c.ReadEnabled() || key == "" {
+	if !c.ScoreEnabled() || !c.ScoreReadEnabled() || key == "" {
 		return nil, false
 	}
 	var rec scoreRecord

@@ -349,7 +349,7 @@ func (r *Runner) runOne(ctx context.Context, j job) (*core.Result, error) {
 			return fail(kerr.Error()), nil
 		}
 		rolloutKey = key
-		if r.cache.ReadEnabled() {
+		if r.cache.RolloutReadEnabled() {
 			if match, ok := r.cache.LookupRollout(key); ok {
 				if err := r.cache.MaterializeRollout(match, sessionDir, manifest); err == nil {
 					cached = match
@@ -540,7 +540,7 @@ func (r *Runner) runOne(ctx context.Context, j job) (*core.Result, error) {
 	}
 	limitExceeded := agent != nil && ((agent.Limits.MaxUSD > 0 && subjectCost > agent.Limits.MaxUSD) ||
 		(agent.Limits.MaxSteps > 0 && result.Usage.Steps > agent.Limits.MaxSteps))
-	if !replaying && !cacheHit && r.cache != nil && r.cache.WriteEnabled() && r.cache.RolloutEnabled() && rolloutKey != "" && out.Error == "" && !limitExceeded {
+	if !replaying && !cacheHit && r.cache != nil && r.cache.RolloutWriteEnabled() && r.cache.RolloutEnabled() && rolloutKey != "" && out.Error == "" && !limitExceeded {
 		if _, err := sess.Records(); err == nil {
 			subjectUsage := result.Usage
 			_ = r.cache.SaveRollout(rolloutKey, cache.RolloutData{Final: result.Final, Usage: subjectUsage, SessionDir: sess.Dir})
@@ -932,7 +932,7 @@ func (r *Runner) grade(ctx context.Context, j job, result *core.Result, data con
 	for _, spec := range specs {
 		if r.cache != nil && r.cache.ScoreEnabled() && cache.IsCacheableScorer(spec.Ref) {
 			if key, err := r.computeScoreKey(spec, j, result, data, records, sess, gc, judge); err == nil && key != "" {
-				if r.cache.ReadEnabled() {
+				if r.cache.ScoreReadEnabled() {
 					if cached, ok := r.cache.LookupScore(key); ok {
 						out = append(out, *cached)
 						markScoreCacheHit(result, cached.CostUSD)
@@ -940,7 +940,7 @@ func (r *Runner) grade(ctx context.Context, j job, result *core.Result, data con
 					}
 				}
 				score := graders.RunSpec(ctx, spec, gc)
-				if r.cache.WriteEnabled() && score.Status == "scored" {
+				if r.cache.ScoreWriteEnabled() && score.Status == "scored" {
 					_ = r.cache.SaveScore(key, score)
 				}
 				out = append(out, score)

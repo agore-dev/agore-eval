@@ -408,6 +408,24 @@ func TestPruneMarkSweepStatsAndClear(t *testing.T) {
 	}
 }
 
+func TestRolloutModeReadsRolloutButSkipsScoreReadsAndWritesScores(t *testing.T) {
+	store := NewLocalStore(t.TempDir())
+	write, _ := Open(Options{Backend: store, Mode: ModeReadWrite})
+	rolloutKey, scoreKey := testKey("rollout-mode-r"), testKey("rollout-mode-s")
+	src := createSessionDir(t)
+	if err := write.SaveRollout(rolloutKey, RolloutData{Final: "done", Usage: core.Usage{InputTokens: 1}, SessionDir: src}); err != nil { t.Fatal(err) }
+	if err := write.SaveScore(scoreKey, core.Score{GraderID: "command", Value: 0.2, Status: "scored"}); err != nil { t.Fatal(err) }
+	mode, err := Open(Options{Backend: store, Mode: ModeRollout})
+	if err != nil { t.Fatal(err) }
+	if _, ok := mode.LookupRollout(rolloutKey); !ok { t.Fatal("rollout mode should read rollout entries") }
+	if _, ok := mode.LookupScore(scoreKey); ok { t.Fatal("rollout mode should skip score reads") }
+	if err := mode.SaveScore(scoreKey, core.Score{GraderID: "command", Value: 0.9, Status: "scored"}); err != nil { t.Fatal(err) }
+	read, _ := Open(Options{Backend: store, Mode: ModeRead})
+	got, ok := read.LookupScore(scoreKey)
+	if !ok || got.Value != 0.9 { t.Fatalf("rollout mode did not write updated score: %+v ok=%v", got, ok) }
+	if err := mode.SaveRollout(rolloutKey, RolloutData{Final: "done2", Usage: core.Usage{InputTokens: 2}, SessionDir: src}); err != nil { t.Fatal(err) }
+}
+
 func TestParseDurationAndSize(t *testing.T) {
 	cases := map[string]time.Duration{
 		"168h":  168 * time.Hour,

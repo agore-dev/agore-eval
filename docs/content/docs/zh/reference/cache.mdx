@@ -52,31 +52,47 @@ Score 键采用规范化 JSON 加域分离标签 `agore-eval.score-key/v1`，经
 
 缓存命中不会将用量清零。记录的输入 token、输出 token、被测成本、judge 成本、步数与延迟完整保留，Skill Lift 对比与相对 CI 门禁维持准确。每条结果携带可选 `cache` 对象，字段包含 `rollout_hit`、`rollout_key`、`scored_cached`、`saved_cost_usd` 与 `saved_latency_ms`。`summary.json`、Markdown 报告、终端输出以及 CI Check 与评论展示类似 `Cache: 3/6 rollouts hit, saved $0.0000 / ~6m` 的统计行。
 
+## 项目缓存策略与环境变量
+
+`eval.yaml` 顶层可选 `cache` 配置段提供项目级缓存默认值：
+
+```yaml
+cache:
+  ttl: 14d   # 可选时长，支持 h、d 等单位
+  salt: ""   # 可选采样盐值
+```
+
+| 配置项 | 环境变量 | 优先级 | 说明 |
+|---|---|---|---|
+| 缓存年龄上限 | `AGORE_EVAL_CACHE_TTL` | 环境变量高于 `eval.yaml` 高于未设置 | 忽略超龄条目，不进入 Rollout 键与 Score 键，调整该值不改变无关缓存行为 |
+| 采样盐值 | `AGORE_EVAL_CACHE_SALT` | 环境变量高于 `eval.yaml` 高于空值 | 仅附加到 Rollout 键，Score 键不受影响 |
+| 缓存目录 | `AGORE_EVAL_CACHE_DIR` | 环境变量高于默认用户缓存目录 `agore-eval/cache/v1` | `eval` 与全部 `cache` 子命令共用同一目录 |
+
 ## `eval` 缓存选项
 
 | 选项 | 默认值 | 说明 |
 |---|---|---|
-| `--cache-mode` | `read-write` | `off` 禁用读写，`read` 仅读取，`read-write` 读写，`refresh` 忽略已有条目并写入新条目 |
-| `--no-cache` | `false` | 等价于 `--cache-mode=off` |
-| `--cache-dir` | `$AGORE_EVAL_CACHE_DIR`，否则为用户缓存目录下的 `agore-eval/cache/v1` | 缓存根目录 |
-| `--cache-scope` | `all` | `all` 覆盖两阶段，`rollout` 仅 Stage 1，`score` 仅 Stage 2 |
-| `--cache-ttl` | 未设置 | 忽略超龄条目，支持 Go 时长语法与 `168h`、`14d` 等天单位写法 |
-| `--cache-salt` | 空 | 附加到 Rollout 键的采样盐值，用于隔离任意一组运行 |
+| `--cache` | `on` | 缓存模式：`on`、`off`、`read`、`refresh` 或 `rollout` |
+| `--no-cache` | `false` | 禁用缓存读写并优先于 `--cache`，等价于 `--cache=off` |
 
-条目 JSON 反序列化失败或依赖 Blob 缺失时自动视为未命中并安全回退重跑，不会中断评测。命中会更新条目修改时间，用于近似 LRU 清理。
+| 模式 | 行为 |
+|---|---|
+| `on` | 读写 Rollout 与 Score 两个阶段的缓存 |
+| `off` | 禁用全部缓存读写 |
+| `read` | 仅读取缓存条目不写入新条目，适合只读 CI |
+| `refresh` | 跳过缓存读取，强制重跑被测对象与评分器并覆盖写回 |
+| `rollout` | 复用 Rollout 缓存轨迹，跳过 Score 读取，重评全部可缓存评分器并写回新的 Score 条目 |
+
+非法 `--cache` 取值返回列出全部五个有效值的错误。条目 JSON 反序列化失败或依赖对象缺失时自动视为未命中并安全回退重跑，不会中断评测。命中会更新条目修改时间，用于近似 LRU 清理。
 
 ## 缓存管理命令
 
 ```bash
-agore-eval cache stats [--cache-dir <path>] [--json]
-agore-eval cache prune [--cache-dir <path>] [--max-size 2GB] [--max-age 30d] [--dry-run]
-agore-eval cache clear [--cache-dir <path>] [--scope rollout|score|all]
+agore-eval cache stats [--json]
+agore-eval cache prune [--max-size 2GB] [--max-age 30d] [--dry-run]
+agore-eval cache clear
 ```
 
-| 命令 | 行为 |
-|---|---|
-| `cache stats` | 输出 Rollout 与 Score 条目数、对象数、孤儿对象数与字节大小，`--json` 额外给出解析后的 `dir` |
-| `cache prune` | 清理超过 `--max-age` 的条目，按 `--max-size` 淘汰旧条目，并通过标记清扫回收未引用对象，`--dry-run` 仅报告计划删除量 |
-| `cache clear` | 按范围清理 Rollout、Score 或全部条目与对象，清理单一范围时同步回收因此产生的孤儿对象 |
+全部命令通过 `AGORE_EVAL_CACHE_DIR` 或默认用户缓存目录解析缓存位置。`cache stats` 输出 Rollout 与 Score 条目数、对象数、孤儿对象数与字节大小，`--json` 额外给出解析后的 `dir`。`cache prune` 清理超过 `--max-age` 的条目，按 `--max-size` 淘汰旧条目，并通过标记清扫回收未引用对象，`--dry-run` 仅报告计划删除量。默认容量上限为 2 GiB，默认年龄上限为 30 天，传入 `0` 可停用对应淘汰规则。`cache clear` 清除全部缓存 Rollout、Score、对象与孤儿数据。
 
-`cache prune` 默认容量上限为 2 GiB，默认年龄上限为 30 天，传入 `0` 可停用对应淘汰规则。GitHub Actions 中配合 `actions/cache@v4` 的唯一 key 后缀与共享 `restore-keys` 前缀，可让 PR 运行复用主干基线缓存，评测后执行 `agore eval cache prune` 可保持保存的缓存规模受控。
+GitHub Actions 中配合 `actions/cache@v4` 的唯一 key 后缀与共享 `restore-keys` 前缀，可让 PR 运行复用主干基线缓存，设置 `AGORE_EVAL_CACHE_TTL=14d` 或在 `eval.yaml` 中配置 `cache.ttl: 14d`，评测后执行 `agore eval cache prune --max-size 2GB --max-age 30d` 可保持保存的缓存规模受控。

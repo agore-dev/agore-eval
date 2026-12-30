@@ -272,6 +272,47 @@ func TestValidationErrors(t *testing.T) {
 	}
 }
 
+func TestCacheConfigParsingAndValidation(t *testing.T) {
+	dir := t.TempDir()
+	path := writeFile(t, dir, "eval.yaml", `
+name: cache-config
+cache:
+  ttl: 14d
+  salt: sampling-a
+models:
+  mock:
+    protocol: mock
+    script: [{text: ok}]
+benchmark:
+  cases: [{id: c, input: hi}]
+  scorers: [{ref: contains, args: {text: ok}}]
+base: {model: mock}
+`)
+	ld, err := Load(path)
+	if err != nil { t.Fatal(err) }
+	if ld.Evaluation.Cache.TTL != "14d" || ld.Evaluation.Cache.Salt != "sampling-a" {
+		t.Fatalf("cache config = %+v", ld.Evaluation.Cache)
+	}
+	for _, ttl := range []string{"soon", "-1h"} {
+		badPath := writeFile(t, dir, "bad-"+ttl+".yaml", `
+name: bad-cache
+cache:
+  ttl: "`+ttl+`"
+models:
+  mock:
+    protocol: mock
+    script: [{text: ok}]
+benchmark:
+  cases: [{id: c, input: hi}]
+  scorers: [{ref: contains, args: {text: ok}}]
+base: {model: mock}
+`)
+		if _, err := Load(badPath); err == nil || !strings.Contains(err.Error(), "cache.ttl") {
+			t.Fatalf("ttl %q error = %v", ttl, err)
+		}
+	}
+}
+
 func TestConfigHashReusesSkillSkipFilter(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, dir, "skills/pdf/SKILL.md", "---\nname: pdf\ndescription: v1\n---\n")

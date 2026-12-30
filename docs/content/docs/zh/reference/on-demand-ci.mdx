@@ -137,12 +137,13 @@ jobs:
         id: eval
         env:
           TRIGGER_ARGS: ${{ needs.trigger.outputs.args }}
+          AGORE_EVAL_CACHE_TTL: 14d
           # Add model credentials only when untrusted PR code is not executed.
           # DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
         run: |
           set -euo pipefail
           echo "trigger args: ${TRIGGER_ARGS}"
-          agore eval eval.yaml --out eval-out --cache-ttl 14d --github-step-summary --github-output
+          agore eval eval.yaml --out eval-out --github-step-summary --github-output
 
       - name: Prune evaluation cache
         if: always()
@@ -210,11 +211,11 @@ jobs:
 
 | 建议配置 | 设置 | 作用 |
 |---|---|---|
-| 缓存路径 | `~/.cache/agore-eval/cache/v1` | 与默认本地缓存目录一致，位置变更时通过 `--cache-dir` 覆盖 |
+| 缓存路径 | `~/.cache/agore-eval/cache/v1` | 与默认本地缓存目录一致，位置变更时通过 `AGORE_EVAL_CACHE_DIR` 覆盖 |
 | 恢复前缀 | `agore-eval-cache-${{ runner.os }}-` | 在 PR 与默认分支之间共享内容寻址的 Rollout 与 Score 条目 |
-| 新鲜度上限 | `agore eval eval --cache-ttl 14d` | 忽略超过十四天的旧条目，未命中时重新计算并写入缓存 |
+| 新鲜度上限 | `AGORE_EVAL_CACHE_TTL: 14d` 或 `eval.yaml` 中的 `cache.ttl: 14d` | 忽略超过十四天的旧条目，未命中时重新计算并写入缓存 |
 | 容量与老化清理 | `agore eval cache prune --max-size 2GB --max-age 30d` | 淘汰过期或超量条目，并在保存缓存前通过标记清扫回收未引用对象 |
-| 手动清理 | `agore eval cache clear --scope all` | 清除全部 Rollout、Score 与对象，恢复干净基线 |
+| 手动清理 | `agore eval cache clear` | 清除全部 Rollout、Score、对象与孤儿数据，恢复干净基线 |
 
 ## 触发契约
 

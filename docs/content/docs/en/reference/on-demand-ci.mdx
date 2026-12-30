@@ -137,12 +137,13 @@ jobs:
         id: eval
         env:
           TRIGGER_ARGS: ${{ needs.trigger.outputs.args }}
+          AGORE_EVAL_CACHE_TTL: 14d
           # Add model credentials only when untrusted PR code is not executed.
           # DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
         run: |
           set -euo pipefail
           echo "trigger args: ${TRIGGER_ARGS}"
-          agore eval eval.yaml --out eval-out --cache-ttl 14d --github-step-summary --github-output
+          agore eval eval.yaml --out eval-out --github-step-summary --github-output
 
       - name: Prune evaluation cache
         if: always()
@@ -210,11 +211,11 @@ jobs:
 
 | Recommendation | Setting | Effect |
 |---|---|---|
-| Cache path | `~/.cache/agore-eval/cache/v1` | Matches the default local cache directory; use `--cache-dir` when overriding the location |
+| Cache path | `~/.cache/agore-eval/cache/v1` | Matches the default local cache directory; set `AGORE_EVAL_CACHE_DIR` when overriding the location |
 | Restore prefix | `agore-eval-cache-${{ runner.os }}-` | Shares content-addressed rollout and score entries across pull requests and the default branch |
-| Freshness limit | `agore eval eval --cache-ttl 14d` | Ignores cache entries older than fourteen days while still refreshing the cache on misses |
+| Freshness limit | `AGORE_EVAL_CACHE_TTL: 14d` or `cache.ttl: 14d` in `eval.yaml` | Ignores cache entries older than fourteen days while still refreshing the cache on misses |
 | Size and age cleanup | `agore eval cache prune --max-size 2GB --max-age 30d` | Evicts stale or oversized entries and mark-and-sweep collects unreferenced objects before the cache is saved |
-| Manual cleanup | `agore eval cache clear --scope all` | Removes all cached rollouts, scores, and objects for a clean baseline |
+| Manual cleanup | `agore eval cache clear` | Removes all cached rollouts, scores, objects, and orphan data for a clean baseline |
 
 ## Trigger contract
 
