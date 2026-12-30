@@ -11,9 +11,15 @@ Benchmark 只声明怎么测（题目、数据源、答案抽取、评分器与�
 name: echo
 version: "1"
 data:
-  path: ./data.jsonl
-cases:
-  - id: "{{ .Row.id }}"
+  hf:
+    repo: owner/dataset
+    config: default
+    split: test
+  select:
+    limit: 50
+  map:
+    id: "case-{{ .Row.id }}"
+    system: "{{ .Row.system }}"
     input: "{{ .Row.question }}"
     workspace: ./fixtures/default
     setup:
@@ -26,6 +32,9 @@ cases:
           path: "{{ .Row.input_path }}"
     tags:
       - smoke
+      - "{{ .Row.category }}"
+    metadata:
+      source: "{{ .Row.src }}"
 scorers:
   - id: answer-exact
     ref: exact
@@ -49,14 +58,14 @@ metrics:
 | `name` | string | 否，默认取 Evaluation 的 `name` | Benchmark 名称，展示在报告中；内联与独立文件共用同一 schema |
 | `version` | string | 否 | 在 `inspect` 与运行元数据中展示 |
 | `description` | string | 否 | 维护说明，不写入运行报告 |
-| `data` | object | 否 | 行数据源，与 `cases` 模板配合 |
+| `data` | object | 否 | 数据源、`select` 切片与声明式 `map`；与 `cases` 严格互斥 |
 | `prompt` | string | 否 | 拼在首轮输入前的前置指令 |
 | `answer` | object | 否 | 从模型输出抽取最终答案的规则 |
-| `cases` | list | 否 | 静态用例列表，或数据展开模板 |
+| `cases` | list | 否 | 仅静态内联用例；与 `data` 严格互斥 |
 | `scorers` | list | 是 | 至少一个评分器 |
 | `metrics` | list | 否，`pass_rate, mean_score, cost_usd, latency_ms` | 报告列，见 [驱动、评分器与指标](/zh/docs/reference/drivers-and-scorers) |
 
-`data` 与 `cases` 至少填一个；使用 `data` 时 `cases` 中至少要有一个模板条目。严格 YAML 模式，未知字段直接报错。Benchmark 可以内联写在 `eval.yaml` 的 `benchmark:` 下，也可以写成相对路径 `benchmark: ./benchmark.yaml` 引用。
+`data` 与 `cases` 必填且仅能填其一：`cases` 只用于静态内联用例，数据行模板统一写在 `data.map`。严格 YAML 模式，未知字段直接报错。Benchmark 可以内联写在 `eval.yaml` 的 `benchmark:` 下，也可以写成相对路径 `benchmark: ./benchmark.yaml` 引用。
 
 ## `prompt`
 
@@ -97,15 +106,37 @@ answer:
 
 ## `data`
 
+```yaml
+data:
+  # 数据源二选一：hf 或 path。
+  hf:
+    repo: owner/dataset
+    config: default
+    split: test
+  # 或：
+  # path: ./data.jsonl
+  select:
+    limit: 50
+  map:
+    id: "case-{{ .Row.id }}"
+    system: "{{ .Row.system }}"
+    input: "{{ .Row.question }}"
+    expected:
+      answer: "{{ .Row.answer }}"
+    tags:
+      - "{{ .Row.category }}"
+    metadata:
+      source: "{{ .Row.src }}"
+```
+
 | 字段 | 类型 / 取值 | 必填 / 默认值 | 说明与约束 |
 |---|---|---|---|
-| `path` | string | `path` 与 `repo` 必填其一 | 本地 JSONL 路径，相对 Benchmark 文件解析；设置后即为 file 数据源 |
-| `repo` | string | `path` 与 `repo` 必填其一 | HuggingFace 数据集 ID；设置后即为 huggingface 数据源 |
-| `config` | string | 否 | 数据集配置名（存在锁文件时可省略） |
-| `split` | string | 否 | 数据集切分（存在锁文件时可省略） |
-| `limit` | int | 否，`0`（全部） | 最大行数，**不可与锁定行哈希同时使用** |
+| `hf` | 对象 `{repo, config, split}` | `hf` 与 `path` 必填其一 | HuggingFace 数据源；`repo` 与 `split` 必填，`config` 可选 |
+| `path` | string | `hf` 与 `path` 必填其一 | 本地 JSONL 路径，相对 Benchmark 文件解析 |
+| `select` | 对象 `{limit}` | 否 | `limit >= 0`，`0` 表示全部行，**不可与锁定行哈希同时使用** |
+| `map` | Case 映射 | 配置 `data` 时必填 | 声明式行到用例映射，支持与 `cases` 相同的字段（`id`、`system`、`input`、`turns`、`workspace`、`setup`、`expected`、`trajectory`、`tags`、`metadata`） |
 
-`path` 与 `repo` 互斥，数据源类型由二者唯一决定。存在 Benchmark 锁文件时，`config` 与 `split` 可省略并按锁定值加载；行数或哈希不匹配会导致 `inspect` 和 `eval` 直接失败。
+`hf` 与 `path` 互斥。存在 Benchmark 锁文件时，`hf.config` 与 `hf.split` 可按锁定值补全；行数或哈希不匹配会导致 `inspect` 和 `run` 直接失败。本地 `data.path` 文件纳入 `benchmark.lock.json` 漂移校验。
 
 ## `cases`
 
@@ -121,7 +152,7 @@ answer:
 | `tags` | string list | 否 | 供 `--filter` 正则匹配 |
 | `metadata` | map | 否 | 任意附加元数据 |
 
-数据驱动模式下，`id`、`input`、`turns[].input`、`workspace`、`setup`、`expected`、`trajectory` 与 `metadata` 中的字符串值均支持 `.Row`、`.RowIndex` 和 `letter` 模板函数。多轮用例只支持 `builtin` 与 `cli` Agent。
+配置 `data` 时禁止同时配置顶层 `cases`，行模板统一写在 `data.map`。顶层 `cases` 仅承载静态用例，字段与上表一致。`data.map` 与数据驱动模板中，`id`、`system`、`input`、`turns[].input`、`workspace`、`setup`、`expected`、`trajectory`、`tags` 与 `metadata` 内的字符串（含嵌套 map/slice）均支持 `.Row`、`.RowIndex` 与 `letter` 模板函数。多轮用例只支持 `builtin` 与 `cli` Agent。
 
 ## `scorers` 与 `metrics`
 
@@ -143,4 +174,4 @@ scorers:
 
 - Benchmark 不声明执行主体，执行路径完全由 Evaluation 维度决定。
 - `metrics` 中不允许出现未知或重复指标名，`scorer.<id>` 必须指向已声明的评分器。
-- 本地数据文件及 Benchmark 锁文件内容均计入运行配置哈希。
+- 本地数据文件、Benchmark 文件与锁文件内容均计入运行配置哈希，并由 `benchmark sync` 跟踪。

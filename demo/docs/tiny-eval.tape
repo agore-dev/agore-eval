@@ -17,5 +17,5 @@ Env TERM "xterm-256color"
 Env NO_COLOR ""
 Env TERM_PROGRAM "Apple_Terminal"
 
-Type "agore-eval eval eval.yaml" Enter
+Type "agore-eval run eval.yaml" Enter
 Sleep 300s

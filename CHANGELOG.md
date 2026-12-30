@@ -32,14 +32,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/), 
 
 ### Changed
 
-- **Public interface slimming (CLI, environment variables, YAML schemas)**: Removed the duplicate `eval ci` mount so `ci` exists only at top level; moved the shared `ci` options (`--repo`, `--sha`, `--event-path`, `--token-env`, `--api-url`, `--details-url`) onto `ci` persistent flags with one `ci.ResolveContext` path and one default GitHub Actions details URL helper; deleted `eval --no-cache`, `ci comment --max-failures`, `ci gate --pr` (and its PR lookup request), `ci gate`/`ci comment --runs-dir`, and plaintext `--token` on `ci trigger`/`ci check`; unified `--check-name` and the `Agore Eval` default, made warning-only policy violations return `neutral` from `ci check`, accepted positional `[run|summary.json]` on `ci check`, switched `ci trigger` and `cache stats` to `--format text|json`, made `md` the canonical Markdown format, added `-o` to `ci comment --output`, standardized `GITHUB_OUTPUT` keys to `run_id`/`run_dir`, and forwarded `eval --offline` to dataset loading. Removed the undocumented `AGORE_EVAL_CI_*` variables and residual `AGORE_EVAL_MODEL_API_KEY_ENV`/proxy key-environment shielding, shared provider API-key fallback resolution between subjects and judges, and aligned model request limits: `model.request_timeout_s` now also bounds `cli` LLM Proxy upstream requests, `params.max_tokens` is decoupled from `limits.output` (with a safe Anthropic fallback) and honored by `llm_judge`, `agent.temperature` and `mcp.transport` were removed, `benchmark.data.source` and `file_exists`/`file_contains`/`file_equals` were removed, and `gate.yaml` was simplified to top-level `check_name` plus flat `rules` with `%`/`$` threshold parsing and metric-name normalization.
+- **Public interface slimming (CLI, environment variables, YAML schemas)**: Renamed the primary CLI command from `eval` to `run` with no hidden alias (`agore-eval run eval.yaml`; the `agore eval <args>` wrapper dispatches to `agore-eval <args>`), removed the duplicate `eval ci` mount so `ci` exists only at top level, and updated all workflows, scripts, examples, docs, demo tapes, and report sample generation. Consolidated the shared `ci` options (`--repo`, `--sha`, `--event-path`, `--token-env`, `--api-url`, `--details-url`) onto `ci` persistent flags with one `ci.ResolveContext` path and one default GitHub Actions details URL helper; deleted legacy `--no-cache`, `ci comment --max-failures`, `ci gate --pr` (and its PR lookup request), `ci gate`/`ci comment --runs-dir`, and plaintext `--token` on `ci trigger`/`ci check`; unified `--check-name` and the `Agore Eval` default, made warning-only policy violations return `neutral` from `ci check`, accepted positional `[run|summary.json]` on `ci check`, switched `ci trigger` and `cache stats` to `--format text|json`, made `md` the canonical Markdown format, added `-o` to `ci comment --output`, standardized `GITHUB_OUTPUT` keys to `run_id`/`run_dir`, and forwarded `run --offline` to dataset loading. Removed the undocumented `AGORE_EVAL_CI_*` variables and residual `AGORE_EVAL_MODEL_API_KEY_ENV`/proxy key-environment shielding, shared provider API-key fallback resolution between subjects and judges, and aligned model request limits: `params.max_tokens` is decoupled from `limits.output` (with a safe Anthropic fallback) and honored by `llm_judge`.
+- **Schema regrouping and semantic disambiguation**: Restored `gate.yaml` to `check: { name }` + flat `rules` and removed its isolated integer `version` field (all YAML files now rely on strict `KnownFields(true)` without schema version numbers). Grouped agent workspace-tree settings under `workspace_tree` (`{enabled, max_entries}`, with scalar boolean shorthand). Grouped model transport resilience into `transport` (`timeout_s` default `120`, `retry`, `rate_limit`), kept it wired through `llm.Client`, direct/builtin drivers, and `llmproxy.Target`, and excluded the whole block from rollout cache keys. Added MCP cross-field validation (`headers` only with `url`, `env` only with `command`).
+- **Benchmark data skeleton and fixes**: Replaced the overloaded `data`/`cases` layout with a strict `data` contract: `hf` or `path` (mutually exclusive), `select.limit`, and declarative `map` (top-level `cases` is static-only and forbidden with `data`). Fixed template rendering for `system`, `tags`, and nested map/slice values; made local `data.path` honor `limit`; included local data files in `benchmark.lock.json` drift checks; corrected the config-hash key for benchmark files. Added Beta status notices to both READMEs.
 
 #### Migration table
 
 | Type | Before | After |
 |---|---|---|
+| CLI | `agore-eval eval <eval.yaml>` / `agore eval eval <eval.yaml>` | `agore-eval run <eval.yaml>` / `agore eval run <eval.yaml>` (no `eval` alias) |
 | CLI | `agore-eval eval ci ...` | `agore-eval ci ...` (`agore eval ci ...` wrapper remains valid) |
-| CLI | `eval --no-cache` | `eval --cache=off` |
+| CLI | `eval --no-cache` | `run --cache=off` |
 | CLI | `ci gate/comment --runs-dir <dir>` | global `--out <dir>` |
 | CLI | `ci gate --pr` | removed; `--pr` exists only on `ci comment` |
 | CLI | `ci comment --max-failures` | removed (never consumed) |
@@ -52,14 +55,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/), 
 | Environment | `AGORE_EVAL_CI_REPO`, `AGORE_EVAL_CI_SHA`, `AGORE_EVAL_CI_PR`, `AGORE_EVAL_CI_RUN_URL`, `AGORE_EVAL_CI_TOKEN` | removed; use standard `GITHUB_*` variables or `ci` flags |
 | Environment | `AGORE_EVAL_MODEL_API_KEY_ENV` injected into agent processes | removed; use `model.api_key_env` in config and `.Model.APIKeyEnv` in templates |
 | YAML (`eval.yaml`) | `init` template `version: "1"` | omitted; `version` remains optional free-form metadata |
-| YAML (`benchmark.yaml`) | `data.source: file\|huggingface` | removed; exactly one of `data.path` or `data.repo` selects the source |
+| YAML (`benchmark.yaml`) | `data.source: file\|huggingface`, `data.repo/config/split/limit` + top-level `cases` templates | `data.hf: {repo, config, split}` or `data.path`; `data.select.limit`; `data.map` (rows never use top-level `cases`) |
 | YAML (`benchmark.yaml`) | `file_exists`, `file_contains`, `file_equals` | `file` with `path` plus optional `contains`, `equals`, `regex` |
 | YAML (`agent.yaml`) | `temperature` | `model.params.temperature` |
-| YAML (`model.yaml`) | `timeout_s` | `request_timeout_s` |
+| YAML (`agent.yaml`) | `include_workspace_tree` + `workspace_tree_max_entries` | `workspace_tree: {enabled, max_entries}` or scalar `workspace_tree: false` |
+| YAML (`model.yaml`) | `timeout_s` / `request_timeout_s`, `retry`, `rate_limit` at top level | `transport: {timeout_s, retry, rate_limit}` (default `transport.timeout_s: 120`) |
 | YAML (`model.yaml`) | `limits.output` as an implicit `max_tokens` cap | `params.max_tokens` (when `0`, OpenAI/Google omit it and Anthropic uses `min(limits.output, 4096)` / `4096`) |
-| YAML (`mcp.yaml`) | `transport` | removed; inferred from `command` vs `url` |
-| YAML (`gate.yaml`) | `check.name` | top-level `check_name` |
-| YAML (`gate.yaml`) | `comparisons` block | flat `rules` using `delta_pass_rate`, `delta_mean_score`, `delta_cost_usd`, `delta_latency_ms` |
+| YAML (`mcp.yaml`) | `transport` field | removed; inferred from `command` vs `url`; `headers` only with `url`, `env` only with `command` |
+| YAML (`gate.yaml`) | `version: 1` and `comparisons` block | no schema `version`; `check: {name}` + flat `rules` using `delta_pass_rate`, `delta_mean_score`, `delta_cost_usd`, `delta_latency_ms` |
 
 ## [0.4.1] - 2026-12-30
 

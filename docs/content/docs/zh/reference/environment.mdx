@@ -201,7 +201,7 @@ scorers:
 | 轮次（Turn） | `Turn` | 一次发给被测对象的输入；多轮对话由多个 Turn 顺序组成 | [Benchmark 配置](/zh/docs/reference/benchmark-config) |
 | 重复次数（Trial） | `Trial` | 同一用例与同一组合重复执行的次数，用于衡量采样稳定性 | [驱动与评分器](/zh/docs/reference/drivers-and-scorers) |
 | 评测任务（Job） | `Job` | 单个 `(Case, Cell, Trial)` 构成的执行单元，对应报告中的一条结果 | [Evaluation 配置](/zh/docs/reference/evaluation-config) |
-| 评测运行（Run） | `Run` | 执行一次 `agore-eval eval` 产生的全部结果、录制与汇总 | [流量录制](/zh/recording) |
+| 评测运行（Run） | `Run` | 执行一次 `agore-eval run` 产生的全部结果、录制与汇总 | [流量录制](/zh/recording) |
 | 评分器（Scorer） | `Scorer` | 判分规则，如 `exact`、`contains`、`regex`、`file`、`trajectory`、`llm_judge`、`command` | [驱动与评分器](/zh/docs/reference/drivers-and-scorers) |
 | 外部评分器 | `Grader` | 通过 `command` 评分器调用的外部脚本（通常放在 `grader/` 目录） | [驱动与评分器](/zh/docs/reference/drivers-and-scorers) |
 | 指标（Metric） | `Metric` | 报告表格中的聚合口径，如 `pass_rate`、`pass@k`、`pass^k`、`mean_score`、`scorer.<id>` | [驱动与评分器](/zh/docs/reference/drivers-and-scorers) |

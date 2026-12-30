@@ -63,7 +63,7 @@ Create a temporary folder with minimal `agent.yaml` (`driver: echo`), `benchmark
 
 ```bash
 ./dx inspect tmp-driver-check/eval.yaml
-./dx eval eval tmp-driver-check/eval.yaml
+./dx eval run tmp-driver-check/eval.yaml
 rm -rf tmp-driver-check
 ```
 

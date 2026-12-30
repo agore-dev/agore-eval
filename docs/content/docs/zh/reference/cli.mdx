@@ -12,7 +12,7 @@ icon: Terminal
 |---|---|---|
 | `init` | 在当前目录生成可直接运行的最小 Evaluation 骨架 | 无 |
 | `inspect <evaluation.yaml>` | 只读校验 Evaluation 配置、数据锁与环境 | 无 |
-| `eval <evaluation.yaml>` | 运行评测并落盘结果与会话录制 | 无 |
+| `run <evaluation.yaml>` | 运行评测并落盘结果与会话录制 | 无 |
 | `report <run-id\|run-dir\|latest>` | 打印 Markdown 摘要或导出报告文件 | 无 |
 | `ci` | 按策略判定 PR 门禁、发布/更新 GitHub 评论、解析按需触发并上报 Check Run | `gate`、`comment`、`trigger`、`check` |
 | `benchmark` | 检查数据集与本地文件漂移，或封存锁文件 | `sync` |
@@ -40,16 +40,16 @@ agore-eval init [--force]
 |---|---|---|
 | `--force` | `false` | 覆盖已存在的同名文件 |
 
-**行为**：写入单个内联的 `eval.yaml`，内含 `builtin` Agent、脚本化 `mock` 模型（包含一次 `list_dir` 工具调用）与内联 Benchmark，无需 API Key 或网络；生成后打印 `inspect`、`eval`、`report` 引导命令。
+**行为**：写入单个内联的 `eval.yaml`，内含 `builtin` Agent、脚本化 `mock` 模型（包含一次 `list_dir` 工具调用）与内联 Benchmark，无需 API Key 或网络；生成后打印 `inspect`、`run`、`report` 引导命令。
 
 **退出码**：`0` 写入成功；`2` 参数错误、目标文件已存在或写入失败。
 
-## `eval`
+## `run`
 
 运行评测并保存结果、录制与工作区快照。
 
 ```bash
-agore-eval eval <evaluation.yaml> [flags]
+agore-eval run <evaluation.yaml> [flags]
 ```
 
 | 选项 | 默认值 | 说明 |
@@ -67,7 +67,7 @@ agore-eval eval <evaluation.yaml> [flags]
 | `--github-step-summary` | `false` | 将 Markdown 摘要追加写入 `GITHUB_STEP_SUMMARY` 指向的文件 |
 | `--github-output` | `false` | 将 `run_id` 与 `run_dir` 追加写入 `GITHUB_OUTPUT` 指向的文件 |
 
-**行为**：TTY 下 `eval` 在 stderr 渲染非全屏 Charm v2 实时进度（旋转指示器、进度条与按 Cell 更新的表格）；非 TTY 或 `--quiet` 退化为单行纯文本日志写到 stderr。结束后向 stdout 打印汇总表、运行目录与下一步提示，并在每个运行目录中写入 `summary.json`、`report.md` 与单文件离线可交互的 `report.html`。脚本消费请使用 `report --format json`。缓存命中会将自包含会话物化到当前运行目录，并保留记录的用量与 judge 成本。项目级默认值位于 `eval.yaml` 顶层可选 `cache` 配置段（`ttl` 与 `salt`），并支持 `AGORE_EVAL_CACHE_DIR`、`AGORE_EVAL_CACHE_TTL` 与 `AGORE_EVAL_CACHE_SALT` 环境变量覆盖。键输入、模式与维护行为见《缓存》参考。
+**行为**：TTY 下 `run` 在 stderr 渲染非全屏 Charm v2 实时进度（旋转指示器、进度条与按 Cell 更新的表格）；非 TTY 或 `--quiet` 退化为单行纯文本日志写到 stderr。结束后向 stdout 打印汇总表、运行目录与下一步提示，并在每个运行目录中写入 `summary.json`、`report.md` 与单文件离线可交互的 `report.html`。脚本消费请使用 `report --format json`。缓存命中会将自包含会话物化到当前运行目录，并保留记录的用量与 judge 成本。项目级默认值位于 `eval.yaml` 顶层可选 `cache` 配置段（`ttl` 与 `salt`），并支持 `AGORE_EVAL_CACHE_DIR`、`AGORE_EVAL_CACHE_TTL` 与 `AGORE_EVAL_CACHE_SALT` 环境变量覆盖。键输入、模式与维护行为见《缓存》参考。
 
 **退出码**：`0` 运行完成（即使存在 `failed` 或 `error` 用例也返回 `0`）；`1` 执行层错误；`2` 参数或配置错误。
 
@@ -107,7 +107,7 @@ agore-eval report <run-id|run-dir|latest> [flags]
 | `--github-step-summary` | `false` | 将 Markdown 摘要追加写入 `GITHUB_STEP_SUMMARY` 指向的文件 |
 | `--github-output` | `false` | 将 `run_id` 与 `run_dir` 追加写入 `GITHUB_OUTPUT` 指向的文件 |
 
-**行为**：未指定 `-o` 时，`report` 把所选格式写入 stdout。`md` 输出到 stdout 时为摘要报告（含 Overview、Summary、存在 A/B 基线配对时的 `Skill Lift (vs Baseline)`、Scorers、Case Matrix 与 Failures）；带 `-o` 写出完整逐条用例 Details。`html` 默认生成基于 shadcn/ui 与 Recharts 的单文件离线交互式看板，提供 Overview、Dimensions、Cases、Failures、Results 多视图侧边栏导航、全局联动筛选、维度逐级下钻（分组 → Cell/Case → Trial）、Case × Cell 矩阵，以及每条用例的 Input、Final、Answer、Scores、Tool Calls、Turns 与 Workspace Diff 抽屉详情（支持多 Trial 切换）。`eval` 也会自动把同一份 HTML 写入 `<run-dir>/report.html`。
+**行为**：未指定 `-o` 时，`report` 把所选格式写入 stdout。`md` 输出到 stdout 时为摘要报告（含 Overview、Summary、存在 A/B 基线配对时的 `Skill Lift (vs Baseline)`、Scorers、Case Matrix 与 Failures）；带 `-o` 写出完整逐条用例 Details。`html` 默认生成基于 shadcn/ui 与 Recharts 的单文件离线交互式看板，提供 Overview、Dimensions、Cases、Failures、Results 多视图侧边栏导航、全局联动筛选、维度逐级下钻（分组 → Cell/Case → Trial）、Case × Cell 矩阵，以及每条用例的 Input、Final、Answer、Scores、Tool Calls、Turns 与 Workspace Diff 抽屉详情（支持多 Trial 切换）。`run` 也会自动把同一份 HTML 写入 `<run-dir>/report.html`。
 
 **退出码**：`0` 报告生成成功；`2` 读取运行产物或渲染失败。
 
@@ -122,7 +122,7 @@ agore-eval ci trigger [flags]
 agore-eval ci check [run|summary.json] [flags]
 ```
 
-`agore-dev/setup-agore` 提供的 `agore eval <args>` 是转发到 `agore-eval <args>` 的外层调度器（例如 `agore eval eval eval.yaml` 调用 `agore-eval eval eval.yaml`，`agore eval ci trigger` 调用 `agore-eval ci trigger`），不存在嵌套的 `agore-eval eval ci` 子命令。四个子命令共享同一组 `ci` 持久化选项与同一套上下文解析逻辑。`ci gate`、`ci comment` 与 `ci check` 读取运行产物统一使用全局 `--out`（默认 `runs`）。
+`agore-dev/setup-agore` 提供的 `agore eval <args>` 是转发到 `agore-eval <args>` 的外层调度器（例如 `agore eval run eval.yaml` 调用 `agore-eval run eval.yaml`，`agore eval ci trigger` 调用 `agore-eval ci trigger`），不存在嵌套的 `agore-eval run ci` 子命令。四个子命令共享同一组 `ci` 持久化选项与同一套上下文解析逻辑。`ci gate`、`ci comment` 与 `ci check` 读取运行产物统一使用全局 `--out`（默认 `runs`）。
 
 **`ci` 持久化共用选项**（四个子命令均可用）：
 
@@ -140,7 +140,7 @@ agore-eval ci check [run|summary.json] [flags]
 | 选项 | 默认值 | 说明 |
 |---|---|---|
 | `--policy` | `.agore/gate.yaml` | 门禁策略文件路径 |
-| `--check-name` | policy 的 `check_name`，否则 `Agore Eval` | GitHub Check Run 名称 |
+| `--check-name` | policy 的 `check.name`，否则 `Agore Eval` | GitHub Check Run 名称 |
 | `--check-run-id` | `0` | 更新已有的 Check Run |
 | `--format` | `text` | 输出格式：`text` 或 `json` |
 
@@ -173,7 +173,7 @@ agore-eval ci check [run|summary.json] [flags]
 
 | 选项 | 默认值 | 说明 |
 |---|---|---|
-| `--check-name` | policy 的 `check_name`，否则 `Agore Eval` | Check Run 名称 |
+| `--check-name` | policy 的 `check.name`，否则 `Agore Eval` | Check Run 名称 |
 | `--status` | `completed` | `queued`、`in_progress` 或 `completed` |
 | `--check-run-id` | `0` | 提供时用 PATCH 更新已有 Check Run，否则 POST 创建 |
 | `--policy` | 空 | 可选门禁策略 YAML，复用 gate 判定逻辑 |
@@ -182,9 +182,9 @@ agore-eval ci check [run|summary.json] [flags]
 | `--github-output` | `false` | 将 `check_run_id`、`check_run_url` 与 `conclusion` 追加写入 `GITHUB_OUTPUT` |
 | `--dry-run` | `false` | 打印请求体与渲染摘要，不调用 GitHub |
 
-`ci check` 传入 `--policy` 时，auto 结论与 `ci gate` 完全一致，仅 warning 违规同样返回 `neutral`。Check Run 名称优先取显式 `--check-name`，其次取 `policy.check_name`，都未指定时回退统一默认值 `Agore Eval`。
+`ci check` 传入 `--policy` 时，auto 结论与 `ci gate` 完全一致，仅 warning 违规同样返回 `neutral`。Check Run 名称优先取显式 `--check-name`，其次取 `policy.check.name`，都未指定时回退统一默认值 `Agore Eval`。
 
-**策略与相对门禁**：`gate.yaml` 使用顶层 `check_name`（默认 `Agore Eval`）与扁平的 `rules` 列表，旧的 `check.name` 与 `comparisons` 语法已删除。`rules` 可校验绝对指标，也可校验 `delta_pass_rate`、`delta_mean_score`、`delta_cost_usd` 与 `delta_latency_ms` 并使用可选 `skill` 字段筛选比较对象。规则阈值接受 `[0, 1]` 浮点数、显式百分比（如 `"90%"`）与 `$` 前缀美元值（如 `"$0.02"`）。指标名前缀 `total.`、`metrics.`、`comparison.` 在加载策略时统一规范化。
+**策略与相对门禁**：`gate.yaml` 使用 `check` 分组（`check.name`，默认 `Agore Eval`）与扁平的 `rules` 列表，不再包含 schema `version` 字段；旧的拍平 check 键与 `comparisons` 语法已删除。`rules` 可校验绝对指标，也可校验 `delta_pass_rate`、`delta_mean_score`、`delta_cost_usd` 与 `delta_latency_ms` 并使用可选 `skill` 字段筛选比较对象。规则阈值接受 `[0, 1]` 浮点数、显式百分比（如 `"90%"`）与 `$` 前缀美元值（如 `"$0.02"`）。指标名前缀 `total.`、`metrics.`、`comparison.` 在加载策略时统一规范化。
 
 **退出码**：
 
@@ -288,6 +288,6 @@ agore-eval version
 
 | 退出码 | 含义 |
 |---|---|
-| `0` | 命令成功完成（`eval` 存在 `failed` 或 `error` 用例时仍返回 `0`） |
+| `0` | 命令成功完成（`run` 存在 `failed` 或 `error` 用例时仍返回 `0`） |
 | `1` | 执行层错误、`inspect` 校验失败、`ci gate` 规则违规，或 `benchmark sync` 检测到漂移 |
 | `2` | CLI 参数错误、配置解析失败或文件读写错误 |

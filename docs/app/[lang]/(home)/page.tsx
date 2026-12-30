@@ -152,7 +152,7 @@ export default async function HomePage({ params }: PageProps<'/[lang]'>) {
           <figure className="mt-14 w-full max-w-3xl">
             {/* Live terminal: eval loop, real TUI output shape from the demo run */}
             <AgoreLiveTerminal
-              command="agore-eval eval eval.yaml --limit 3"
+              command="agore-eval run eval.yaml --limit 3"
               title="tiny-mmlu — zsh"
               accent="#8a8ff0"
               accentInk="#4c46b6"

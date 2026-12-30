@@ -12,7 +12,7 @@ Help, usage, and error output are rendered by [fang](https://github.com/charmbra
 |---|---|---|
 | `init` | Scaffold a runnable zero-key starter Evaluation | None |
 | `inspect <evaluation.yaml>` | Read-only validation of configs, lockfiles, and environment | None |
-| `eval <evaluation.yaml>` | Run evaluations and persist results and recordings | None |
+| `run <evaluation.yaml>` | Run evaluations and persist results and recordings | None |
 | `report <run-id\|run-dir\|latest>` | Print a Markdown summary or export report files | None |
 | `ci` | Enforce PR gate policies, post/update GitHub comments, resolve on-demand triggers, and report Check Runs | `gate`, `comment`, `trigger`, `check` |
 | `benchmark` | Check dataset/file drift or seal lockfiles | `sync` |
@@ -40,16 +40,16 @@ agore-eval init [--force]
 |---|---|---|
 | `--force` | `false` | Overwrite existing files |
 
-**Behavior**: Writes a single inline `eval.yaml` using a `builtin` Agent, a scripted `mock` Model (including one `list_dir` tool call), and an inline Benchmark, then prints `inspect`, `eval`, and `report` next steps.
+**Behavior**: Writes a single inline `eval.yaml` using a `builtin` Agent, a scripted `mock` Model (including one `list_dir` tool call), and an inline Benchmark, then prints `inspect`, `run`, and `report` next steps.
 
 **Exit codes**: `0` on success; `2` on invalid flags, existing files without `--force`, or write errors.
 
-## `eval`
+## `run`
 
 Execute an evaluation and persist results, recordings, and workspace snapshots.
 
 ```bash
-agore-eval eval <evaluation.yaml> [flags]
+agore-eval run <evaluation.yaml> [flags]
 ```
 
 | Flag | Default | Description |
@@ -67,7 +67,7 @@ agore-eval eval <evaluation.yaml> [flags]
 | `--github-step-summary` | `false` | Append the Markdown summary to the file in `GITHUB_STEP_SUMMARY` |
 | `--github-output` | `false` | Append `run_id` and `run_dir` to the file in `GITHUB_OUTPUT` |
 
-**Behavior**: On a TTY, `eval` renders inline Charm v2 live progress on stderr (spinner, progress bar, per-Cell table); non-TTY runs or `--quiet` degrade to plain single-line logs on stderr. After completion it prints the summary table, run directory, and next steps to stdout, and writes `summary.json`, `report.md`, and a self-contained offline interactive `report.html` into every run directory. Use `report --format json` for script consumption. Cache hits materialize self-contained sessions into the current run directory and preserve recorded usage and judge cost. Project defaults live in the optional `eval.yaml` top-level `cache` section (`ttl` and `salt`), with `AGORE_EVAL_CACHE_DIR`, `AGORE_EVAL_CACHE_TTL`, and `AGORE_EVAL_CACHE_SALT` environment overrides. See [Cache](/en/docs/reference/cache) for key inputs, modes, and maintenance behavior.
+**Behavior**: On a TTY, `run` renders inline Charm v2 live progress on stderr (spinner, progress bar, per-Cell table); non-TTY runs or `--quiet` degrade to plain single-line logs on stderr. After completion it prints the summary table, run directory, and next steps to stdout, and writes `summary.json`, `report.md`, and a self-contained offline interactive `report.html` into every run directory. Use `report --format json` for script consumption. Cache hits materialize self-contained sessions into the current run directory and preserve recorded usage and judge cost. Project defaults live in the optional `eval.yaml` top-level `cache` section (`ttl` and `salt`), with `AGORE_EVAL_CACHE_DIR`, `AGORE_EVAL_CACHE_TTL`, and `AGORE_EVAL_CACHE_SALT` environment overrides. See [Cache](/en/docs/reference/cache) for key inputs, modes, and maintenance behavior.
 
 **Exit codes**: `0` when the run finishes (including when cases are `failed` or `error`); `1` on runtime execution error; `2` on flag or config error.
 
@@ -107,7 +107,7 @@ agore-eval report <run-id|run-dir|latest> [flags]
 | `--github-step-summary` | `false` | Append the Markdown summary to the file in `GITHUB_STEP_SUMMARY` |
 | `--github-output` | `false` | Append `run_id` and `run_dir` to the file in `GITHUB_OUTPUT` |
 
-**Behavior**: With no `-o`, `report` writes the selected format to stdout. `md` on stdout is a summary (Overview, Summary, a `Skill Lift (vs Baseline)` table when A/B comparisons exist, Scorers, Case Matrix, Failures); `md` with `-o` includes full per-case Details. By default, `html` produces a self-contained offline shadcn/ui + Recharts dashboard with sidebar views (Overview, Dimensions, Cases, Failures, Results), cross-filtering, multi-level dimension drill-down (group → Cell/Case → Trial), a Case × Cell matrix, and a per-case drawer (Input, Final, Answer, Scores, Tool Calls, Turns, Workspace Diff, and multi-trial switching). The same HTML file is written automatically to `<run-dir>/report.html` by `eval`.
+**Behavior**: With no `-o`, `report` writes the selected format to stdout. `md` on stdout is a summary (Overview, Summary, a `Skill Lift (vs Baseline)` table when A/B comparisons exist, Scorers, Case Matrix, Failures); `md` with `-o` includes full per-case Details. By default, `html` produces a self-contained offline shadcn/ui + Recharts dashboard with sidebar views (Overview, Dimensions, Cases, Failures, Results), cross-filtering, multi-level dimension drill-down (group → Cell/Case → Trial), a Case × Cell matrix, and a per-case drawer (Input, Final, Answer, Scores, Tool Calls, Turns, Workspace Diff, and multi-trial switching). The same HTML file is written automatically to `<run-dir>/report.html` by `run`.
 
 **Exit codes**: `0` on success; `2` on load or render error.
 
@@ -122,7 +122,7 @@ agore-eval ci trigger [flags]
 agore-eval ci check [run|summary.json] [flags]
 ```
 
-The `agore eval <args>` command from `agore-dev/setup-agore` is a wrapper that dispatches to `agore-eval <args>` (for example `agore eval eval eval.yaml` invokes `agore-eval eval eval.yaml`, and `agore eval ci trigger` invokes `agore-eval ci trigger`). There is no nested `agore-eval eval ci` command. All four subcommands share one `ci` persistent flag set and one context resolution path. Run artifacts for `ci gate`, `ci comment`, and `ci check` are resolved through the global `--out` flag (default `runs`).
+The `agore eval <args>` command from `agore-dev/setup-agore` is a wrapper that dispatches to `agore-eval <args>` (for example `agore eval run eval.yaml` invokes `agore-eval run eval.yaml`, and `agore eval ci trigger` invokes `agore-eval ci trigger`). There is no nested `agore-eval run ci` command. All four subcommands share one `ci` persistent flag set and one context resolution path. Run artifacts for `ci gate`, `ci comment`, and `ci check` are resolved through the global `--out` flag (default `runs`).
 
 **Persistent `ci` flags** (available on all four subcommands):
 
@@ -140,7 +140,7 @@ The `agore eval <args>` command from `agore-dev/setup-agore` is a wrapper that d
 | Flag | Default | Description |
 |---|---|---|
 | `--policy` | `.agore/gate.yaml` | Gate policy file path |
-| `--check-name` | Policy `check_name`, else `Agore Eval` | GitHub Check Run name |
+| `--check-name` | Policy `check.name`, else `Agore Eval` | GitHub Check Run name |
 | `--check-run-id` | `0` | Existing Check Run ID to update |
 | `--format` | `text` | Output format: `text` or `json` |
 
@@ -173,7 +173,7 @@ The `agore eval <args>` command from `agore-dev/setup-agore` is a wrapper that d
 
 | Flag | Default | Description |
 |---|---|---|
-| `--check-name` | Policy `check_name`, else `Agore Eval` | Check Run name |
+| `--check-name` | Policy `check.name`, else `Agore Eval` | Check Run name |
 | `--status` | `completed` | `queued`, `in_progress`, or `completed` |
 | `--check-run-id` | `0` | Update an existing Check Run with PATCH instead of creating one |
 | `--policy` | Empty | Optional gate policy YAML reusing gate evaluation |
@@ -182,9 +182,9 @@ The `agore eval <args>` command from `agore-dev/setup-agore` is a wrapper that d
 | `--github-output` | `false` | Append `check_run_id`, `check_run_url`, and `conclusion` to `GITHUB_OUTPUT` |
 | `--dry-run` | `false` | Print the request body and rendered summary without calling GitHub |
 
-When `ci check` receives `--policy`, auto conclusion matches `ci gate` exactly, including `neutral` for warning-only violations. The Check Run name prefers an explicit `--check-name`, then `policy.check_name`, then the shared default `Agore Eval`.
+When `ci check` receives `--policy`, auto conclusion matches `ci gate` exactly, including `neutral` for warning-only violations. The Check Run name prefers an explicit `--check-name`, then `policy.check.name`, then the shared default `Agore Eval`.
 
-**Policy and relative gates**: `gate.yaml` uses top-level `check_name` (default `Agore Eval`) and a flat `rules` list; the former `check.name` and `comparisons` blocks are removed. `rules` evaluate absolute metrics or `delta_pass_rate`, `delta_mean_score`, `delta_cost_usd`, and `delta_latency_ms` with an optional `skill` selector. Rule thresholds accept `[0, 1]` floats, explicit percentages such as `"90%"`, and `$`-prefixed USD values such as `"$0.02"`. Metric prefixes `total.`, `metrics.`, and `comparison.` are normalized when the policy loads.
+**Policy and relative gates**: `gate.yaml` uses a `check` block (`check.name`, default `Agore Eval`) and a flat `rules` list with no schema `version` field; the former flattened check key and gate-level `comparisons` block are removed. `rules` evaluate absolute metrics or `delta_pass_rate`, `delta_mean_score`, `delta_cost_usd`, and `delta_latency_ms` with an optional `skill` selector. Rule thresholds accept `[0, 1]` floats, explicit percentages such as `"90%"`, and `$`-prefixed USD values such as `"$0.02"`. Metric prefixes `total.`, `metrics.`, and `comparison.` are normalized when the policy loads.
 
 **Exit codes**:
 
@@ -288,6 +288,6 @@ Output format: `agore-eval <version> (commit <hash>, built <date>)`. Exits `0`.
 
 | Code | Meaning |
 |---|---|
-| `0` | Command succeeded (`eval` still returns `0` when cases fail or error) |
+| `0` | Command succeeded (`run` still returns `0` when cases fail or error) |
 | `1` | Execution error, `inspect` failure, `ci gate` violation, or `benchmark sync` drift |
 | `2` | Invalid CLI arguments, config validation error, or I/O failure |

@@ -34,6 +34,9 @@
 
 ---
 
+> [!NOTE]
+> **Beta Status**: `agore-eval` is currently in beta (`v0.x`). CLI commands, flags, environment variables, and YAML schemas may include breaking changes before `v1.0`.
+
 ## Overview
 
 **`agore-eval`** is a single-binary, non-intrusive CLI framework for black-box evaluation of **Agents**, **Models**, **Skills**, and **MCP servers**. With zero code changes and no SDK instrumentation, it runs reusable Benchmarks across a four-axis matrix (`agent × model × skill × mcp`), scores every cell uniformly, and persists reproducible, comparable evaluation runs.

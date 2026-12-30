@@ -23,7 +23,7 @@ Zero-key local run:
 mkdir first-eval && cd first-eval
 agore-eval init
 agore-eval inspect eval.yaml
-agore-eval eval eval.yaml
+agore-eval run eval.yaml
 agore-eval report latest
 ```
 
@@ -31,9 +31,9 @@ Real dataset (tinyMMLU smoke):
 
 ```bash
 agore-eval inspect eval.yaml
-agore-eval eval eval.yaml --limit 3 --concurrency 1
+agore-eval run eval.yaml --limit 3 --concurrency 1
 agore-eval report latest
-agore-eval eval eval.yaml
+agore-eval run eval.yaml
 ```
 
 GitHub Actions gate: install the CLI with `agore-dev/setup-agore@v0` to split the read-only eval workflow from the reporting workflow that reads `.agore/gate.yaml` from the default branch. `agore eval` supports `--github-step-summary` and `--github-output`, `agore eval ci gate` blocks regressions, and `agore eval ci comment` keeps one aggregated PR comment updated. `examples/github-actions` ships the policy and both workflow templates.

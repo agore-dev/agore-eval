@@ -143,7 +143,7 @@ jobs:
         run: |
           set -euo pipefail
           echo "trigger args: ${TRIGGER_ARGS}"
-          agore eval eval eval.yaml --out eval-out --github-step-summary --github-output
+          agore eval run eval.yaml --out eval-out --github-step-summary --github-output
 
       - name: Prune evaluation cache
         if: always()
@@ -240,7 +240,7 @@ Use `--format json` for structured output and `--dry-run` to resolve authorizati
 | Flag | Behavior |
 |---|---|
 | `[run|summary.json]` | Positional run reference or `summary.json` path; optional for in-progress or explicit fallback checks |
-| `--policy` | Reuses the gate policy evaluator; auto conclusion matches `ci gate`, including `neutral` for warning-only violations. Unless `--check-name` is passed, the Check Run name uses `policy.check_name`, then the shared default `Agore Eval` |
+| `--policy` | Reuses the gate policy evaluator; auto conclusion matches `ci gate`, including `neutral` for warning-only violations. Unless `--check-name` is passed, the Check Run name uses `policy.check.name`, then the shared default `Agore Eval` |
 | `--conclusion` | Explicit `success`, `failure`, `neutral`, `cancelled`, or `skipped` values override `auto`, including cancellation fallbacks without a summary |
 | `--title` / `--message` | Custom title and body for `in_progress` runs or completed fallbacks without a summary |
 | `--github-output` | Writes `check_run_id`, `check_run_url`, and `conclusion` to `GITHUB_OUTPUT` |

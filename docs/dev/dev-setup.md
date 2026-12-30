@@ -41,11 +41,11 @@ Build the binary and run an offline example:
 ./dx build
 ./bin/agore-eval version
 ./dx inspect examples/trajectory/eval.yaml
-./dx eval eval examples/trajectory/eval.yaml
+./dx eval run examples/trajectory/eval.yaml
 ./dx report latest
 ```
 
-`examples/trajectory` uses a `mock` model and runs fully offline. Note the first `eval` after `./dx eval` is the CLI subcommand passed through to `bin/agore-eval`.
+`examples/trajectory` uses a `mock` model and runs fully offline. Note the first `run` after `./dx eval` is the CLI subcommand passed through to `bin/agore-eval`.
 
 Run tests and build the docs site:
 

@@ -143,7 +143,7 @@ jobs:
         run: |
           set -euo pipefail
           echo "trigger args: ${TRIGGER_ARGS}"
-          agore eval eval eval.yaml --out eval-out --github-step-summary --github-output
+          agore eval run eval.yaml --out eval-out --github-step-summary --github-output
 
       - name: Prune evaluation cache
         if: always()
@@ -240,7 +240,7 @@ jobs:
 | 选项 | 行为 |
 |---|---|
 | `[run|summary.json]` | 位置参数形式的运行引用或 `summary.json` 路径；进行中检查或显式结论兜底时可省略 |
-| `--policy` | 复用门禁策略判定；auto 结论与 `ci gate` 一致，仅 warning 违规时返回 `neutral`。未显式传入 `--check-name` 时，Check Run 名称优先取 `policy.check_name`，否则回退统一默认值 `Agore Eval` |
+| `--policy` | 复用门禁策略判定；auto 结论与 `ci gate` 一致，仅 warning 违规时返回 `neutral`。未显式传入 `--check-name` 时，Check Run 名称优先取 `policy.check.name`，否则回退统一默认值 `Agore Eval` |
 | `--conclusion` | 显式指定 `success`、`failure`、`neutral`、`cancelled` 或 `skipped` 时覆盖 `auto`，支持没有摘要的取消或异常兜底 |
 | `--title` / `--message` | 为 `in_progress` 运行或无摘要的完成态兜底提供自定义标题与正文 |
 | `--github-output` | 将 `check_run_id`、`check_run_url` 与 `conclusion` 写入 `GITHUB_OUTPUT` |

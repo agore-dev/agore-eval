@@ -11,9 +11,15 @@ A Benchmark defines only how to test (cases, datasets, answer extraction, scorer
 name: echo
 version: "1"
 data:
-  path: ./data.jsonl
-cases:
-  - id: "{{ .Row.id }}"
+  hf:
+    repo: owner/dataset
+    config: default
+    split: test
+  select:
+    limit: 50
+  map:
+    id: "case-{{ .Row.id }}"
+    system: "{{ .Row.system }}"
     input: "{{ .Row.question }}"
     workspace: ./fixtures/default
     setup:
@@ -26,6 +32,9 @@ cases:
           path: "{{ .Row.input_path }}"
     tags:
       - smoke
+      - "{{ .Row.category }}"
+    metadata:
+      source: "{{ .Row.src }}"
 scorers:
   - id: answer-exact
     ref: exact
@@ -49,14 +58,14 @@ metrics:
 | `name` | string | No, defaults to Evaluation `name` | Benchmark name shown in reports; inline or file definitions share the same schema |
 | `version` | string | No | Shown in `inspect` and run metadata |
 | `description` | string | No | Maintainer notes (not written to reports) |
-| `data` | object | No | Row source paired with `cases` templates |
+| `data` | object | No | Dataset source + `select` + declarative `map`; mutually exclusive with `cases` |
 | `prompt` | string | No | Prefix prepended to the first turn |
 | `answer` | object | No | Extraction rules for grading |
-| `cases` | list | No | Static cases or dataset templates |
+| `cases` | list | No | Static inline cases only; mutually exclusive with `data` |
 | `scorers` | list | Yes | At least one scorer |
 | `metrics` | list | No, `pass_rate, mean_score, cost_usd, latency_ms` | Report columns; see [Drivers, scorers & metrics](/en/docs/reference/drivers-and-scorers) |
 
-At least one of `data` or `cases` is required; when `data` is set, `cases` must provide at least one template. Strict YAML fails on unknown fields. A Benchmark can be written inline under `benchmark:` in `eval.yaml` or referenced through a relative `benchmark: ./benchmark.yaml` path.
+Exactly one of `data` or `cases` is required: `cases` is only for static inline cases, while dataset rows must use `data.map` instead of top-level `cases`. Strict YAML fails on unknown fields. A Benchmark can be written inline under `benchmark:` in `eval.yaml` or referenced through a relative `benchmark: ./benchmark.yaml` path.
 
 ## `prompt`
 
@@ -97,15 +106,37 @@ Extracted text populates `answer` while raw text stays in `final`. `exact`, `con
 
 ## `data`
 
+```yaml
+data:
+  # Exactly one source: hf or path.
+  hf:
+    repo: owner/dataset
+    config: default
+    split: test
+  # or:
+  # path: ./data.jsonl
+  select:
+    limit: 50
+  map:
+    id: "case-{{ .Row.id }}"
+    system: "{{ .Row.system }}"
+    input: "{{ .Row.question }}"
+    expected:
+      answer: "{{ .Row.answer }}"
+    tags:
+      - "{{ .Row.category }}"
+    metadata:
+      source: "{{ .Row.src }}"
+```
+
 | Field | Type / Values | Required / Default | Notes |
 |---|---|---|---|
-| `path` | string | Exactly one of `path` or `repo` is required | Local JSONL path relative to the Benchmark file; selects the file source |
-| `repo` | string | Exactly one of `path` or `repo` is required | HuggingFace dataset ID; selects the HuggingFace source |
-| `config` | string | No | Dataset config name (optional when locked) |
-| `split` | string | No | Dataset split (optional when locked) |
-| `limit` | int | No, `0` (all) | Max rows; **incompatible with locked row hashes** |
+| `hf` | object `{repo, config, split}` | Exactly one of `hf` or `path` | HuggingFace dataset source; `repo` and `split` are required, `config` is optional |
+| `path` | string | Exactly one of `hf` or `path` | Local JSONL path relative to the Benchmark file |
+| `select` | object `{limit}` | No | `limit` is `>= 0`; `0` means all rows and is **incompatible with locked row hashes** |
+| `map` | Case mapping | Yes when `data` is set | Declarative row-to-case mapping using the same fields as `cases` (`id`, `system`, `input`, `turns`, `workspace`, `setup`, `expected`, `trajectory`, `tags`, `metadata`) |
 
-`path` and `repo` are mutually exclusive; the source type is inferred from whichever is set. When a lockfile exists, `config` and `split` default to locked values, and row count or hash mismatches fail `inspect` and `eval`.
+`hf` and `path` are mutually exclusive. When a lockfile exists, `hf.config` and `hf.split` may be omitted only if locked, and row count or hash mismatches fail `inspect` and `run`. Local `data.path` files are included in `benchmark.lock.json` drift checks.
 
 ## `cases`
 
@@ -121,7 +152,7 @@ Extracted text populates `answer` while raw text stays in `final`. `exact`, `con
 | `tags` | string list | No | Matched by `--filter` |
 | `metadata` | map | No | Arbitrary case metadata |
 
-In data-driven mode, strings inside `id`, `input`, `turns[].input`, `workspace`, `setup`, `expected`, `trajectory`, and `metadata` support `.Row`, `.RowIndex`, and the `letter` template helper. Multi-turn cases require `builtin` or `cli` agents.
+`cases` is forbidden when `data` is set; declare row templates under `data.map`. Top-level `cases` is a static list only and uses the same case fields shown above. In `data.map` (and data-driven templates), strings inside `id`, `system`, `input`, `turns[].input`, `workspace`, `setup`, `expected`, `trajectory`, `tags`, and `metadata` (including nested maps/slices) support `.Row`, `.RowIndex`, and the `letter` template helper. Multi-turn cases require `builtin` or `cli` agents.
 
 ## `scorers` & `metrics`
 
@@ -143,4 +174,4 @@ scorers:
 
 - Benchmarks never declare execution subjects; Evaluation axes derive the execution path.
 - Unknown or duplicate metric names fail at load time, and every `scorer.<id>` must match a declared scorer.
-- Local data files and benchmark lockfiles are hashed into the run config digest.
+- Local data files, benchmark files, and benchmark lockfiles are hashed into the run config digest and tracked by `benchmark sync`.

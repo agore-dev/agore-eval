@@ -31,7 +31,7 @@ The rollout key uses canonical JSON with domain separation (`agore-eval.rollout-
 |---|---|
 | Driver implementation version, Agent instruction and effective tools, workspace tree settings, active Skill and MCP install settings, Agent limits | API keys, authentication headers, and environment variables whose names contain `KEY`, `TOKEN`, `SECRET`, `AUTH`, or `PASSWORD` |
 | Resolved Model provider, id, protocol, normalized base URL, configured `params.temperature` / `params.max_tokens`, `extra`, non-secret headers, mock script | `run_id`, `result_id`, `session_id`, timestamps, temporary workspace paths, YAML comments |
-| Benchmark prompt, case system, turn inputs, setup commands, fixture tree hash | Concurrency, rate limits, retry settings, model `request_timeout_s` |
+| Benchmark prompt, case system, turn inputs, setup commands, fixture tree hash | Concurrency, the entire model `transport` block (`timeout_s`, `retry`, `rate_limit`) |
 | Current Cell Skill name and filtered tree hash, or null when Skill is `none` | Other matrix members in the same configuration file |
 | Current Cell MCP configuration, trial number, cache salt | Scorers, rubrics, `case.expected`, `case.trajectory` |
 
@@ -66,9 +66,9 @@ cache:
 |---|---|---|---|
 | Cache age limit | `AGORE_EVAL_CACHE_TTL` | Environment variable > `eval.yaml` > unset | Ignores entries older than this age. Never enters rollout or score keys, so changing it preserves unrelated cache behavior |
 | Sampling salt | `AGORE_EVAL_CACHE_SALT` | Environment variable > `eval.yaml` > empty | Appended to rollout keys only. Score keys are unaffected |
-| Cache directory | `AGORE_EVAL_CACHE_DIR` | Environment variable > default user cache directory `agore-eval/cache/v1` | Shared by `eval` and every `cache` subcommand |
+| Cache directory | `AGORE_EVAL_CACHE_DIR` | Environment variable > default user cache directory `agore-eval/cache/v1` | Shared by `run` and every `cache` subcommand |
 
-## `eval` cache flags
+## `run` cache flags
 
 | Flag | Default | Description |
 |---|---|---|

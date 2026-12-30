@@ -201,7 +201,7 @@ The repository ships 9 complete runnable configurations under `examples/`, cover
 | Turn | `Turn` | One user prompt sent to the subject; multi-turn cases execute turns sequentially in one session | [Benchmark config](/en/docs/reference/benchmark-config) |
 | Trial | `Trial` | One repetition of a `(Case, Cell)` pair to measure sampling variance | [Drivers & scorers](/en/docs/reference/drivers-and-scorers) |
 | Job | `Job` | Single execution unit `(Case, Cell, Trial)` producing one result row | [Evaluation config](/en/docs/reference/evaluation-config) |
-| Run | `Run` | One invocation of `agore-eval eval` together with all results, recordings, and summaries | [Recording](/en/recording) |
+| Run | `Run` | One invocation of `agore-eval run` together with all results, recordings, and summaries | [Recording](/en/recording) |
 | Scorer | `Scorer` | Grading rule (`exact`, `contains`, `regex`, `file`, `trajectory`, `llm_judge`, `command`) | [Drivers & scorers](/en/docs/reference/drivers-and-scorers) |
 | Grader | `Grader` | External scoring script invoked by the `command` scorer (commonly placed under `grader/`) | [Drivers & scorers](/en/docs/reference/drivers-and-scorers) |
 | Metric | `Metric` | Aggregated report column (`pass_rate`, `pass@k`, `pass^k`, `mean_score`, `cost_usd`, `latency_ms`, `error_rate`, `scorer.<id>`) | [Drivers & scorers](/en/docs/reference/drivers-and-scorers) |

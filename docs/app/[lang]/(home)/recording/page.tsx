@@ -13,10 +13,10 @@ const btnOutline =
   'inline-flex h-11 items-center rounded-none border border-foreground/20 bg-card px-6 text-[15px] font-medium whitespace-nowrap text-foreground transition-[border-color,background-color] hover:border-brand-periwinkle hover:bg-brand-periwinkle-soft/40';
 
 const REPLAY_COMMANDS = `# 控制运行：并发、重复与子集过滤
-agore-eval eval eval.yaml --concurrency 4 --trials 3 --filter smoke
+agore-eval run eval.yaml --concurrency 4 --trials 3 --filter smoke
 
 # 修改 benchmark.yaml 的评分器后，复用录制零成本重评
-agore-eval eval eval.yaml --replay latest
+agore-eval run eval.yaml --replay latest
 
 # 回放结束后查看新报告
 agore-eval report latest`;
