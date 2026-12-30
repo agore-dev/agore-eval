@@ -337,3 +337,181 @@ func TestBuiltinSkillFrontmatterFallbackToDirName(t *testing.T) {
 		t.Fatal("load_skill tool missing")
 	}
 }
+
+func boolPtr(v bool) *bool { return &v }
+
+func builtinSystemPrompt(t *testing.T, agent *config.Agent, rc *Context) string {
+	t.Helper()
+	var gotSystem string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		if msgs, ok := body["messages"].([]any); ok {
+			for _, raw := range msgs {
+				m, _ := raw.(map[string]any)
+				if m["role"] == "system" {
+					gotSystem, _ = m["content"].(string)
+				}
+			}
+		}
+		_, _ = io.WriteString(w, `{"choices":[{"message":{"content":"ok"}}],"usage":{"prompt_tokens":1,"completion_tokens":1}}`)
+	}))
+	defer srv.Close()
+	rc.Agent = agent
+	if rc.Case.ID == "" {
+		rc.Case = core.CaseSpec{ID: "c", Input: "hi"}
+	}
+	rc.Model = &ModelTarget{Provider: "openai", ID: "m", Protocol: "openai", BaseURL: srv.URL + "/v1"}
+	out, err := (Builtin{}).Run(context.Background(), rc)
+	if err != nil || out.Error != "" {
+		t.Fatalf("outcome = %+v err=%v", out, err)
+	}
+	return gotSystem
+}
+
+func TestBuiltinWorkspaceTreeInjectedByDefaultAndFiltered(t *testing.T) {
+	ws := t.TempDir()
+	files := []string{
+		"README.md", "z.txt",
+		"src/main.go", "src/util_test.go",
+		"evals/benchmark.yaml", "tests/test_app.py",
+		".git/config", ".agore-eval/skills/pdf/SKILL.md", ".agore-skill/cache/x",
+		"node_modules/pkg/index.js", "__pycache__/x.pyc", ".venv/bin/python", ".env",
+	}
+	for _, rel := range files {
+		path := filepath.Join(ws, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	agent := &config.Agent{Name: "solver", Driver: "builtin", Instruction: "BASE", Tools: []string{"none"}, Limits: config.Limits{MaxSteps: 1}}
+	system := builtinSystemPrompt(t, agent, &Context{Workspace: ws})
+	wants := []string{
+		"Workspace files (",
+		"- README.md",
+		"- src/",
+		"- src/main.go",
+		"- z.txt",
+	}
+	last := -1
+	for _, want := range wants {
+		idx := strings.Index(system, want)
+		if idx < 0 {
+			t.Fatalf("system prompt missing %q:\n%s", want, system)
+		}
+		if idx <= last {
+			t.Fatalf("workspace tree entries are not sorted (%q at %d after %d):\n%s", want, idx, last, system)
+		}
+		last = idx
+	}
+	secrets := []string{
+		".git", ".agore-eval", ".agore-skill", "node_modules", "__pycache__", ".venv",
+		"evals/", "tests/", ".env", "SKILL.md", "util_test.go", "benchmark.yaml",
+	}
+	for _, secret := range secrets {
+		if strings.Contains(system, secret) {
+			t.Fatalf("system prompt leaked filtered entry %q:\n%s", secret, system)
+		}
+	}
+}
+
+func TestBuiltinWorkspaceTreeExcludesInstalledSkillDir(t *testing.T) {
+	ws := t.TempDir()
+	skillDir := filepath.Join(ws, "skills", "pdf")
+	if err := os.MkdirAll(filepath.Join(skillDir, "references"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(skillDir, "SKILL.md"), []byte("---\nname: pdf\ndescription: test\n---\nbody"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(skillDir, "references", "guide.md"), []byte("guide"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(ws, "main.go"), []byte("package main"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	agent := &config.Agent{Name: "solver", Driver: "builtin", Instruction: "BASE", Tools: []string{"none"}, Limits: config.Limits{MaxSteps: 1}}
+	system := builtinSystemPrompt(t, agent, &Context{Workspace: ws, SkillDir: skillDir, SkillName: "pdf"})
+	if !strings.Contains(system, "- main.go") {
+		t.Fatalf("workspace tree missing main.go:\n%s", system)
+	}
+	for _, leaked := range []string{"skills/pdf", "SKILL.md", "references/guide.md"} {
+		if strings.Contains(system, leaked) {
+			t.Fatalf("system prompt leaked installed skill entry %q:\n%s", leaked, system)
+		}
+	}
+}
+
+func TestBuiltinWorkspaceTreeTruncatesAtMaxEntries(t *testing.T) {
+	ws := t.TempDir()
+	for i := 0; i < 10; i++ {
+		name := fmt.Sprintf("f%02d.txt", i)
+		if err := os.WriteFile(filepath.Join(ws, name), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	agent := &config.Agent{Name: "solver", Driver: "builtin", Instruction: "BASE", Tools: []string{"none"},
+		WorkspaceTreeMaxEntries: 3, Limits: config.Limits{MaxSteps: 1}}
+	system := builtinSystemPrompt(t, agent, &Context{Workspace: ws})
+	for _, want := range []string{"Workspace files (10 files, 0 directories):", "- f00.txt", "- f01.txt", "- f02.txt", "... (7 more entries truncated)"} {
+		if !strings.Contains(system, want) {
+			t.Fatalf("system prompt missing %q:\n%s", want, system)
+		}
+	}
+	if strings.Contains(system, "f03.txt") {
+		t.Fatalf("system prompt was not truncated:\n%s", system)
+	}
+}
+
+func TestBuiltinWorkspaceTreeCanBeDisabled(t *testing.T) {
+	ws := t.TempDir()
+	if err := os.WriteFile(filepath.Join(ws, "secret.txt"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	agent := &config.Agent{Name: "solver", Driver: "builtin", Instruction: "BASE", Tools: []string{"none"},
+		IncludeWorkspaceTree: boolPtr(false), Limits: config.Limits{MaxSteps: 1}}
+	system := builtinSystemPrompt(t, agent, &Context{Workspace: ws})
+	if system != "BASE" {
+		t.Fatalf("system prompt = %q, want BASE without workspace tree", system)
+	}
+}
+
+func TestBuiltinWorkspaceTreeEmptyWorkspaceSkipsBlock(t *testing.T) {
+	ws := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(ws, "evals"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(ws, "evals", "secret.yaml"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	agent := &config.Agent{Name: "solver", Driver: "builtin", Instruction: "BASE", Tools: []string{"none"}, Limits: config.Limits{MaxSteps: 1}}
+	system := builtinSystemPrompt(t, agent, &Context{Workspace: ws})
+	if strings.Contains(system, "Workspace files") || system != "BASE" {
+		t.Fatalf("empty visible workspace should not inject a tree block: %q", system)
+	}
+}
+
+func TestBuiltinMaxStepsDiagnosticsIncludeLastTool(t *testing.T) {
+	agent := &config.Agent{Name: "solver", Driver: "builtin", Tools: []string{"list_dir"}, Limits: config.Limits{MaxSteps: 2}}
+	rc := &Context{
+		Case: core.CaseSpec{ID: "c", Input: "hi"}, Workspace: t.TempDir(), Agent: agent,
+		Model: &ModelTarget{Provider: "mock", ID: "mock", Protocol: "mock"},
+		Mock: []config.MockStep{
+			{Tool: "list_dir", Args: map[string]any{"path": "."}},
+			{Tool: "list_dir", Args: map[string]any{"path": "."}},
+			{Text: "done"},
+		},
+	}
+	out, err := (Builtin{}).Run(context.Background(), rc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"agent max_steps exceeded", "steps=2", "max_steps=2", "last_tool=list_dir"} {
+		if !strings.Contains(out.Error, want) {
+			t.Fatalf("error missing %q: %q", want, out.Error)
+		}
+	}
+}

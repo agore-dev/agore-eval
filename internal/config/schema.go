@@ -11,6 +11,9 @@ import (
 const (
 	SkillNone = "none"
 	MCPNone   = "none"
+
+	DefaultBuiltinMaxSteps         = 20
+	DefaultWorkspaceTreeMaxEntries = 200
 )
 
 type SourceLoc struct {
@@ -50,17 +53,28 @@ type Matrix struct {
 	MCP   []string `yaml:"mcp,omitempty"`
 }
 type Agent struct {
-	Driver      string            `yaml:"driver"`
-	Command     []string          `yaml:"command,omitempty"`
-	Env         map[string]string `yaml:"env,omitempty"`
-	Instruction string            `yaml:"instruction,omitempty"`
-	Tools       []string          `yaml:"tools,omitempty"`
-	Temperature *float64          `yaml:"temperature,omitempty"`
-	Skills      *SkillInstall     `yaml:"skills,omitempty"`
-	MCP         *MCPInstall       `yaml:"mcp,omitempty"`
-	Limits      Limits            `yaml:"limits,omitempty"`
-	Name        string            `yaml:"-"`
-	SourcePath  string            `yaml:"-"`
+	Driver                  string            `yaml:"driver"`
+	Command                 []string          `yaml:"command,omitempty"`
+	Env                     map[string]string `yaml:"env,omitempty"`
+	Instruction             string            `yaml:"instruction,omitempty"`
+	Tools                   []string          `yaml:"tools,omitempty"`
+	Temperature             *float64          `yaml:"temperature,omitempty"`
+	IncludeWorkspaceTree    *bool             `yaml:"include_workspace_tree,omitempty"`
+	WorkspaceTreeMaxEntries int               `yaml:"workspace_tree_max_entries,omitempty"`
+	Skills                  *SkillInstall     `yaml:"skills,omitempty"`
+	MCP                     *MCPInstall       `yaml:"mcp,omitempty"`
+	Limits                  Limits            `yaml:"limits,omitempty"`
+	Name                    string            `yaml:"-"`
+	SourcePath              string            `yaml:"-"`
+}
+
+func (a *Agent) WorkspaceTreeEnabled() bool {
+	if a == nil || a.IncludeWorkspaceTree == nil { return true }
+	return *a.IncludeWorkspaceTree
+}
+func (a *Agent) WorkspaceTreeLimit() int {
+	if a == nil || a.WorkspaceTreeMaxEntries <= 0 { return DefaultWorkspaceTreeMaxEntries }
+	return a.WorkspaceTreeMaxEntries
 }
 type SkillInstall struct {
 	Install string `yaml:"install,omitempty"`

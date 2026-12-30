@@ -49,15 +49,19 @@ limits:
 | `instruction` | string | No | `builtin` only; system instruction (not template-rendered) |
 | `tools` | `read_file`, `write_file`, `list_dir`, `shell`, `none` | No, `[read_file, write_file, list_dir]` | `builtin` only; `none` cannot be combined with other tools |
 | `temperature` | number, `0`–`2` | No | `builtin` only; out-of-range fails |
+| `include_workspace_tree` | bool | No, `true` | `builtin` only; include the initial workspace file tree in the System Prompt |
+| `workspace_tree_max_entries` | int, `>= 0` | No, `200` | `builtin` only; maximum file tree entries before truncation with remaining count |
 | `skills.install` | string | No, `.agore-eval/skills` | Workspace-relative install path; cannot escape workspace |
 | `skills.env` | env var name | No | Extra env var set to the installed Skill directory path |
 | `mcp.config` | string | No, `.mcp.json` | Workspace-relative generated MCP client config path |
 | `mcp.env` | env var name | No | Extra env var set to the generated MCP config path |
 | `limits.timeout_s` | int (seconds) | No, `300` | Per-case timeout including `setup` |
-| `limits.max_steps` | int | No, `0` (unlimited) | Max LLM call steps |
+| `limits.max_steps` | int, `>= 0` | No, `20` for `builtin`, `0` (unlimited) for `cli` | Max LLM call steps; explicit values override defaults |
 | `limits.max_usd` | number | No, `0` (unlimited) | Max USD spend |
 
 - `builtin` runs the native ReAct tool loop over `internal/llm` and requires a `model` axis.
+- After sandbox preparation and Skill installation, `builtin` scans the workspace and appends a lexicographically sorted relative path list (directories end with `/`) to the System Prompt as a `Workspace files (<N> files, <M> directories):` block. Hidden files and directories (including `.git/`, `.agore-eval/`, `.agore-skill/`, `.venv/`), `node_modules/`, `__pycache__/`, `evals/`, `tests/`, `*_test.*`, and the installed Skill directory are filtered out. Entries beyond `workspace_tree_max_entries` are truncated with `... (N more entries truncated)`. Setting `include_workspace_tree: false` disables the block, and workspaces without visible entries omit it.
+- Hitting `max_steps` produces a structured error `agent max_steps exceeded: steps=<n> max_steps=<limit> last_tool=<name|none>` to distinguish exploration overruns from loops.
 - `cli` spawns an external process and records model traffic, tool calls, and usage through the local LLM Proxy while enforcing `max_steps` and `max_usd`.
 
 ## MCP

@@ -32,6 +32,7 @@ type Options struct {
 	Concurrency, Trials int
 	Filter              *regexp.Regexp
 	Limit               int
+	MaxSteps            int
 	Replay              *Replay
 	KeepWorkspace       bool
 	WorkspaceRoot       string
@@ -263,6 +264,7 @@ func (r *Runner) runOne(ctx context.Context, j job) (*core.Result, error) {
 	defer sess.Close()
 	agent, driver, modelTarget, err := r.target(j.cell)
 	if err != nil { return fail(err.Error()), nil }
+	agent = r.effectiveAgent(agent)
 	skillDir := ""
 	if j.cell.Skill != "" && j.cell.Skill != config.SkillNone {
 		skill := r.ld.Skills[j.cell.Skill]
@@ -346,7 +348,13 @@ func (r *Runner) runOne(ctx context.Context, j job) (*core.Result, error) {
 	} else { result.Status = core.StatusError }
 	if agent != nil {
 		if agent.Limits.MaxUSD > 0 && subjectCost > agent.Limits.MaxUSD { result.Status, result.Error = core.StatusError, fmt.Sprintf("agent max_usd exceeded: %.6f > %.6f", subjectCost, agent.Limits.MaxUSD) }
-		if agent.Limits.MaxSteps > 0 && result.Usage.Steps > agent.Limits.MaxSteps { result.Status, result.Error = core.StatusError, fmt.Sprintf("agent max_steps exceeded: %d > %d", result.Usage.Steps, agent.Limits.MaxSteps) }
+		if agent.Limits.MaxSteps > 0 && result.Usage.Steps > agent.Limits.MaxSteps {
+			lastTool := ""
+			if sess != nil {
+				if records, recErr := sess.Records(); recErr == nil { lastTool = lastToolCallName(records) }
+			}
+			result.Status, result.Error = core.StatusError, llm.MaxStepsError(result.Usage.Steps, agent.Limits.MaxSteps, lastTool).Error()
+		}
 	}
 	result.FinishedAt = store.Now().UTC()
 	return result, nil
@@ -538,6 +546,19 @@ func statusFromScores(scores []core.Score) core.Status {
 		return core.StatusFailed
 	}
 	return core.StatusPassed
+}
+func (r *Runner) effectiveAgent(agent *config.Agent) *config.Agent {
+	if agent == nil || r.opts.MaxSteps <= 0 || !strings.EqualFold(strings.TrimSpace(agent.Driver), "builtin") { return agent }
+	clone := *agent
+	clone.Limits.MaxSteps = r.opts.MaxSteps
+	return &clone
+}
+func lastToolCallName(records []session.Record) string {
+	for i := len(records) - 1; i >= 0; i-- {
+		if records[i].Type != session.TypeToolCall { continue }
+		if name, _ := records[i].Attrs["gen_ai.tool.name"].(string); strings.TrimSpace(name) != "" { return name }
+	}
+	return ""
 }
 func timeoutFor(agent *config.Agent) time.Duration {
 	if agent == nil || agent.Limits.TimeoutS <= 0 { return 0 }

@@ -628,3 +628,56 @@ func TestRunnerModelTargetAndGateIsolation(t *testing.T) {
 		t.Fatal("same base_url and api_key_env must share one rate gate for subject and judge")
 	}
 }
+
+func TestRunMaxStepsCLIOverrideAndDiagnostics(t *testing.T) {
+	dir := t.TempDir()
+	ld := loadEval(t, dir, `
+name: max-steps-override
+agents:
+  solver:
+    driver: builtin
+    tools: [list_dir]
+    limits: {max_steps: 5}
+models:
+  mock:
+    protocol: mock
+    script:
+      - tool: list_dir
+        args: {path: "."}
+      - tool: list_dir
+        args: {path: "."}
+      - tool: list_dir
+        args: {path: "."}
+      - tool: list_dir
+        args: {path: "."}
+      - text: done
+benchmark:
+  cases:
+    - id: c
+      input: hi
+  scorers:
+    - ref: exact
+      args: {value: done}
+base: {agent: solver, model: mock}
+`)
+	st := store.New(t.TempDir())
+	_, results, err := Run(context.Background(), Options{Loaded: ld, Store: st, MaxSteps: 2})
+	if err != nil || len(results) != 1 {
+		t.Fatalf("results=%+v err=%v", results, err)
+	}
+	r := results[0]
+	if r.Status != core.StatusError {
+		t.Fatalf("status = %s, want error", r.Status)
+	}
+	for _, want := range []string{"agent max_steps exceeded", "steps=2", "max_steps=2", "last_tool=list_dir"} {
+		if !strings.Contains(r.Error, want) {
+			t.Fatalf("error missing %q: %q", want, r.Error)
+		}
+	}
+	if r.Usage.Steps != 2 {
+		t.Fatalf("steps = %d, want 2", r.Usage.Steps)
+	}
+	if got := ld.Agents["solver"].Limits.MaxSteps; got != 5 {
+		t.Fatalf("loaded agent max_steps mutated to %d, want 5", got)
+	}
+}

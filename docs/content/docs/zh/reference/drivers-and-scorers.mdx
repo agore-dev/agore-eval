@@ -18,17 +18,18 @@ Driver 决定框架怎么驱动被测对象：配了 Agent 维度时走 `builtin
 
 - 由框架驱动模型与工具循环；默认开放 `read_file`、`write_file`、`list_dir`，`shell` 需显式加入。
 - `tools: [none]` 关闭全部工具（不可与其他工具混写），适合纯推理任务。
-- 所有文件工具均限定在当前临时工作区内；`max_steps` 限制最大 LLM 调用轮数。
+- 所有文件工具均限定在当前临时工作区内。`max_steps` 限制最大 LLM 调用轮数，`builtin` 默认 `20`，显式配置或 `agore-eval eval --max-steps` 覆盖时以覆盖值为准。触达上限时返回结构化诊断 `agent max_steps exceeded: steps=<n> max_steps=<limit> last_tool=<name|none>`（实际步数、上限与最近一次工具调用名）。
+- 沙箱准备与 Skill 安装完成后，System Prompt 自动追加 `Workspace files` 初始文件树区块（按字典序排列的相对路径，目录以 `/` 结尾，附文件与目录数量汇总），并过滤隐藏目录与工具元数据（`.git/`、`.agore-eval/`、`.agore-skill/`、`node_modules/`、`__pycache__/`、`.venv/`、`evals/`、`tests/`、`*_test.*` 与已安装 Skill 目录）。`include_workspace_tree` 默认 `true`，`workspace_tree_max_entries` 默认 `200`，超限时截断并注明 `... (N more entries truncated)`。
 - Skill 按 AAIF L1 渐进式披露挂载：System Prompt 追加 Skill 的 `name` 与 `description`（frontmatter 缺失时退回目录名），并指示模型仅在任务明确匹配时调用 `load_skill`，无关任务直接完成、禁止调用。
 - `load_skill` 的工具描述包含技能名称，返回 `SKILL.md` 全文以及 `references/` 下 L3 参考文件的工作区相对路径，供模型按需用 `read_file` 查看。
-- 未挂载 Skill（`none` 或空）时，System Prompt 与工具列表保持原样。MCP 工具经 MCP Gateway 注册为内置工具。
+- 未挂载 Skill（`none` 或空）时不追加 Skill 披露与 `load_skill`，工具列表保持原样（工作区文件树区块仍按配置生效）。MCP 工具经 MCP Gateway 注册为内置工具。
 - 采样参数优先取 Model 的 `params.temperature` 与 `params.max_tokens`，未配置时回退到 Agent 的 `temperature` 与 `limits.output`。
 
 ### `cli` Agent 与 LLM Proxy
 
 - 在当前用例的独立工作区启动外部子进程；每个轮次重新渲染 `command` 与 `env`；`setup` 在首轮前统一运行一次。
 - 子进程 stdout/stderr 写入会话记录，退出码非零时该条结果记为 `error`。
-- 模型流量默认走本地 LLM Proxy 转发，Proxy 解析 `tool_calls`、`tool_use`、`functionCall` 并识别 Skill 激活，同时实时检查 `max_steps` 与 `max_usd`（超限返回 HTTP 429 并终止用例）。
+- 模型流量默认走本地 LLM Proxy 转发，Proxy 解析 `tool_calls`、`tool_use`、`functionCall` 并识别 Skill 激活，同时实时检查 `max_steps` 与 `max_usd`（超限返回 HTTP 429 并终止用例，`max_steps` 错误同样附带实际步数、上限与最近一次工具调用名诊断）。
 - 即使没有真实模型，也可以配 `protocol: mock` 由 Proxy 返回脚本化响应。
 
 LLM Proxy 自动向子进程注入以下代理环境变量：

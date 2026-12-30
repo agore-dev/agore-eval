@@ -18,17 +18,18 @@ Drivers execute the subject derived from your Evaluation's axes: `builtin` or `c
 
 - Runs the framework's tool loop; default tools are `read_file`, `write_file`, and `list_dir` (`shell` must be added explicitly).
 - `tools: [none]` disables all tools (cannot be mixed with other tool names), ideal for pure reasoning tasks.
-- All file tools are confined to the temporary workspace; `max_steps` caps LLM turns.
+- All file tools are confined to the temporary workspace; `max_steps` caps LLM turns, defaults to `20` for `builtin`, and honors explicit config or `agore-eval eval --max-steps` overrides. Hitting the cap returns a structured diagnostic `agent max_steps exceeded: steps=<n> max_steps=<limit> last_tool=<name|none>` with actual steps, limit, and latest tool name.
+- After sandbox preparation and Skill installation, the System Prompt includes a `Workspace files` initial tree block (lexicographically sorted relative paths, directories ending in `/`, plus a file and directory count summary). Hidden directories and tool/eval metadata (`.git/`, `.agore-eval/`, `.agore-skill/`, `node_modules/`, `__pycache__/`, `.venv/`, `evals/`, `tests/`, `*_test.*`, and the installed Skill directory) are filtered out. `include_workspace_tree` defaults to `true`, `workspace_tree_max_entries` defaults to `200`, and overflow truncates with `... (N more entries truncated)`.
 - Skills use AAIF L1 progressive disclosure: the System Prompt appends the Skill `name` and `description` (falling back to the directory name when frontmatter is absent) and instructs the model to call `load_skill` only when the task clearly matches, completing unrelated tasks directly without loading it.
 - The `load_skill` tool description names the skill, and its result returns the full `SKILL.md` plus workspace-relative paths of L3 reference files under `references/` for on-demand `read_file` access.
-- When no Skill is mounted (`none` or empty), the System Prompt and tool list remain unchanged. MCP tools register via MCP Gateway.
+- When no Skill is mounted (`none` or empty), Skill disclosure and `load_skill` are omitted and the tool list stays unchanged (the workspace tree block still follows its configuration). MCP tools register via MCP Gateway.
 - Sampling uses Model `params.temperature` / `params.max_tokens`, falling back to Agent `temperature` / `limits.output`.
 
 ### `cli` agent & LLM Proxy
 
 - Spawns the external command inside the case's isolated workspace; re-renders `command` and `env` on every turn (`setup` runs once before turn 1).
 - Stdout/stderr go into the session log; non-zero exit codes mark the result `error`.
-- Model requests route through the local LLM Proxy, which extracts `tool_calls`, `tool_use`, `functionCall`, and Skill activations while enforcing `max_steps` and `max_usd` live (returning HTTP 429 and cancelling the case on breach).
+- Model requests route through the local LLM Proxy, which extracts `tool_calls`, `tool_use`, `functionCall`, and Skill activations while enforcing `max_steps` and `max_usd` live (returning HTTP 429 and cancelling the case on breach, with `max_steps` diagnostics carrying actual steps, limit, and latest tool name).
 - Works offline with `protocol: mock` as well—the Proxy serves scripted responses.
 
 Proxy-injected environment variables:
