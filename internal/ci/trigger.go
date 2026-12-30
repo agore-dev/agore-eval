@@ -233,6 +233,15 @@ func resolveLabelTrigger(opts TriggerOptions, event *triggerEvent, res *TriggerR
 		res.Reason = "event payload has no pull request"
 		return res
 	}
+	if !strings.EqualFold(event.PullRequest.State, "open") {
+		state := strings.TrimSpace(event.PullRequest.State)
+		if state == "" {
+			state = "unknown"
+		}
+		res.ShouldRun = false
+		res.Reason = fmt.Sprintf("pull request #%d is %s; only open pull requests trigger evaluation", event.PullRequest.Number, state)
+		return res
+	}
 	res.ShouldRun = true
 	res.Reason = fmt.Sprintf("label %q matched", opts.Label)
 	return res
@@ -279,20 +288,58 @@ func inputValue(inputs map[string]json.RawMessage, key string) string {
 	return strings.Trim(string(raw), `"`)
 }
 
+func stripHTMLComments(s string) string {
+	var b strings.Builder
+	for i := 0; i < len(s); {
+		if strings.HasPrefix(s[i:], "<!--") {
+			rest := s[i+4:]
+			end := strings.Index(rest, "-->")
+			var comment string
+			if end < 0 {
+				comment = s[i:]
+				i = len(s)
+			} else {
+				comment = s[i : i+4+end+3]
+				i += 4 + end + 3
+			}
+			for j := 0; j < len(comment); j++ {
+				if comment[j] == '\n' {
+					b.WriteByte('\n')
+				} else {
+					b.WriteByte(' ')
+				}
+			}
+			continue
+		}
+		b.WriteByte(s[i])
+		i++
+	}
+	return b.String()
+}
+
 func ParseTriggerCommand(body, command string) (string, bool) {
 	if command == "" {
 		return "", false
 	}
 	body = strings.ReplaceAll(body, "\r\n", "\n")
 	body = strings.ReplaceAll(body, "\r", "\n")
+	body = stripHTMLComments(body)
 	inFence := false
+	fence := ""
 	for _, raw := range strings.Split(body, "\n") {
 		line := strings.TrimSpace(raw)
 		if line == "" {
 			continue
 		}
-		if strings.HasPrefix(line, "```") {
-			inFence = !inFence
+		if !inFence {
+			if strings.HasPrefix(line, "```") || strings.HasPrefix(line, "~~~") {
+				fence = line[:3]
+				inFence = true
+				continue
+			}
+		} else if strings.HasPrefix(line, fence) {
+			inFence = false
+			fence = ""
 			continue
 		}
 		if inFence {

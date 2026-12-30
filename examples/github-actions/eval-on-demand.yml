@@ -97,13 +97,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ needs.trigger.outputs.pr_number != '0' && format('refs/pull/{0}/head', needs.trigger.outputs.pr_number) || needs.trigger.outputs.head_sha || github.sha }}
+          ref: ${{ needs.trigger.outputs.head_sha || github.sha }}
           persist-credentials: false
 
       - uses: agore-dev/setup-agore@v0
 
-      - name: Restore evaluation cache
-        uses: actions/cache@v4
+      - name: Restore evaluation cache (read-only)
+        uses: actions/cache/restore@v4
         with:
           path: ~/.cache/agore-eval/cache/v1
           key: agore-eval-cache-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
@@ -120,7 +120,7 @@ jobs:
         run: |
           set -euo pipefail
           echo "trigger args: ${TRIGGER_ARGS}"
-          agore eval eval.yaml --out eval-out --github-step-summary --github-output
+          agore eval eval.yaml --cache=read --out eval-out --github-step-summary --github-output
 
       - name: Prune evaluation cache
         if: always()

@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/agore-dev/agore-eval/internal/core"
+	"github.com/agore-dev/agore-eval/internal/redact"
 	"github.com/agore-dev/agore-eval/internal/report"
 )
 
@@ -18,7 +19,8 @@ func appendGitHubStepSummary(enabled bool, summary *report.Summary) error {
 	if target == "" {
 		return nil
 	}
-	if err := appendFile(target, ensureTrailingNewline(report.MarkdownSummary(summary))); err != nil {
+	body := redact.Redact(string(report.MarkdownSummary(summary)))
+	if err := appendFile(target, ensureTrailingNewline([]byte(body))); err != nil {
 		return fmt.Errorf("write GITHUB_STEP_SUMMARY: %w", err)
 	}
 	return nil
@@ -36,11 +38,17 @@ func appendGitHubOutput(enabled bool, run *core.Run, runDir string) error {
 	if err != nil {
 		return fmt.Errorf("resolve run directory: %w", err)
 	}
-	payload := fmt.Sprintf("run-id=%s\nrun-dir=%s\n", run.ID, filepath.ToSlash(absDir))
+	payload := fmt.Sprintf("run-id=%s\nrun-dir=%s\n", sanitizeOutputValue(run.ID), sanitizeOutputValue(filepath.ToSlash(absDir)))
 	if err := appendFile(target, []byte(payload)); err != nil {
 		return fmt.Errorf("write GITHUB_OUTPUT: %w", err)
 	}
 	return nil
+}
+
+func sanitizeOutputValue(v string) string {
+	v = strings.ReplaceAll(v, "\r", " ")
+	v = strings.ReplaceAll(v, "\n", " ")
+	return strings.TrimSpace(v)
 }
 
 func appendFile(path string, data []byte) error {
