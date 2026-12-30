@@ -31,6 +31,14 @@ export interface ScorerSummary {
   pass_rate: number
 }
 
+export interface CacheTotals {
+  rollouts_hit: number
+  rollouts_total: number
+  scores_hit: number
+  saved_cost_usd: number
+  saved_latency_ms: number
+}
+
 export interface Totals {
   results: number
   passed: number
@@ -45,6 +53,8 @@ export interface Totals {
   cost_usd: number
   latency_ms: number
   scorers?: Record<string, ScorerSummary>
+  /** Present in summary.json from cache-enabled builds; omitted in older reports. */
+  cache?: CacheTotals
 }
 
 export interface CellSummary {

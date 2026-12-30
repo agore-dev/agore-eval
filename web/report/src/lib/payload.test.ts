@@ -90,6 +90,32 @@ describe("payload parsing and file:// embedding", () => {
     expect(lines[0]).toContain("case_id,cell_label")
     expect(csv).toContain('"hello, ""world""\nsecond line"')
   })
+
+  it("neutralizes CSV formula injection while leaving plain numbers untouched", () => {
+    const hostile = [
+      { ...payload.results[0], id: "=1+1", case_id: "+SUM(A1:A2)", final: "@cmd|' /C calc'!A0" },
+      { ...payload.results[0], id: "\t=HYPERLINK(1)", case_id: "\r=cmd", error: "  -2+3" },
+      { ...payload.results[0], id: "-12.5", case_id: "+3", final: " -0.25 ", error: "1e5" },
+    ]
+    const csv = resultsToCsv(hostile)
+    expect(csv).toContain(`"'=1+1","'+SUM(A1:A2)"`)
+    expect(csv).toContain(`"'\t=HYPERLINK(1)","'\r=cmd"`)
+    expect(csv).toContain(`"'  -2+3"`)
+    expect(csv).not.toContain(`"'-12.5"`)
+    expect(csv).toContain("-12.5,+3")
+    expect(csv).toContain("1e5, -0.25 ")
+    expect(csv).toContain(`"'+SUM(A1:A2)"`)
+
+    const quoteFormula = resultsToCsv([{ ...payload.results[0], final: `=HYPERLINK("http://x","click")` }])
+    expect(quoteFormula).toContain(`"'=HYPERLINK(""http://x"",""click"")"`)
+  })
+
+  it("parses JSON natively without rewriting <\\/ sequences", () => {
+    const raw = '{"run":{"id":"run_<\\/script>"},"total":{},"cells":[],"results":[],"backslash":"\\\\<\\/"}'
+    const parsed = parsePayloadJson(raw) as unknown as ReportPayload & { backslash: string }
+    expect(parsed.run.id).toBe("run_</script>")
+    expect(parsed.backslash).toBe("\\</")
+  })
 })
 
 describe("URL hash filter state (file:// safe)", () => {

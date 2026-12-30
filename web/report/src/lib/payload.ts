@@ -35,8 +35,7 @@ export function parsePayloadJson(text: string): ReportPayload {
   }
   let parsed: unknown
   try {
-    // internal/report/html.go escapes "</" as "<\/" to keep inline <script> safe.
-    parsed = JSON.parse(trimmed.replace(/<\\\//g, "</"))
+    parsed = JSON.parse(trimmed)
   } catch (err) {
     throw new ReportParseError(`Invalid report JSON: ${err instanceof Error ? err.message : String(err)}`)
   }
@@ -140,6 +139,9 @@ export function readEmbeddedPayload(doc: Document = document): ReportPayload | n
   return parsePayloadJson(text)
 }
 
+const CSV_NUMERIC_RE = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/
+const CSV_FORMULA_PREFIX_RE = /^[=+\-@\t\r]/
+
 export function resultsToCsv(results: ReportResult[]): string {
   const headers = [
     "id",
@@ -159,8 +161,12 @@ export function resultsToCsv(results: ReportResult[]): string {
     "final",
   ]
   const escape = (v: unknown) => {
-    const s = v == null ? "" : String(v)
-    return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
+    let s = v == null ? "" : String(v)
+    const isPlainNumber = s.trim() !== "" && CSV_NUMERIC_RE.test(s.trim())
+    const needsFormulaGuard =
+      !isPlainNumber && (CSV_FORMULA_PREFIX_RE.test(s) || CSV_FORMULA_PREFIX_RE.test(s.replace(/^\s+/, "")))
+    if (needsFormulaGuard) s = `'${s}`
+    return needsFormulaGuard || /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
   }
   const rows = results.map((r) => {
     const scored = (r.scores ?? []).filter((s) => s.status !== "skipped" && s.status !== "pending")

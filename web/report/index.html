@@ -2,6 +2,10 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data: blob:; media-src data: blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    />
     <!-- Keep report-data ahead of the bundled script so template injection never matches JS string literals. -->
     <script id="report-data" type="application/json">__AGORE_REPORT_DATA__</script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />

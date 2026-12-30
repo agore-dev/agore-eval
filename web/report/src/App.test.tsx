@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import userEvent from "@testing-library/user-event"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import App from "@/App"
+import { emptyFilters, filterResults } from "@/lib/metrics"
 import { PAYLOAD_PLACEHOLDER } from "@/lib/payload"
 import type { ReportPayload } from "@/types/report"
 import sampleJson from "../public/sample-report.json"
@@ -330,6 +331,55 @@ describe("Agore Eval Report SPA — multi-view IA", () => {
       vi.useRealTimers()
       replaceSpy.mockRestore()
     }
+  })
+
+  it("debounces keyword result filtering by 150ms while keeping input value immediate", async () => {
+    render(<App />)
+    await screen.findByText("Cell Comparison")
+    const input = screen.getByLabelText("Search results by keyword") as HTMLInputElement
+    const bar = input.closest(".sticky") as HTMLElement
+
+    vi.useFakeTimers()
+    try {
+      fireEvent.change(input, { target: { value: "fix-addition" } })
+      expect(input.value).toBe("fix-addition")
+      expect(bar.textContent).toContain("90 / 90")
+
+      act(() => {
+        vi.advanceTimersByTime(149)
+      })
+      expect(bar.textContent).toContain("90 / 90")
+
+      act(() => {
+        vi.advanceTimersByTime(1)
+      })
+      const expected = filterResults(sample.results, { ...emptyFilters(), keyword: "fix-addition" }).length
+      expect(expected).toBeLessThan(90)
+      expect(bar.textContent).toContain(`${expected} / 90`)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("shows cache stats metadata when total.cache is present and omits it otherwise", async () => {
+    const user = userEvent.setup()
+    const withCache: ReportPayload = {
+      ...sample,
+      total: {
+        ...sample.total,
+        cache: { rollouts_hit: 12, rollouts_total: 20, scores_hit: 5, saved_cost_usd: 1.23456, saved_latency_ms: 45000 },
+      },
+    }
+    embedPayload(withCache)
+    const first = render(<App />)
+    await user.click(await screen.findByRole("button", { name: "Show run metadata" }))
+    expect(await screen.findByText("12/20 rollouts hit · saved $1.2346")).toBeInTheDocument()
+    first.unmount()
+
+    embedPayload(sample)
+    render(<App />)
+    await user.click(await screen.findByRole("button", { name: "Show run metadata" }))
+    expect(screen.queryByText(/rollouts hit · saved/)).not.toBeInTheDocument()
   })
 
   it("P1-2: restores drawer scope on deep link and remount, and stays consistent across Back/Forward", async () => {

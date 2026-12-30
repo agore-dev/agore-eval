@@ -9,6 +9,9 @@ import type { TooltipValueType } from "recharts"
 const THEMES = { light: "", dark: ".dark" } as const
 
 const INITIAL_DIMENSION = { width: 320, height: 200 } as const
+const SAFE_CHART_TOKEN_RE = /^[a-zA-Z0-9_-]+$/
+const SAFE_CSS_COLOR_RE =
+  /^(#[0-9a-fA-F]{3,4}|#[0-9a-fA-F]{6}|#[0-9a-fA-F]{8}|(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch)\([0-9a-zA-Z\s.,%/-]+\)|var\(--[a-zA-Z0-9_-]+\)|[a-zA-Z]{3,20})$/
 type TooltipNameType = number | string
 
 export type ChartConfig = Record<
@@ -56,7 +59,7 @@ function ChartContainer({
   }
 }) {
   const uniqueId = React.useId()
-  const chartId = `chart-${id ?? uniqueId.replace(/:/g, "")}`
+  const chartId = `chart-${(id ?? uniqueId).replace(/[^a-zA-Z0-9_-]/g, "")}`
 
   return (
     <ChartContext.Provider value={{ config }}>
@@ -81,8 +84,12 @@ function ChartContainer({
 }
 
 const ChartStyle = ({ id, config }: { id: string; config: ChartConfig }) => {
+  if (!SAFE_CHART_TOKEN_RE.test(id)) {
+    return null
+  }
+
   const colorConfig = Object.entries(config).filter(
-    ([, config]) => config.theme ?? config.color
+    ([key, config]) => SAFE_CHART_TOKEN_RE.test(key) && (config.theme ?? config.color)
   )
 
   if (!colorConfig.length) {
@@ -95,13 +102,13 @@ const ChartStyle = ({ id, config }: { id: string; config: ChartConfig }) => {
         __html: Object.entries(THEMES)
           .map(
             ([theme, prefix]) => `
-${prefix} [data-chart=${id}] {
+${prefix} [data-chart="${id}"] {
 ${colorConfig
   .map(([key, itemConfig]) => {
     const color =
       itemConfig.theme?.[theme as keyof typeof itemConfig.theme] ??
       itemConfig.color
-    return color ? `  --color-${key}: ${color};` : null
+    return color && SAFE_CSS_COLOR_RE.test(color.trim()) ? `  --color-${key}: ${color.trim()};` : null
   })
   .join("\n")}
 }
