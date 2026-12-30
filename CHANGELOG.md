@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/), 
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-30
+
 ### Added
 
 - **Builtin workspace tree injection**: After sandbox preparation and Skill installation, the `builtin` driver scans the workspace and appends a compact lexicographically sorted relative path tree (`Workspace files (<N> files, <M> directories):`, directories ending with `/`) to the System Prompt before the first model turn. Hidden paths (`.git/`, `.agore-eval/`, `.agore-skill/`, `.venv/`), tool/eval metadata (`node_modules/`, `__pycache__/`, `evals/`, `tests/`, `*_test.*`), and the installed Skill directory are filtered out. Agent fields `include_workspace_tree` (default `true`) and `workspace_tree_max_entries` (default `200`, overflow truncated as `... (N more entries truncated)`) control the block.
