@@ -34,8 +34,10 @@ func newBenchmarkSyncCmd() *cobra.Command {
 			var data *benchlock.SyncData
 			if bench.Data != nil {
 				data = &benchlock.SyncData{
-					Source: bench.Data.SourceKind(), Repo: bench.Data.Repo, Config: bench.Data.Config,
-					Split: bench.Data.Split, Limit: bench.Data.Limit, Path: bench.Data.Path,
+					Source: bench.Data.SourceKind(), Limit: bench.Data.Limit(), Path: bench.Data.Path,
+				}
+				if bench.Data.HF != nil {
+					data.Repo, data.Config, data.Split = bench.Data.HF.Repo, bench.Data.HF.Config, bench.Data.HF.Split
 				}
 			}
 			rep, err := benchlock.Sync(cmd.Context(), benchlock.SyncOptions{

@@ -28,7 +28,7 @@ The original HTML report is a zero-dependency vanilla-JS page embedded via `go:e
 
 ### Key design decisions
 
-- **Default SPA with clean-checkout Go builds**: `./dx report-web-build` builds `web/report/dist/index.html` and syncs it into `internal/report/template.html` (a committed generated artifact, marked `linguist-generated`). As a result, `agore-eval eval` and `agore-eval report --format html` emit the SPA by default, while clean checkouts and Go-only CI still compile with `go:embed` and zero Node dependency. `report.HTMLWithTemplate(summary, tpl)` and `--template <file>` remain available for custom HTML shells, using the identical payload and `</` → `<\/` escaping.
+- **Default SPA with clean-checkout Go builds**: `./dx report-web-build` builds `web/report/dist/index.html` and syncs it into `internal/report/template.html` (a committed generated artifact, marked `linguist-generated`). As a result, `agore-eval run` and `agore-eval report --format html` emit the SPA by default, while clean checkouts and Go-only CI still compile with `go:embed` and zero Node dependency. `report.HTMLWithTemplate(summary, tpl)` and `--template <file>` remain available for custom HTML shells, using the identical payload and `</` → `<\/` escaping.
 - **Single-file offline artifact**: a custom Vite plugin inlines all JS, CSS, and Latin variable fonts (`Inter Variable`, `JetBrains Mono Variable`) into `dist/index.html`. No external scripts, stylesheets, or font requests. Filter state lives in React state and `location.hash` (never `BrowserRouter` or runtime `fetch` under `file://`).
 - **Multi-view sidebar architecture**: a compact desktop sidebar (`w-56`) and mobile navigation drawer organize the report into five views — **Overview** (expandable Run info card, KPIs, Cell comparison, score distribution, scorer summary), **Dimensions** (multi-level explorer), **Cases** (Case × Cell matrix + expandable case consistency), **Failures** (root causes + non-passing trials), and **Results** (full sortable/paginated explorer). The top bar holds only navigation breadcrumbs and essential actions; view and drill-down state live in `location.hash` (`view`, `dim`, `group`, `dimcase`) with real history entries for Back/Forward.
 - **Brand-aligned analytical UI**: reuses the Agore design tokens from `docs/styles/agore-tokens.css` (periwinkle accent `#5146b8` / `#8a8ff0`, mint `#68e0b4`, ink `#152d4f`, night `#0b1017`), light and dark themes, tabular numerals, semantic status colors, and no decorative gradients.
@@ -69,10 +69,10 @@ Build outputs:
 
 ### A. Render directly from `agore-eval` (default)
 
-Both `eval` and `report --format html` write the SPA automatically — no extra flags needed:
+Both `run` and `report --format html` write the SPA automatically — no extra flags needed:
 
 ```bash
-./bin/agore-eval eval eval.yaml
+./bin/agore-eval run eval.yaml
 ./bin/agore-eval report latest --format html -o report.html
 ```
 

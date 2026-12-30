@@ -88,8 +88,9 @@ models:
     id: m
     base_url: %s/v1
     api_key_env: TEST_PACE_KEY
-    rate_limit:
-      min_interval_ms: 80
+    transport:
+      rate_limit:
+        min_interval_ms: 80
 benchmark:
   cases:
     - {id: c1, input: one}
@@ -126,12 +127,13 @@ models:
     id: glm-4-flash
     base_url: https://api.example.test/v4
     api_key_env: TEST_GLM_KEY
-    rate_limit:
-      min_interval_ms: 150
-    retry:
-      max_attempts: 8
-      base_delay_ms: 10
-      max_delay_ms: 50
+    transport:
+      rate_limit:
+        min_interval_ms: 150
+      retry:
+        max_attempts: 8
+        base_delay_ms: 10
+        max_delay_ms: 50
 benchmark:
   cases: [{id: c1, input: hi}]
   scorers: [{ref: exact, args: {value: ok}}]
@@ -186,10 +188,11 @@ models:
     id: glm-4.7-flash
     base_url: %s/v1
     api_key_env: TEST_RETRY_KEY
-    retry:
-      max_attempts: 6
-      base_delay_ms: 1
-      max_delay_ms: 5
+    transport:
+      retry:
+        max_attempts: 6
+        base_delay_ms: 1
+        max_delay_ms: 5
 benchmark:
   cases: [{id: c1, input: hi}]
   scorers: [{ref: contains, args: {text: ok}}]
@@ -231,10 +234,11 @@ models:
     id: glm-4.7-flash
     base_url: %s/v1
     api_key_env: TEST_JUDGE_KEY
-    retry:
-      max_attempts: 6
-      base_delay_ms: 1
-      max_delay_ms: 5
+    transport:
+      retry:
+        max_attempts: 6
+        base_delay_ms: 1
+        max_delay_ms: 5
 benchmark:
   cases: [{id: c1, input: question}]
   scorers:

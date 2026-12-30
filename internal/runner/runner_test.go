@@ -500,7 +500,8 @@ models:
     params:
       extra:
         thinking: {type: disabled}
-    request_timeout_s: 30
+    transport:
+      timeout_s: 30
 benchmark:
   cases:
     - id: c
@@ -573,9 +574,10 @@ models:
     params:
       extra:
         thinking: {type: disabled}
-    rate_limit:
-      concurrency: 1
-      rpm: 0
+    transport:
+      rate_limit:
+        concurrency: 1
+        rpm: 0
 benchmark:
   cases:
     - {id: c1, input: "%s case 1"}
@@ -608,11 +610,11 @@ base: {model: weak}
 func TestRunnerModelTargetAndGateIsolation(t *testing.T) {
 	r := &Runner{modelMap: map[string]*models.Resolved{
 		"a": {Provider: "zhipuai", ID: "glm", Protocol: "openai", BaseURL: "https://api.example/v4", APIKeyEnv: "ZHIPUAI_API_KEY",
-			RequestTimeoutS: 45, RateLimit: config.ModelRateLimit{Concurrency: 2, RPM: 10}, Params: models.Params{Extra: map[string]any{"thinking": map[string]any{"type": "disabled"}}}},
+			Transport: config.ModelTransport{TimeoutS: 45, RateLimit: config.ModelRateLimit{Concurrency: 2, RPM: 10}}, Params: models.Params{Extra: map[string]any{"thinking": map[string]any{"type": "disabled"}}}},
 		"b": {Provider: "zai", ID: "glm", Protocol: "openai", BaseURL: "https://other.example/v4", APIKeyEnv: "ZAI_API_KEY",
-			RateLimit: config.ModelRateLimit{Concurrency: 1}},
+			Transport: config.ModelTransport{RateLimit: config.ModelRateLimit{Concurrency: 1}}},
 		"c": {Provider: "zhipuai", ID: "glm-alt", Protocol: "openai", BaseURL: "https://api.example/v4/", APIKeyEnv: "ZHIPUAI_API_KEY",
-			RateLimit: config.ModelRateLimit{Concurrency: 1}},
+			Transport: config.ModelTransport{RateLimit: config.ModelRateLimit{Concurrency: 1}}},
 	}, gates: map[string]*llm.Gate{}}
 	ta := r.modelTarget("a")
 	if ta == nil || ta.Timeout != 45*time.Second || ta.Gate == nil || ta.Extra["thinking"] == nil {

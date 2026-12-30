@@ -28,7 +28,7 @@ jobs:
 
       - name: Evaluate
         id: eval
-        run: agore eval eval eval.yaml --out eval-out --github-step-summary --github-output
+        run: agore eval run eval.yaml --out eval-out --github-step-summary --github-output
 
       - name: Upload run artifacts
         if: always()

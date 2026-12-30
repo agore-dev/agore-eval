@@ -631,8 +631,7 @@ func (r *Runner) computeRolloutKey(j job, keyCase core.CaseSpec, agent *config.A
 		ak.Command = append([]string(nil), agent.Command...)
 		ak.Env = agent.Env
 		ak.Instruction = agent.Instruction
-		ak.IncludeWorkspaceTree = agent.WorkspaceTreeEnabled()
-		ak.WorkspaceTreeMaxEntries = agent.WorkspaceTreeLimit()
+		ak.WorkspaceTree = cache.WorkspaceTreeKey{Enabled: agent.WorkspaceTreeEnabled(), MaxEntries: agent.WorkspaceTreeLimit()}
 		ak.Limits = map[string]any{"timeout_s": agent.Limits.TimeoutS, "max_steps": agent.Limits.MaxSteps, "max_usd": agent.Limits.MaxUSD}
 		if strings.EqualFold(strings.TrimSpace(agent.Driver), "builtin") {
 			names := agent.Tools
@@ -834,10 +833,7 @@ func (r *Runner) modelTarget(name string) *drivers.ModelTarget {
 	if m == nil {
 		return nil
 	}
-	timeout := time.Duration(0)
-	if m.RequestTimeoutS > 0 {
-		timeout = time.Duration(m.RequestTimeoutS) * time.Second
-	}
+	timeout := time.Duration(m.Transport.EffectiveTimeoutS()) * time.Second
 	apiKey := models.ResolveAPIKey(m.APIKeyEnv, m.Protocol)
 	if apiKey != "" {
 		redact.RegisterSecret(apiKey)
@@ -845,7 +841,7 @@ func (r *Runner) modelTarget(name string) *drivers.ModelTarget {
 	return &drivers.ModelTarget{Provider: m.Provider, ID: m.ID, Ref: m.String(), Protocol: m.Protocol, BaseURL: m.BaseURL, APIKey: apiKey,
 		APIKeyEnv: m.APIKeyEnv, Headers: m.Headers, Context: m.Limits.Context, Output: m.Limits.Output, MaxTokens: m.Params.MaxTokens,
 		Temperature: m.Params.Temperature, CostInput: m.Cost.Input, CostOut: m.Cost.Output,
-		Timeout: timeout, Extra: m.Params.Extra, Gate: r.gateForResolved(m), Retry: drivers.RetryPolicyFromConfig(m.Retry)}
+		Timeout: timeout, Extra: m.Params.Extra, Gate: r.gateForResolved(m), Retry: drivers.RetryPolicyFromConfig(m.Transport.Retry)}
 }
 func gateKey(m *models.Resolved) string {
 	base := strings.TrimRight(strings.TrimSpace(m.BaseURL), "/")
@@ -907,10 +903,10 @@ func (r *Runner) prepareGates() {
 		}
 		key := gateKey(m)
 		if !seen[key] {
-			merged[key] = m.RateLimit
+			merged[key] = m.Transport.RateLimit
 			seen[key] = true
 		} else {
-			merged[key] = mergeRateLimit(merged[key], m.RateLimit)
+			merged[key] = mergeRateLimit(merged[key], m.Transport.RateLimit)
 		}
 	}
 	for key, rl := range merged {
@@ -939,7 +935,7 @@ func (r *Runner) gateForResolved(m *models.Resolved) *llm.Gate {
 	if g, ok := r.gates[key]; ok {
 		return g
 	}
-	g := newGateForRateLimit(m.RateLimit)
+	g := newGateForRateLimit(m.Transport.RateLimit)
 	r.gates[key] = g
 	return g
 }

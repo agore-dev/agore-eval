@@ -103,7 +103,7 @@ func (j *Judge) targetFromResolved(ref string, r *models.Resolved, withKey bool)
 		Ref: ref, Provider: r.Provider, ID: r.ID, Protocol: r.Protocol, BaseURL: r.BaseURL, APIKeyEnv: r.APIKeyEnv,
 		Headers: r.Headers, Output: r.Limits.Output, MaxTokens: r.Params.MaxTokens, Temperature: r.Params.Temperature,
 		CostInput: r.Cost.Input, CostOut: r.Cost.Output, Extra: r.Params.Extra,
-		Timeout: time.Duration(r.RequestTimeoutS) * time.Second, Retry: RetryPolicyFromConfig(r.Retry),
+		Timeout: time.Duration(r.Transport.EffectiveTimeoutS()) * time.Second, Retry: RetryPolicyFromConfig(r.Transport.Retry),
 	}
 	if j != nil && j.GateFor != nil {
 		t.Gate = j.GateFor(r)

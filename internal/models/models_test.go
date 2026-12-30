@@ -99,8 +99,8 @@ func TestZhipuaiAndZaiOfflineFallbacks(t *testing.T) {
 		if got := protocolFromProvider(provider); got != "openai" {
 			t.Fatalf("protocolFromProvider(%s) = %q", provider, got)
 		}
-		r, err = ResolveModel(nil, &config.Model{Ref: "models.dev:" + provider + "/glm-4-flash", RequestTimeoutS: 30, RateLimit: config.ModelRateLimit{Concurrency: 2}})
-		if err != nil || r.RequestTimeoutS != 30 || r.RateLimit.Concurrency != 2 {
+		r, err = ResolveModel(nil, &config.Model{Ref: "models.dev:" + provider + "/glm-4-flash", Transport: config.ModelTransport{TimeoutS: 30, RateLimit: config.ModelRateLimit{Concurrency: 2}}})
+		if err != nil || r.Transport.TimeoutS != 30 || r.Transport.RateLimit.Concurrency != 2 {
 			t.Fatalf("%s ResolveModel = %+v err=%v", provider, r, err)
 		}
 	}
@@ -121,17 +121,19 @@ func TestResolveModelPassesPacingAndRetry(t *testing.T) {
 	c := testCatalog(t)
 	r, err := ResolveModel(c, &config.Model{
 		Provider: "openai", ID: "gpt-4o",
-		RateLimit: config.ModelRateLimit{Concurrency: 1, RPM: 20, MinIntervalMS: 250},
-		Retry:     config.RetryConfig{MaxAttempts: 8, BaseDelayMS: 1200, MaxDelayMS: 15000},
+		Transport: config.ModelTransport{
+			RateLimit: config.ModelRateLimit{Concurrency: 1, RPM: 20, MinIntervalMS: 250},
+			Retry:     config.RetryConfig{MaxAttempts: 8, BaseDelayMS: 1200, MaxDelayMS: 15000},
+		},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.RateLimit.MinIntervalMS != 250 || r.Retry.MaxAttempts != 8 || r.Retry.BaseDelayMS != 1200 || r.Retry.MaxDelayMS != 15000 {
-		t.Fatalf("resolved pacing/retry = %+v / %+v", r.RateLimit, r.Retry)
+	if r.Transport.RateLimit.MinIntervalMS != 250 || r.Transport.Retry.MaxAttempts != 8 || r.Transport.Retry.BaseDelayMS != 1200 || r.Transport.Retry.MaxDelayMS != 15000 {
+		t.Fatalf("resolved pacing/retry = %+v / %+v", r.Transport.RateLimit, r.Transport.Retry)
 	}
-	mock, err := ResolveModel(nil, &config.Model{Protocol: "mock", Script: []config.MockStep{{Text: "ok"}}, Retry: config.RetryConfig{MaxAttempts: 3}})
-	if err != nil || mock.Retry.MaxAttempts != 3 {
+	mock, err := ResolveModel(nil, &config.Model{Protocol: "mock", Script: []config.MockStep{{Text: "ok"}}, Transport: config.ModelTransport{Retry: config.RetryConfig{MaxAttempts: 3}}})
+	if err != nil || mock.Transport.Retry.MaxAttempts != 3 {
 		t.Fatalf("mock resolved = %+v err=%v", mock, err)
 	}
 }

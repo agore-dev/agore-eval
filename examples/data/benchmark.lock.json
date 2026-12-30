@@ -1,6 +1,7 @@
 {
   "schema": "agore-eval.benchmark-lock/v1",
   "local": {
-    "benchmark.yaml": "475242089b47afcfcd3a82f52c05c42f768d02e09fc1c532356c48b261e8a7e4"
+    "benchmark.yaml": "cb490ede9b55352bcb388cdfe1a930371b7c3b349c80880869b1d609ff840ebf",
+    "data.jsonl": "af4e7d151604f40ad420538df06ef9d5da734a05178ed5c8043e0dd023810a96"
   }
 }

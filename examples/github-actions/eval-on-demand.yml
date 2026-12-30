@@ -120,7 +120,7 @@ jobs:
         run: |
           set -euo pipefail
           echo "trigger args: ${TRIGGER_ARGS}"
-          agore eval eval eval.yaml --cache=read --out eval-out --github-step-summary --github-output
+          agore eval run eval.yaml --cache=read --out eval-out --github-step-summary --github-output
 
       - name: Prune evaluation cache
         if: always()

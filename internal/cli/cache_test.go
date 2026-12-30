@@ -101,7 +101,7 @@ func latestResult(t *testing.T, outDir string) core.Result {
 
 func runEval(t *testing.T, outDir string, flags []string, evalPath string) string {
 	t.Helper()
-	args := append([]string{"--out", outDir, "eval", "--quiet"}, flags...)
+	args := append([]string{"--out", outDir, "run", "--quiet"}, flags...)
 	args = append(args, evalPath)
 	text, err := runCLI(t, args...)
 	if err != nil {
@@ -182,7 +182,7 @@ func TestEvalCLICacheModesAndReportOutput(t *testing.T) {
 		t.Fatalf("read mode wrote cache: %+v", stats)
 	}
 	// Invalid mode reports all valid values.
-	badOut, err := runCLI(t, "--out", filepath.Join(t.TempDir(), "bad"), "eval", "--quiet", "--cache", "bogus", evalPath)
+	badOut, err := runCLI(t, "--out", filepath.Join(t.TempDir(), "bad"), "run", "--quiet", "--cache", "bogus", evalPath)
 	if err == nil {
 		t.Fatalf("invalid --cache accepted: %s", badOut)
 	}

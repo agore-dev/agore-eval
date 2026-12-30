@@ -454,7 +454,7 @@ func TestBuiltinWorkspaceTreeTruncatesAtMaxEntries(t *testing.T) {
 		}
 	}
 	agent := &config.Agent{Name: "solver", Driver: "builtin", Instruction: "BASE", Tools: []string{"none"},
-		WorkspaceTreeMaxEntries: 3, Limits: config.Limits{MaxSteps: 1}}
+		WorkspaceTree: config.WorkspaceTreeConfig{MaxEntries: 3}, Limits: config.Limits{MaxSteps: 1}}
 	system := builtinSystemPrompt(t, agent, &Context{Workspace: ws})
 	for _, want := range []string{"Workspace files (10 files, 0 directories):", "- f00.txt", "- f01.txt", "- f02.txt", "... (7 more entries truncated)"} {
 		if !strings.Contains(system, want) {
@@ -471,8 +471,9 @@ func TestBuiltinWorkspaceTreeCanBeDisabled(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(ws, "secret.txt"), []byte("x"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	disabled := false
 	agent := &config.Agent{Name: "solver", Driver: "builtin", Instruction: "BASE", Tools: []string{"none"},
-		IncludeWorkspaceTree: boolPtr(false), Limits: config.Limits{MaxSteps: 1}}
+		WorkspaceTree: config.WorkspaceTreeConfig{Enabled: &disabled}, Limits: config.Limits{MaxSteps: 1}}
 	system := builtinSystemPrompt(t, agent, &Context{Workspace: ws})
 	if system != "BASE" {
 		t.Fatalf("system prompt = %q, want BASE without workspace tree", system)

@@ -14,7 +14,7 @@ The recommended default demo: 100 MMLU questions, 1 trial, and grading does not 
 
 ```bash
 ./bin/agore-eval inspect examples/tiny-mmlu/eval.yaml
-./bin/agore-eval eval examples/tiny-mmlu/eval.yaml --out runs
+./bin/agore-eval run examples/tiny-mmlu/eval.yaml --out runs
 ./bin/agore-eval report latest --out runs
 ```
 
@@ -30,17 +30,18 @@ read -rs "DEEPSEEK_API_KEY?DeepSeek API key: "; export DEEPSEEK_API_KEY
 
 ```yaml
 data:
-  repo: tinyBenchmarks/tinyMMLU
-  config: all
-  split: test
-answer:
-  extract: choice
-cases:
-  - id: "tiny-mmlu-{{ .RowIndex }}"
+  hf:
+    repo: tinyBenchmarks/tinyMMLU
+    config: all
+    split: test
+  map:
+    id: "tiny-mmlu-{{ .RowIndex }}"
     input: |
       {{ .Row.input_formatted }}
     expected:
       answer: "{{ letter .Row.answer }}"
+answer:
+  extract: choice
 scorers:
   - ref: exact
     args:

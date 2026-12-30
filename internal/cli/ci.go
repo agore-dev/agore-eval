@@ -90,7 +90,7 @@ func newCIGateCmd(flags *ciContextFlags) *cobra.Command {
 				gh := ci.NewGitHub(ctx)
 				name := checkName
 				if name == "" {
-					name = p.CheckName
+					name = p.Check.Name
 				}
 				if ctx.SHA == "" {
 					return &ExitError{Code: 2, Err: fmt.Errorf("check run requires a SHA; set --sha or use a GitHub event")}
@@ -144,7 +144,7 @@ func newCIGateCmd(flags *ciContextFlags) *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVar(&policyPath, "policy", "", "gate policy path (default: .agore/gate.yaml)")
-	cmd.Flags().StringVar(&checkName, "check-name", "", "check run name (default: policy check_name or "+ci.DefaultCheckName+")")
+	cmd.Flags().StringVar(&checkName, "check-name", "", "check run name (default: policy check.name or "+ci.DefaultCheckName+")")
 	cmd.Flags().Int64Var(&checkRunID, "check-run-id", 0, "update an existing check run instead of creating one")
 	cmd.Flags().StringVar(&format, "format", "text", "output format: text or json")
 	return cmd

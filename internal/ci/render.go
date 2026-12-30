@@ -74,7 +74,7 @@ func CheckOutputFor(p *Policy, r *GateResult, policyPath string) *CheckOutput {
 	if len(r.Violations) == 0 {
 		summary = "all rules passed"
 	}
-	return &CheckOutput{Title: redact.Redact(fmt.Sprintf("%s: %s", p.CheckName, r.Conclusion)), Summary: summary, Text: GateText(p, r)}
+	return &CheckOutput{Title: redact.Redact(fmt.Sprintf("%s: %s", p.Check.Name, r.Conclusion)), Summary: summary, Text: GateText(p, r)}
 }
 
 type CommentOptions struct {

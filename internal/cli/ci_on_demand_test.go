@@ -317,7 +317,7 @@ func TestCICheckInProgressAndCompletedPatch(t *testing.T) {
 	t.Setenv("GITHUB_TOKEN", "secret")
 	summaryPath := writeSummaryFixture(t, "")
 	policy := filepath.Join(t.TempDir(), "gate.yaml")
-	if err := os.WriteFile(policy, []byte("version: 1\nrules:\n  - metric: pass_rate\n    op: \">=\"\n    value: 0.9\n"), 0o644); err != nil {
+	if err := os.WriteFile(policy, []byte("rules:\n  - metric: pass_rate\n    op: \">=\"\n    value: 0.9\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
@@ -399,7 +399,7 @@ func TestCICheckPolicyPassAndCancelledFallback(t *testing.T) {
 	t.Setenv("GITHUB_TOKEN", "secret")
 	summaryPath := writeSummaryFixture(t, "")
 	policy := filepath.Join(t.TempDir(), "gate.yaml")
-	if err := os.WriteFile(policy, []byte("version: 1\nrules:\n  - metric: pass_rate\n    op: \">=\"\n    value: 0.5\n"), 0o644); err != nil {
+	if err := os.WriteFile(policy, []byte("rules:\n  - metric: pass_rate\n    op: \">=\"\n    value: 0.5\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	var conclusions []string
@@ -492,7 +492,7 @@ func TestCICheckPositionalRunRefAndWarningNeutral(t *testing.T) {
 		t.Fatal(err)
 	}
 	policy := filepath.Join(t.TempDir(), "gate.yaml")
-	if err := os.WriteFile(policy, []byte("version: 1\ncheck_name: policy-gate\nrules:\n  - metric: pass_rate\n    op: \">=\"\n    value: 0.9\n    level: warning\n"), 0o644); err != nil {
+	if err := os.WriteFile(policy, []byte("check: {name: policy-gate}\nrules:\n  - metric: pass_rate\n    op: \">=\"\n    value: 0.9\n    level: warning\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	out, _, err := runCheckCmd(t, "--out", runsDir, "--repo", "o/r", "--sha", "abc",
@@ -528,15 +528,15 @@ models:
     script: [{text: ok}]
 benchmark:
   data:
-    repo: offline-test/not-cached-anywhere
-  cases: [{id: "{{ .RowIndex }}", input: hi}]
+    hf: {repo: offline-test/not-cached-anywhere, split: test}
+    map: {id: "{{ .RowIndex }}", input: hi}
   scorers: [{ref: exact, args: {value: ok}}]
 base: {model: mock}
 `
 	if err := os.WriteFile(evalPath, []byte(body), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	_, _, err := runRootCLI(t, "--out", filepath.Join(dir, "runs"), "eval", "--quiet", "--offline", evalPath)
+	_, _, err := runRootCLI(t, "--out", filepath.Join(dir, "runs"), "run", "--quiet", "--offline", evalPath)
 	if err == nil || !strings.Contains(err.Error(), "offline mode") {
 		t.Fatalf("err = %v, want offline dataset error", err)
 	}

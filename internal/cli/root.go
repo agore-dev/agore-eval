@@ -37,7 +37,7 @@ func NewRootCmd() *cobra.Command {
 		ui.Init(noColor)
 		return nil
 	}
-	root.AddCommand(newEvalCmd(), newInitCmd(), newInspectCmd(), newReportCmd(), newModelsCmd(), newBenchmarkCmd(), newCICmd(), newCacheCmd(), newVersionCmd())
+	root.AddCommand(newRunCmd(), newInitCmd(), newInspectCmd(), newReportCmd(), newModelsCmd(), newBenchmarkCmd(), newCICmd(), newCacheCmd(), newVersionCmd())
 	return root
 }
 
@@ -82,13 +82,13 @@ func parseCacheMode(raw string) (cache.Mode, error) {
 		return "", fmt.Errorf("invalid --cache value %q (valid values: on, off, read, refresh, rollout)", raw)
 	}
 }
-func newEvalCmd() *cobra.Command {
+func newRunCmd() *cobra.Command {
 	var concurrency, trials, limit, maxSteps int
 	var filter, replay string
 	var cacheFlag string
 	var offline, keepWorkspace, quiet bool
 	var githubStepSummary, githubOutput bool
-	cmd := &cobra.Command{Use: "eval <evaluation.yaml>", Short: "Run an Evaluation and persist its results", Args: cobra.ExactArgs(1),
+	cmd := &cobra.Command{Use: "run <evaluation.yaml>", Short: "Run an Evaluation and persist its results", Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
 			mode, err := parseCacheMode(cacheFlag)
@@ -194,7 +194,7 @@ func newInitCmd() *cobra.Command {
 			}
 			w := cmd.OutOrStdout()
 			fmt.Fprintln(w, ui.Tree(".", "eval.yaml"), "\nnext:")
-			for _, s := range []string{"agore-eval inspect eval.yaml", "agore-eval eval eval.yaml", "agore-eval report latest --format html -o report.html"} {
+			for _, s := range []string{"agore-eval inspect eval.yaml", "agore-eval run eval.yaml", "agore-eval report latest --format html -o report.html"} {
 				fmt.Fprintf(w, "  → %s\n", s)
 			}
 			fmt.Fprintf(w, "\n%s\n", ui.StatusLine(ui.StatusSuccess, "created eval.yaml"))
@@ -445,7 +445,7 @@ func needsCatalog(ld *config.Loaded) bool {
 func finishEval(w io.Writer, st *store.Store, run *core.Run, summary *report.Summary, evalPath string) {
 	printSummary(w, summary)
 	fmt.Fprintf(w, "\n%s %s\n", ui.Render(ui.Dim, "run:"), st.RunDir(run.ID))
-	fmt.Fprintf(w, "\n%s\n  → %s\n  → %s\n", ui.Render(ui.Dim, "next:"), "agore-eval report latest --format html -o report.html", fmt.Sprintf("edit %s (try trials: 3) and run eval again", evalPath))
+	fmt.Fprintf(w, "\n%s\n  → %s\n  → %s\n", ui.Render(ui.Dim, "next:"), "agore-eval report latest --format html -o report.html", fmt.Sprintf("edit %s (try trials: 3) and run agore-eval run %s again", evalPath, evalPath))
 	kind, text := summaryStatus(summary)
 	fmt.Fprintf(w, "\n%s\n", ui.StatusLine(kind, text))
 }

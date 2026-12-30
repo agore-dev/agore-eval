@@ -57,7 +57,7 @@ base: {agent: solver, model: mock}
 	cmd := NewRootCmd()
 	cmd.SetOut(&bytes.Buffer{})
 	cmd.SetErr(&bytes.Buffer{})
-	cmd.SetArgs([]string{"--out", "runs", "eval", "--quiet", "--max-steps", "2", "eval.yaml"})
+	cmd.SetArgs([]string{"--out", "runs", "run", "--quiet", "--max-steps", "2", "eval.yaml"})
 	if err := cmd.Execute(); err != nil {
 		t.Fatal(err)
 	}

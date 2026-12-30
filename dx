@@ -282,7 +282,7 @@ Build and quality
   dx release-check   pre-release checks: Go/diagrams/docs/examples/lock/skills/working tree
 
 Evaluation
-  dx eval <args...>  pass through to agore-eval subcommands (init/eval/inspect/report/ci/models/version)
+  dx eval <args...>  pass through to agore-eval subcommands (init/run/inspect/report/ci/models/version)
   dx inspect <file>  check the Evaluation environment and validation result
   dx report <run>    render the report of a saved run
   dx models <args...> view or refresh the models.dev catalog

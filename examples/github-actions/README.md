@@ -38,10 +38,11 @@ Exit code 0 means pass, 1 means a policy violation, and 2 means a configuration 
 
 Ratio metrics in policies (`pass_rate`, `pass@k`, `pass^k`, `mean_score`, `error_rate`, `scorer.<id>`) uniformly use `[0, 1]` float thresholds or explicit percentage strings (such as `"90%"`). Non-ratio metrics such as `cost_usd`, `latency_ms`, and `errors` use their native values. Check Runs no longer generate annotations pointing at `gate.yaml`.
 
-`gate.yaml` uses top-level `check_name` and a flat `rules` list; the former `check.name` and `comparisons` blocks are removed. Relative gates use `delta_pass_rate`, `delta_mean_score`, `delta_cost_usd`, and `delta_latency_ms` rules with an optional `skill` selector. Thresholds accept `[0, 1]` floats, explicit percentages such as `"5%"`, and USD strings such as `"$0.02"`.
+`gate.yaml` uses a `check` block (`check.name`) and a flat `rules` list with no schema `version` field; the former flattened check key and gate-level `comparisons` block are removed. Relative gates use `delta_pass_rate`, `delta_mean_score`, `delta_cost_usd`, and `delta_latency_ms` rules with an optional `skill` selector. Thresholds accept `[0, 1]` floats, explicit percentages such as `"5%"`, and USD strings such as `"$0.02"`.
 
 ```yaml
-check_name: agore-eval / gate
+check:
+  name: agore-eval / gate
 rules:
   - metric: errors
     op: "=="

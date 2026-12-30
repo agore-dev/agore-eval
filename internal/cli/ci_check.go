@@ -53,7 +53,7 @@ func newCICheckCmd(flags *ciContextFlags) *cobra.Command {
 			}
 			name := strings.TrimSpace(checkName)
 			if name == "" && policy != nil {
-				name = policy.CheckName
+				name = policy.Check.Name
 			}
 			if name == "" {
 				name = ci.DefaultCheckName
@@ -173,7 +173,7 @@ func newCICheckCmd(flags *ciContextFlags) *cobra.Command {
 			return nil
 		},
 	}
-	cmd.Flags().StringVar(&checkName, "check-name", "", "check run name (default: policy check_name or "+ci.DefaultCheckName+")")
+	cmd.Flags().StringVar(&checkName, "check-name", "", "check run name (default: policy check.name or "+ci.DefaultCheckName+")")
 	cmd.Flags().StringVar(&status, "status", "completed", "check run status: queued, in_progress, or completed")
 	cmd.Flags().Int64Var(&checkRunID, "check-run-id", 0, "existing check run ID to update instead of creating one")
 	cmd.Flags().StringVar(&policyPath, "policy", "", "optional gate policy YAML path")

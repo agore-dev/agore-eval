@@ -168,8 +168,8 @@ base: {agent: solver, model: mock}
 func TestPrepareGatesMergesStrictestAndCreatesDefaultGates(t *testing.T) {
 	r := &Runner{
 		modelMap: map[string]*models.Resolved{
-			"b":    {Provider: "openai", ID: "b", Protocol: "openai", BaseURL: "https://api.example/v1", APIKeyEnv: "K", RateLimit: config.ModelRateLimit{Concurrency: 1, RPM: 5, MinIntervalMS: 100}},
-			"a":    {Provider: "openai", ID: "a", Protocol: "openai", BaseURL: "https://api.example/v1", APIKeyEnv: "K", RateLimit: config.ModelRateLimit{Concurrency: 3, RPM: 10, MinIntervalMS: 50}},
+			"b":    {Provider: "openai", ID: "b", Protocol: "openai", BaseURL: "https://api.example/v1", APIKeyEnv: "K", Transport: config.ModelTransport{RateLimit: config.ModelRateLimit{Concurrency: 1, RPM: 5, MinIntervalMS: 100}}},
+			"a":    {Provider: "openai", ID: "a", Protocol: "openai", BaseURL: "https://api.example/v1", APIKeyEnv: "K", Transport: config.ModelTransport{RateLimit: config.ModelRateLimit{Concurrency: 3, RPM: 10, MinIntervalMS: 50}}},
 			"free": {Provider: "openai", ID: "free", Protocol: "openai", BaseURL: "https://free.example/v1", APIKeyEnv: "FREE_KEY"},
 			"mock": {Provider: "mock", ID: "mock", Protocol: "mock"},
 		},

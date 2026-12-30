@@ -2,6 +2,7 @@ package config
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -149,9 +150,10 @@ func TestDataExpansionAndTemplates(t *testing.T) {
 	writeFile(t, dir, "data.jsonl", "{\"q\":\"a\",\"a\":\"a\"}\n{\"q\":\"b\",\"a\":\"b\"}\n")
 	benchPath := writeFile(t, dir, "benchmark.yaml", `
 name: data
-data: {path: ./data.jsonl}
-cases:
-  - id: "{{ .RowIndex }}"
+data:
+  path: ./data.jsonl
+  map:
+    id: "{{ .RowIndex }}"
     input: "{{ .Row.q }}"
     expected: {answer: "{{ .Row.a }}"}
 scorers:
@@ -182,9 +184,10 @@ func TestDuplicateExpandedIDs(t *testing.T) {
 	writeFile(t, dir, "data.jsonl", "{\"q\":\"a\"}\n{\"q\":\"b\"}\n")
 	benchPath := writeFile(t, dir, "benchmark.yaml", `
 name: dup
-data: {path: ./data.jsonl}
-cases:
-  - id: same
+data:
+  path: ./data.jsonl
+  map:
+    id: same
     input: "{{ .Row.q }}"
 scorers:
   - ref: contains
@@ -429,6 +432,9 @@ matrix: {model: [custom]}
 	if m.Params.Temperature == nil || *m.Params.Temperature != 0.25 || m.Params.MaxTokens != 512 {
 		t.Fatalf("params = %+v", m.Params)
 	}
+	if m.Transport.TimeoutS != DefaultModelTimeoutS {
+		t.Fatalf("default transport timeout = %d, want %d", m.Transport.TimeoutS, DefaultModelTimeoutS)
+	}
 	if got := ld.Skills["pdf"].Path; got != filepath.Join(dir, "skills", "pdf") {
 		t.Fatalf("skill path = %q", got)
 	}
@@ -452,10 +458,11 @@ models:
       temperature: 0
       extra:
         thinking: {type: disabled}
-    rate_limit:
-      concurrency: 2
-      rpm: 30
-    request_timeout_s: 45
+    transport:
+      timeout_s: 45
+      rate_limit:
+        concurrency: 2
+        rpm: 30
   catalog:
     zhipuai/glm-4-flash
 benchmark:
@@ -473,7 +480,7 @@ matrix:
 		t.Fatal(err)
 	}
 	m := ld.Models["glm"]
-	if m.RateLimit.Concurrency != 2 || m.RateLimit.RPM != 30 || m.RequestTimeoutS != 45 {
+	if m.Transport.RateLimit.Concurrency != 2 || m.Transport.RateLimit.RPM != 30 || m.Transport.TimeoutS != 45 {
 		t.Fatalf("resilience fields = %+v", m)
 	}
 	thinking, _ := m.Params.Extra["thinking"].(map[string]any)
@@ -488,8 +495,8 @@ matrix:
 func TestLoadModelRejectsNegativeRateLimitAndTimeout(t *testing.T) {
 	dir := t.TempDir()
 	for _, tc := range []struct{ name, body string }{
-		{"rate_limit", "rate_limit: {concurrency: -1}"},
-		{"timeout", "request_timeout_s: -5"},
+		{"rate_limit", "transport: {rate_limit: {concurrency: -1}}"},
+		{"timeout", "transport: {timeout_s: -5}"},
 	} {
 		path := writeFile(t, dir, tc.name+".yaml", `
 name: bad
@@ -520,13 +527,14 @@ models:
     protocol: openai
     id: glm-4-flash
     base_url: https://api.example.test/v4
-    rate_limit:
-      concurrency: 1
-      min_interval_ms: 3000
-    retry:
-      max_attempts: 8
-      base_delay_ms: 1500
-      max_delay_ms: 20000
+    transport:
+      rate_limit:
+        concurrency: 1
+        min_interval_ms: 3000
+      retry:
+        max_attempts: 8
+        base_delay_ms: 1500
+        max_delay_ms: 20000
   m:
     protocol: mock
     script: [{text: ok}]
@@ -543,21 +551,21 @@ base: {model: m}
 		t.Fatalf("concurrency = %d, want 1", ld.Evaluation.Concurrency)
 	}
 	glm := ld.Models["glm"]
-	if glm.RateLimit.Concurrency != 1 || glm.RateLimit.MinIntervalMS != 3000 {
-		t.Fatalf("rate_limit = %+v", glm.RateLimit)
+	if glm.Transport.RateLimit.Concurrency != 1 || glm.Transport.RateLimit.MinIntervalMS != 3000 {
+		t.Fatalf("rate_limit = %+v", glm.Transport.RateLimit)
 	}
-	if glm.Retry.MaxAttempts != 8 || glm.Retry.BaseDelayMS != 1500 || glm.Retry.MaxDelayMS != 20000 {
-		t.Fatalf("retry = %+v", glm.Retry)
+	if glm.Transport.Retry.MaxAttempts != 8 || glm.Transport.Retry.BaseDelayMS != 1500 || glm.Transport.Retry.MaxDelayMS != 20000 {
+		t.Fatalf("retry = %+v", glm.Transport.Retry)
 	}
 }
 
 func TestLoadRejectsNegativeConcurrencyPacingAndRetry(t *testing.T) {
 	cases := []struct{ name, top, model, want string }{
 		{"concurrency", "concurrency: -1\n", "", "concurrency must be non-negative"},
-		{"min_interval", "", "    rate_limit: {min_interval_ms: -1}\n", "rate_limit must be non-negative"},
-		{"max_attempts", "", "    retry: {max_attempts: -1}\n", "retry must be non-negative"},
-		{"base_delay", "", "    retry: {base_delay_ms: -1}\n", "retry must be non-negative"},
-		{"max_delay", "", "    retry: {max_delay_ms: -1}\n", "retry must be non-negative"},
+		{"min_interval", "", "    transport: {rate_limit: {min_interval_ms: -1}}\n", "rate_limit must be non-negative"},
+		{"max_attempts", "", "    transport: {retry: {max_attempts: -1}}\n", "retry must be non-negative"},
+		{"base_delay", "", "    transport: {retry: {base_delay_ms: -1}}\n", "retry must be non-negative"},
+		{"max_delay", "", "    transport: {retry: {max_delay_ms: -1}}\n", "retry must be non-negative"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -592,9 +600,14 @@ agents:
   explicit:
     driver: builtin
     tools: [none]
-    include_workspace_tree: false
-    workspace_tree_max_entries: 25
+    workspace_tree:
+      enabled: false
+      max_entries: 25
     limits: {max_steps: 7}
+  scalarOff:
+    driver: builtin
+    tools: [none]
+    workspace_tree: false
 models:
   mock:
     protocol: mock
@@ -617,8 +630,8 @@ base: {agent: defaulted, model: mock}
 	if def.Limits.MaxSteps != DefaultBuiltinMaxSteps || DefaultBuiltinMaxSteps != 20 {
 		t.Fatalf("default max_steps = %d, want 20", def.Limits.MaxSteps)
 	}
-	if !def.WorkspaceTreeEnabled() || def.WorkspaceTreeLimit() != 200 || def.WorkspaceTreeMaxEntries != 200 {
-		t.Fatalf("default workspace tree = enabled:%v limit:%d raw:%d", def.WorkspaceTreeEnabled(), def.WorkspaceTreeLimit(), def.WorkspaceTreeMaxEntries)
+	if !def.WorkspaceTreeEnabled() || def.WorkspaceTreeLimit() != 200 || def.WorkspaceTree.MaxEntries != 200 {
+		t.Fatalf("default workspace tree = enabled:%v limit:%d raw:%d", def.WorkspaceTreeEnabled(), def.WorkspaceTreeLimit(), def.WorkspaceTree.MaxEntries)
 	}
 	exp := ld.Agents["explicit"]
 	if exp.Limits.MaxSteps != 7 {
@@ -626,6 +639,9 @@ base: {agent: defaulted, model: mock}
 	}
 	if exp.WorkspaceTreeEnabled() || exp.WorkspaceTreeLimit() != 25 {
 		t.Fatalf("explicit workspace tree = enabled:%v limit:%d", exp.WorkspaceTreeEnabled(), exp.WorkspaceTreeLimit())
+	}
+	if scalar := ld.Agents["scalarOff"]; scalar.WorkspaceTreeEnabled() || scalar.WorkspaceTreeLimit() != 200 {
+		t.Fatalf("scalar workspace tree = enabled:%v limit:%d", scalar.WorkspaceTreeEnabled(), scalar.WorkspaceTreeLimit())
 	}
 }
 
@@ -637,7 +653,7 @@ agents:
   solver:
     driver: builtin
     tools: [none]
-    workspace_tree_max_entries: -1
+    workspace_tree: {max_entries: -1}
 models:
   mock:
     protocol: mock
@@ -647,8 +663,8 @@ benchmark:
   scorers: [{ref: exact, args: {value: ok}}]
 base: {agent: solver, model: mock}
 `)
-	if _, err := Load(evalPath); err == nil || !strings.Contains(err.Error(), "workspace_tree_max_entries") {
-		t.Fatalf("err = %v, want workspace_tree_max_entries validation error", err)
+	if _, err := Load(evalPath); err == nil || !strings.Contains(err.Error(), "workspace_tree.max_entries") {
+		t.Fatalf("err = %v, want workspace_tree.max_entries validation error", err)
 	}
 }
 
@@ -679,14 +695,74 @@ func TestRemovedSchemaFieldsAndDataValidation(t *testing.T) {
 			"field source not found",
 		},
 		{
-			"benchmark data both path and repo",
-			"name: x\nbenchmark:\n  data: {path: ./data.jsonl, repo: a/b}\n  cases: [{id: c, input: hi}]\n  scorers: [{ref: exact, args: {value: ok}}]\nbase: {model: openai/gpt-4o}\n",
+			"agent legacy workspace tree field removed",
+			"name: x\nagents: {a: {driver: builtin, include_" + "workspace_tree: false}}\nmodels: {m: {protocol: mock, script: [{text: ok}]}}\nbenchmark:\n  cases: [{id: c, input: hi}]\n  scorers: [{ref: exact, args: {value: ok}}]\nbase: {agent: a, model: m}\n",
+			"field include_" + "workspace_tree not found",
+		},
+		{
+			"agent workspace_tree unknown field",
+			"name: x\nagents: {a: {driver: builtin, workspace_tree: {bogus: true}}}\nmodels: {m: {protocol: mock, script: [{text: ok}]}}\nbenchmark:\n  cases: [{id: c, input: hi}]\n  scorers: [{ref: exact, args: {value: ok}}]\nbase: {agent: a, model: m}\n",
+			"field bogus not found in workspace_tree",
+		},
+		{
+			"model top-level rate_limit removed",
+			"name: x\nmodels: {m: {protocol: openai, id: m, base_url: https://example.test/v1, rate_limit: {rpm: 5}}}\nbenchmark:\n  cases: [{id: c, input: hi}]\n  scorers: [{ref: exact, args: {value: ok}}]\nbase: {model: m}\n",
+			"field rate_limit not found",
+		},
+		{
+			"benchmark data both hf and path",
+			"name: x\nbenchmark:\n  data: {hf: {repo: a/b, split: test}, path: ./data.jsonl}\n  scorers: [{ref: exact, args: {value: ok}}]\nbase: {model: openai/gpt-4o}\n",
 			"mutually exclusive",
 		},
 		{
-			"benchmark data neither path nor repo",
-			"name: x\nbenchmark:\n  data: {config: main}\n  cases: [{id: c, input: hi}]\n  scorers: [{ref: exact, args: {value: ok}}]\nbase: {model: openai/gpt-4o}\n",
-			"data.path or data.repo is required",
+			"benchmark data missing source",
+			"name: x\nbenchmark:\n  data: {map: {input: hi}}\n  scorers: [{ref: exact, args: {value: ok}}]\nbase: {model: openai/gpt-4o}\n",
+			"data.hf or data.path is required",
+		},
+		{
+			"benchmark data map missing",
+			"name: x\nbenchmark:\n  data: {hf: {repo: a/b, split: test}}\n  scorers: [{ref: exact, args: {value: ok}}]\nbase: {model: openai/gpt-4o}\n",
+			"data.map is required",
+		},
+		{
+			"benchmark data with cases",
+			"name: x\nbenchmark:\n  data: {hf: {repo: a/b, split: test}, map: {input: hi}}\n  cases: [{id: c, input: hi}]\n  scorers: [{ref: exact, args: {value: ok}}]\nbase: {model: openai/gpt-4o}\n",
+			"data.map",
+		},
+		{
+			"benchmark data map invalid",
+			"name: x\nbenchmark:\n  data: {hf: {repo: a/b, split: test}, map: {id: c}}\n  scorers: [{ref: exact, args: {value: ok}}]\nbase: {model: openai/gpt-4o}\n",
+			"data.map: input or turns is required",
+		},
+		{
+			"benchmark old data repo removed",
+			"name: x\nbenchmark:\n  data: {repo: a/b}\n  scorers: [{ref: exact, args: {value: ok}}]\nbase: {model: openai/gpt-4o}\n",
+			"field repo not found",
+		},
+		{
+			"benchmark old data limit removed",
+			"name: x\nbenchmark:\n  data: {path: ./data.jsonl, limit: 5}\n  scorers: [{ref: exact, args: {value: ok}}]\nbase: {model: openai/gpt-4o}\n",
+			"field limit not found",
+		},
+		{
+			"mcp stdio headers conflict",
+			"name: x\nagents: {a: {driver: builtin}}\nmodels: {m: {protocol: mock, script: [{text: ok}]}}\nmcps: {s: {command: [sh], headers: {X: y}}}\nbenchmark:\n  cases: [{id: c, input: hi}]\n  scorers: [{ref: exact, args: {value: ok}}]\nbase: {agent: a, model: m, mcp: s}\n",
+			"headers are only valid with url",
+		},
+		{
+			"mcp http env conflict",
+			"name: x\nagents: {a: {driver: builtin}}\nmodels: {m: {protocol: mock, script: [{text: ok}]}}\nmcps: {s: {url: https://example.test, env: {KEY: v}}}\nbenchmark:\n  cases: [{id: c, input: hi}]\n  scorers: [{ref: exact, args: {value: ok}}]\nbase: {agent: a, model: m, mcp: s}\n",
+			"env is only valid with command",
+		},
+		{
+			"benchmark hf missing split",
+			"name: x\nbenchmark:\n  data: {hf: {repo: a/b}, map: {input: hi}}\n  scorers: [{ref: exact, args: {value: ok}}]\nbase: {model: openai/gpt-4o}\n",
+			"data.hf.split is required",
+		},
+		{
+			"benchmark select limit negative",
+			"name: x\nbenchmark:\n  data: {hf: {repo: a/b, split: test}, select: {limit: -1}, map: {input: hi}}\n  scorers: [{ref: exact, args: {value: ok}}]\nbase: {model: openai/gpt-4o}\n",
+			"data.select.limit must be non-negative",
 		},
 		{
 			"removed file scorer alias",
@@ -702,5 +778,96 @@ func TestRemovedSchemaFieldsAndDataValidation(t *testing.T) {
 				t.Fatalf("err = %v, want contains %q", err, tc.want)
 			}
 		})
+	}
+}
+
+func TestDataSelectLimitAndTemplateRenderingFields(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "data.jsonl", "{\"id\":\"a\",\"q\":\"one\",\"cat\":\"math\",\"sys\":\"be exact\"}\n{\"id\":\"b\",\"q\":\"two\",\"cat\":\"code\",\"sys\":\"be brief\"}\n")
+	benchPath := writeFile(t, dir, "benchmark.yaml", `
+name: mapped
+data:
+  path: ./data.jsonl
+  select:
+    limit: 1
+  map:
+    id: "case-{{ .Row.id }}"
+    system: "{{ .Row.sys }}"
+    input: "{{ .Row.q }}"
+    expected:
+      nested:
+        items:
+          - "{{ .Row.cat }}"
+          - "prefix-{{ .Row.id }}"
+          - 42
+    tags: ["cat-{{ .Row.cat }}", "id-{{ .Row.id }}"]
+    metadata:
+      source: "{{ .Row.cat }}"
+scorers:
+  - ref: contains
+    args: {text: "{{ .Row.q }}"}
+`)
+	b, err := LoadBenchmarkFile(benchPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cases, err := b.ExpandCases(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cases) != 1 {
+		t.Fatalf("limit did not apply to local data: %+v", cases)
+	}
+	c := cases[0]
+	if c.ID != "case-a" || c.System != "be exact" || c.Input != "one" {
+		t.Fatalf("rendered case = %+v", c)
+	}
+	if len(c.Tags) != 2 || c.Tags[0] != "cat-math" || c.Tags[1] != "id-a" {
+		t.Fatalf("rendered tags = %+v", c.Tags)
+	}
+	nested, ok := c.Expected["nested"].(map[string]any)
+	if !ok {
+		t.Fatalf("expected nested map = %#v", c.Expected["nested"])
+	}
+	items, ok := nested["items"].([]any)
+	if !ok || len(items) != 3 || items[0] != "math" || items[1] != "prefix-a" || fmt.Sprint(items[2]) != "42" {
+		t.Fatalf("rendered []any = %#v", nested["items"])
+	}
+	if c.Metadata["source"] != "math" {
+		t.Fatalf("rendered metadata = %+v", c.Metadata)
+	}
+}
+
+func TestConfigHashTracksBenchmarkDefinitionChanges(t *testing.T) {
+	dir := t.TempDir()
+	benchPath := writeFile(t, dir, "benchmark.yaml", `
+name: hash-b
+cases: [{id: c, input: hi}]
+scorers: [{ref: exact, args: {value: hi}}]
+`)
+	evalPath := writeFile(t, dir, "eval.yaml", `
+name: hash-e
+models: {mock: {protocol: mock, script: [{text: hi}]}}
+benchmark: ./benchmark.yaml
+base: {model: mock}
+`)
+	first, err := Load(evalPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, dir, "benchmark.yaml", `
+name: hash-b
+cases: [{id: c, input: changed}]
+scorers: [{ref: exact, args: {value: hi}}]
+`)
+	if err := os.Remove(benchlock.Path(benchPath)); err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	second, err := Load(evalPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.Hash == second.Hash {
+		t.Fatal("config hash ignored benchmark.yaml change")
 	}
 }

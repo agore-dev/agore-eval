@@ -27,17 +27,20 @@ func runRootCLI(t *testing.T, args ...string) (string, string, error) {
 	return out.String(), errOut.String(), err
 }
 
-func TestEvalCISubcommandRemoved(t *testing.T) {
+func TestRunCommandAndRemovedEval(t *testing.T) {
 	root := NewRootCmd()
-	evalCmd, _, err := root.Find([]string{"eval"})
+	runCmd, _, err := root.Find([]string{"run"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if evalCmd.Name() != "eval" || len(evalCmd.Commands()) != 0 {
-		t.Fatalf("eval subcommands = %+v, want none", evalCmd.Commands())
+	if runCmd.Name() != "run" || len(runCmd.Commands()) != 0 {
+		t.Fatalf("run subcommands = %+v, want none", runCmd.Commands())
 	}
-	if _, _, err := runRootCLI(t, "eval", "ci", "trigger"); err == nil {
-		t.Fatal("agore-eval eval ci still accepted")
+	if _, _, err := runRootCLI(t, "run", "ci", "trigger"); err == nil {
+		t.Fatal("agore-eval run ci still accepted")
+	}
+	if _, _, err := runRootCLI(t, "eval", "eval.yaml"); err == nil {
+		t.Fatal("removed eval command still accepted")
 	}
 }
 
@@ -110,8 +113,8 @@ func TestCIGateAndCommentLocal(t *testing.T) {
 	}
 	policy := filepath.Join(t.TempDir(), "gate.yaml")
 	if err := os.WriteFile(policy, []byte(`
-version: 1
-check_name: local-gate
+check:
+  name: local-gate
 rules:
   - metric: errors
     op: "=="
@@ -198,7 +201,7 @@ func TestCIGateAutoDetectsGitHub(t *testing.T) {
 		t.Fatal(err)
 	}
 	policy := filepath.Join(t.TempDir(), "gate.yaml")
-	if err := os.WriteFile(policy, []byte("version: 1\nrules:\n  - metric: errors\n    op: \"==\"\n    value: 0\n"), 0o644); err != nil {
+	if err := os.WriteFile(policy, []byte("rules:\n  - metric: errors\n    op: \"==\"\n    value: 0\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 

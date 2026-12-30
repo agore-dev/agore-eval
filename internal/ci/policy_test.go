@@ -21,8 +21,7 @@ func writePolicy(t *testing.T, body string) string {
 
 func TestPolicyEvaluate(t *testing.T) {
 	path := writePolicy(t, `
-version: 1
-check_name: quality
+check: {name: quality}
 rules:
   - metric: errors
     op: "=="
@@ -38,7 +37,7 @@ rules:
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p.CheckName != "quality" || len(p.Rules) != 3 || *p.Rules[2].Value != 0.85 {
+	if p.Check.Name != "quality" || len(p.Rules) != 3 || *p.Rules[2].Value != 0.85 {
 		t.Fatalf("policy = %+v", p)
 	}
 	result, err := Evaluate(p, report.Totals{Results: 10, Passed: 9, Errors: 1, PassRate: 0.9, MeanScore: 0.8})
@@ -50,12 +49,12 @@ rules:
 func TestPolicyValidationAndUnits(t *testing.T) {
 	cases := []string{
 		"version: 2\nrules: []\n",
-		"version: 1\nrules: []\n",
-		"version: 1\nrules:\n  - metric: pass_rate\n    op: nope\n    value: 1\n",
-		"version: 1\nrules:\n  - metric: pass_rate\n    op: \">=\"\n",
-		"version: 1\nrules:\n  - metric: pass_rate\n    op: \">=\"\n    value: 1\n    level: info\n",
-		"version: 1\nrules:\n  - metric: pass_rate\n    op: \">=\"\n    value: 90\n",
-		"version: 1\nrules:\n  - metric: pass_rate\n    op: \">=\"\n    value: 0.9\n    bogus: true\n",
+		"rules: []\n",
+		"rules:\n  - metric: pass_rate\n    op: nope\n    value: 1\n",
+		"rules:\n  - metric: pass_rate\n    op: \">=\"\n",
+		"rules:\n  - metric: pass_rate\n    op: \">=\"\n    value: 1\n    level: info\n",
+		"rules:\n  - metric: pass_rate\n    op: \">=\"\n    value: 90\n",
+		"rules:\n  - metric: pass_rate\n    op: \">=\"\n    value: 0.9\n    bogus: true\n",
 	}
 	for _, body := range cases {
 		if _, err := LoadPolicy(writePolicy(t, body)); err == nil {
@@ -64,7 +63,7 @@ func TestPolicyValidationAndUnits(t *testing.T) {
 	}
 	// Ratio units are uniform: pass_rate and mean_score both use [0,1].
 	for _, metric := range []string{"pass_rate", "mean_score", "error_rate", "scorer.unit_test"} {
-		p, err := LoadPolicy(writePolicy(t, "version: 1\nrules:\n  - metric: "+metric+"\n    op: \">=\"\n    value: 0.5\n"))
+		p, err := LoadPolicy(writePolicy(t, "rules:\n  - metric: "+metric+"\n    op: \">=\"\n    value: 0.5\n"))
 		if err != nil {
 			t.Fatalf("%s: %v", metric, err)
 		}
@@ -90,7 +89,6 @@ func summaryFixture() *report.Summary {
 
 func TestEvaluateSummaryCellAndScorerMetrics(t *testing.T) {
 	p, err := LoadPolicy(writePolicy(t, `
-version: 1
 rules:
   - metric: pass_rate
     cell: agent=b
@@ -146,7 +144,7 @@ func TestEvaluateSummaryScorerWeightedTotal(t *testing.T) {
 }
 
 func TestPolicyWarningsAndPassAtK(t *testing.T) {
-	p, err := LoadPolicy(writePolicy(t, "version: 1\nrules:\n  - metric: pass_rate\n    op: \">=\"\n    value: 0.95\n    level: warning\n"))
+	p, err := LoadPolicy(writePolicy(t, "rules:\n  - metric: pass_rate\n    op: \">=\"\n    value: 0.95\n    level: warning\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -174,8 +172,7 @@ func comparisonSummary() *report.Summary {
 
 func TestPolicyRelativeDeltaRules(t *testing.T) {
 	p, err := LoadPolicy(writePolicy(t, `
-version: 1
-check_name: quality-gate
+check: {name: quality-gate}
 rules:
   - metric: errors
     op: "=="
@@ -198,7 +195,7 @@ rules:
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p.CheckName != "quality-gate" || len(p.Rules) != 5 {
+	if p.Check.Name != "quality-gate" || len(p.Rules) != 5 {
 		t.Fatalf("policy = %+v", p)
 	}
 	if *p.Rules[1].Value != 0.05 || *p.Rules[2].Value != 0.15 || *p.Rules[3].Value != 0.03 {
@@ -210,7 +207,6 @@ rules:
 	}
 
 	fail, err := LoadPolicy(writePolicy(t, `
-version: 1
 rules:
   - metric: delta_pass_rate
     skill: doc
@@ -231,8 +227,8 @@ rules:
 	if msg := v.Message(); !strings.Contains(msg, "-10.0%") || !strings.Contains(msg, "+5.0%") {
 		t.Fatalf("message = %q", msg)
 	}
-	if fail.CheckName != DefaultCheckName {
-		t.Fatalf("default check name = %q, want %q", fail.CheckName, DefaultCheckName)
+	if fail.Check.Name != DefaultCheckName {
+		t.Fatalf("default check name = %q, want %q", fail.Check.Name, DefaultCheckName)
 	}
 }
 
@@ -250,7 +246,7 @@ func TestPolicyRuleThresholdFormats(t *testing.T) {
 		{"\"-0.02\"", -0.02},
 	}
 	for _, tc := range cases {
-		p, err := LoadPolicy(writePolicy(t, "version: 1\nrules:\n  - metric: latency_ms\n    op: \"<=\"\n    value: "+tc.raw+"\n"))
+		p, err := LoadPolicy(writePolicy(t, "rules:\n  - metric: latency_ms\n    op: \"<=\"\n    value: "+tc.raw+"\n"))
 		if err != nil {
 			t.Fatalf("threshold %s: %v", tc.raw, err)
 		}
@@ -259,7 +255,7 @@ func TestPolicyRuleThresholdFormats(t *testing.T) {
 		}
 	}
 	for _, raw := range []string{`"$5%"`, `"abc"`, `""`} {
-		if _, err := LoadPolicy(writePolicy(t, "version: 1\nrules:\n  - metric: latency_ms\n    op: \"<=\"\n    value: "+raw+"\n")); err == nil {
+		if _, err := LoadPolicy(writePolicy(t, "rules:\n  - metric: latency_ms\n    op: \"<=\"\n    value: "+raw+"\n")); err == nil {
 			t.Fatalf("threshold %s unexpectedly valid", raw)
 		}
 	}
@@ -267,7 +263,6 @@ func TestPolicyRuleThresholdFormats(t *testing.T) {
 
 func TestPolicyMetricNormalization(t *testing.T) {
 	p, err := LoadPolicy(writePolicy(t, `
-version: 1
 rules:
   - metric: total.pass_rate
     op: ">="
@@ -296,12 +291,14 @@ rules:
 }
 
 func TestPolicyRemovedSyntaxAndValidation(t *testing.T) {
+	legacyFlatCheck := "check" + "_name: old\nrules:\n  - metric: errors\n    op: \"==\"\n    value: 0\n"
 	cases := []string{
-		"version: 1\ncomparisons:\n  min_delta_pass_rate: 0.05\nrules:\n  - metric: errors\n    op: \"==\"\n    value: 0\n",
-		"version: 1\ncheck:\n  name: old\nrules:\n  - metric: errors\n    op: \"==\"\n    value: 0\n",
-		"version: 1\nrules:\n  - metric: delta_pass_rate\n    op: \">=\"\n    value: 1.5\n",
-		"version: 1\nrules:\n  - metric: delta_pass_rate\n    op: \"nope\"\n    value: 0.1\n",
-		"version: 1\nrules:\n  - metric: pass_rate\n    op: \">=\"\n    value: 1.5\n",
+		"comparisons:\n  min_delta_pass_rate: 0.05\nrules:\n  - metric: errors\n    op: \"==\"\n    value: 0\n",
+		"version: 1\nrules:\n  - metric: errors\n    op: \"==\"\n    value: 0\n",
+		legacyFlatCheck,
+		"rules:\n  - metric: delta_pass_rate\n    op: \">=\"\n    value: 1.5\n",
+		"rules:\n  - metric: delta_pass_rate\n    op: \"nope\"\n    value: 0.1\n",
+		"rules:\n  - metric: pass_rate\n    op: \">=\"\n    value: 1.5\n",
 	}
 	for _, body := range cases {
 		if _, err := LoadPolicy(writePolicy(t, body)); err == nil {

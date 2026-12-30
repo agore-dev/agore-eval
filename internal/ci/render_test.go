@@ -29,7 +29,7 @@ func TestRenderCommentReusesReportSummary(t *testing.T) {
 
 func TestGateRenderingNoAnnotations(t *testing.T) {
 	value := 0.9
-	p := &Policy{CheckName: "gate", Rules: []Rule{{Metric: "pass_rate", Op: ">=", Value: &value, Level: "error"}}}
+	p := &Policy{Check: CheckConfig{Name: "gate"}, Rules: []Rule{{Metric: "pass_rate", Op: ">=", Value: &value, Level: "error"}}}
 	r := &GateResult{Passed: false, Conclusion: "failure", Violations: []Violation{{Rule: p.Rules[0], Actual: 0.8}}}
 	if text := GateText(p, r); !strings.Contains(text, "pass_rate") || !strings.Contains(text, "80.0%") {
 		t.Fatalf("text = %q", text)

@@ -13,10 +13,13 @@ import (
 
 const DefaultCheckName = "Agore Eval"
 
+type CheckConfig struct {
+	Name string `yaml:"name,omitempty"`
+}
+
 type Policy struct {
-	Version   int    `yaml:"version,omitempty"`
-	CheckName string `yaml:"check_name,omitempty"`
-	Rules     []Rule `yaml:"rules"`
+	Check CheckConfig `yaml:"check,omitempty"`
+	Rules []Rule      `yaml:"rules"`
 }
 
 type Rule struct {
@@ -111,17 +114,11 @@ func LoadPolicy(path string) (*Policy, error) {
 	if err := dec.Decode(&p); err != nil {
 		return nil, fmt.Errorf("parse policy: %w", err)
 	}
-	if p.Version == 0 {
-		p.Version = 1
-	}
-	if p.Version != 1 {
-		return nil, fmt.Errorf("policy version %d is not supported", p.Version)
-	}
 	if len(p.Rules) == 0 {
 		return nil, fmt.Errorf("policy has no rules")
 	}
-	if strings.TrimSpace(p.CheckName) == "" {
-		p.CheckName = DefaultCheckName
+	if strings.TrimSpace(p.Check.Name) == "" {
+		p.Check.Name = DefaultCheckName
 	}
 	for i := range p.Rules {
 		r := &p.Rules[i]

@@ -41,7 +41,7 @@ func TestEvalAndReportGitHubStepSummaryAndOutput(t *testing.T) {
 
 	evalCmd := NewRootCmd()
 	evalCmd.SetOut(&bytes.Buffer{})
-	evalCmd.SetArgs([]string{"--out", "runs", "eval", "--quiet", "--github-step-summary", "--github-output", "eval.yaml"})
+	evalCmd.SetArgs([]string{"--out", "runs", "run", "--quiet", "--github-step-summary", "--github-output", "eval.yaml"})
 	if err := evalCmd.Execute(); err != nil {
 		t.Fatal(err)
 	}

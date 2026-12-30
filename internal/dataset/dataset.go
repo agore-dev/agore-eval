@@ -86,7 +86,7 @@ func Fetch(ctx context.Context, src Source) ([]Row, error) {
 	case "huggingface":
 		rows, err = fetchHuggingFace(ctx, src)
 	case "file":
-		rows, err = fetchFile(src.Path)
+		rows, err = fetchFile(src.Path, src.Limit)
 	default:
 		return nil, fmt.Errorf("unknown data source %q (use huggingface or file)", src.Source)
 	}
@@ -214,7 +214,7 @@ func resolveSplit(ctx context.Context, src Source) (string, string, error) {
 	}
 	return "", "", fmt.Errorf("config %q / split %q not found in %s", src.Config, src.Split, src.Repo)
 }
-func fetchFile(path string) ([]Row, error) {
+func fetchFile(path string, limit int) ([]Row, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
@@ -238,6 +238,9 @@ func fetchFile(path string) ([]Row, error) {
 			return nil, fmt.Errorf("rows line %d: %w", i+1, err)
 		}
 		rows = append(rows, stringifyRow(m))
+		if limit > 0 && len(rows) >= limit {
+			break
+		}
 	}
 	return rows, nil
 }
