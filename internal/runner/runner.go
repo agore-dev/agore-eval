@@ -14,6 +14,7 @@ import (
 	"github.com/agore-dev/agore-eval/internal/models"
 	"github.com/agore-dev/agore-eval/internal/planes/mcpgateway"
 	"github.com/agore-dev/agore-eval/internal/planes/sandbox"
+	"github.com/agore-dev/agore-eval/internal/redact"
 	"github.com/agore-dev/agore-eval/internal/session"
 	"github.com/agore-dev/agore-eval/internal/store"
 	"github.com/agore-dev/agore-eval/internal/trajectory"
@@ -22,6 +23,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -70,7 +72,16 @@ func (r *Replay) SessionFor(rec core.Result) (*session.Session, error) {
 	if r.RunDir == "" || rec.SessionPath == "" {
 		return nil, fmt.Errorf("replay session %q is not available", rec.SessionID)
 	}
-	return session.Read(filepath.Join(r.RunDir, rec.SessionPath))
+	clean := filepath.Clean(rec.SessionPath)
+	if filepath.IsAbs(clean) || clean == "." || clean == ".." || strings.HasPrefix(clean, ".."+string(filepath.Separator)) {
+		return nil, fmt.Errorf("replay session path %q escapes the run directory", rec.SessionPath)
+	}
+	full := filepath.Join(r.RunDir, clean)
+	within, err := filepath.Rel(r.RunDir, full)
+	if err != nil || within == ".." || strings.HasPrefix(within, ".."+string(filepath.Separator)) {
+		return nil, fmt.Errorf("replay session path %q escapes the run directory", rec.SessionPath)
+	}
+	return session.Read(full)
 }
 
 var newDriver = drivers.New
@@ -90,6 +101,14 @@ type Runner struct {
 	gates     map[string]*llm.Gate
 	mcpMu     sync.Mutex
 	mcpRun    map[string]*mcpgateway.Endpoint
+	memoMu    sync.Mutex
+	fixtures  map[string]string
+	skills    map[string]string
+	commands  map[string]commandHash
+}
+
+type commandHash struct {
+	file, dir string
 }
 
 func Run(ctx context.Context, opts Options) (*core.Run, []core.Result, error) {
@@ -107,7 +126,8 @@ func Run(ctx context.Context, opts Options) (*core.Run, []core.Result, error) {
 	}
 	r := &Runner{ld: opts.Loaded, store: opts.Store, catalog: opts.Catalog, cache: opts.Cache, opts: opts,
 		modelMap: map[string]*models.Resolved{}, modelErrs: map[string]error{}, client: llm.NewClient(),
-		gates: map[string]*llm.Gate{}, mcpRun: map[string]*mcpgateway.Endpoint{}}
+		gates: map[string]*llm.Gate{}, mcpRun: map[string]*mcpgateway.Endpoint{},
+		fixtures: map[string]string{}, skills: map[string]string{}, commands: map[string]commandHash{}}
 	defer r.closeRunMCP()
 	if err := r.prepare(ctx); err != nil {
 		return nil, nil, err
@@ -325,7 +345,7 @@ func (r *Runner) runOne(ctx context.Context, j job) (*core.Result, error) {
 		Status: core.StatusRunning, StartedAt: start, Tags: append([]string(nil), j.cse.Tags...), Input: limit(firstInput, 2<<20)}
 	fail := func(msg string) *core.Result {
 		result.Status = core.StatusError
-		result.Error = msg
+		result.Error = redact.Redact(msg)
 		result.FinishedAt = store.Now().UTC()
 		return result
 	}
@@ -455,16 +475,8 @@ func (r *Runner) runOne(ctx context.Context, j job) (*core.Result, error) {
 		}
 	}
 	if !replaying && !cacheHit {
-		if initialTree, err = sess.Workspace.Snapshot(ws); err != nil {
-			return fail(err.Error()), nil
-		}
 		if _, err := sess.Append(session.Record{Type: session.TypeSessionStart, Turn: 0, Attrs: map[string]any{"gen_ai.agent.name": j.cell.Agent, "gen_ai.request.model": j.cell.Model}}); err != nil {
 			return fail(err.Error()), nil
-		}
-		if initialTree != "" {
-			if _, err := sess.Append(session.Record{Type: session.TypeWorkspaceSnapshot, Turn: 0, Attrs: map[string]any{session.AttrWorkspaceTree: initialTree}}); err != nil {
-				return fail(err.Error()), nil
-			}
 		}
 	}
 	var mcpEndpoint *mcpgateway.Endpoint
@@ -496,13 +508,24 @@ func (r *Runner) runOne(ctx context.Context, j job) (*core.Result, error) {
 		if err := runCaseSetup(caseCtx, ws, j.cse.Setup, env); err != nil {
 			return fail(err.Error()), nil
 		}
+		// Baseline the workspace after setup-generated inputs, so they do not
+		// pollute the workspace diff or llm_judge evidence.
+		if initialTree, err = sess.Workspace.Snapshot(ws); err != nil {
+			return fail(err.Error()), nil
+		}
+		if initialTree != "" {
+			if _, err := sess.Append(session.Record{Type: session.TypeWorkspaceSnapshot, Turn: 0, Attrs: map[string]any{session.AttrWorkspaceTree: initialTree}}); err != nil {
+				return fail(err.Error()), nil
+			}
+		}
 		var mock []config.MockStep
 		if def := r.ld.Models[j.cell.Model]; def != nil {
 			mock = def.Script
 		}
 		dc := &drivers.Context{RunID: r.run.ID, ResultID: result.ID, Case: j.cse, Workspace: ws, AgentCwd: ws, Command: command, Env: env,
 			Timeout: timeoutFor(agent), Model: modelTarget, Session: sess, Record: func(rec session.Record) { _, _ = sess.Append(rec) },
-			Agent: agent, Template: data, Mock: mock, SkillDir: skillDir, SkillName: j.cell.Skill, MCP: mcpEndpoint, MCPURL: mcpURL, MCPName: j.cell.MCP, BenchmarkPrompt: r.bench.Prompt}
+			Agent: agent, Template: data, Mock: mock, SkillDir: skillDir, SkillName: j.cell.Skill, MCP: mcpEndpoint, MCPURL: mcpURL, MCPName: j.cell.MCP, BenchmarkPrompt: r.bench.Prompt,
+			Client: r.client}
 		var runErr error
 		out, runErr = driver.Run(caseCtx, dc)
 		if out == nil {
@@ -584,7 +607,19 @@ func (r *Runner) runOne(ctx context.Context, j job) (*core.Result, error) {
 		}
 	}
 	result.FinishedAt = store.Now().UTC()
+	redactResult(result)
 	return result, nil
+}
+
+func redactResult(result *core.Result) {
+	if result == nil {
+		return
+	}
+	result.Error = redact.Redact(result.Error)
+	result.Final = redact.Redact(result.Final)
+	for i := range result.Scores {
+		result.Scores[i].Rationale = redact.Redact(result.Scores[i].Rationale)
+	}
 }
 
 func (r *Runner) computeRolloutKey(j job, keyCase core.CaseSpec, agent *config.Agent, mt *drivers.ModelTarget, driverName string) (string, error) {
@@ -642,7 +677,7 @@ func (r *Runner) computeRolloutKey(j job, keyCase core.CaseSpec, agent *config.A
 	for _, turn := range keyCase.CaseTurns() {
 		ck.Turns = append(ck.Turns, cache.TurnInputKey{Input: turn.Input})
 	}
-	fixtureHash, err := util.TreeHash(keyCase.Workspace, nil)
+	fixtureHash, err := r.fixtureTreeHash(keyCase.Workspace)
 	if err != nil {
 		return "", fmt.Errorf("fixture tree hash: %w", err)
 	}
@@ -652,7 +687,7 @@ func (r *Runner) computeRolloutKey(j job, keyCase core.CaseSpec, agent *config.A
 		if skill == nil {
 			return "", fmt.Errorf("skill %q is not defined", j.cell.Skill)
 		}
-		treeHash, err := util.TreeHash(skill.Path, sandbox.SkipSkillEntry)
+		treeHash, err := r.skillTreeHash(skill.Path)
 		if err != nil {
 			return "", fmt.Errorf("skill %q tree hash: %w", j.cell.Skill, err)
 		}
@@ -694,6 +729,9 @@ func (r *Runner) startMCP(j job, workspace string, sess *session.Session, sessio
 		return nil, "", "", false, fmt.Errorf("mcp %q is not defined", j.cell.MCP)
 	}
 	cfg := mcpgateway.Config{Name: j.cell.MCP, Command: def.Command, Env: def.Env, URL: def.URL, Headers: def.Headers, Lifecycle: def.Lifecycle, Workspace: workspace}
+	if r.client != nil {
+		cfg.Client = r.client.HTTP
+	}
 	runScoped := strings.EqualFold(strings.TrimSpace(def.Lifecycle), "run")
 	var ep *mcpgateway.Endpoint
 	var err error
@@ -820,21 +858,69 @@ func gateKey(m *models.Resolved) string {
 	}
 	return m.String()
 }
+func isMockModel(m *models.Resolved) bool {
+	if m == nil {
+		return true
+	}
+	return strings.EqualFold(m.Protocol, "mock") || strings.EqualFold(m.Provider, "mock")
+}
+
+func mergeRateLimit(a, b config.ModelRateLimit) config.ModelRateLimit {
+	strictMin := func(x, y int) int {
+		if x == 0 {
+			return y
+		}
+		if y == 0 {
+			return x
+		}
+		if x < y {
+			return x
+		}
+		return y
+	}
+	out := config.ModelRateLimit{
+		Concurrency: strictMin(a.Concurrency, b.Concurrency),
+		RPM:         strictMin(a.RPM, b.RPM),
+	}
+	if a.MinIntervalMS > b.MinIntervalMS {
+		out.MinIntervalMS = a.MinIntervalMS
+	} else {
+		out.MinIntervalMS = b.MinIntervalMS
+	}
+	return out
+}
+
 func (r *Runner) prepareGates() {
 	r.gateMu.Lock()
 	defer r.gateMu.Unlock()
 	if r.gates == nil {
 		r.gates = map[string]*llm.Gate{}
 	}
-	for _, m := range r.modelMap {
-		if m == nil || !hasRateLimit(m.RateLimit) {
+	names := make([]string, 0, len(r.modelMap))
+	for name := range r.modelMap {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	merged := map[string]config.ModelRateLimit{}
+	seen := map[string]bool{}
+	for _, name := range names {
+		m := r.modelMap[name]
+		if isMockModel(m) {
 			continue
 		}
 		key := gateKey(m)
+		if !seen[key] {
+			merged[key] = m.RateLimit
+			seen[key] = true
+		} else {
+			merged[key] = mergeRateLimit(merged[key], m.RateLimit)
+		}
+	}
+	for key, rl := range merged {
 		if _, ok := r.gates[key]; ok {
 			continue
 		}
-		r.gates[key] = newGateForRateLimit(m.RateLimit)
+		r.gates[key] = newGateForRateLimit(rl)
 	}
 }
 func hasRateLimit(rl config.ModelRateLimit) bool {
@@ -844,7 +930,7 @@ func newGateForRateLimit(rl config.ModelRateLimit) *llm.Gate {
 	return llm.NewGate(rl.Concurrency, rl.RPM, time.Duration(rl.MinIntervalMS)*time.Millisecond)
 }
 func (r *Runner) gateForResolved(m *models.Resolved) *llm.Gate {
-	if m == nil {
+	if isMockModel(m) {
 		return nil
 	}
 	key := gateKey(m)
@@ -856,19 +942,16 @@ func (r *Runner) gateForResolved(m *models.Resolved) *llm.Gate {
 	if g, ok := r.gates[key]; ok {
 		return g
 	}
-	if !hasRateLimit(m.RateLimit) {
-		return nil
-	}
 	g := newGateForRateLimit(m.RateLimit)
 	r.gates[key] = g
 	return g
 }
 func (r *Runner) templateData(j job, ws, skillDir string) config.TemplateData {
-	data := config.TemplateData{Case: j.cse, Workspace: ws, Cell: j.cell, Benchmark: struct{ Name string }{r.bench.Name}, Env: config.Environment()}
+	data := config.TemplateData{Case: j.cse, Workspace: ws, Cell: j.cell, Benchmark: struct{ Name string }{r.bench.Name}}
 	data.Run.ID, data.Agent.Name, data.Skill.Name, data.Skill.Dir = r.run.ID, j.cell.Agent, j.cell.Skill, skillDir
 	if m := r.modelMap[j.cell.Model]; m != nil {
 		data.Model.Provider, data.Model.ID, data.Model.Ref, data.Model.Protocol, data.Model.BaseURL = m.Provider, m.ID, j.cell.Model, m.Protocol, m.BaseURL
-		data.Model.APIKey, data.Model.APIKeyEnv, data.Model.Context, data.Model.Output = drivers.APIKeyFromEnv(m.APIKeyEnv), m.APIKeyEnv, m.Limits.Context, m.Limits.Output
+		data.Model.APIKeyEnv, data.Model.Context, data.Model.Output = m.APIKeyEnv, m.Limits.Context, m.Limits.Output
 	}
 	return data
 }
@@ -887,9 +970,6 @@ func (r *Runner) buildEnv(agent *config.Agent, model *drivers.ModelTarget, data 
 	if model != nil {
 		env["AGORE_EVAL_MODEL"], env["AGORE_EVAL_MODEL_PROVIDER"], env["AGORE_EVAL_MODEL_ID"] = model.Ref, model.Provider, model.ID
 		env["AGORE_EVAL_MODEL_PROTOCOL"], env["AGORE_EVAL_MODEL_BASE_URL"], env["AGORE_EVAL_MODEL_API_KEY_ENV"] = model.Protocol, model.BaseURL, model.APIKeyEnv
-		if model.APIKey != "" {
-			env["AGORE_EVAL_MODEL_API_KEY"] = model.APIKey
-		}
 	}
 	if skillDir != "" {
 		env["AGORE_EVAL_SKILL"], env["AGORE_EVAL_SKILL_DIR"] = j.cell.Skill, skillDir
@@ -931,7 +1011,7 @@ func (r *Runner) grade(ctx context.Context, j job, result *core.Result, data con
 	var out []core.Score
 	for _, spec := range specs {
 		if r.cache != nil && r.cache.ScoreEnabled() && cache.IsCacheableScorer(spec.Ref) {
-			if key, err := r.computeScoreKey(spec, j, result, data, records, sess, gc, judge); err == nil && key != "" {
+			if key, prompt, err := r.computeScoreKey(spec, j, result, data, records, sess, gc, judge); err == nil && key != "" {
 				if r.cache.ScoreReadEnabled() {
 					if cached, ok := r.cache.LookupScore(key); ok {
 						out = append(out, *cached)
@@ -939,7 +1019,9 @@ func (r *Runner) grade(ctx context.Context, j job, result *core.Result, data con
 						continue
 					}
 				}
+				gc.JudgePrompt = prompt
 				score := graders.RunSpec(ctx, spec, gc)
+				gc.JudgePrompt = ""
 				if r.cache.ScoreWriteEnabled() && score.Status == "scored" {
 					_ = r.cache.SaveScore(key, score)
 				}
@@ -947,6 +1029,7 @@ func (r *Runner) grade(ctx context.Context, j job, result *core.Result, data con
 				continue
 			}
 		}
+		gc.JudgePrompt = ""
 		out = append(out, graders.RunSpec(ctx, spec, gc))
 	}
 	return out, nil
@@ -960,7 +1043,7 @@ func markScoreCacheHit(result *core.Result, cost float64) {
 	result.Cache.SavedCostUSD += cost
 }
 
-func (r *Runner) computeScoreKey(spec core.GraderSpec, j job, result *core.Result, data config.TemplateData, records []session.Record, sess *session.Session, gc *core.GradeContext, judge *drivers.Judge) (string, error) {
+func (r *Runner) computeScoreKey(spec core.GraderSpec, j job, result *core.Result, data config.TemplateData, records []session.Record, sess *session.Session, gc *core.GradeContext, judge *drivers.Judge) (string, string, error) {
 	ev := cache.RolloutEvidence{Final: result.Final, ExtractedAnswer: result.Answer}
 	for _, rec := range records {
 		if rec.Type != session.TypeMessage {
@@ -984,9 +1067,11 @@ func (r *Runner) computeScoreKey(spec core.GraderSpec, j job, result *core.Resul
 		WorkspacePath:     data.Workspace,
 	}
 	initialHash, finalHash := sessionTreeHashes(records)
+	preparedPrompt := ""
 	switch spec.Ref {
 	case "llm_judge":
 		prompt, rubricHash := graders.JudgePromptInfo(gc, spec.Args)
+		preparedPrompt = prompt
 		modelNames, samples := graders.JudgeParams(spec.Args)
 		in.Prompt, in.RubricHash, in.Samples = prompt, rubricHash, samples
 		for _, name := range modelNames {
@@ -998,7 +1083,7 @@ func (r *Runner) computeScoreKey(spec core.GraderSpec, j job, result *core.Resul
 			}
 		}
 	case "command":
-		fileHash, dirHash := graders.CommandScriptInfo(r.bench.SourceDir, data.Workspace, spec.Args)
+		fileHash, dirHash := r.commandScriptInfo(r.bench.SourceDir, data.Workspace, spec.Args)
 		in.Expected = j.cse.Expected
 		in.Trajectory = expectedTrajectory(j.cse)
 		in.Case = commandCaseSummary(j.cse)
@@ -1009,7 +1094,72 @@ func (r *Runner) computeScoreKey(spec core.GraderSpec, j job, result *core.Resul
 		in.Trajectory = expectedTrajectory(j.cse)
 		in.WorkspaceInitialHash, in.WorkspaceFinalHash = initialHash, finalHash
 	}
-	return cache.ComputeScoreKey(in)
+	key, err := cache.ComputeScoreKey(in)
+	return key, preparedPrompt, err
+}
+
+func (r *Runner) fixtureTreeHash(path string) (string, error) {
+	r.memoMu.Lock()
+	if h, ok := r.fixtures[path]; ok {
+		r.memoMu.Unlock()
+		return h, nil
+	}
+	r.memoMu.Unlock()
+	h, err := util.TreeHash(path, nil)
+	if err != nil {
+		return "", err
+	}
+	r.memoMu.Lock()
+	if r.fixtures == nil {
+		r.fixtures = map[string]string{}
+	}
+	r.fixtures[path] = h
+	r.memoMu.Unlock()
+	return h, nil
+}
+
+func (r *Runner) skillTreeHash(path string) (string, error) {
+	r.memoMu.Lock()
+	if h, ok := r.skills[path]; ok {
+		r.memoMu.Unlock()
+		return h, nil
+	}
+	r.memoMu.Unlock()
+	h, err := util.TreeHash(path, sandbox.SkipSkillEntry)
+	if err != nil {
+		return "", err
+	}
+	r.memoMu.Lock()
+	if r.skills == nil {
+		r.skills = map[string]string{}
+	}
+	r.skills[path] = h
+	r.memoMu.Unlock()
+	return h, nil
+}
+
+func (r *Runner) commandScriptInfo(baseDir, workspace string, args map[string]any) (fileHash, dirHash string) {
+	memoKey := baseDir
+	if baseDir == "" {
+		memoKey = workspace
+	}
+	if raw, err := json.Marshal(args); err == nil {
+		memoKey += "\x00" + string(raw)
+	}
+	r.memoMu.Lock()
+	if cached, ok := r.commands[memoKey]; ok {
+		r.memoMu.Unlock()
+		return cached.file, cached.dir
+	}
+	r.memoMu.Unlock()
+	file, dir := graders.CommandScriptInfo(baseDir, workspace, args)
+	r.memoMu.Lock()
+	if r.commands == nil {
+		r.commands = map[string]commandHash{}
+	}
+	r.commands[memoKey] = commandHash{file: file, dir: dir}
+	r.memoMu.Unlock()
+	return file, dir
 }
 
 func expectedTrajectory(c core.CaseSpec) any {

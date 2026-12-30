@@ -78,9 +78,14 @@ type PullRequest struct {
 	} `json:"head"`
 }
 type IssueComment struct {
-	ID      int64  `json:"id"`
-	Body    string `json:"body"`
-	HTMLURL string `json:"html_url"`
+	ID      int64             `json:"id"`
+	Body    string            `json:"body"`
+	HTMLURL string            `json:"html_url"`
+	User    *IssueCommentUser `json:"user,omitempty"`
+}
+type IssueCommentUser struct {
+	Login string `json:"login"`
+	Type  string `json:"type"`
 }
 
 func (g *GitHub) CreateCheck(ctx context.Context, req CheckRequest) (*CheckRun, error) {

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path"
@@ -31,8 +32,11 @@ func runLLMJudge(ctx context.Context, args map[string]any, gc *core.GradeContext
 		score.Rationale = "LLM judge not configured: set AGORE_EVAL_JUDGE_API_KEY or OPENAI_API_KEY"
 		return score, nil
 	}
-	rubric := resolveRubric(gc, args)
-	prompt := buildJudgePrompt(gc, rubric, args)
+	prompt := gc.JudgePrompt
+	if prompt == "" {
+		rubric := resolveRubric(gc, args)
+		prompt = buildJudgePrompt(gc, rubric, args)
+	}
 	models, samples := JudgeParams(args)
 	var sum, totalCost float64
 	var n int
@@ -85,7 +89,14 @@ func resolveRubric(gc *core.GradeContext, args map[string]any) string {
 	if rubric == "" {
 		return "Score correctness, completeness, and adherence to the task. 1 = fully correct, 0 = wrong."
 	}
-	if b, err := os.ReadFile(resolvePath(gc, rubric)); err == nil {
+	candidate := rubric
+	if !filepath.IsAbs(candidate) {
+		if gc == nil || gc.BaseDir == "" {
+			return rubric
+		}
+		candidate = filepath.Join(gc.BaseDir, candidate)
+	}
+	if b, err := os.ReadFile(candidate); err == nil {
 		return string(b)
 	}
 	return rubric
@@ -504,7 +515,11 @@ func judgeWorkspaceFiles(gc *core.GradeContext, patterns []string, maxBytes int)
 	if gc == nil || gc.Workspace == "" || maxBytes <= 0 {
 		return ""
 	}
-	ws := gc.Workspace
+	root, err := os.OpenRoot(gc.Workspace)
+	if err != nil {
+		return ""
+	}
+	defer root.Close()
 	seen := map[string]bool{}
 	var rels []string
 	add := func(rel string) {
@@ -512,13 +527,8 @@ func judgeWorkspaceFiles(gc *core.GradeContext, patterns []string, maxBytes int)
 		if rel == "." || strings.HasPrefix(rel, "../") || rel == ".." || filepath.IsAbs(rel) || seen[rel] {
 			return
 		}
-		full := filepath.Join(ws, filepath.FromSlash(rel))
-		within, err := filepath.Rel(ws, full)
-		if err != nil || within == ".." || strings.HasPrefix(within, ".."+string(filepath.Separator)) {
-			return
-		}
-		info, err := os.Stat(full)
-		if err != nil || info.IsDir() {
+		info, err := root.Lstat(rel)
+		if err != nil || !info.Mode().IsRegular() {
 			return
 		}
 		seen[rel] = true
@@ -537,18 +547,20 @@ func judgeWorkspaceFiles(gc *core.GradeContext, patterns []string, maxBytes int)
 			add(pat)
 			continue
 		}
-		_ = filepath.WalkDir(ws, func(p string, d fs.DirEntry, err error) error {
+		_ = fs.WalkDir(root.FS(), ".", func(p string, d fs.DirEntry, err error) error {
 			if err != nil {
 				return nil
 			}
 			if d.IsDir() {
 				return nil
 			}
-			rel, err := filepath.Rel(ws, p)
-			if err != nil {
+			if !d.Type().IsRegular() {
 				return nil
 			}
-			rel = filepath.ToSlash(rel)
+			if p == "." {
+				return nil
+			}
+			rel := filepath.ToSlash(p)
 			if matchGlob(pat, rel) {
 				add(rel)
 			}
@@ -566,9 +578,17 @@ func judgeWorkspaceFiles(gc *core.GradeContext, patterns []string, maxBytes int)
 			b.WriteString("...[file list truncated]\n")
 			break
 		}
-		full := filepath.Join(ws, filepath.FromSlash(rel))
-		data, err := os.ReadFile(full)
+		info, err := root.Lstat(rel)
+		if err != nil || !info.Mode().IsRegular() {
+			continue
+		}
+		f, err := root.Open(rel)
 		if err != nil {
+			continue
+		}
+		data, readErr := io.ReadAll(io.LimitReader(f, judgeFilePerFileBytes+1))
+		_ = f.Close()
+		if readErr != nil {
 			continue
 		}
 		header := "--- " + rel + " ---\n"
@@ -607,44 +627,37 @@ func matchGlob(pattern, name string) bool {
 }
 
 func matchGlobSegments(p, n []string) bool {
-	if len(p) == 0 {
-		return len(n) == 0
-	}
-	if p[0] == "**" {
-		for i := 0; i <= len(n); i++ {
-			if matchGlobSegments(p[1:], n[i:]) {
-				return true
+	memo := make([]int8, (len(p)+1)*(len(n)+1))
+	var match func(i, j int) bool
+	match = func(i, j int) bool {
+		key := i*(len(n)+1) + j
+		if memo[key] != 0 {
+			return memo[key] == 1
+		}
+		res := false
+		switch {
+		case i == len(p):
+			res = j == len(n)
+		case p[i] == "**":
+			res = match(i+1, j)
+			if !res && j < len(n) {
+				res = match(i, j+1)
+			}
+		case j < len(n):
+			if ok, err := path.Match(p[i], n[j]); err == nil && ok {
+				res = match(i+1, j+1)
 			}
 		}
-		return false
+		if res {
+			memo[key] = 1
+		} else {
+			memo[key] = -1
+		}
+		return res
 	}
-	if len(n) == 0 {
-		return false
-	}
-	ok, err := path.Match(p[0], n[0])
-	if err != nil || !ok {
-		return false
-	}
-	return matchGlobSegments(p[1:], n[1:])
+	return match(0, 0)
 }
 
-func resolvePath(gc *core.GradeContext, p string) string {
-	if filepath.IsAbs(p) {
-		return p
-	}
-	if gc != nil && gc.BaseDir != "" {
-		if c := filepath.Join(gc.BaseDir, p); fileExists(c) {
-			return c
-		}
-	}
-	if gc != nil && gc.Workspace != "" {
-		if c := filepath.Join(gc.Workspace, p); fileExists(c) {
-			return c
-		}
-	}
-	return p
-}
-func fileExists(p string) bool { _, err := os.Stat(p); return err == nil }
 func cacheKey(parts ...string) string {
 	s := sha256.Sum256([]byte(strings.Join(parts, "\x00")))
 	return hex.EncodeToString(s[:])

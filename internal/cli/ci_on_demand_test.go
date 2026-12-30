@@ -234,7 +234,7 @@ func TestCITriggerLabelAndDispatch(t *testing.T) {
 		event := writeEvent(t, map[string]any{
 			"action": "labeled", "label": map[string]any{"name": "run-eval"},
 			"sender":       map[string]any{"login": "maint"},
-			"pull_request": map[string]any{"number": 9, "head": map[string]any{"sha": "abc", "ref": "pr-branch"}},
+			"pull_request": map[string]any{"number": 9, "state": "open", "head": map[string]any{"sha": "abc", "ref": "pr-branch"}},
 		})
 		result, _, _, err := runTriggerCmd(t, "--event-name", "pull_request", "--event-path", event)
 		if err != nil || !result.ShouldRun || result.TriggerSource != "label" || result.PRNumber != 9 ||
@@ -243,7 +243,7 @@ func TestCITriggerLabelAndDispatch(t *testing.T) {
 		}
 		other := writeEvent(t, map[string]any{
 			"action": "labeled", "label": map[string]any{"name": "other"},
-			"pull_request": map[string]any{"number": 9, "head": map[string]any{"sha": "abc", "ref": "pr-branch"}},
+			"pull_request": map[string]any{"number": 9, "state": "open", "head": map[string]any{"sha": "abc", "ref": "pr-branch"}},
 		})
 		result, _, _, err = runTriggerCmd(t, "--event-name", "pull_request_target", "--event-path", other)
 		if err != nil || result.ShouldRun || !strings.Contains(result.Reason, "does not match") {

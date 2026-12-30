@@ -164,7 +164,7 @@ func newCICheckCmd() *cobra.Command {
 			if githubOut {
 				target := strings.TrimSpace(os.Getenv("GITHUB_OUTPUT"))
 				if target != "" {
-					payload := fmt.Sprintf("check_run_id=%d\ncheck_run_url=%s\nconclusion=%s\n", resultID, resultURL, resolved)
+					payload := fmt.Sprintf("check_run_id=%d\ncheck_run_url=%s\nconclusion=%s\n", resultID, sanitizeOutputValue(resultURL), sanitizeOutputValue(resolved))
 					if err := appendFile(target, []byte(payload)); err != nil {
 						return &ExitError{Code: 2, Err: fmt.Errorf("write GITHUB_OUTPUT: %w", err)}
 					}

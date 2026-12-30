@@ -6,6 +6,7 @@ import (
 	"github.com/agore-dev/agore-eval/internal/config"
 	"github.com/agore-dev/agore-eval/internal/core"
 	"github.com/agore-dev/agore-eval/internal/llm"
+	"github.com/agore-dev/agore-eval/internal/redact"
 	"github.com/agore-dev/agore-eval/internal/session"
 	"os"
 	"time"
@@ -27,7 +28,9 @@ func (Model) Run(ctx context.Context, rc *Context) (*core.Outcome, error) {
 	user := rc.Case.Input
 	if len(turns) > 0 && user == "" { user = turns[0].Input }
 	system := rc.Case.System
-	res, err := llm.NewClient().Chat(ctx, llm.Request{
+	client := rc.Client
+	if client == nil { client = llm.NewClient() }
+	res, err := client.Chat(ctx, llm.Request{
 		Protocol: rc.Model.Protocol, Model: rc.Model.ID, BaseURL: rc.Model.BaseURL, APIKey: rc.Model.APIKey,
 		Headers: rc.Model.Headers, System: system, Messages: []llm.Message{{Role: "user", Content: user}},
 		MaxTokens: rc.Model.Output, Temperature: rc.Model.Temperature, Extra: rc.Model.Extra, Timeout: rc.Model.Timeout, Gate: rc.Model.Gate, Retry: rc.Model.Retry,
@@ -72,5 +75,7 @@ func runMockModel(rc *Context, start time.Time) *core.Outcome {
 }
 func APIKeyFromEnv(name string) string {
 	if name == "" { return "" }
-	return os.Getenv(name)
+	v := os.Getenv(name)
+	if v != "" { redact.RegisterSecret(v) }
+	return v
 }

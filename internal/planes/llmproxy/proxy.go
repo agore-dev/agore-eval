@@ -2,11 +2,15 @@ package llmproxy
 
 import (
 	"bytes"
+	"crypto/rand"
+	"crypto/subtle"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"github.com/agore-dev/agore-eval/internal/llm"
 	"github.com/agore-dev/agore-eval/internal/procgroup"
+	"github.com/agore-dev/agore-eval/internal/redact"
 	"github.com/agore-dev/agore-eval/internal/session"
 	"io"
 	"net"
@@ -32,7 +36,9 @@ type Target struct {
 }
 
 func (t *Target) CostUSD(in, out int) float64 {
-	if t == nil { return 0 }
+	if t == nil {
+		return 0
+	}
 	return (float64(in)*t.CostInput + float64(out)*t.CostOutput) / 1_000_000
 }
 
@@ -62,6 +68,7 @@ type Server struct {
 	ln                                  net.Listener
 	client                              *http.Client
 	prefix                              string
+	token                               string
 	mu                                  sync.Mutex
 	stats                               Stats
 	limiter                             llm.Limiter
@@ -74,24 +81,96 @@ type Server struct {
 }
 
 func Start(cfg Config) (*Server, error) {
-	if cfg.Target == nil { return nil, errors.New("llmproxy: target is required") }
+	if cfg.Target == nil {
+		return nil, errors.New("llmproxy: target is required")
+	}
+	proto := llm.NormalizeProtocol(cfg.Target.Protocol)
+	if proto == "" {
+		proto = defaultProtocol
+	}
+	switch proto {
+	case "openai", "anthropic", "google", "mock":
+	default:
+		return nil, fmt.Errorf("llmproxy: unsupported target protocol %q", cfg.Target.Protocol)
+	}
+	target := *cfg.Target
+	target.Protocol = proto
+	if target.APIKey != "" {
+		redact.RegisterSecret(target.APIKey)
+	}
+	token, err := randomToken()
+	if err != nil {
+		return nil, fmt.Errorf("llmproxy: token: %w", err)
+	}
+	redact.RegisterSecret(token)
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil { return nil, fmt.Errorf("llmproxy: listen: %w", err) }
+	if err != nil {
+		return nil, fmt.Errorf("llmproxy: listen: %w", err)
+	}
 	client := cfg.Client
-	if client == nil { client = &http.Client{Timeout: 10 * time.Minute} }
-	s := &Server{cfg: cfg, target: *cfg.Target, ln: ln, client: client,
+	if client == nil {
+		client = &http.Client{Timeout: 10 * time.Minute}
+	}
+	s := &Server{cfg: cfg, target: target, ln: ln, client: client, token: token,
 		mcpTools: map[string]bool{}, mcpCalls: map[string]bool{}, seenToolResults: map[string]bool{},
 		limiter: llm.Limiter{MaxSteps: cfg.MaxSteps, MaxUSD: cfg.MaxUSD}, retry: cfg.Retry.Normalize()}
-	if llm.NormalizeProtocol(cfg.Target.Protocol) == "mock" { s.mock = llm.NewMock(cfg.Target.ID, append([]llm.MockStep(nil), cfg.Target.Mock...)) }
-	for _, n := range cfg.MCPTools { s.mcpTools[n] = true }
+	if proto == "mock" {
+		s.mock = llm.NewMock(target.ID, append([]llm.MockStep(nil), target.Mock...))
+	}
+	for _, n := range cfg.MCPTools {
+		s.mcpTools[n] = true
+	}
 	id := cfg.SessionID
-	if id == "" && cfg.Session != nil { id = cfg.Session.Manifest.SessionID }
-	if id != "" { s.prefix = "/llm/" + url.PathEscape(id) }
+	if id == "" && cfg.Session != nil {
+		id = cfg.Session.Manifest.SessionID
+	}
+	if id != "" {
+		s.prefix = "/llm/" + url.PathEscape(id)
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", s.handle)
 	s.srv = &http.Server{Handler: mux, ReadHeaderTimeout: 30 * time.Second}
 	go func() { _ = s.srv.Serve(ln) }()
 	return s, nil
+}
+
+func randomToken() (string, error) {
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(b), nil
+}
+
+// Token returns the per-server random proxy credential required on every
+// client request.
+func (s *Server) Token() string { return s.token }
+
+func (s *Server) authorized(r *http.Request) bool {
+	if s.token == "" {
+		return false
+	}
+	var candidates []string
+	if auth := strings.TrimSpace(r.Header.Get("Authorization")); auth != "" {
+		if len(auth) > 7 && strings.EqualFold(auth[:7], "Bearer ") {
+			candidates = append(candidates, strings.TrimSpace(auth[7:]))
+		}
+	}
+	for _, h := range []string{"x-api-key", "x-goog-api-key"} {
+		if v := strings.TrimSpace(r.Header.Get(h)); v != "" {
+			candidates = append(candidates, v)
+		}
+	}
+	if v := strings.TrimSpace(r.URL.Query().Get("key")); v != "" {
+		candidates = append(candidates, v)
+	}
+	ok := 0
+	for _, c := range candidates {
+		if len(c) == len(s.token) && subtle.ConstantTimeCompare([]byte(c), []byte(s.token)) == 1 {
+			ok = 1
+		}
+	}
+	return ok == 1
 }
 func (s *Server) BaseURL() string      { return "http://" + s.ln.Addr().String() + s.prefix }
 func (s *Server) OpenAIURL() string    { return s.BaseURL() + "/v1" }
@@ -109,14 +188,25 @@ func (s *Server) handle(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "llmproxy: method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
+	if !s.authorized(r) {
+		http.Error(w, "llmproxy: unauthorized", http.StatusUnauthorized)
+		return
+	}
 	path, ok := s.stripPrefix(r.URL.Path)
 	if !ok {
 		http.NotFound(w, r)
 		return
 	}
-	kind := detectProtocol(path)
-	if kind == "" { kind = llm.NormalizeProtocol(s.target.Protocol) }
-	if kind == "" || kind == "mock" { kind = defaultProtocol }
+	kind := s.target.Protocol
+	if kind == "mock" {
+		kind = detectProtocol(path)
+		if kind == "" {
+			kind = defaultProtocol
+		}
+	} else if detected := detectProtocol(path); detected != "" && detected != kind {
+		http.Error(w, "llmproxy: protocol mismatch", http.StatusBadRequest)
+		return
+	}
 	if reason := s.checkLimits(); reason != "" {
 		writeLimit(w, reason)
 		return
@@ -147,17 +237,23 @@ func (s *Server) handle(w http.ResponseWriter, r *http.Request) {
 	}
 	upstream := upstreamURL(kind, &s.target, r.URL, path)
 	s.recordPayload(session.Record{Type: session.TypeModel, Attrs: map[string]any{"eval.model.phase": "request", "gen_ai.operation.name": "chat",
-		"gen_ai.request.model": s.target.ID, "gen_ai.provider.name": llm.NormalizeProtocol(s.target.Protocol), "http.request.method": "POST", "url.full": upstream}}, outgoing)
-	if llm.NormalizeProtocol(s.target.Protocol) == "mock" {
+		"gen_ai.request.model": s.target.ID, "gen_ai.provider.name": llm.NormalizeProtocol(s.target.Protocol), "http.request.method": "POST", "url.full": redact.SanitizeURL(upstream)}}, outgoing)
+	if s.target.Protocol == "mock" {
 		s.respondMock(w, kind, streaming)
 		return
 	}
 	s.forward(w, r, kind, streaming, path, outgoing)
 }
 func (s *Server) stripPrefix(path string) (string, bool) {
-	if s.prefix == "" { return path, true }
-	if path == s.prefix { return "/", true }
-	if strings.HasPrefix(path, s.prefix+"/") { return strings.TrimPrefix(path, s.prefix), true }
+	if s.prefix == "" {
+		return path, true
+	}
+	if path == s.prefix {
+		return "/", true
+	}
+	if strings.HasPrefix(path, s.prefix+"/") {
+		return strings.TrimPrefix(path, s.prefix), true
+	}
 	return "", false
 }
 func detectProtocol(path string) string {
@@ -173,7 +269,9 @@ func detectProtocol(path string) string {
 	return ""
 }
 func wantsStream(kind, path string, req map[string]any) bool {
-	if kind == "google" && strings.Contains(strings.ToLower(path), ":streamgeneratecontent") { return true }
+	if kind == "google" && strings.Contains(strings.ToLower(path), ":streamgeneratecontent") {
+		return true
+	}
 	v, _ := req["stream"].(bool)
 	return v
 }
@@ -181,16 +279,24 @@ func (s *Server) checkLimits() string {
 	s.mu.Lock()
 	reason := s.limitReasonLocked()
 	s.mu.Unlock()
-	if reason != "" { s.trip(reason) }
+	if reason != "" {
+		s.trip(reason)
+	}
 	return reason
 }
 func (s *Server) limitReasonLocked() string {
-	if s.limitReason != "" { return s.limitReason }
-	if err := s.limiter.Check(); err != nil { return err.Error() }
+	if s.limitReason != "" {
+		return s.limitReason
+	}
+	if err := s.limiter.Check(); err != nil {
+		return err.Error()
+	}
 	return ""
 }
 func (s *Server) trip(reason string) {
-	if reason == "" { return }
+	if reason == "" {
+		return
+	}
 	s.mu.Lock()
 	if s.limitReason != "" {
 		s.mu.Unlock()
@@ -200,7 +306,9 @@ func (s *Server) trip(reason string) {
 	s.mu.Unlock()
 	s.record(session.Record{Type: session.TypeError, Status: "error", Attrs: map[string]any{"eval.error.kind": "limit_exceeded", "eval.error.message": reason}})
 	s.limitOnce.Do(func() {
-		if s.cfg.OnLimitExceeded != nil { s.cfg.OnLimitExceeded() }
+		if s.cfg.OnLimitExceeded != nil {
+			s.cfg.OnLimitExceeded()
+		}
 	})
 }
 func writeLimit(w http.ResponseWriter, reason string) {
@@ -209,34 +317,50 @@ func writeLimit(w http.ResponseWriter, reason string) {
 	_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]any{"type": "agore_eval_limit_exceeded", "message": reason}})
 }
 func (s *Server) record(rec session.Record) {
-	if rec.Turn == 0 { rec.Turn = s.turn() }
+	if rec.Turn == 0 {
+		rec.Turn = s.turn()
+	}
 	if s.cfg.Session != nil {
 		_, _ = s.cfg.Session.Append(rec)
 		return
 	}
-	if s.cfg.Record != nil { s.cfg.Record(rec) }
+	if s.cfg.Record != nil {
+		s.cfg.Record(rec)
+	}
 }
 func (s *Server) recordPayload(rec session.Record, payload []byte) {
-	if rec.Turn == 0 { rec.Turn = s.turn() }
+	if rec.Turn == 0 {
+		rec.Turn = s.turn()
+	}
 	if s.cfg.Session != nil {
 		_, _ = s.cfg.Session.EmitPayload(rec, payload)
 		return
 	}
-	if s.cfg.Record != nil { s.cfg.Record(rec) }
+	if s.cfg.Record != nil {
+		s.cfg.Record(rec)
+	}
 }
 func (s *Server) turn() int {
-	if s.cfg.Turn == nil { return 0 }
+	if s.cfg.Turn == nil {
+		return 0
+	}
 	return s.cfg.Turn()
 }
 func (s *Server) suppressMCPResult(id, name string) bool {
-	if s.isMCPTool(name) { return true }
-	if id == "" { return false }
+	if s.isMCPTool(name) {
+		return true
+	}
+	if id == "" {
+		return false
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.mcpCalls[id]
 }
 func (s *Server) markMCPCall(id, name string) bool {
-	if !s.isMCPTool(name) { return false }
+	if !s.isMCPTool(name) {
+		return false
+	}
 	if id != "" {
 		s.mu.Lock()
 		s.mcpCalls[id] = true
@@ -245,8 +369,12 @@ func (s *Server) markMCPCall(id, name string) bool {
 	return true
 }
 func (s *Server) isMCPTool(name string) bool {
-	if name == "" { return false }
-	if s.mcpTools[name] { return true }
+	if name == "" {
+		return false
+	}
+	if s.mcpTools[name] {
+		return true
+	}
 	leaf := mcpToolLeaf(name)
 	return leaf != "" && leaf != name && s.mcpTools[leaf]
 }
@@ -256,60 +384,86 @@ func mcpToolLeaf(name string) string {
 	switch {
 	case strings.HasPrefix(lower, "mcp__"):
 		rest := name[len("mcp__"):]
-		if i := strings.Index(rest, "__"); i >= 0 { return rest[i+2:] }
+		if i := strings.Index(rest, "__"); i >= 0 {
+			return rest[i+2:]
+		}
 		return rest
 	case strings.HasPrefix(lower, "mcp."):
 		rest := name[len("mcp."):]
-		if i := strings.LastIndex(rest, "."); i >= 0 { return rest[i+1:] }
+		if i := strings.LastIndex(rest, "."); i >= 0 {
+			return rest[i+1:]
+		}
 		return rest
 	default:
-		if i := strings.Index(name, "__"); i >= 0 { return name[i+2:] }
+		if i := strings.Index(name, "__"); i >= 0 {
+			return name[i+2:]
+		}
 		return name
 	}
 }
 func (s *Server) markToolResultSeen(id, name string) bool {
 	key := id
-	if key == "" { key = "name:" + name }
+	if key == "" {
+		key = "name:" + name
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.seenToolResults[key] { return true }
+	if s.seenToolResults[key] {
+		return true
+	}
 	s.seenToolResults[key] = true
 	return false
 }
 func (s *Server) inspectRequest(kind string, req map[string]any, raw []byte) {
 	msgs := asSlice(req["messages"])
-	if kind == "google" { msgs = asSlice(req["contents"]) }
+	if kind == "google" {
+		msgs = asSlice(req["contents"])
+	}
 	for _, rawMsg := range msgs {
 		msg := asMap(rawMsg)
-		if msg == nil { continue }
+		if msg == nil {
+			continue
+		}
 		if kind == "openai" && asString(msg["role"]) == "tool" {
 			id, name := asString(msg["tool_call_id"]), asString(msg["name"])
-			if !s.suppressMCPResult(id, name) && !s.markToolResultSeen(id, name) { s.record(session.Record{Type: session.TypeToolResult, Span: id, Status: "ok", Attrs: cleanAttrs(map[string]any{"gen_ai.operation.name": "execute_tool", "gen_ai.tool.call.result": msg["content"], "gen_ai.tool.call.id": id, "gen_ai.tool.name": name})}) }
+			if !s.suppressMCPResult(id, name) && !s.markToolResultSeen(id, name) {
+				s.record(session.Record{Type: session.TypeToolResult, Span: id, Status: "ok", Attrs: cleanAttrs(map[string]any{"gen_ai.operation.name": "execute_tool", "gen_ai.tool.call.result": msg["content"], "gen_ai.tool.call.id": id, "gen_ai.tool.name": name})})
+			}
 		}
 		for _, rb := range asSlice(msg["content"]) {
 			b := asMap(rb)
 			if b != nil && asString(b["type"]) == "tool_result" {
 				id := asString(b["tool_use_id"])
-				if !s.suppressMCPResult(id, "") && !s.markToolResultSeen(id, "") { s.record(session.Record{Type: session.TypeToolResult, Span: id, Status: "ok", Attrs: cleanAttrs(map[string]any{"gen_ai.operation.name": "execute_tool", "gen_ai.tool.call.id": id, "gen_ai.tool.call.result": b["content"]})}) }
+				if !s.suppressMCPResult(id, "") && !s.markToolResultSeen(id, "") {
+					s.record(session.Record{Type: session.TypeToolResult, Span: id, Status: "ok", Attrs: cleanAttrs(map[string]any{"gen_ai.operation.name": "execute_tool", "gen_ai.tool.call.id": id, "gen_ai.tool.call.result": b["content"]})})
+				}
 			}
 		}
 		for _, rp := range asSlice(msg["parts"]) {
 			p := asMap(rp)
-			if p == nil { continue }
+			if p == nil {
+				continue
+			}
 			if fr := asMap(p["functionResponse"]); fr != nil {
 				id, name := asString(fr["id"]), asString(fr["name"])
-				if !s.suppressMCPResult(id, name) && !s.markToolResultSeen(id, name) { s.record(session.Record{Type: session.TypeToolResult, Span: id, Status: "ok", Attrs: cleanAttrs(map[string]any{"gen_ai.operation.name": "execute_tool", "gen_ai.tool.call.id": id, "gen_ai.tool.name": name, "gen_ai.tool.call.result": fr["response"]})}) }
+				if !s.suppressMCPResult(id, name) && !s.markToolResultSeen(id, name) {
+					s.record(session.Record{Type: session.TypeToolResult, Span: id, Status: "ok", Attrs: cleanAttrs(map[string]any{"gen_ai.operation.name": "execute_tool", "gen_ai.tool.call.id": id, "gen_ai.tool.name": name, "gen_ai.tool.call.result": fr["response"]})})
+				}
 			}
 		}
 	}
 	s.detectSkill(raw)
 }
 func (s *Server) detectSkill(raw []byte) {
-	if s.cfg.SkillContent == "" { return }
+	if s.cfg.SkillContent == "" {
+		return
+	}
 	s.mu.Lock()
 	seen := s.skillSeen
 	s.mu.Unlock()
-	if seen || !strings.Contains(llm.RequestText(raw), s.cfg.SkillContent) { return }
+	if seen || !strings.Contains(llm.RequestText(raw), s.cfg.SkillContent) {
+		return
+	}
 	s.mu.Lock()
 	if s.skillSeen {
 		s.mu.Unlock()
@@ -318,7 +472,9 @@ func (s *Server) detectSkill(raw []byte) {
 	s.skillSeen = true
 	s.mu.Unlock()
 	attrs := map[string]any{"gen_ai.operation.name": "execute_tool", "gen_ai.tool.name": "load_skill"}
-	if s.cfg.SkillName != "" { attrs["gen_ai.skill.name"] = s.cfg.SkillName }
+	if s.cfg.SkillName != "" {
+		attrs["gen_ai.skill.name"] = s.cfg.SkillName
+	}
 	s.record(session.Record{Type: session.TypeToolCall, Status: "ok", Attrs: attrs})
 }
 func (s *Server) rewriteRequest(kind string, req map[string]any) {
@@ -331,12 +487,18 @@ func (s *Server) rewriteRequest(kind string, req map[string]any) {
 	}
 	switch kind {
 	case "openai", "anthropic":
-		if s.target.ID != "" { req["model"] = s.target.ID }
+		if s.target.ID != "" {
+			req["model"] = s.target.ID
+		}
 		if s.target.Temperature != nil {
-			if _, ok := req["temperature"]; !ok { req["temperature"] = *s.target.Temperature }
+			if _, ok := req["temperature"]; !ok {
+				req["temperature"] = *s.target.Temperature
+			}
 		}
 		if s.target.MaxTokens > 0 {
-			if _, ok := req["max_tokens"]; !ok { req["max_tokens"] = s.target.MaxTokens }
+			if _, ok := req["max_tokens"]; !ok {
+				req["max_tokens"] = s.target.MaxTokens
+			}
 		}
 	case "google":
 		delete(req, "model")
@@ -346,10 +508,14 @@ func (s *Server) rewriteRequest(kind string, req map[string]any) {
 			req["generationConfig"] = gen
 		}
 		if s.target.Temperature != nil {
-			if _, ok := gen["temperature"]; !ok { gen["temperature"] = *s.target.Temperature }
+			if _, ok := gen["temperature"]; !ok {
+				gen["temperature"] = *s.target.Temperature
+			}
 		}
 		if s.target.MaxTokens > 0 {
-			if _, ok := gen["maxOutputTokens"]; !ok { gen["maxOutputTokens"] = s.target.MaxTokens }
+			if _, ok := gen["maxOutputTokens"]; !ok {
+				gen["maxOutputTokens"] = s.target.MaxTokens
+			}
 		}
 	}
 }
@@ -374,16 +540,24 @@ func upstreamURL(kind string, target *Target, reqURL *url.URL, path string) stri
 	default:
 		full = llm.ChatURL(base)
 	}
-	if reqURL != nil && reqURL.RawQuery != "" { full += "?" + reqURL.RawQuery }
+	if reqURL != nil && reqURL.RawQuery != "" {
+		full += "?" + reqURL.RawQuery
+	}
 	return full
 }
 func googleURL(base, model, reqPath string) string {
 	base = strings.TrimRight(base, "/")
 	suffix := ":generateContent"
-	if strings.Contains(strings.ToLower(reqPath), ":streamgeneratecontent") { suffix = ":streamGenerateContent" }
-	if strings.Contains(base, ":generateContent") || strings.Contains(base, ":streamGenerateContent") { return base }
+	if strings.Contains(strings.ToLower(reqPath), ":streamgeneratecontent") {
+		suffix = ":streamGenerateContent"
+	}
+	if strings.Contains(base, ":generateContent") || strings.Contains(base, ":streamGenerateContent") {
+		return base
+	}
 	model = url.PathEscape(model)
-	if strings.HasSuffix(base, "/v1beta") || strings.HasSuffix(base, "/v1") { return base + "/models/" + model + suffix }
+	if strings.HasSuffix(base, "/v1beta") || strings.HasSuffix(base, "/v1") {
+		return base + "/models/" + model + suffix
+	}
 	return base + "/v1beta/models/" + model + suffix
 }
 func (s *Server) forward(w http.ResponseWriter, r *http.Request, kind string, streaming bool, path string, body []byte) {
@@ -427,7 +601,9 @@ func (s *Server) forward(w http.ResponseWriter, r *http.Request, kind string, st
 			_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<20))
 			_ = resp.Body.Close()
 			delay := llm.RetryDelay(policy, attempt, hdr, time.Now())
-			if resp.StatusCode == http.StatusTooManyRequests && s.cfg.Gate != nil { s.cfg.Gate.Cooldown(delay) }
+			if resp.StatusCode == http.StatusTooManyRequests && s.cfg.Gate != nil {
+				s.cfg.Gate.Cooldown(delay)
+			}
 			if err := llm.SleepContext(r.Context(), delay); err != nil {
 				s.record(session.Record{Type: session.TypeError, Status: "error", Attrs: map[string]any{"eval.error.kind": "upstream_request", "eval.error.message": err.Error()}})
 				return
@@ -467,10 +643,14 @@ func (s *Server) streamResponse(w http.ResponseWriter, resp *http.Response, kind
 		if n > 0 {
 			_, _ = captured.Write(chunk[:n])
 			_, _ = w.Write(chunk[:n])
-			if flusher != nil { flusher.Flush() }
+			if flusher != nil {
+				flusher.Flush()
+			}
 		}
 		if err != nil {
-			if !errors.Is(err, io.EOF) { s.record(session.Record{Type: session.TypeError, Status: "error", Attrs: map[string]any{"eval.error.kind": "upstream_read", "eval.error.message": err.Error()}}) }
+			if !errors.Is(err, io.EOF) {
+				s.record(session.Record{Type: session.TypeError, Status: "error", Attrs: map[string]any{"eval.error.kind": "upstream_read", "eval.error.message": err.Error()}})
+			}
 			break
 		}
 	}
@@ -485,30 +665,46 @@ func (s *Server) streamResponse(w http.ResponseWriter, resp *http.Response, kind
 func (s *Server) applyHeaders(dst *http.Request, in http.Header, kind string, streaming bool) {
 	for k, vals := range in {
 		switch strings.ToLower(k) {
-		case "host", "content-length", "connection", "accept-encoding":
+		case "accept", "user-agent", "anthropic-version", "anthropic-beta", "openai-beta",
+			"openai-organization", "openai-project", "x-goog-api-client":
+		default:
 			continue
 		}
-		for _, v := range vals { dst.Header.Add(k, v) }
+		for _, v := range vals {
+			dst.Header.Add(k, v)
+		}
 	}
 	dst.Header.Set("Content-Type", "application/json")
-	if streaming && dst.Header.Get("Accept") == "" { dst.Header.Set("Accept", "text/event-stream") }
+	if streaming && dst.Header.Get("Accept") == "" {
+		dst.Header.Set("Accept", "text/event-stream")
+	}
 	switch kind {
 	case "anthropic":
 		dst.Header.Del("Authorization")
 		dst.Header.Del("x-api-key")
-		if s.target.APIKey != "" { dst.Header.Set("x-api-key", s.target.APIKey) }
-		if dst.Header.Get("anthropic-version") == "" { dst.Header.Set("anthropic-version", "2023-06-01") }
+		if s.target.APIKey != "" {
+			dst.Header.Set("x-api-key", s.target.APIKey)
+		}
+		if dst.Header.Get("anthropic-version") == "" {
+			dst.Header.Set("anthropic-version", "2023-06-01")
+		}
 	case "google":
 		dst.Header.Del("Authorization")
 		dst.Header.Del("x-goog-api-key")
-		if s.target.APIKey != "" { dst.Header.Set("x-goog-api-key", s.target.APIKey) }
+		if s.target.APIKey != "" {
+			dst.Header.Set("x-goog-api-key", s.target.APIKey)
+		}
 	default:
 		dst.Header.Del("Authorization")
 		dst.Header.Del("x-api-key")
 		dst.Header.Del("x-goog-api-key")
-		if s.target.APIKey != "" { dst.Header.Set("Authorization", "Bearer "+s.target.APIKey) }
+		if s.target.APIKey != "" {
+			dst.Header.Set("Authorization", "Bearer "+s.target.APIKey)
+		}
 	}
-	for k, v := range s.target.Headers { dst.Header.Set(k, v) }
+	for k, v := range s.target.Headers {
+		dst.Header.Set(k, v)
+	}
 }
 func copyResponseHeaders(dst, src http.Header) {
 	for k, vals := range src {
@@ -516,12 +712,16 @@ func copyResponseHeaders(dst, src http.Header) {
 		case "Connection", "Keep-Alive", "Proxy-Authenticate", "Proxy-Authorization", "Te", "Trailer", "Transfer-Encoding", "Upgrade", "Content-Length":
 			continue
 		}
-		for _, v := range vals { dst.Add(k, v) }
+		for _, v := range vals {
+			dst.Add(k, v)
+		}
 	}
 }
 func (s *Server) respondMock(w http.ResponseWriter, kind string, streaming bool) {
 	resp := s.mock.Next()
-	if resp.Model == "" { resp.Model = s.target.ID }
+	if resp.Model == "" {
+		resp.Model = s.target.ID
+	}
 	if streaming {
 		raw := llm.EncodeMockSSE(kind, s.target.ID, resp)
 		w.Header().Set("Content-Type", "text/event-stream")
@@ -541,15 +741,25 @@ func (s *Server) complete(resp llm.Response, raw []byte, responseID string, stre
 	s.recordResponse(resp, raw, "ok", responseID, streamed)
 	lastTool := ""
 	for _, call := range resp.ToolCalls {
-		if call.Name != "" { lastTool = call.Name }
-		if s.markMCPCall(call.ID, call.Name) { continue }
+		if call.Name != "" {
+			lastTool = call.Name
+		}
+		if s.markMCPCall(call.ID, call.Name) {
+			continue
+		}
 		args := call.RawArguments
 		if args == "" {
-			if b, err := json.Marshal(call.Arguments); err == nil { args = string(b) }
+			if b, err := json.Marshal(call.Arguments); err == nil {
+				args = string(b)
+			}
 		}
-		if args == "" { args = "{}" }
+		if args == "" {
+			args = "{}"
+		}
 		attrs := map[string]any{"gen_ai.operation.name": "execute_tool", "gen_ai.tool.name": call.Name, "gen_ai.tool.call.arguments": args}
-		if call.ID != "" { attrs["gen_ai.tool.call.id"] = call.ID }
+		if call.ID != "" {
+			attrs["gen_ai.tool.call.id"] = call.ID
+		}
 		s.record(session.Record{Type: session.TypeToolCall, Span: call.ID, Status: "ok", Attrs: attrs})
 	}
 	s.mu.Lock()
@@ -569,8 +779,12 @@ func (s *Server) complete(resp llm.Response, raw []byte, responseID string, stre
 func (s *Server) recordResponse(resp llm.Response, raw []byte, status, responseID string, streamed bool) {
 	attrs := map[string]any{"eval.model.phase": "response", "gen_ai.operation.name": "chat", "gen_ai.request.model": s.target.ID, "gen_ai.response.model": s.target.ID,
 		"eval.model.stream": streamed, "gen_ai.usage.input_tokens": resp.Usage.InputTokens, "gen_ai.usage.output_tokens": resp.Usage.OutputTokens}
-	if responseID != "" { attrs["gen_ai.response.id"] = responseID }
-	if resp.Reasoning != "" { attrs["eval.model.reasoning_chars"] = len(resp.Reasoning) }
+	if responseID != "" {
+		attrs["gen_ai.response.id"] = responseID
+	}
+	if resp.Reasoning != "" {
+		attrs["eval.model.reasoning_chars"] = len(resp.Reasoning)
+	}
 	s.recordPayload(session.Record{Type: session.TypeModel, Status: status, Attrs: attrs}, raw)
 	if resp.Reasoning != "" {
 		s.recordPayload(session.Record{Type: session.TypeModel, Status: status, Attrs: map[string]any{"eval.model.phase": "reasoning",
@@ -583,7 +797,9 @@ func cleanAttrs(a map[string]any) map[string]any {
 			delete(a, k)
 			continue
 		}
-		if s, ok := v.(string); ok && s == "" { delete(a, k) }
+		if s, ok := v.(string); ok && s == "" {
+			delete(a, k)
+		}
 	}
 	return a
 }

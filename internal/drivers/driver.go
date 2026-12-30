@@ -58,6 +58,7 @@ type Context struct {
 	MCP                 *mcpgateway.Endpoint
 	MCPURL, MCPName     string
 	BenchmarkPrompt     string
+	Client              *llm.Client
 }
 type Driver interface {
 	Name() string

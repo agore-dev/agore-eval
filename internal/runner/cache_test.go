@@ -2,6 +2,7 @@ package runner
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -20,6 +21,26 @@ import (
 	"github.com/agore-dev/agore-eval/internal/session"
 	"github.com/agore-dev/agore-eval/internal/store"
 )
+
+func backdateRolloutEntry(t *testing.T, path string, ts time.Time) {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(b, &doc); err != nil {
+		t.Fatal(err)
+	}
+	doc["created_at"] = ts.UTC().Format(time.RFC3339Nano)
+	out, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, out, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
 
 func runWithCache(t *testing.T, ldPath string, cacheDir string, mode cache.Mode, trials int, catalog *models.Catalog) ([]core.Result, *store.Store, string) {
 	t.Helper()
@@ -648,9 +669,7 @@ base: {agent: solver, model: mock}
 	key := firstTTL[0].Cache.RolloutKey
 	entryPath := filepath.Join(ttlDir, "rollouts", key[:2], key+".json")
 	old := time.Now().Add(-48 * time.Hour)
-	if err := os.Chtimes(entryPath, old, old); err != nil {
-		t.Fatal(err)
-	}
+	backdateRolloutEntry(t, entryPath, old)
 	expired := run(ttlDir, cache.Options{Dir: ttlDir, Mode: cache.ModeRead, TTL: 24 * time.Hour}, 0)
 	if expired[0].Cache != nil && expired[0].Cache.RolloutHit {
 		t.Fatal("expired cache entry should miss")

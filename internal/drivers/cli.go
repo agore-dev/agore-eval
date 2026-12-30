@@ -10,6 +10,7 @@ import (
 	"github.com/agore-dev/agore-eval/internal/planes/llmproxy"
 	"github.com/agore-dev/agore-eval/internal/procgroup"
 	"github.com/agore-dev/agore-eval/internal/session"
+	"github.com/agore-dev/agore-eval/internal/util"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -40,9 +41,11 @@ func (CLI) Run(ctx context.Context, rc *Context) (*core.Outcome, error) {
 		if names, err := rc.MCP.ToolNames(runCtx); err == nil { mcpTools = names }
 	}
 	if rc.Model != nil {
-		p, err := llmproxy.Start(llmproxy.Config{Target: cliTarget(rc), Session: rc.Session, Record: rc.Record, SessionID: rc.ResultID,
+		pcfg := llmproxy.Config{Target: cliTarget(rc), Session: rc.Session, Record: rc.Record, SessionID: rc.ResultID,
 			Turn: func() int { return int(turn.Load()) }, MaxSteps: maxStepsFor(rc), MaxUSD: maxUSDFor(rc),
-			SkillContent: skillContent(rc.SkillDir), SkillName: rc.SkillName, MCPTools: mcpTools, OnLimitExceeded: cancel, Gate: rc.Model.Gate, Retry: rc.Model.Retry})
+			SkillContent: skillContent(rc.SkillDir), SkillName: rc.SkillName, MCPTools: mcpTools, OnLimitExceeded: cancel, Gate: rc.Model.Gate, Retry: rc.Model.Retry}
+		if rc.Client != nil { pcfg.Client = rc.Client.HTTP }
+		p, err := llmproxy.Start(pcfg)
 		if err != nil {
 			out.Error = "cli driver: start llm proxy: " + err.Error()
 			out.Usage.LatencyMS = time.Since(start).Milliseconds()
@@ -104,8 +107,9 @@ func injectProxyEnv(env map[string]string, p *llmproxy.Server) {
 	env["OPENAI_BASE_URL"], env["ANTHROPIC_BASE_URL"] = p.OpenAIURL(), p.AnthropicURL()
 	env["GOOGLE_GEMINI_BASE_URL"], env["GEMINI_NEXT_GEN_API_BASE_URL"] = p.GoogleURL(), p.GoogleURL()
 	env["AGORE_EVAL_MODEL_BASE_URL"] = p.BaseURL()
+	token := p.Token()
 	for _, k := range []string{"OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GOOGLE_API_KEY", "GEMINI_API_KEY"} {
-		if env[k] == "" { env[k] = "agore-proxy" }
+		if env[k] == "" { env[k] = token }
 	}
 }
 func cliTarget(rc *Context) *llmproxy.Target {
@@ -139,22 +143,17 @@ func cliTurnEnv(rc *Context, data config.TemplateData, base map[string]string) (
 }
 func runAgentCommand(ctx context.Context, command []string, dir string, env map[string]string) (string, string, error) {
 	if len(command) == 0 { return "", "", fmt.Errorf("empty command") }
+	home, tmp, cleanup, err := util.NewIsolatedTemp("agore-eval-cli-")
+	if err != nil { return "", "", err }
+	defer cleanup()
 	cmd := exec.CommandContext(ctx, command[0], command[1:]...)
-	cmd.Dir, cmd.Env = dir, config.MergeEnv(os.Environ(), env)
+	cmd.Dir, cmd.Env = dir, config.MergeEnv(util.BaseEnv(home, tmp), env)
 	procgroup.Configure(cmd)
 	stdout, stderr := procgroup.NewBuffer(4<<20), procgroup.NewBuffer(1<<20)
 	cmd.Stdout, cmd.Stderr = stdout, stderr
 	if err := cmd.Start(); err != nil { return "", "", err }
-	done := make(chan struct{})
-	go func() {
-		select {
-		case <-ctx.Done():
-			_ = procgroup.Kill(cmd)
-		case <-done:
-		}
-	}()
-	err := cmd.Wait()
-	close(done)
+	err = cmd.Wait()
+	procgroup.Cleanup(cmd)
 	return stdout.String(), stderr.String(), err
 }
 func maxStepsFor(rc *Context) int {

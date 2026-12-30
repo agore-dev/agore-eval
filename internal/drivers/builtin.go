@@ -11,6 +11,7 @@ import (
 	"github.com/agore-dev/agore-eval/internal/llm"
 	"github.com/agore-dev/agore-eval/internal/procgroup"
 	"github.com/agore-dev/agore-eval/internal/session"
+	"github.com/agore-dev/agore-eval/internal/util"
 	"io"
 	"net/http"
 	"os"
@@ -26,6 +27,7 @@ import (
 
 const (
 	maxReadBytes  = 1 << 20
+	maxWriteBytes = 1 << 20
 	shellOutLimit = 1 << 20
 	defaultInstr  = "You are an evaluation agent. Work only in the workspace. Use the available tools when they help. When finished, output the final answer only."
 )
@@ -63,7 +65,8 @@ func (Builtin) Run(ctx context.Context, rc *Context) (*core.Outcome, error) {
 	if err != nil { return nil, err }
 	defs := make([]llm.ToolDef, 0, len(tools))
 	for _, t := range tools { defs = append(defs, t.def) }
-	client := llm.NewClient()
+	client := rc.Client
+	if client == nil { client = llm.NewClient() }
 	system := strings.TrimSpace(rc.Agent.Instruction)
 	if system == "" { system = defaultInstr }
 	if s := strings.TrimSpace(rc.Case.System); s != "" { system += "\n\n" + s }
@@ -236,33 +239,64 @@ func (rc *Context) buildTools(ctx context.Context) ([]builtinTool, map[string]bo
 		case "read_file":
 			add(builtinTool{def: llm.ToolDef{Name: name, Description: "Read a UTF-8 file from the workspace.", Parameters: schema(map[string]any{"path": map[string]any{"type": "string"}}, "path")},
 				run: func(_ context.Context, a map[string]any) (map[string]any, error) {
-					rel := strArg(a, "path")
-					p, err := workspacePath(ws, rel)
+					relRaw := strArg(a, "path")
+					rel, err := workspaceRel(ws, relRaw)
 					if err != nil { return nil, err }
-					info, err := os.Stat(p)
+					root, err := os.OpenRoot(ws)
 					if err != nil { return nil, err }
-					if info.IsDir() { return nil, fmt.Errorf("%s is a directory", rel) }
-					if info.Size() > maxReadBytes { return nil, fmt.Errorf("%s exceeds %d bytes", rel, maxReadBytes) }
-					b, err := os.ReadFile(p)
+					defer root.Close()
+					info, err := root.Lstat(rel)
 					if err != nil { return nil, err }
+					if info.IsDir() { return nil, fmt.Errorf("%s is a directory", relRaw) }
+					if !info.Mode().IsRegular() { return nil, fmt.Errorf("%s is not a regular file", relRaw) }
+					if info.Size() > maxReadBytes { return nil, fmt.Errorf("%s exceeds %d bytes", relRaw, maxReadBytes) }
+					f, err := root.Open(rel)
+					if err != nil { return nil, err }
+					defer f.Close()
+					b, err := io.ReadAll(io.LimitReader(f, maxReadBytes+1))
+					if err != nil { return nil, err }
+					if len(b) > maxReadBytes { return nil, fmt.Errorf("%s exceeds %d bytes", relRaw, maxReadBytes) }
 					return map[string]any{"content": string(b)}, nil
 				}})
 		case "write_file":
 			add(builtinTool{def: llm.ToolDef{Name: name, Description: "Write a file inside the workspace.", Parameters: schema(map[string]any{"path": map[string]any{"type": "string"}, "content": map[string]any{"type": "string"}}, "path", "content")},
 				run: func(_ context.Context, a map[string]any) (map[string]any, error) {
-					p, err := workspacePath(ws, strArg(a, "path"))
+					relRaw := strArg(a, "path")
+					rel, err := workspaceRel(ws, relRaw)
 					if err != nil { return nil, err }
 					content := strArg(a, "content")
-					if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil { return nil, err }
-					if err := os.WriteFile(p, []byte(content), 0o644); err != nil { return nil, err }
-					return map[string]any{"path": strArg(a, "path"), "bytes": len(content)}, nil
+					if len(content) > maxWriteBytes { return nil, fmt.Errorf("%s exceeds %d bytes write limit", relRaw, maxWriteBytes) }
+					root, err := os.OpenRoot(ws)
+					if err != nil { return nil, err }
+					defer root.Close()
+					if dir := filepath.ToSlash(filepath.Dir(rel)); dir != "." {
+						if err := root.MkdirAll(dir, 0o755); err != nil { return nil, err }
+					}
+					if info, err := root.Lstat(rel); err == nil {
+						if !info.Mode().IsRegular() { return nil, fmt.Errorf("%s is not a regular file", relRaw) }
+					}
+					f, err := root.OpenFile(rel, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
+					if err != nil { return nil, err }
+					if _, err := f.Write([]byte(content)); err != nil { _ = f.Close(); return nil, err }
+					if err := f.Close(); err != nil { return nil, err }
+					return map[string]any{"path": relRaw, "bytes": len(content)}, nil
 				}})
 		case "list_dir":
 			add(builtinTool{def: llm.ToolDef{Name: name, Description: "List files and directories inside the workspace.", Parameters: schema(map[string]any{"path": map[string]any{"type": "string"}})},
 				run: func(_ context.Context, a map[string]any) (map[string]any, error) {
-					p, err := workspacePath(ws, strArg(a, "path"))
+					relRaw := strArg(a, "path")
+					rel, err := workspaceRel(ws, relRaw)
 					if err != nil { return nil, err }
-					entries, err := os.ReadDir(p)
+					root, err := os.OpenRoot(ws)
+					if err != nil { return nil, err }
+					defer root.Close()
+					info, err := root.Lstat(rel)
+					if err != nil { return nil, err }
+					if !info.IsDir() { return nil, fmt.Errorf("%s is not a directory", relRaw) }
+					f, err := root.Open(rel)
+					if err != nil { return nil, err }
+					defer f.Close()
+					entries, err := f.ReadDir(-1)
 					if err != nil { return nil, err }
 					out := make([]string, 0, len(entries))
 					for _, e := range entries {
@@ -396,30 +430,21 @@ func listSkillReferences(skillDir, workspace string) []string {
 	return refs
 }
 func runShell(ctx context.Context, workspace, command string) (map[string]any, error) {
+	home, tmp, cleanup, err := util.NewIsolatedTemp("agore-eval-shell-")
+	if err != nil { return nil, err }
+	defer cleanup()
 	var cmd *exec.Cmd
 	if runtime.GOOS == "windows" {
 		cmd = exec.CommandContext(ctx, "cmd", "/C", command)
 	} else { cmd = exec.CommandContext(ctx, "sh", "-c", command) }
 	cmd.Dir = workspace
-	var env []string
-	for _, k := range []string{"PATH", "HOME", "TMPDIR", "LANG", "LC_ALL"} {
-		if v, ok := os.LookupEnv(k); ok { env = append(env, k+"="+v) }
-	}
-	cmd.Env = env
+	cmd.Env = util.BaseEnv(home, tmp)
 	procgroup.Configure(cmd)
 	out := procgroup.NewBuffer(shellOutLimit)
 	cmd.Stdout, cmd.Stderr = out, out
 	if err := cmd.Start(); err != nil { return nil, err }
-	done := make(chan struct{})
-	go func() {
-		select {
-		case <-ctx.Done():
-			_ = procgroup.Kill(cmd)
-		case <-done:
-		}
-	}()
-	err := cmd.Wait()
-	close(done)
+	err = cmd.Wait()
+	procgroup.Cleanup(cmd)
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) { return nil, fmt.Errorf("shell command timed out") }
 	if errors.Is(ctx.Err(), context.Canceled) { return nil, fmt.Errorf("shell command canceled") }
 	code := 0
@@ -430,7 +455,7 @@ func runShell(ctx context.Context, workspace, command string) (map[string]any, e
 	}
 	return map[string]any{"output": out.String(), "exit_code": code}, nil
 }
-func workspacePath(ws, rel string) (string, error) {
+func workspaceRel(ws, rel string) (string, error) {
 	if strings.TrimSpace(rel) == "" { rel = "." }
 	clean := filepath.Clean(rel)
 	if filepath.IsAbs(clean) { return "", fmt.Errorf("path %q must be relative to the workspace", rel) }
@@ -438,7 +463,14 @@ func workspacePath(ws, rel string) (string, error) {
 	full := filepath.Join(ws, clean)
 	within, err := filepath.Rel(ws, full)
 	if err != nil || within == ".." || strings.HasPrefix(within, ".."+string(filepath.Separator)) { return "", fmt.Errorf("path %q escapes the workspace", rel) }
-	return full, nil
+	if within == "." { return ".", nil }
+	return filepath.ToSlash(within), nil
+}
+func workspacePath(ws, rel string) (string, error) {
+	within, err := workspaceRel(ws, rel)
+	if err != nil { return "", err }
+	if within == "." { return ws, nil }
+	return filepath.Join(ws, filepath.FromSlash(within)), nil
 }
 func mcpCall(ctx context.Context, endpoint, name string, args map[string]any) (map[string]any, error) {
 	if endpoint == "" { return nil, fmt.Errorf("mcp endpoint is empty") }

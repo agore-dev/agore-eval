@@ -103,11 +103,7 @@ func triggerOutputLines(r *ci.TriggerResult) []string {
 	if r.ShouldRun {
 		yesNo = "true"
 	}
-	sanitize := func(s string) string {
-		s = strings.ReplaceAll(s, "\r", " ")
-		s = strings.ReplaceAll(s, "\n", " ")
-		return strings.TrimSpace(s)
-	}
+	sanitize := sanitizeOutputValue
 	return []string{
 		"should_run=" + yesNo,
 		"trigger_source=" + sanitize(r.TriggerSource),

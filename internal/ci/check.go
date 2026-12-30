@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/agore-dev/agore-eval/internal/core"
+	"github.com/agore-dev/agore-eval/internal/redact"
 	"github.com/agore-dev/agore-eval/internal/report"
 )
 
@@ -102,7 +103,9 @@ func CheckTitle(s *report.Summary) string {
 		title += fmt.Sprintf(" (%+.1f)", s.Comparisons[0].DeltaMeanScore*100)
 	}
 	title += fmt.Sprintf(" · $%.4f", s.Total.CostUSD)
-	if s.Total.Cache.RolloutsHit > 0 { title += fmt.Sprintf(" · Cache %d/%d", s.Total.Cache.RolloutsHit, s.Total.Cache.RolloutsTotal) }
+	if s.Total.Cache.RolloutsHit > 0 {
+		title += fmt.Sprintf(" · Cache %d/%d", s.Total.Cache.RolloutsHit, s.Total.Cache.RolloutsTotal)
+	}
 	return title
 }
 
@@ -110,7 +113,8 @@ func RenderSummaryCheckOutput(s *report.Summary, title string) *CheckOutput {
 	if title == "" {
 		title = CheckTitle(s)
 	}
-	rendered := string(report.MarkdownSummary(s))
+	title = redact.Redact(title)
+	rendered := redact.Redact(string(report.MarkdownSummary(s)))
 	return &CheckOutput{
 		Title:   title,
 		Summary: TruncateCheckField(rendered, CheckFieldByteLimit),
@@ -129,8 +133,10 @@ func RenderFallbackCheckOutput(title, message, conclusion string) *CheckOutput {
 			message = "No evaluation summary was provided."
 		}
 	}
+	title = redact.Redact(strings.TrimSpace(title))
+	message = redact.Redact(message)
 	return &CheckOutput{
-		Title:   strings.TrimSpace(title),
+		Title:   title,
 		Summary: TruncateCheckField(message, CheckFieldByteLimit),
 		Text:    TruncateCheckField(message, CheckFieldByteLimit),
 	}

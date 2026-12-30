@@ -8,7 +8,7 @@ icon: Braces
 
 ## 注入的环境变量
 
-Agent 启动时继承父进程环境，再按以下优先级叠加（后写入覆盖同名变量）：
+子进程只接收最小白名单基础环境（`PATH`、`LANG`、`LC_ALL`）与独立的临时 `HOME`、`TMPDIR` 目录，再按以下优先级叠加（后写入覆盖同名变量）：
 
 1. 框架自动注入的 `AGORE_EVAL_*` 变量
 2. Agent 声明的自定义变量（`skills.env`、`mcp.env`）
@@ -33,7 +33,6 @@ Agent 启动时继承父进程环境，再按以下优先级叠加（后写入�
 | `AGORE_EVAL_MODEL_PROTOCOL` | `openai`、`anthropic`、`google` 或 `mock` |
 | `AGORE_EVAL_MODEL_BASE_URL` | 上游接口根地址 |
 | `AGORE_EVAL_MODEL_API_KEY_ENV` | 密钥环境变量名 |
-| `AGORE_EVAL_MODEL_API_KEY` | 解析后的明文密钥（仅在可解析时注入） |
 
 ### Skill 与 MCP
 
@@ -69,7 +68,6 @@ Agent 启动时继承父进程环境，再按以下优先级叠加（后写入�
 | `.Run.ID` | 当前运行 ID |
 | `.Agent.Name` | 当前 Agent 名称 |
 | `.Benchmark.Name` | 当前 Benchmark 名称 |
-| `.Env.NAME` | 进程环境变量 `NAME` 的值 |
 
 </Tab>
 <Tab>
@@ -92,7 +90,6 @@ Agent 启动时继承父进程环境，再按以下优先级叠加（后写入�
 | `.Model.Ref` | Evaluation 中的 Model 维度取值 |
 | `.Model.Protocol` | `openai`、`anthropic`、`google` 或 `mock` |
 | `.Model.BaseURL` | 上游接口根地址 |
-| `.Model.APIKey` | 解析后的明文密钥（谨慎使用） |
 | `.Model.APIKeyEnv` | 密钥环境变量名 |
 | `.Model.Context` | 上下文窗口（来自 `limits.context`） |
 | `.Model.Output` | 输出窗口（来自 `limits.output`） |
@@ -164,7 +161,7 @@ scorers:
 未配置的命名空间（例如没有配 Skill 时的 `.Skill`）取值为空，直接访问子字段会报错。需要兼容可选维度时，请在配置里补齐维度或在命令/环境中处理默认值。
 
 <Callout title="密钥安全" type="warn">
-  `.Model.APIKey` 是明文密钥。不要把它拼进会被进程列表或运行日志记录的命令行参数。
+  Model API 密钥不会通过模板或注入的环境变量暴露，模板只能读取密钥变量名（`.Model.APIKeyEnv`）。
 </Callout>
 
 ## 可运行示例索引

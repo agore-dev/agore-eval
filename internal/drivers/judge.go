@@ -10,6 +10,7 @@ import (
 	"github.com/agore-dev/agore-eval/internal/core"
 	"github.com/agore-dev/agore-eval/internal/llm"
 	"github.com/agore-dev/agore-eval/internal/models"
+	"github.com/agore-dev/agore-eval/internal/redact"
 )
 
 type Judge struct {
@@ -114,16 +115,22 @@ func (j *Judge) targetFromResolved(ref string, r *models.Resolved, withKey bool)
 	if base := strings.TrimSpace(os.Getenv("AGORE_EVAL_JUDGE_BASE_URL")); base != "" {
 		t.BaseURL = base
 	}
-	if withKey { t.APIKey = judgeAPIKey(t.APIKeyEnv, t.Protocol) }
+	if withKey {
+		t.APIKey = judgeAPIKey(t.APIKeyEnv, t.Protocol)
+	}
 	return t
 }
 
 func judgeAPIKey(envName, protocol string) string {
 	if k := strings.TrimSpace(os.Getenv("AGORE_EVAL_JUDGE_API_KEY")); k != "" {
+		redact.RegisterSecret(k)
 		return k
 	}
 	if envName != "" {
-		return strings.TrimSpace(os.Getenv(envName))
+		if k := strings.TrimSpace(os.Getenv(envName)); k != "" {
+			redact.RegisterSecret(k)
+			return k
+		}
 	}
 	keys := []string{"OPENAI_API_KEY"}
 	switch llm.NormalizeProtocol(protocol) {
@@ -134,6 +141,7 @@ func judgeAPIKey(envName, protocol string) string {
 	}
 	for _, e := range keys {
 		if k := strings.TrimSpace(os.Getenv(e)); k != "" {
+			redact.RegisterSecret(k)
 			return k
 		}
 	}

@@ -1,8 +1,11 @@
 package cache
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -109,22 +112,38 @@ func (c *Cache) ScoreEnabled() bool {
 
 func (c *Cache) readEntry(kind, key string, out any) (bool, error) {
 	allowed := false
-	if kind == KindRollout { allowed = c.RolloutReadEnabled() } else { allowed = c.ScoreReadEnabled() }
+	if kind == KindRollout {
+		allowed = c.RolloutReadEnabled()
+	} else {
+		allowed = c.ScoreReadEnabled()
+	}
 	if !allowed || key == "" {
 		return false, nil
-	}
-	if st, ok := c.backend.(entryStatter); ok && c.ttl > 0 {
-		mt, err := st.EntryModTime(kind, key)
-		if err != nil {
-			return false, nil
-		}
-		if time.Since(mt) > c.ttl {
-			return false, nil
-		}
 	}
 	b, err := c.backend.GetEntry(kind, key)
 	if err != nil {
 		return false, nil
+	}
+	if c.ttl > 0 {
+		// TTL is anchored on the record's immutable CreatedAt; entry mtime is
+		// refreshed by LRU touches and must not extend the TTL window.
+		var envelope struct {
+			CreatedAt time.Time `json:"created_at"`
+		}
+		_ = json.Unmarshal(b, &envelope)
+		if !envelope.CreatedAt.IsZero() {
+			if time.Since(envelope.CreatedAt) > c.ttl {
+				return false, nil
+			}
+		} else if st, ok := c.backend.(entryStatter); ok {
+			mt, err := st.EntryModTime(kind, key)
+			if err != nil {
+				return false, nil
+			}
+			if time.Since(mt) > c.ttl {
+				return false, nil
+			}
+		}
 	}
 	if err := json.Unmarshal(b, out); err != nil {
 		return false, nil
@@ -188,6 +207,9 @@ func (c *Cache) SaveRollout(key string, data RolloutData) error {
 		rel, err := filepath.Rel(data.SessionDir, path)
 		if err != nil {
 			return err
+		}
+		if filepath.ToSlash(rel) == "manifest.json" {
+			return nil
 		}
 		b, err := os.ReadFile(path)
 		if err != nil {
@@ -302,8 +324,14 @@ func (c *Cache) MaterializeRollout(match *RolloutMatch, destDir string, manifest
 }
 
 func (c *Cache) materializeBlob(hash, target string) error {
+	if validateHash(hash) != nil {
+		return ErrMiss
+	}
 	if locator, ok := c.backend.(blobLocator); ok {
 		if src, ok := locator.BlobPath(hash); ok {
+			if err := verifyBlobFile(src, hash); err != nil {
+				return ErrMiss
+			}
 			if err := os.Link(src, target); err == nil {
 				return nil
 			}
@@ -314,7 +342,45 @@ func (c *Cache) materializeBlob(hash, target string) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(target, b, 0o644)
+	if sum := sha256.Sum256(b); hex.EncodeToString(sum[:]) != hash {
+		return ErrMiss
+	}
+	if err := os.WriteFile(target, b, 0o444); err != nil {
+		return err
+	}
+	return nil
+}
+
+func verifyBlobFile(path, hash string) error {
+	dir, base := filepath.Split(path)
+	if base == "" || dir == "" {
+		return ErrMiss
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	info, err := root.Lstat(base)
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() {
+		return ErrMiss
+	}
+	f, err := root.Open(base)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return err
+	}
+	if hex.EncodeToString(h.Sum(nil)) != hash {
+		return ErrMiss
+	}
+	return nil
 }
 
 type scoreRecord struct {

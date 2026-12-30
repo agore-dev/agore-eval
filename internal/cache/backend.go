@@ -47,6 +47,9 @@ type PruneOptions struct {
 	MaxAge       time.Duration
 	DryRun       bool
 	Now          time.Time
+	// OrphanGrace overrides the default grace period (5 minutes) before an
+	// unreferenced blob is eligible for reclamation.
+	OrphanGrace time.Duration
 }
 
 type PruneResult struct {

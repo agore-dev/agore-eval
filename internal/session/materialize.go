@@ -35,6 +35,9 @@ func Materialize(srcDir, destDir string, m Manifest) error {
 		if d.IsDir() {
 			return nil
 		}
+		if !d.Type().IsRegular() {
+			return fmt.Errorf("session: refuses non-regular entry %q", path)
+		}
 		rel, err := filepath.Rel(srcDir, path)
 		if err != nil {
 			return err

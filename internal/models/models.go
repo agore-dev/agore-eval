@@ -6,9 +6,13 @@ import (
 	"fmt"
 	"github.com/agore-dev/agore-eval/internal/config"
 	"github.com/agore-dev/agore-eval/internal/core"
+	"github.com/agore-dev/agore-eval/internal/util"
+	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -17,6 +21,9 @@ import (
 
 const modelsDevURL = "https://models.dev/api.json"
 const cacheTTL = 24 * time.Hour
+const maxCatalogBytes = 32 << 20
+
+var envNameRE = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
 type Provider struct {
 	ID, Name, API, NPM, Protocol string
@@ -43,7 +50,9 @@ func (s *stringList) UnmarshalJSON(b []byte) error {
 		return nil
 	}
 	var list []string
-	if err := json.Unmarshal(b, &list); err != nil { return err }
+	if err := json.Unmarshal(b, &list); err != nil {
+		return err
+	}
 	*s = list
 	return nil
 }
@@ -74,10 +83,14 @@ var mu, loadMu sync.Mutex
 var cache *Catalog
 
 func Load(ctx context.Context) (*Catalog, error) {
-	if c := cachedFresh(); c != nil { return c, nil }
+	if c := cachedFresh(); c != nil {
+		return c, nil
+	}
 	loadMu.Lock()
 	defer loadMu.Unlock()
-	if c := cachedFresh(); c != nil { return c, nil }
+	if c := cachedFresh(); c != nil {
+		return c, nil
+	}
 	fetched, err := Fetch(ctx)
 	if err != nil {
 		if p, e := cachePath(); e == nil {
@@ -88,7 +101,9 @@ func Load(ctx context.Context) (*Catalog, error) {
 		}
 		return nil, err
 	}
-	if p, e := cachePath(); e == nil { _ = writeCache(p, fetched) }
+	if p, e := cachePath(); e == nil {
+		_ = writeCache(p, fetched)
+	}
 	setCache(fetched)
 	return fetched, nil
 }
@@ -96,9 +111,13 @@ func cachedFresh() *Catalog {
 	mu.Lock()
 	c := cache
 	mu.Unlock()
-	if c != nil && time.Since(c.FetchedAt) < cacheTTL { return c }
+	if c != nil && time.Since(c.FetchedAt) < cacheTTL {
+		return c
+	}
 	p, _ := cachePath()
-	if p == "" { return nil }
+	if p == "" {
+		return nil
+	}
 	if disk, err := readCache(p); err == nil && time.Since(disk.FetchedAt) < cacheTTL {
 		setCache(disk)
 		return disk
@@ -108,47 +127,100 @@ func cachedFresh() *Catalog {
 func setCache(c *Catalog) { mu.Lock(); cache = c; mu.Unlock() }
 func Refresh(ctx context.Context) (*Catalog, error) {
 	c, err := Fetch(ctx)
-	if err != nil { return nil, err }
-	if p, e := cachePath(); e == nil { _ = writeCache(p, c) }
+	if err != nil {
+		return nil, err
+	}
+	if p, e := cachePath(); e == nil {
+		_ = writeCache(p, c)
+	}
 	setCache(c)
 	return c, nil
 }
 func LoadCached() (*Catalog, bool, error) {
 	p, err := cachePath()
-	if err != nil { return nil, false, err }
+	if err != nil {
+		return nil, false, err
+	}
 	c, err := readCache(p)
-	if err != nil { return nil, false, err }
+	if err != nil {
+		return nil, false, err
+	}
 	setCache(c)
 	return c, time.Since(c.FetchedAt) >= cacheTTL, nil
 }
 func Fetch(ctx context.Context) (*Catalog, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, modelsDevURL, nil)
-	if err != nil { return nil, err }
+	if err != nil {
+		return nil, err
+	}
 	resp, err := (&http.Client{Timeout: 120 * time.Second}).Do(req)
-	if err != nil { return nil, err }
+	if err != nil {
+		return nil, err
+	}
 	defer resp.Body.Close()
-	if resp.StatusCode >= 300 { return nil, fmt.Errorf("models.dev HTTP %d", resp.StatusCode) }
-	var raw json.RawMessage
-	if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil { return nil, fmt.Errorf("decode models.dev: %w", err) }
-	return ParseCatalog(raw)
+	if resp.StatusCode >= 300 {
+		return nil, fmt.Errorf("models.dev HTTP %d", resp.StatusCode)
+	}
+	b, err := io.ReadAll(io.LimitReader(resp.Body, maxCatalogBytes+1))
+	if err != nil {
+		return nil, fmt.Errorf("read models.dev: %w", err)
+	}
+	if len(b) > maxCatalogBytes {
+		return nil, fmt.Errorf("models.dev response exceeds %d bytes", maxCatalogBytes)
+	}
+	return ParseCatalog(b)
 }
 func ParseCatalog(raw []byte) (*Catalog, error) {
 	c := &Catalog{Providers: map[string]Provider{}, Models: map[string]Model{}, FetchedAt: time.Now().UTC(), raw: append([]byte(nil), raw...)}
 	var providers map[string]rawProvider
-	if err := json.Unmarshal(raw, &providers); err != nil { return nil, err }
+	if err := json.Unmarshal(raw, &providers); err != nil {
+		return nil, err
+	}
 	for pid, p := range providers {
 		id := p.ID
-		if id == "" { id = pid }
+		if id == "" {
+			id = pid
+		}
 		proto := protocolFromNPM(p.NPM)
-		if proto == "" { proto = protocolFromProvider(id) }
-		api := p.API
-		if api == "" { api = defaultBaseURL(id) }
-		c.Providers[id] = Provider{ID: id, Name: p.Name, API: api, Env: append([]string(nil), p.Env...), NPM: p.NPM, Protocol: proto}
+		if builtin := defaultBaseURL(id); builtin != "" {
+			// Built-in well-known providers always keep their pinned endpoint,
+			// API-key environment variable, and protocol regardless of remote data.
+			api := builtin
+			env := []string{}
+			if e := defaultAPIKeyEnv(id); e != "" {
+				env = append(env, e)
+			}
+			if bp := protocolFromProvider(id); bp != "" {
+				proto = bp
+			}
+			c.Providers[id] = Provider{ID: id, Name: p.Name, API: api, Env: env, NPM: p.NPM, Protocol: proto}
+		} else {
+			if proto == "" {
+				proto = protocolFromProvider(id)
+			}
+			api := p.API
+			if api != "" {
+				u, err := url.Parse(api)
+				if err != nil || !strings.EqualFold(u.Scheme, "https") || u.Host == "" {
+					return nil, fmt.Errorf("provider %q: api must be an https:// URL", id)
+				}
+			}
+			for _, e := range p.Env {
+				if !envNameRE.MatchString(e) {
+					return nil, fmt.Errorf("provider %q: invalid env name %q", id, e)
+				}
+			}
+			c.Providers[id] = Provider{ID: id, Name: p.Name, API: api, Env: append([]string(nil), p.Env...), NPM: p.NPM, Protocol: proto}
+		}
 		for mid, rb := range p.Models {
 			var m rawModel
-			if json.Unmarshal(rb, &m) != nil { continue }
+			if json.Unmarshal(rb, &m) != nil {
+				continue
+			}
 			modelID := m.ID
-			if modelID == "" { modelID = mid }
+			if modelID == "" {
+				modelID = mid
+			}
 			c.Models[id+"/"+modelID] = Model{Provider: id, ID: modelID, Name: m.Name, CanonicalID: m.CanonicalModelID,
 				LimitContext: m.Limit.Context, LimitOutput: m.Limit.Output, CostInput: m.Cost.Input, CostOutput: m.Cost.Output,
 				ToolCall: m.ToolCall, Structured: m.StructuredOutput, Reasoning: m.Reasoning}
@@ -255,14 +327,18 @@ type Resolved struct {
 }
 
 func ResolveModel(catalog *Catalog, m *config.Model) (*Resolved, error) {
-	if m == nil { return nil, fmt.Errorf("model is not defined") }
+	if m == nil {
+		return nil, fmt.Errorf("model is not defined")
+	}
 	if strings.EqualFold(m.Protocol, "mock") {
 		return &Resolved{Provider: "mock", ID: "mock", Name: "mock", Protocol: "mock", Params: Params{Temperature: m.Params.Temperature, MaxTokens: m.Params.MaxTokens, Extra: m.Params.Extra},
 			Limits: Limits{m.Limits.Context, m.Limits.Output}, Cost: Cost{m.Cost.Input, m.Cost.Output}, TimeoutS: m.TimeoutS, RateLimit: m.RateLimit, Retry: m.Retry}, nil
 	}
 	r, err := catalog.Resolve(Spec{Ref: m.Ref, Provider: m.Provider, ID: m.ID, BaseURL: m.BaseURL, Protocol: m.Protocol, APIKeyEnv: m.APIKeyEnv, Headers: m.Headers,
 		Params: Params{Temperature: m.Params.Temperature, MaxTokens: m.Params.MaxTokens, Extra: m.Params.Extra}, Limits: Limits{m.Limits.Context, m.Limits.Output}, Cost: Cost{m.Cost.Input, m.Cost.Output}})
-	if err != nil { return nil, err }
+	if err != nil {
+		return nil, err
+	}
 	r.TimeoutS, r.RateLimit, r.Retry = m.TimeoutS, m.RateLimit, m.Retry
 	return r, nil
 }
@@ -270,12 +346,16 @@ func ResolveRef(catalog *Catalog, ref string) (*Resolved, error) {
 	ref = strings.TrimPrefix(strings.TrimSpace(ref), "models.dev:")
 	provider, id, ok := strings.Cut(ref, "/")
 	if !ok {
-		id = ref
+		provider, id = "", ref
 		if catalog != nil {
-			if m, found := catalog.Lookup(ref); found { provider, id = m.Provider, m.ID }
+			if m, found := catalog.Lookup(ref); found {
+				provider, id = m.Provider, m.ID
+			}
 		}
 	}
-	if provider == "" { provider = "openai" }
+	if provider == "" {
+		provider = "openai"
+	}
 	return catalog.Resolve(Spec{Provider: provider, ID: id})
 }
 func (c *Catalog) Resolve(spec Spec) (*Resolved, error) {
@@ -285,10 +365,14 @@ func (c *Catalog) Resolve(spec Spec) (*Resolved, error) {
 	if strings.HasPrefix(spec.Ref, "models.dev:") {
 		rest := strings.TrimPrefix(spec.Ref, "models.dev:")
 		p, id, ok := strings.Cut(rest, "/")
-		if !ok || p == "" || id == "" { return nil, fmt.Errorf("invalid models.dev ref %q (want provider/model)", spec.Ref) }
+		if !ok || p == "" || id == "" {
+			return nil, fmt.Errorf("invalid models.dev ref %q (want provider/model)", spec.Ref)
+		}
 		r.Provider, r.ID, cp = p, id, p
 	} else if spec.Ref != "" && r.Provider == "" && r.ID == "" {
-		if p, id, ok := strings.Cut(strings.TrimPrefix(spec.Ref, "models.dev:"), "/"); ok { r.Provider, r.ID, cp = p, id, p }
+		if p, id, ok := strings.Cut(strings.TrimPrefix(spec.Ref, "models.dev:"), "/"); ok {
+			r.Provider, r.ID, cp = p, id, p
+		}
 	}
 	var pi Provider
 	var mi Model
@@ -298,26 +382,56 @@ func (c *Catalog) Resolve(spec Spec) (*Resolved, error) {
 	}
 	if r.BaseURL == "" {
 		r.BaseURL = pi.API
-		if r.BaseURL == "" { r.BaseURL = defaultBaseURL(cp) }
+		if r.BaseURL == "" {
+			r.BaseURL = defaultBaseURL(cp)
+		}
 	}
 	if r.Protocol == "" {
 		r.Protocol = pi.Protocol
-		if r.Protocol == "" { r.Protocol = protocolFromProvider(cp) }
+		if r.Protocol == "" {
+			r.Protocol = protocolFromProvider(cp)
+		}
 	}
-	if r.APIKeyEnv == "" && len(pi.Env) > 0 { r.APIKeyEnv = pi.Env[0] }
-	if r.APIKeyEnv == "" { r.APIKeyEnv = defaultAPIKeyEnv(cp) }
-	if r.Provider == "" { r.Provider = cp }
-	if r.Limits.Context == 0 { r.Limits.Context = mi.LimitContext }
-	if r.Limits.Output == 0 { r.Limits.Output = mi.LimitOutput }
-	if r.Cost.Input == 0 && r.Cost.Output == 0 { r.Cost = Cost{mi.CostInput, mi.CostOutput} }
-	for k, v := range spec.Headers { r.Headers[k] = v }
-	if r.ID == "" { return nil, fmt.Errorf("model id is required") }
-	if r.BaseURL == "" && r.Protocol == "" { return nil, fmt.Errorf("model %s/%s: base_url is required (not found in models.dev)", r.Provider, r.ID) }
-	if r.Protocol == "" { r.Protocol = guessProtocol(r.Provider) }
-	if r.BaseURL == "" { return nil, fmt.Errorf("model %s/%s: base_url is required (not found in models.dev)", r.Provider, r.ID) }
-	if r.Protocol == "" { return nil, fmt.Errorf("model %s/%s: protocol is required", r.Provider, r.ID) }
+	if r.APIKeyEnv == "" && len(pi.Env) > 0 {
+		r.APIKeyEnv = pi.Env[0]
+	}
+	if r.APIKeyEnv == "" {
+		r.APIKeyEnv = defaultAPIKeyEnv(cp)
+	}
+	if r.Provider == "" {
+		r.Provider = cp
+	}
+	if r.Limits.Context == 0 {
+		r.Limits.Context = mi.LimitContext
+	}
+	if r.Limits.Output == 0 {
+		r.Limits.Output = mi.LimitOutput
+	}
+	if r.Cost.Input == 0 && r.Cost.Output == 0 {
+		r.Cost = Cost{mi.CostInput, mi.CostOutput}
+	}
+	for k, v := range spec.Headers {
+		r.Headers[k] = v
+	}
+	if r.ID == "" {
+		return nil, fmt.Errorf("model id is required")
+	}
+	if r.BaseURL == "" && r.Protocol == "" {
+		return nil, fmt.Errorf("model %s/%s: base_url is required (not found in models.dev)", r.Provider, r.ID)
+	}
+	if r.Protocol == "" {
+		r.Protocol = guessProtocol(r.Provider)
+	}
+	if r.BaseURL == "" {
+		return nil, fmt.Errorf("model %s/%s: base_url is required (not found in models.dev)", r.Provider, r.ID)
+	}
+	if r.Protocol == "" {
+		return nil, fmt.Errorf("model %s/%s: protocol is required", r.Provider, r.ID)
+	}
 	r.Name = mi.Name
-	if r.Name == "" { r.Name = r.String() }
+	if r.Name == "" {
+		r.Name = r.String()
+	}
 	return r, nil
 }
 func guessProtocol(p string) string {
@@ -332,44 +446,72 @@ func guessProtocol(p string) string {
 	return ""
 }
 func (r *Resolved) String() string {
-	if r == nil { return "" }
-	if r.Provider == "" { return r.ID }
+	if r == nil {
+		return ""
+	}
+	if r.Provider == "" {
+		return r.ID
+	}
 	return r.Provider + "/" + r.ID
 }
 func (r *Resolved) CostUSD(in, out int) float64 {
-	if r == nil { return 0 }
+	if r == nil {
+		return 0
+	}
 	return (float64(in)*r.Cost.Input + float64(out)*r.Cost.Output) / 1_000_000
 }
 func (c *Catalog) Cost(model string, in, out int) float64 {
-	if c == nil || model == "" { return 0 }
-	if m, ok := c.Models[model]; ok { return (float64(in)*m.CostInput + float64(out)*m.CostOutput) / 1_000_000 }
+	if c == nil || model == "" {
+		return 0
+	}
+	if m, ok := c.Models[model]; ok {
+		return (float64(in)*m.CostInput + float64(out)*m.CostOutput) / 1_000_000
+	}
 	for _, m := range c.Models {
-		if m.ID == model || m.CanonicalID == model { return (float64(in)*m.CostInput + float64(out)*m.CostOutput) / 1_000_000 }
+		if m.ID == model || m.CanonicalID == model {
+			return (float64(in)*m.CostInput + float64(out)*m.CostOutput) / 1_000_000
+		}
 	}
 	return 0
 }
 func (c *Catalog) Lookup(ref string) (Model, bool) {
-	if c == nil { return Model{}, false }
-	if m, ok := c.Models[ref]; ok { return m, true }
+	if c == nil {
+		return Model{}, false
+	}
+	if m, ok := c.Models[ref]; ok {
+		return m, true
+	}
 	for _, m := range c.Models {
-		if m.ID == ref || m.CanonicalID == ref { return m, true }
+		if m.ID == ref || m.CanonicalID == ref {
+			return m, true
+		}
 	}
 	return Model{}, false
 }
 func (c *Catalog) SortedModels() []Model {
-	if c == nil { return nil }
+	if c == nil {
+		return nil
+	}
 	out := make([]Model, 0, len(c.Models))
-	for _, m := range c.Models { out = append(out, m) }
+	for _, m := range c.Models {
+		out = append(out, m)
+	}
 	sort.Slice(out, func(i, j int) bool {
-		if out[i].Provider != out[j].Provider { return out[i].Provider < out[j].Provider }
+		if out[i].Provider != out[j].Provider {
+			return out[i].Provider < out[j].Provider
+		}
 		return out[i].ID < out[j].ID
 	})
 	return out
 }
 func (c *Catalog) SortedProviders() []Provider {
-	if c == nil { return nil }
+	if c == nil {
+		return nil
+	}
 	out := make([]Provider, 0, len(c.Providers))
-	for _, p := range c.Providers { out = append(out, p) }
+	for _, p := range c.Providers {
+		out = append(out, p)
+	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
 	return out
 }
@@ -379,19 +521,31 @@ var _ core.CostTable = (*Catalog)(nil)
 func CachePath() (string, error) { return cachePath() }
 func cachePath() (string, error) {
 	dir, err := os.UserCacheDir()
-	if err != nil { dir = os.TempDir() }
+	if err != nil {
+		dir = os.TempDir()
+	}
 	return filepath.Join(dir, "agore-eval", "models.dev.json"), nil
 }
 func readCache(path string) (*Catalog, error) {
 	b, err := os.ReadFile(path)
-	if err != nil { return nil, err }
+	if err != nil {
+		return nil, err
+	}
 	c, err := ParseCatalog(b)
-	if err != nil { return nil, err }
-	if info, err := os.Stat(path); err == nil { c.FetchedAt = info.ModTime().UTC() }
+	if err != nil {
+		return nil, err
+	}
+	if info, err := os.Stat(path); err == nil {
+		c.FetchedAt = info.ModTime().UTC()
+	}
 	return c, nil
 }
 func writeCache(path string, c *Catalog) error {
-	if len(c.raw) == 0 { return nil }
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil { return err }
-	return os.WriteFile(path, c.raw, 0o644)
+	if len(c.raw) == 0 {
+		return nil
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	return util.WriteFileAtomic(path, c.raw, 0o600)
 }

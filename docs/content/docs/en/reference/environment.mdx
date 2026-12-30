@@ -8,7 +8,7 @@ Runtime metadata reaches configs in two ways: environment variables injected int
 
 ## Injected environment variables
 
-Agents inherit the parent environment, layered in this precedence order (later wins):
+Subprocesses receive a minimal whitelisted base environment (`PATH`, `LANG`, `LC_ALL`) with isolated temporary `HOME` and `TMPDIR` directories, layered in this precedence order (later wins):
 
 1. Framework-injected `AGORE_EVAL_*` variables
 2. Agent custom variables (`skills.env`, `mcp.env`)
@@ -33,7 +33,6 @@ Agents inherit the parent environment, layered in this precedence order (later w
 | `AGORE_EVAL_MODEL_PROTOCOL` | `openai`, `anthropic`, `google`, or `mock` |
 | `AGORE_EVAL_MODEL_BASE_URL` | Upstream base URL |
 | `AGORE_EVAL_MODEL_API_KEY_ENV` | API key env var name |
-| `AGORE_EVAL_MODEL_API_KEY` | Resolved API key value (injected only when resolved) |
 
 ### Skill & MCP
 
@@ -69,7 +68,6 @@ Agents inherit the parent environment, layered in this precedence order (later w
 | `.Run.ID` | Current Run ID |
 | `.Agent.Name` | Active Agent name |
 | `.Benchmark.Name` | Active Benchmark name |
-| `.Env.NAME` | Process environment variable `NAME` |
 
 </Tab>
 <Tab>
@@ -92,7 +90,6 @@ Agents inherit the parent environment, layered in this precedence order (later w
 | `.Model.Ref` | Model axis value in the Evaluation |
 | `.Model.Protocol` | `openai`, `anthropic`, `google`, or `mock` |
 | `.Model.BaseURL` | Upstream base URL |
-| `.Model.APIKey` | Resolved secret key (handle with care) |
 | `.Model.APIKeyEnv` | Env var name holding the key |
 | `.Model.Context` | Context window (`limits.context`) |
 | `.Model.Output` | Output cap (`limits.output`) |
@@ -164,7 +161,7 @@ scorers:
 Unconfigured namespaces (e.g., `.Skill` when no Skill axis is configured) are empty and dereferencing their fields fails rendering.
 
 <Callout title="Secret handling" type="warn">
-  `.Model.APIKey` contains a plaintext secret. Never interpolate it into command arguments that may appear in logs or process lists.
+  Model API keys are never exposed through templates or injected environment variables. Only the key variable name (`.Model.APIKeyEnv`) is available to templates.
 </Callout>
 
 ## Runnable example index

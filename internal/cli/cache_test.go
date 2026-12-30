@@ -17,6 +17,26 @@ import (
 	"github.com/agore-dev/agore-eval/internal/ui"
 )
 
+func backdateCLICacheEntry(t *testing.T, path string, ts time.Time) {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(b, &doc); err != nil {
+		t.Fatal(err)
+	}
+	doc["created_at"] = ts.UTC().Format(time.RFC3339Nano)
+	out, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, out, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func runCLI(t *testing.T, args ...string) (string, error) {
 	t.Helper()
 	ui.Init(true)
@@ -177,12 +197,16 @@ func TestEvalCLICacheRolloutModeRescoring(t *testing.T) {
 	dir := t.TempDir()
 	marker := filepath.Join(t.TempDir(), "calls.txt")
 	script := filepath.Join(dir, "grader", "grade.sh")
-	if err := os.MkdirAll(filepath.Dir(script), 0o755); err != nil { t.Fatal(err) }
+	if err := os.MkdirAll(filepath.Dir(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(script, []byte(`#!/bin/sh
 echo run >> "$1"
 cat >/dev/null
 printf '%s\n' '{"value":1,"label":"pass","rationale":"ok"}'
-`), 0o755); err != nil { t.Fatal(err) }
+`), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	scorer := fmt.Sprintf(`    - ref: command
       args: {command: ["./grader/grade.sh", %q]}`, marker)
 	evalPath := writeEvalBody(t, dir, "", scorer)
@@ -190,7 +214,9 @@ printf '%s\n' '{"value":1,"label":"pass","rationale":"ok"}'
 	t.Setenv("AGORE_EVAL_CACHE_DIR", cacheDir)
 	// First run stores rollout and score.
 	runEval(t, filepath.Join(t.TempDir(), "one"), nil, evalPath)
-	if got := cacheCallLines(marker); got != 1 { t.Fatalf("initial command calls = %d", got) }
+	if got := cacheCallLines(marker); got != 1 {
+		t.Fatalf("initial command calls = %d", got)
+	}
 	// rollout mode reuses rollout trajectory but skips score reads and rewrites score cache.
 	out2 := filepath.Join(t.TempDir(), "two")
 	runEval(t, out2, []string{"--cache", "rollout"}, evalPath)
@@ -198,7 +224,9 @@ printf '%s\n' '{"value":1,"label":"pass","rationale":"ok"}'
 	if r2.Cache == nil || !r2.Cache.RolloutHit || r2.Cache.ScoredCached {
 		t.Fatalf("rollout mode cache = %+v", r2.Cache)
 	}
-	if got := cacheCallLines(marker); got != 2 { t.Fatalf("rollout mode should rescore, calls = %d", got) }
+	if got := cacheCallLines(marker); got != 2 {
+		t.Fatalf("rollout mode should rescore, calls = %d", got)
+	}
 	// read mode now hits both the rollout and the score written by rollout mode.
 	out3 := filepath.Join(t.TempDir(), "three")
 	runEval(t, out3, []string{"--cache", "read"}, evalPath)
@@ -206,14 +234,20 @@ printf '%s\n' '{"value":1,"label":"pass","rationale":"ok"}'
 	if r3.Cache == nil || !r3.Cache.RolloutHit || !r3.Cache.ScoredCached {
 		t.Fatalf("read after rollout mode cache = %+v", r3.Cache)
 	}
-	if got := cacheCallLines(marker); got != 2 { t.Fatalf("read mode rescored, calls = %d", got) }
+	if got := cacheCallLines(marker); got != 2 {
+		t.Fatalf("read mode rescored, calls = %d", got)
+	}
 }
 
 func cacheCallLines(path string) int {
 	b, err := os.ReadFile(path)
-	if err != nil { return 0 }
+	if err != nil {
+		return 0
+	}
 	text := strings.TrimSpace(string(b))
-	if text == "" { return 0 }
+	if text == "" {
+		return 0
+	}
 	return len(strings.Split(text, "\n"))
 }
 
@@ -227,7 +261,9 @@ func TestEvalYAMLCacheConfigAndEnvPrecedence(t *testing.T) {
 	out1 := filepath.Join(t.TempDir(), "one")
 	runEval(t, out1, nil, evalPath)
 	key := latestResult(t, out1).Cache.RolloutKey
-	if key == "" { t.Fatal("missing rollout key") }
+	if key == "" {
+		t.Fatal("missing rollout key")
+	}
 	// Adjusting cache.ttl keeps rollout/score cache keys intact and still hits.
 	evalPath = writeEvalBody(t, dir, "cache:\n  ttl: 7d\n  salt: yaml-salt\n", "")
 	out2 := filepath.Join(t.TempDir(), "two")
@@ -271,21 +307,21 @@ func TestEvalYAMLCacheConfigAndEnvPrecedence(t *testing.T) {
 	ttlKey := latestResult(t, outTTL).Cache.RolloutKey
 	entryPath := filepath.Join(ttlDir, "rollouts", ttlKey[:2], ttlKey+".json")
 	old := time.Now().Add(-48 * time.Hour)
-	if err := os.Chtimes(entryPath, old, old); err != nil { t.Fatal(err) }
+	backdateCLICacheEntry(t, entryPath, old)
 	// eval.yaml cache.ttl=1h ignores the 48h-old entry.
 	outYAMLTTL := filepath.Join(t.TempDir(), "yamlttl")
 	runEval(t, outYAMLTTL, []string{"--cache", "read"}, evalTTL)
 	if r := latestResult(t, outYAMLTTL); r.Cache != nil && r.Cache.RolloutHit {
 		t.Fatalf("eval.yaml ttl did not expire entry: %+v", r.Cache)
 	}
-	if err := os.Chtimes(entryPath, old, old); err != nil { t.Fatal(err) }
+	backdateCLICacheEntry(t, entryPath, old)
 	t.Setenv("AGORE_EVAL_CACHE_TTL", "72h")
 	outEnvTTL := filepath.Join(t.TempDir(), "envttl")
 	runEval(t, outEnvTTL, []string{"--cache", "read"}, evalTTL)
 	if r := latestResult(t, outEnvTTL); r.Cache == nil || !r.Cache.RolloutHit {
 		t.Fatalf("env ttl override did not hit: %+v", r.Cache)
 	}
-	if err := os.Chtimes(entryPath, old, old); err != nil { t.Fatal(err) }
+	backdateCLICacheEntry(t, entryPath, old)
 	t.Setenv("AGORE_EVAL_CACHE_TTL", "1h")
 	outExpired := filepath.Join(t.TempDir(), "expired")
 	runEval(t, outExpired, []string{"--cache", "read"}, evalTTL)
@@ -316,8 +352,15 @@ func TestCacheSubcommandsStatsPruneClear(t *testing.T) {
 	}
 	// Add an unreferenced object and verify prune dry-run and GC.
 	storeLocal := cache.NewLocalStore("")
-	if _, err := storeLocal.PutBlob([]byte("orphan")); err != nil {
+	orphanHash, err := storeLocal.PutBlob([]byte("orphan"))
+	if err != nil {
 		t.Fatal(err)
+	}
+	if p, ok := storeLocal.BlobPath(orphanHash); ok {
+		old := time.Now().Add(-10 * time.Minute)
+		if err := os.Chtimes(p, old, old); err != nil {
+			t.Fatal(err)
+		}
 	}
 	text, err = runCLI(t, "cache", "prune", "--max-size", "2GB", "--max-age", "30d", "--dry-run")
 	if err != nil {

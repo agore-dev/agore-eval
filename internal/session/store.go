@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"encoding/json"
 	"fmt"
+	"github.com/agore-dev/agore-eval/internal/redact"
 	"github.com/agore-dev/agore-eval/internal/util"
 	"os"
 	"path/filepath"
@@ -110,7 +111,7 @@ func OpenWriter(dir string) (*Session, error) {
 func (s *Session) Emit(rec Record) (Record, error) { return s.Append(rec) }
 func (s *Session) EmitPayload(rec Record, payload []byte) (Record, error) {
 	if len(payload) > 0 {
-		ref, err := s.Payloads.Put(payload)
+		ref, err := s.Payloads.Put(redact.Bytes(payload))
 		if err != nil { return rec, err }
 		rec.Payload = ref
 	}
@@ -127,6 +128,19 @@ func (s *Session) Append(rec Record) (Record, error) {
 	} else if rec.Seq > s.seq { s.seq = rec.Seq }
 	if rec.Time.IsZero() { rec.Time = time.Now().UTC() }
 	if rec.Type == "" { return rec, fmt.Errorf("session: record type is required") }
+	if len(rec.Attrs) > 0 {
+		clean := make(map[string]any, len(rec.Attrs))
+		for k, v := range rec.Attrs {
+			if k == "url.full" {
+				if raw, ok := v.(string); ok {
+					clean[k] = redact.SanitizeURL(raw)
+					continue
+				}
+			}
+			clean[k] = redact.Value(v)
+		}
+		rec.Attrs = clean
+	}
 	b, err := json.Marshal(rec)
 	if err != nil { return rec, err }
 	if _, err := s.w.Write(append(b, '\n')); err != nil { return rec, err }

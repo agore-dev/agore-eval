@@ -37,7 +37,12 @@ func TestCLIHelperProcess(t *testing.T) {
 		body, _ := json.Marshal(map[string]any{
 			"model": "client-model", "messages": []any{map[string]any{"role": "user", "content": input}},
 		})
-		resp, err := http.Post(strings.TrimRight(base, "/")+"/chat/completions", "application/json", bytes.NewReader(body))
+		req, _ := http.NewRequest(http.MethodPost, strings.TrimRight(base, "/")+"/chat/completions", bytes.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		if key := os.Getenv("OPENAI_API_KEY"); key != "" {
+			req.Header.Set("Authorization", "Bearer "+key)
+		}
+		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
 			fmt.Printf("http_error=%v", err)
 			os.Exit(3)
