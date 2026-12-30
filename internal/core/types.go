@@ -118,6 +118,14 @@ type Result struct {
 	Usage       Usage      `json:"usage"`
 	Scores      []Score    `json:"scores,omitempty"`
 	Artifacts   []Artifact `json:"artifacts,omitempty"`
+	Cache       *CacheInfo `json:"cache,omitempty"`
+}
+type CacheInfo struct {
+	RolloutHit     bool    `json:"rollout_hit,omitempty"`
+	RolloutKey     string  `json:"rollout_key,omitempty"`
+	ScoredCached   bool    `json:"scored_cached,omitempty"`
+	SavedCostUSD   float64 `json:"saved_cost_usd,omitempty"`
+	SavedLatencyMS int64   `json:"saved_latency_ms,omitempty"`
 }
 type Usage struct {
 	InputTokens  int     `json:"input_tokens,omitempty"`
@@ -159,7 +167,6 @@ type GradeContext struct {
 	Records    []session.Record
 	Workspace  string
 	BaseDir    string
-	CacheDir   string
 	Artifacts  []Artifact
 	Usage      Usage
 	Pricing    CostTable

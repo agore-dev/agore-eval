@@ -125,6 +125,14 @@ jobs:
 
       - uses: agore-dev/setup-agore@v0
 
+      - name: Restore evaluation cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/agore-eval/cache/v1
+          key: agore-eval-cache-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            agore-eval-cache-${{ runner.os }}-
+
       - name: Run evaluation
         id: eval
         env:
@@ -134,7 +142,11 @@ jobs:
         run: |
           set -euo pipefail
           echo "trigger args: ${TRIGGER_ARGS}"
-          agore eval eval.yaml --out eval-out --github-step-summary --github-output
+          agore eval eval.yaml --out eval-out --cache-ttl 14d --github-step-summary --github-output
+
+      - name: Prune evaluation cache
+        if: always()
+        run: agore eval cache prune --max-size 2GB --max-age 30d
 
       - uses: actions/upload-artifact@v4
         if: always()
@@ -191,6 +203,18 @@ jobs:
             agore eval ci check "${check_args[@]}" --github-output
           fi
 ```
+
+## GitHub Actions 中的跨 PR 缓存共享
+
+`actions/cache@v4` 在工作流运行之间持久化本地评测缓存。`restore-keys` 前缀匹配默认分支上保存的缓存，使 PR 评测复用 `main` 已产出的基线与被测结果，无需重复执行被测对象或裁判模型。缓存 key 带有唯一的运行后缀，每次运行都能写入更新后的快照，而 restore-keys 始终恢复最近的兼容快照。在 `main` 上手动派发一次工作流，或在默认分支工作流中运行一次 `agore eval`，即可预热主干基线缓存。
+
+| 建议配置 | 设置 | 作用 |
+|---|---|---|
+| 缓存路径 | `~/.cache/agore-eval/cache/v1` | 与默认本地缓存目录一致，位置变更时通过 `--cache-dir` 覆盖 |
+| 恢复前缀 | `agore-eval-cache-${{ runner.os }}-` | 在 PR 与默认分支之间共享内容寻址的 Rollout 与 Score 条目 |
+| 新鲜度上限 | `agore eval eval --cache-ttl 14d` | 忽略超过十四天的旧条目，未命中时重新计算并写入缓存 |
+| 容量与老化清理 | `agore eval cache prune --max-size 2GB --max-age 30d` | 淘汰过期或超量条目，并在保存缓存前通过标记清扫回收未引用对象 |
+| 手动清理 | `agore eval cache clear --scope all` | 清除全部 Rollout、Score 与对象，恢复干净基线 |
 
 ## 触发契约
 

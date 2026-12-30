@@ -272,6 +272,32 @@ func TestValidationErrors(t *testing.T) {
 	}
 }
 
+func TestConfigHashReusesSkillSkipFilter(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "skills/pdf/SKILL.md", "---\nname: pdf\ndescription: v1\n---\n")
+	evalPath := writeFile(t, dir, "eval.yaml", `
+name: skill-hash
+skills: {pdf: ./skills/pdf}
+models: {m: {protocol: mock, script: [{text: ok}]}}
+agents: {a: {driver: builtin, tools: [none]}}
+benchmark:
+  cases: [{id: c, input: hi}]
+  scorers: [{ref: contains, args: {text: ok}}]
+base: {agent: a, model: m, skill: pdf}
+`)
+	first, err := Load(evalPath)
+	if err != nil { t.Fatal(err) }
+	writeFile(t, dir, "skills/pdf/tests/test_skill.py", "ignored test")
+	writeFile(t, dir, "skills/pdf/evals/benchmark.yaml", "ignored eval")
+	second, err := Load(evalPath)
+	if err != nil { t.Fatal(err) }
+	if first.Hash != second.Hash { t.Fatal("config hash changed after writing skill tests/ and evals/") }
+	writeFile(t, dir, "skills/pdf/SKILL.md", "---\nname: pdf\ndescription: v2\n---\nchanged\n")
+	third, err := Load(evalPath)
+	if err != nil { t.Fatal(err) }
+	if first.Hash == third.Hash { t.Fatal("config hash ignored a SKILL.md change") }
+}
+
 func TestConfigHashIncludesLockAndBlocksDrift(t *testing.T) {
 	dir := t.TempDir()
 	bench := writeFile(t, dir, "benchmark.yaml", `

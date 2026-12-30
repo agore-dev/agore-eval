@@ -102,6 +102,7 @@ func CheckTitle(s *report.Summary) string {
 		title += fmt.Sprintf(" (%+.1f)", s.Comparisons[0].DeltaMeanScore*100)
 	}
 	title += fmt.Sprintf(" · $%.4f", s.Total.CostUSD)
+	if s.Total.Cache.RolloutsHit > 0 { title += fmt.Sprintf(" · Cache %d/%d", s.Total.Cache.RolloutsHit, s.Total.Cache.RolloutsTotal) }
 	return title
 }
 

@@ -74,7 +74,7 @@ runs/<run-id>/
 ### `run.json`, `results.jsonl`, and `cases.json`
 
 - **`run.json` (`core.Run`)**: `id` (`run_<timestamp><rand>`), `evaluation`, `version`, `description`, `config_hash`, `source`, `metrics`, `started_at`, `finished_at` (absent if interrupted), `cells`, `trials`, `results_file` (`results.jsonl`).
-- **`results.jsonl` (one `core.Result` per line)**: `id`, `run_id`, `case_id`, `trial`, `cell`, `status` (`passed`/`failed`/`error`/`skipped`), `started_at`, `finished_at`, `input`, `final`, `answer`, `error`, `session_id`, `session_path`, `usage`, `scores`, `artifacts`.
+- **`results.jsonl` (one `core.Result` per line)**: `id`, `run_id`, `case_id`, `trial`, `cell`, `status` (`passed`/`failed`/`error`/`skipped`), `started_at`, `finished_at`, `input`, `final`, `answer`, `error`, `session_id`, `session_path`, `usage`, `scores`, `artifacts`, and optional `cache` (`rollout_hit`, `rollout_key`, `scored_cached`, `saved_cost_usd`, `saved_latency_ms`).
 - **`cases.json`**: materialized cases after dataset expansion so report inspection never depends on the original Benchmark file.
 
 ### `summary.json` contract
@@ -153,6 +153,22 @@ Co-located with `benchmark.yaml` using schema `agore-eval.benchmark-lock/v1`:
 ```
 
 `local` hashes `benchmark.yaml` (or `.yml`) and every file under `grader/`, excluding only `.git`, `.venv`, `__pycache__`, `node_modules`, and `.DS_Store`. The converged `internal/benchlock` package owns this format, local scanning, HuggingFace row hashing, and `--apply` sealing; there are no separate ref/sync packages.
+
+### Universal content-addressed cache layout
+
+`internal/cache` implements UCAC Phase 1 behind a minimal `Backend` interface (`HasBlob`, `GetBlob`, `PutBlob`, `GetEntry`, `PutEntry`, `Stats`, `Prune`) so Phase 2 remote backends can reuse the key and materialization layers. The default `LocalStore` roots at `$AGORE_EVAL_CACHE_DIR` or `os.UserCacheDir()/agore-eval/cache/v1`:
+
+```text
+<cache-root>/
+├── objects/sha256/<ab>/<rest>     # global content-addressed blob pool
+├── rollouts/<ab>/<key>.json       # Stage 1 entries (schema agore-eval.rollout-cache/v1)
+└── scores/<ab>/<key>.json         # Stage 2 entries (schema agore-eval.score-cache/v1)
+```
+
+- Stage 1 keys use schema `agore-eval.rollout-key/v1`; Stage 2 keys use `agore-eval.score-key/v1`. Both hash canonical JSON with domain separation. Rollout entries store the session file bundle as blob references; score entries inline `core.Score`.
+- Every write uses `util.WriteFileAtomic` (unique `.tmp-*` in the target directory, then rename). JSON parse failure, schema/key mismatch, or a missing referenced blob returns `cache.ErrMiss`, which the runner treats as a normal cache miss.
+- Hits refresh entry mtime; `cache prune` performs age eviction, size eviction by oldest mtime, and mark-and-sweep garbage collection of unreferenced objects.
+- `--replay` and cache hits both materialize a self-contained session directory under the new run and share the Stage 2 scorer path.
 
 ---
 

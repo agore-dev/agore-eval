@@ -17,6 +17,7 @@ Help, usage, and error output are rendered by [fang](https://github.com/charmbra
 | `ci` | Enforce PR gate policies, post/update GitHub comments, resolve on-demand triggers, and report Check Runs | `gate`, `comment`, `trigger`, `check` |
 | `benchmark` | Check dataset/file drift or seal lockfiles | `sync` |
 | `models` | Inspect `models.dev` catalog entries or refresh local cache | `show`, `refresh` |
+| `cache` | Inspect and maintain the content-addressed evaluation cache | `stats`, `prune`, `clear` |
 | `completion` | Generate shell completion scripts | None |
 | `version` | Print version, commit hash, and build date | None |
 
@@ -59,13 +60,19 @@ agore-eval eval <evaluation.yaml> [flags]
 | `--limit` | `0` | Run only the first N cases after filtering (smoke tests only) |
 | `--max-steps` | `0` | When `> 0`, override `limits.max_steps` for all `builtin` agents |
 | `--replay` | Empty | Re-score from an existing run (`run-id`, directory, or `latest`) without running the subject |
+| `--cache-mode` | `read-write` | Cache mode: `off`, `read`, `read-write`, or `refresh` |
+| `--no-cache` | `false` | Disable the cache, equivalent to `--cache-mode=off` |
+| `--cache-dir` | `$AGORE_EVAL_CACHE_DIR` or user cache directory | Cache root directory |
+| `--cache-scope` | `all` | Cache scope: `all`, `rollout`, or `score` |
+| `--cache-ttl` | Unset | Ignore cache entries older than this age, for example `168h` or `14d` |
+| `--cache-salt` | Empty | Sampling salt appended to rollout cache keys |
 | `--offline` | `false` | Use local catalog cache only; custom Models still run without cache |
 | `--keep-workspace` | `false` | Preserve per-case temporary workspaces on disk |
 | `--quiet` | `false` | Suppress per-result progress logs |
 | `--github-step-summary` | `false` | Append the Markdown summary to the file in `GITHUB_STEP_SUMMARY` |
 | `--github-output` | `false` | Append `run-id` and `run-dir` to the file in `GITHUB_OUTPUT` |
 
-**Behavior**: On a TTY, `eval` renders inline Charm v2 live progress on stderr (spinner, progress bar, per-Cell table); non-TTY runs or `--quiet` degrade to plain single-line logs on stderr. After completion it prints the summary table, run directory, and next steps to stdout, and writes `summary.json`, `report.md`, and a self-contained offline interactive `report.html` into every run directory. Use `report --format json` for script consumption.
+**Behavior**: On a TTY, `eval` renders inline Charm v2 live progress on stderr (spinner, progress bar, per-Cell table); non-TTY runs or `--quiet` degrade to plain single-line logs on stderr. After completion it prints the summary table, run directory, and next steps to stdout, and writes `summary.json`, `report.md`, and a self-contained offline interactive `report.html` into every run directory. Use `report --format json` for script consumption. Cache hits materialize self-contained sessions into the current run directory and preserve recorded usage and judge cost. See [Cache](/en/reference/cache) for key inputs, modes, and maintenance behavior.
 
 **Exit codes**: `0` when the run finishes (including when cases are `failed` or `error`); `1` on runtime execution error; `2` on flag or config error.
 
@@ -198,6 +205,24 @@ agore-eval ci check [flags]
 - `ci comment`: `0` success; `1` GitHub API error; `2` flag or read error.
 - `ci trigger`: `0` resolved (including `should_run=false`); `1` or `2` on GitHub lookup, event read, or config errors.
 - `ci check`: `0` reported (including a `failure` conclusion); `1` GitHub API error; `2` summary, policy, or flag error.
+
+## `cache`
+
+Inspect and maintain the local content-addressed evaluation cache.
+
+```bash
+agore-eval cache stats [--cache-dir <path>] [--json]
+agore-eval cache prune [--cache-dir <path>] [--max-size 2GB] [--max-age 30d] [--dry-run]
+agore-eval cache clear [--cache-dir <path>] [--scope rollout|score|all]
+```
+
+| Command | Flags | Behavior |
+|---|---|---|
+| `cache stats` | `--json` | Print entry, object, orphan, and size statistics; JSON output includes the resolved directory |
+| `cache prune` | `--max-size 2GB`, `--max-age 30d`, `--dry-run` | Evict old or oversized entries and mark-and-sweep unreferenced objects |
+| `cache clear` | `--scope rollout|score|all` | Remove cached rollouts, scores, or all data and collect newly orphaned objects |
+
+**Exit codes**: `0` on success; `2` on invalid flags, size, duration, or scope values.
 
 ## `benchmark`
 

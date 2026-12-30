@@ -102,6 +102,14 @@ jobs:
 
       - uses: agore-dev/setup-agore@v0
 
+      - name: Restore evaluation cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/agore-eval/cache/v1
+          key: agore-eval-cache-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            agore-eval-cache-${{ runner.os }}-
+
       - name: Run evaluation
         id: eval
         env:
@@ -111,7 +119,11 @@ jobs:
         run: |
           set -euo pipefail
           echo "trigger args: ${TRIGGER_ARGS}"
-          agore eval eval.yaml --out eval-out --github-step-summary --github-output
+          agore eval eval.yaml --out eval-out --cache-ttl 14d --github-step-summary --github-output
+
+      - name: Prune evaluation cache
+        if: always()
+        run: agore eval cache prune --max-size 2GB --max-age 30d
 
       - uses: actions/upload-artifact@v4
         if: always()

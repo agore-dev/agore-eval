@@ -8,6 +8,7 @@
     "agent-mcp-config",
     "environment",
     "drivers-and-scorers",
+    "cache",
     "on-demand-ci"
   ]
 }

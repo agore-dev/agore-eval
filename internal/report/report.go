@@ -26,12 +26,21 @@ type Summary struct {
 	Results     []core.Result               `json:"-"`
 	Sessions    map[string]*session.Session `json:"-"`
 }
+type CacheTotals struct {
+	RolloutsHit    int     `json:"rollouts_hit"`
+	RolloutsTotal  int     `json:"rollouts_total"`
+	ScoresHit      int     `json:"scores_hit"`
+	SavedCostUSD   float64 `json:"saved_cost_usd"`
+	SavedLatencyMS int64   `json:"saved_latency_ms"`
+}
+
 type Totals struct {
 	Results, Passed, Failed, Errors, Skipped int
 	PassRate, PassAtK, PassHatK, ErrorRate   float64
 	MeanScore, CostUSD                       float64
 	LatencyMS                                int64
 	Scorers                                  map[string]ScorerSummary `json:"scorers,omitempty"`
+	Cache                                    CacheTotals              `json:"cache"`
 }
 
 func (t Totals) MarshalJSON() ([]byte, error) {
@@ -50,7 +59,8 @@ func (t Totals) MarshalJSON() ([]byte, error) {
 		CostUSD   float64                  `json:"cost_usd"`
 		LatencyMS int64                    `json:"latency_ms"`
 		Scorers   map[string]ScorerSummary `json:"scorers,omitempty"`
-	}{t.Results, t.Passed, t.Failed, t.Errors, t.Skipped, t.PassRate, t.PassAtK, t.PassHatK, t.ErrorRate, t.MeanScore, t.CostUSD, t.LatencyMS, t.Scorers})
+		Cache     CacheTotals              `json:"cache"`
+	}{t.Results, t.Passed, t.Failed, t.Errors, t.Skipped, t.PassRate, t.PassAtK, t.PassHatK, t.ErrorRate, t.MeanScore, t.CostUSD, t.LatencyMS, t.Scorers, t.Cache})
 }
 func (t *Totals) UnmarshalJSON(b []byte) error {
 	type plain struct {
@@ -67,11 +77,12 @@ func (t *Totals) UnmarshalJSON(b []byte) error {
 		CostUSD   float64                  `json:"cost_usd"`
 		LatencyMS int64                    `json:"latency_ms"`
 		Scorers   map[string]ScorerSummary `json:"scorers,omitempty"`
+		Cache     CacheTotals              `json:"cache"`
 	}
 	var v plain
 	if err := json.Unmarshal(b, &v); err != nil { return err }
 	*t = Totals{Results: v.Results, Passed: v.Passed, Failed: v.Failed, Errors: v.Errors, Skipped: v.Skipped, PassRate: v.PassRate,
-		PassAtK: v.PassAtK, PassHatK: v.PassHatK, ErrorRate: v.ErrorRate, MeanScore: v.MeanScore, CostUSD: v.CostUSD, LatencyMS: v.LatencyMS, Scorers: v.Scorers}
+		PassAtK: v.PassAtK, PassHatK: v.PassHatK, ErrorRate: v.ErrorRate, MeanScore: v.MeanScore, CostUSD: v.CostUSD, LatencyMS: v.LatencyMS, Scorers: v.Scorers, Cache: v.Cache}
 	return nil
 }
 
@@ -256,6 +267,13 @@ func aggregate(results []core.Result, scorers map[string]ScorerSummary) Totals {
 		}
 		t.CostUSD += r.Usage.CostUSD
 		latencySum += float64(r.Usage.LatencyMS)
+		t.Cache.RolloutsTotal++
+		if r.Cache != nil {
+			if r.Cache.RolloutHit { t.Cache.RolloutsHit++ }
+			if r.Cache.ScoredCached { t.Cache.ScoresHit++ }
+			t.Cache.SavedCostUSD += r.Cache.SavedCostUSD
+			t.Cache.SavedLatencyMS += r.Cache.SavedLatencyMS
+		}
 		for _, s := range r.Scores {
 			if s.Status == "skipped" || s.Status == "pending" { continue }
 			scoreSum += s.Value
@@ -378,8 +396,9 @@ func markdown(s *Summary, details bool) []byte {
 	fmt.Fprintf(&b, "- **Duration:** %s\n", durationText(s.Run))
 	if s.Run.Version != "" { fmt.Fprintf(&b, "- **Version:** %s\n", s.Run.Version) }
 	if s.Run.Source != "" { fmt.Fprintf(&b, "- **Definition:** `%s`\n", s.Run.Source) }
-	fmt.Fprintf(&b, "- **Evaluations:** %d\n- **Trials:** %d\n- **Results:** %d\n- **Config hash:** `%s`\n- **Generated:** %s\n\n",
+	fmt.Fprintf(&b, "- **Evaluations:** %d\n- **Trials:** %d\n- **Results:** %d\n- **Config hash:** `%s`\n- **Generated:** %s\n",
 		len(s.Cells), s.Run.Trials, s.Total.Results, s.Run.ConfigHash, s.GeneratedAt.Format(time.RFC3339))
+	fmt.Fprintf(&b, "- **%s**\n\n", CacheText(s.Total))
 	b.WriteString("## Summary\n\n| Metric |")
 	for _, c := range s.Cells { fmt.Fprintf(&b, " %s |", mdCell(c.CellLabel)) }
 	b.WriteString(" Total |\n|---|")
@@ -616,6 +635,21 @@ func comparisonCostCell(base, cand, delta float64) string {
 }
 func comparisonLatencyCell(base, cand, delta int64) string {
 	return fmt.Sprintf("%d ms → %d ms (%+d ms)", base, cand, delta)
+}
+// CacheText renders a compact cache hit summary shared by reports, terminal
+// output, and CI check/comment surfaces.
+func CacheText(t Totals) string {
+	return fmt.Sprintf("Cache: %d/%d rollouts hit, saved $%.4f / %s",
+		t.Cache.RolloutsHit, t.Cache.RolloutsTotal, t.Cache.SavedCostUSD, formatSavedLatency(t.Cache.SavedLatencyMS))
+}
+func formatSavedLatency(ms int64) string {
+	if ms <= 0 { return "~0s" }
+	if ms < 1000 { return fmt.Sprintf("~%dms", ms) }
+	seconds := ms / 1000
+	if seconds < 60 { return fmt.Sprintf("~%ds", seconds) }
+	minutes := seconds / 60
+	if minutes < 60 { return fmt.Sprintf("~%dm", minutes) }
+	return fmt.Sprintf("~%dh%dm", minutes/60, minutes%60)
 }
 func durationText(r core.Run) string {
 	if r.FinishedAt == nil { return "running" }

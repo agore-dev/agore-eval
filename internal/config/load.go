@@ -10,6 +10,8 @@ import (
 	"github.com/agore-dev/agore-eval/internal/core"
 	"github.com/agore-dev/agore-eval/internal/dataset"
 	"github.com/agore-dev/agore-eval/internal/graders"
+	"github.com/agore-dev/agore-eval/internal/planes/sandbox"
+	"github.com/agore-dev/agore-eval/internal/util"
 	"gopkg.in/yaml.v3"
 	"os"
 	"path/filepath"
@@ -690,19 +692,9 @@ func (l *Loaded) computeHash() (string, error) {
 	for _, n := range names {
 		h.Write([]byte("skill-tree/" + n))
 		h.Write([]byte{0})
-		err := filepath.Walk(l.Skills[n].Path, func(path string, info os.FileInfo, err error) error {
-			if err != nil || info.IsDir() { return err }
-			rel, err := filepath.Rel(l.Skills[n].Path, path)
-			if err != nil { return err }
-			b, err := os.ReadFile(path)
-			if err != nil { return err }
-			h.Write([]byte(rel))
-			h.Write([]byte{0})
-			h.Write(b)
-			_, err = h.Write([]byte{0})
-			return err
-		})
+		treeHash, err := util.TreeHash(l.Skills[n].Path, sandbox.SkipSkillEntry)
 		if err != nil { return "", err }
+		h.Write([]byte(treeHash))
 		h.Write([]byte{0})
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil

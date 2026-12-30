@@ -58,7 +58,13 @@ func (j *Judge) Judge(ctx context.Context, req core.JudgeRequest) (core.JudgeRes
 	return core.JudgeResponse{Text: res.Text, Usage: core.Usage{InputTokens: res.Usage.InputTokens, OutputTokens: res.Usage.OutputTokens}}, nil
 }
 
-func (j *Judge) resolve(ref string) (*ModelTarget, error) {
+// Describe resolves a judge model without reading any API key environment
+// variable. It is used to build cache keys that must never contain secrets.
+func (j *Judge) Describe(ref string) (*ModelTarget, error) { return j.resolveWithKey(ref, false) }
+
+func (j *Judge) resolve(ref string) (*ModelTarget, error) { return j.resolveWithKey(ref, true) }
+
+func (j *Judge) resolveWithKey(ref string, withKey bool) (*ModelTarget, error) {
 	ref = strings.TrimSpace(ref)
 	if ref == "" {
 		ref = strings.TrimSpace(os.Getenv("AGORE_EVAL_JUDGE_MODEL"))
@@ -69,10 +75,10 @@ func (j *Judge) resolve(ref string) (*ModelTarget, error) {
 	orig := strings.TrimPrefix(ref, "models.dev:")
 	if j != nil {
 		if r, ok := j.Models[ref]; ok {
-			return j.targetFromResolved(ref, r), nil
+			return j.targetFromResolved(ref, r, withKey), nil
 		}
 		if r, ok := j.Models[orig]; ok {
-			return j.targetFromResolved(ref, r), nil
+			return j.targetFromResolved(ref, r, withKey), nil
 		}
 		if err, ok := j.ModelErrors[ref]; ok {
 			return nil, fmt.Errorf("judge model %q: %w", ref, err)
@@ -85,10 +91,10 @@ func (j *Judge) resolve(ref string) (*ModelTarget, error) {
 	if err != nil {
 		return nil, fmt.Errorf("resolve judge model %q: %w", ref, err)
 	}
-	return j.targetFromResolved(ref, r), nil
+	return j.targetFromResolved(ref, r, withKey), nil
 }
 
-func (j *Judge) targetFromResolved(ref string, r *models.Resolved) *ModelTarget {
+func (j *Judge) targetFromResolved(ref string, r *models.Resolved, withKey bool) *ModelTarget {
 	if r == nil {
 		return &ModelTarget{Ref: ref}
 	}
@@ -108,7 +114,7 @@ func (j *Judge) targetFromResolved(ref string, r *models.Resolved) *ModelTarget 
 	if base := strings.TrimSpace(os.Getenv("AGORE_EVAL_JUDGE_BASE_URL")); base != "" {
 		t.BaseURL = base
 	}
-	t.APIKey = judgeAPIKey(t.APIKeyEnv, t.Protocol)
+	if withKey { t.APIKey = judgeAPIKey(t.APIKeyEnv, t.Protocol) }
 	return t
 }
 
