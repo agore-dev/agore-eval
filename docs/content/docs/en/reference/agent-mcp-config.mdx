@@ -48,7 +48,6 @@ limits:
 | `env` | map | No | Injected env vars; values support Go templates, keys do not |
 | `instruction` | string | No | `builtin` only; system instruction (not template-rendered) |
 | `tools` | `read_file`, `write_file`, `list_dir`, `shell`, `none` | No, `[read_file, write_file, list_dir]` | `builtin` only; `none` cannot be combined with other tools |
-| `temperature` | number, `0`–`2` | No | `builtin` only; out-of-range fails |
 | `include_workspace_tree` | bool | No, `true` | `builtin` only; include the initial workspace file tree in the System Prompt |
 | `workspace_tree_max_entries` | int, `>= 0` | No, `200` | `builtin` only; maximum file tree entries before truncation with remaining count |
 | `skills.install` | string | No, `.agore-eval/skills` | Workspace-relative install path; cannot escape workspace |
@@ -59,6 +58,7 @@ limits:
 | `limits.max_steps` | int, `>= 0` | No, `20` for `builtin`, `0` (unlimited) for `cli` | Max LLM call steps; explicit values override defaults |
 | `limits.max_usd` | number | No, `0` (unlimited) | Max USD spend |
 
+- Sampling temperature lives only on `model.params.temperature`; `agent.temperature` is not part of the schema.
 - `builtin` runs the native ReAct tool loop over `internal/llm` and requires a `model` axis.
 - After sandbox preparation and Skill installation, `builtin` scans the workspace and appends a lexicographically sorted relative path list (directories end with `/`) to the System Prompt as a `Workspace files (<N> files, <M> directories):` block. Hidden files and directories (including `.git/`, `.agore-eval/`, `.agore-skill/`, `.venv/`), `node_modules/`, `__pycache__/`, `evals/`, `tests/`, `*_test.*`, and the installed Skill directory are filtered out. Entries beyond `workspace_tree_max_entries` are truncated with `... (N more entries truncated)`. Setting `include_workspace_tree: false` disables the block, and workspaces without visible entries omit it.
 - Hitting `max_steps` produces a structured error `agent max_steps exceeded: steps=<n> max_steps=<limit> last_tool=<name|none>` to distinguish exploration overruns from loops.
@@ -80,14 +80,13 @@ lifecycle: session
 
 | Field | Type / Values | Required / Default | Notes |
 |---|---|---|---|
-| `transport` | `stdio` or `http` | No, inferred | Optional explicit transport hint |
 | `command` | string list | Exclusive with `url` | Local stdio server argv; supports Go templates; first item non-empty |
 | `env` | map | No | Extra env vars for stdio servers |
 | `url` | string | Exclusive with `command` | Remote HTTP server URL (`http://` or `https://`) |
 | `headers` | map | No | Extra HTTP headers for remote servers |
 | `lifecycle` | `session` or `run` | No, `session` | `session`: fresh per result, kept alive across turns; `run`: shared across the whole run |
 
-Setting both `command` and `url` fails validation. The MCP Gateway exposes a uniform local HTTP endpoint: `builtin` agents register tools directly, and `cli` agents read `.mcp.json` (or `mcp.config`).
+The transport is derived from exactly one of `command` or `url`; setting both or neither fails validation. The MCP Gateway exposes a uniform local HTTP endpoint: `builtin` agents register tools directly, and `cli` agents read `.mcp.json` (or `mcp.config`).
 
 ## Skill directories
 

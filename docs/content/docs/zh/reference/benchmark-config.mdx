@@ -11,7 +11,6 @@ Benchmark 只声明怎么测（题目、数据源、答案抽取、评分器与�
 name: echo
 version: "1"
 data:
-  source: file
   path: ./data.jsonl
 cases:
   - id: "{{ .Row.id }}"
@@ -100,14 +99,13 @@ answer:
 
 | 字段 | 类型 / 取值 | 必填 / 默认值 | 说明与约束 |
 |---|---|---|---|
-| `source` | `file` 或 `huggingface` | 否，按 `path` / `repo` 推断 | 都未设置或其他值时报错 |
-| `path` | string | `source: file` 时必填 | 本地 JSONL 路径，相对 Benchmark 文件解析 |
-| `repo` | string | `source: huggingface` 时必填 | HuggingFace 数据集 ID |
+| `path` | string | `path` 与 `repo` 必填其一 | 本地 JSONL 路径，相对 Benchmark 文件解析；设置后即为 file 数据源 |
+| `repo` | string | `path` 与 `repo` 必填其一 | HuggingFace 数据集 ID；设置后即为 huggingface 数据源 |
 | `config` | string | 否 | 数据集配置名（存在锁文件时可省略） |
 | `split` | string | 否 | 数据集切分（存在锁文件时可省略） |
 | `limit` | int | 否，`0`（全部） | 最大行数，**不可与锁定行哈希同时使用** |
 
-存在 Benchmark 锁文件时，`config` 与 `split` 可省略并按锁定值加载；行数或哈希不匹配会导致 `inspect` 和 `eval` 直接失败。
+`path` 与 `repo` 互斥，数据源类型由二者唯一决定。存在 Benchmark 锁文件时，`config` 与 `split` 可省略并按锁定值加载；行数或哈希不匹配会导致 `inspect` 和 `eval` 直接失败。
 
 ## `cases`
 
@@ -138,7 +136,7 @@ scorers:
 | 字段 | 类型 / 取值 | 必填 / 默认值 | 说明与约束 |
 |---|---|---|---|
 | `id` | string | 否，等于 `ref` | 同一 Benchmark 内唯一，`metrics` 中写作 `scorer.<id>` |
-| `ref` | `exact`、`contains`、`regex`、`file`、`trajectory`、`llm_judge`、`command` | 是 | `file_exists`、`file_contains`、`file_equals` 为 `file` 别名 |
+| `ref` | `exact`、`contains`、`regex`、`file`、`trajectory`、`llm_judge`、`command` | 是 | `file` 支持 `path` 与可选 `contains`、`equals`、`regex`；旧别名已删除 |
 | `args` | map | 视 `ref` 而定 | 字符串值在判分阶段渲染 Go 模板 |
 
 ## 约束汇总

@@ -143,7 +143,7 @@ jobs:
         run: |
           set -euo pipefail
           echo "trigger args: ${TRIGGER_ARGS}"
-          agore eval eval.yaml --out eval-out --github-step-summary --github-output
+          agore eval eval eval.yaml --out eval-out --github-step-summary --github-output
 
       - name: Prune evaluation cache
         if: always()
@@ -193,12 +193,12 @@ jobs:
             check_args+=(--check-run-id "${CHECK_RUN_ID}")
           fi
           if [ "${EVAL_RESULT}" = "success" ] && [ -n "${summary}" ]; then
-            check_args+=(--summary "${summary}")
+            check_args+=("${summary}")
             if [ -f .agore/gate.yaml ]; then
               check_args+=(--policy .agore/gate.yaml)
             fi
             agore eval ci check "${check_args[@]}" --github-output
-            agore eval ci comment --runs-dir eval-out --pr "${PR_NUMBER}"
+            agore eval ci comment --out eval-out --pr "${PR_NUMBER}"
           else
             check_args+=(--conclusion failure --message "Evaluation job did not complete successfully.")
             agore eval ci check "${check_args[@]}" --github-output
@@ -229,16 +229,18 @@ jobs:
 
 Comment parsing ignores fenced code blocks and blockquote lines. Authorization defaults to `--allow-roles OWNER,MEMBER,COLLABORATOR`. `CONTRIBUTOR`, `FIRST_TIME_CONTRIBUTOR`, `FIRST_TIMER`, `MANNEQUIN`, and `NONE` are rejected by default. Authorized comments receive a best-effort `eyes` reaction through `--react`, and a reaction failure only emits a warning. The trigger fetches the pull request and returns `should_run=false` when its state is not `open`.
 
-Use `--json` for structured output and `--dry-run` to resolve authorization and arguments without calling GitHub.
+Use `--format json` for structured output and `--dry-run` to resolve authorization and arguments without calling GitHub.
 
 ## Check Run contract
 
 `agore eval ci check` creates a Check Run by default and patches an existing one when `--check-run-id` is provided. `--status` accepts `queued`, `in_progress`, or `completed`.
 
+`ci check` accepts an optional positional `[run|summary.json]`: a run ID, `latest`, or a run directory resolved through the global `--out`, or a `summary.json` path. It attaches sibling `results.jsonl` when present and renders the existing Markdown summary with the Skill Lift table and Case Matrix. Omit it for `in_progress` checks or explicit conclusion fallbacks.
+
 | Flag | Behavior |
 |---|---|
-| `--summary` | Reads `summary.json`, attaches sibling `results.jsonl` when present, and renders the existing Markdown summary with the Skill Lift table and Case Matrix |
-| `--policy` | Reuses the gate policy evaluator. In `auto` mode the conclusion becomes `success` or `failure` from the policy result |
+| `[run|summary.json]` | Positional run reference or `summary.json` path; optional for in-progress or explicit fallback checks |
+| `--policy` | Reuses the gate policy evaluator; auto conclusion matches `ci gate`, including `neutral` for warning-only violations. Unless `--check-name` is passed, the Check Run name uses `policy.check_name`, then the shared default `Agore Eval` |
 | `--conclusion` | Explicit `success`, `failure`, `neutral`, `cancelled`, or `skipped` values override `auto`, including cancellation fallbacks without a summary |
 | `--title` / `--message` | Custom title and body for `in_progress` runs or completed fallbacks without a summary |
 | `--github-output` | Writes `check_run_id`, `check_run_url`, and `conclusion` to `GITHUB_OUTPUT` |
@@ -259,7 +261,7 @@ When `--conclusion` is `auto` and no policy is supplied, a completed run reports
 ## Local verification
 
 ```bash
-agore eval ci trigger --event-name issue_comment --event-path event.json --dry-run --json
-agore eval ci check --summary runs/latest/summary.json --policy .agore/gate.yaml --dry-run
+agore eval ci trigger --event-name issue_comment --event-path event.json --dry-run --format json
+agore eval ci check runs/latest/summary.json --policy .agore/gate.yaml --dry-run
 agore eval ci check --status completed --conclusion cancelled --title "Agore Eval" --message "Run cancelled" --dry-run
 ```

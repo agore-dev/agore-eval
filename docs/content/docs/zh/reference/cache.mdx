@@ -30,8 +30,8 @@ Rollout 键采用规范化 JSON 加域分离标签 `agore-eval.rollout-key/v1`�
 | 纳入范围 | 严格排除 |
 |---|---|
 | Driver 实现版本、Agent instruction 与有效 tools、工作区树设置、生效的 Skill 与 MCP 安装设置、Agent limits | API Key、鉴权 Header、名称含 `KEY`、`TOKEN`、`SECRET`、`AUTH` 或 `PASSWORD` 的环境变量 |
-| 解析后的 Model provider、id、protocol、规范化 base URL、有效 temperature 与 max tokens、`extra`、非密 Header、mock script | `run_id`、`result_id`、`session_id`、时间戳、临时工作区路径、YAML 注释 |
-| Benchmark prompt、用例 system 与 turn 输入与 setup、Fixture 目录树哈希 | 并发度、限流、重试设置、Model 的 `timeout_s` |
+| 解析后的 Model provider、id、protocol、规范化 base URL、显式配置的 `params.temperature` / `params.max_tokens`、`extra`、非密 Header、mock script | `run_id`、`result_id`、`session_id`、时间戳、临时工作区路径、YAML 注释 |
+| Benchmark prompt、用例 system 与 turn 输入与 setup、Fixture 目录树哈希 | 并发度、限流、重试设置、Model 的 `request_timeout_s` |
 | 当前 Cell 的 Skill 名称与过滤后的目录树哈希，Skill 为 `none` 时为 null | 同一配置文件中其他未参与当前 Cell 的矩阵成员 |
 | 当前 Cell 的 MCP 配置、Trial 编号、缓存盐值 | Scorers、Rubric、`case.expected`、`case.trajectory` |
 
@@ -73,7 +73,6 @@ cache:
 | 选项 | 默认值 | 说明 |
 |---|---|---|
 | `--cache` | `on` | 缓存模式：`on`、`off`、`read`、`refresh` 或 `rollout` |
-| `--no-cache` | `false` | 禁用缓存读写并优先于 `--cache`，等价于 `--cache=off` |
 
 | 模式 | 行为 |
 |---|---|
@@ -88,11 +87,11 @@ cache:
 ## 缓存管理命令
 
 ```bash
-agore-eval cache stats [--json]
+agore-eval cache stats [--format text|json]
 agore-eval cache prune [--max-size 2GB] [--max-age 30d] [--dry-run]
 agore-eval cache clear
 ```
 
-全部命令通过 `AGORE_EVAL_CACHE_DIR` 或默认用户缓存目录解析缓存位置。`cache stats` 输出 Rollout 与 Score 条目数、对象数、孤儿对象数与字节大小，`--json` 额外给出解析后的 `dir`。`cache prune` 清理超过 `--max-age` 的条目，按 `--max-size` 淘汰旧条目，并通过标记清扫回收未引用对象，`--dry-run` 仅报告计划删除量。默认容量上限为 2 GiB，默认年龄上限为 30 天，传入 `0` 可停用对应淘汰规则。`cache clear` 清除全部缓存 Rollout、Score、对象与孤儿数据。
+全部命令通过 `AGORE_EVAL_CACHE_DIR` 或默认用户缓存目录解析缓存位置。`cache stats` 输出 Rollout 与 Score 条目数、对象数、孤儿对象数与字节大小，`--format json` 额外给出解析后的 `dir`。`cache prune` 清理超过 `--max-age` 的条目，按 `--max-size` 淘汰旧条目，并通过标记清扫回收未引用对象，`--dry-run` 仅报告计划删除量。默认容量上限为 2 GiB，默认年龄上限为 30 天，传入 `0` 可停用对应淘汰规则。`cache clear` 清除全部缓存 Rollout、Score、对象与孤儿数据。
 
 GitHub Actions 中配合 `actions/cache@v4` 的唯一 key 后缀与共享 `restore-keys` 前缀，可让 PR 运行复用主干基线缓存，设置 `AGORE_EVAL_CACHE_TTL=14d` 或在 `eval.yaml` 中配置 `cache.ttl: 14d`，评测后执行 `agore eval cache prune --max-size 2GB --max-age 30d` 可保持保存的缓存规模受控。

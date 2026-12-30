@@ -46,7 +46,7 @@ trials: 2
 | Field | Type / Values | Required / Default | Notes |
 |---|---|---|---|
 | `name` | string | Yes | Evaluation name |
-| `version` | string | No | Written to run metadata |
+| `version` | string | No | Optional free-form metadata written to run metadata; not a schema version (unlike `gate.yaml` integer `version`) |
 | `description` | string | No | Written to run metadata and report summary |
 | `concurrency` | int, `>= 0` | No, CPU count capped at 8 | Maximum parallel jobs; an explicit `--concurrency` flag overrides this field |
 | `trials` | int, `>= 1` | No, `1` | Repetitions per case and cell |
@@ -174,19 +174,19 @@ retry:
   max_attempts: 8
   base_delay_ms: 1500
   max_delay_ms: 20000
-timeout_s: 60
+request_timeout_s: 60
 ```
 
 | Field | Type / Values | Required / Default | Notes |
 |---|---|---|---|
 | `provider` | string | No | `models.dev` provider ID for auto-completing endpoint, key var, and cost |
-| `protocol` | `openai`, `anthropic`, `google`, `mock` | No, derived from provider | Other values fail with `unsupported protocol` |
+| `protocol` | `openai`, `anthropic`, `google`, `mock` | No, derived from provider | Recommended canonical values; aliases normalize to these four |
 | `id` | string | Yes unless `protocol: mock` | Upstream model ID |
 | `base_url` | string | No, resolved from provider | Upstream base URL |
 | `api_key_env` | env var name | No, resolved from provider | Env var holding the API key |
 | `headers` | map | No | Extra HTTP headers sent on every request |
 | `params.temperature` | number, `0`–`2` | No | Out-of-range fails |
-| `params.max_tokens` | int, `>= 0` | No | Takes precedence over `limits.output` |
+| `params.max_tokens` | int, `>= 0` | No, `0` (unset) | Sole request output cap. When `0`, OpenAI/Google requests omit the field and Anthropic uses a safe fallback of `min(limits.output, 4096)` or `4096`; `limits.output` is never injected into request bodies |
 | `params.extra` | map | No | Top-level provider fields merged into request JSON (never overrides `model` / `messages`) |
 | `rate_limit.concurrency` | int, `>= 0` | No, `0` unlimited | Per-endpoint concurrent request cap shared by subjects and judges |
 | `rate_limit.rpm` | int, `>= 0` | No, `0` unlimited | Per-endpoint requests-per-minute cap shared by subjects and judges |
@@ -194,9 +194,9 @@ timeout_s: 60
 | `retry.max_attempts` | int, `>= 0` | No, initial attempt plus 4 retries | Total attempts per call including the first; `8` means the first attempt plus 7 retries |
 | `retry.base_delay_ms` | int, `>= 0` | No, `500` | Initial exponential backoff delay in milliseconds |
 | `retry.max_delay_ms` | int, `>= 0` | No, `30000` | Maximum delay in milliseconds for backoff and `Retry-After` |
-| `timeout_s` | int, `>= 0` | No, `120` | Per-model HTTP client timeout in seconds |
+| `request_timeout_s` | int, `>= 0` | No, `120` | Per-request HTTP timeout in seconds for direct Models, `builtin`/`llm_judge`, and `cli` LLM Proxy upstream requests |
 | `limits.context` | int, `>= 0` | No | Context window size |
-| `limits.output` | int, `>= 0` | No | Output token cap |
+| `limits.output` | int, `>= 0` | No | Model capability metadata; does not set request `max_tokens` (only caps the Anthropic safe fallback) |
 | `cost.input` | number, `>= 0` | No, `0` | USD per 1M input tokens |
 | `cost.output` | number, `>= 0` | No, `0` | USD per 1M output tokens |
 | `script` | list | At least 1 when `protocol: mock` | Scripted steps |
@@ -247,7 +247,7 @@ script:
 **Pricing & provider compatibility**:
 
 - `cost.input` and `cost.output` are in **USD / 1M tokens**. If an agent reports token counts without cost, the framework calculates cost from resolved Model pricing; LLM judge costs are added to the same result.
-- DeepSeek's OpenAI-compatible API ignores `max_completion_tokens` (defaulting to 64K). For `deepseek-*` models, the `builtin` agent sends `max_tokens` (from `params.max_tokens` or `limits.output`) instead; other OpenAI-compatible providers keep `max_completion_tokens`. The direct Model driver always sends `max_tokens`.
+- `params.max_tokens` is the only request output limit. `limits.context` and `limits.output` are model capability metadata: when `params.max_tokens` is `0`, OpenAI and Google requests omit the field instead of forwarding a large catalog `limits.output`, while Anthropic requests, which require `max_tokens`, use `min(limits.output, 4096)` or `4096`. Subject models and `llm_judge` share this behavior and the same provider API-key env mapping (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, and Google's `GEMINI_API_KEY` → `GOOGLE_API_KEY` → `GOOGLE_GENERATIVE_AI_API_KEY`).
 - Offline fallbacks cover `zhipuai` (`https://open.bigmodel.cn/api/paas/v4`) and `zai` (`https://api.z.ai/api/paas/v4`) with the `openai` protocol.
 - Transient upstream failures (`429`, `502`, `503`, `504`, and network errors) retry up to 4 times with exponential backoff, jitter, and `Retry-After` respect. Model-level `retry` overrides attempt count and delay bounds, and named `llm_judge` models share the same policy.
 - On `429`, the framework advances the shared endpoint cooldown before sleeping so subject requests and `llm_judge` calls share one cooldown timer instead of hitting the limit again immediately.

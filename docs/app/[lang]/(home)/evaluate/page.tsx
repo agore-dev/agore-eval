@@ -27,7 +27,6 @@ const BENCHMARK_YAML = `name: tiny-mmlu
 version: "1.0.2"
 description: tinyMMLU (100-question MMLU subset) for a cheap default demo
 data:
-  source: huggingface
   repo: tinyBenchmarks/tinyMMLU
   config: all
   split: test

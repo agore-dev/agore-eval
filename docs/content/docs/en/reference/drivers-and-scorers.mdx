@@ -23,7 +23,7 @@ Drivers execute the subject derived from your Evaluation's axes: `builtin` or `c
 - Skills use AAIF L1 progressive disclosure: the System Prompt appends the Skill `name` and `description` (falling back to the directory name when frontmatter is absent) and instructs the model to call `load_skill` only when the task clearly matches, completing unrelated tasks directly without loading it.
 - The `load_skill` tool description names the skill, and its result returns the full `SKILL.md` plus workspace-relative paths of L3 reference files under `references/` for on-demand `read_file` access.
 - When no Skill is mounted (`none` or empty), Skill disclosure and `load_skill` are omitted and the tool list stays unchanged (the workspace tree block still follows its configuration). MCP tools register via MCP Gateway.
-- Sampling uses Model `params.temperature` / `params.max_tokens`, falling back to Agent `temperature` / `limits.output`.
+- Sampling uses only Model `params.temperature` and `params.max_tokens`; `limits.output` is capability metadata and never sets request `max_tokens` (Anthropic falls back to `min(limits.output, 4096)` or `4096`).
 
 ### `cli` agent & LLM Proxy
 
@@ -42,7 +42,7 @@ Proxy-injected environment variables:
 | `GEMINI_NEXT_GEN_API_BASE_URL` | Alias of the above for SDK compatibility |
 | `AGORE_EVAL_MODEL_BASE_URL` | Local Proxy root URL |
 
-When upstream keys are empty, the Proxy injects placeholder values for `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GOOGLE_API_KEY`, and `GEMINI_API_KEY` so client SDKs start cleanly; real keys are attached only when forwarding upstream.
+The Proxy injects its per-run token into `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GOOGLE_API_KEY`, and `GEMINI_API_KEY` when they are empty, and also into the model's configured `api_key_env` when it is not one of those four; real keys are attached only when forwarding upstream. In proxy mode `AGORE_EVAL_MODEL_BASE_URL` always points to the local Proxy root URL.
 
 ### Direct Model protocols
 
@@ -50,9 +50,9 @@ Model-only runs call upstream APIs directly under `--concurrency` and timeouts; 
 
 | Protocol | Endpoint | Auth header | Response & usage | Notes |
 |---|---|---|---|---|
-| `openai` | `POST {base}/chat/completions` (normalizes `/v1`) | `Authorization: Bearer <key>` | `choices[0].message.content`, `usage.prompt_tokens` / `completion_tokens` | Output cap prefers `params.max_tokens`, falls back to `limits.output` |
-| `anthropic` | `POST /v1/messages` | `x-api-key` + `anthropic-version: 2023-06-01` | Messages text & usage | `system` from `case.expected.system` / `system_prompt`; output cap defaults to `4096` |
-| `google` | `POST /v1beta/models/{model}:generateContent` | `x-goog-api-key` | `candidates[0].content.parts[].text`, `usageMetadata` | Supports `case.expected.system` / `system_prompt` |
+| `openai` | `POST {base}/chat/completions` (normalizes `/v1`) | `Authorization: Bearer <key>` | `choices[0].message.content`, `usage.prompt_tokens` / `completion_tokens` | Sends `max_tokens` only when `params.max_tokens > 0`; `limits.output` is metadata only |
+| `anthropic` | `POST /v1/messages` | `x-api-key` + `anthropic-version: 2023-06-01` | Messages text & usage | `system` from `case.expected.system` / `system_prompt`; required `max_tokens` uses `params.max_tokens` or falls back to `min(limits.output, 4096)` / `4096` |
+| `google` | `POST /v1beta/models/{model}:generateContent` | `x-goog-api-key` | `candidates[0].content.parts[].text`, `usageMetadata` | Supports `case.expected.system` / `system_prompt`; sends `maxOutputTokens` only when `params.max_tokens > 0` |
 
 Costs are computed from `cost.input` / `cost.output` and stored in `usage.cost_usd`.
 
@@ -60,7 +60,7 @@ Costs are computed from `cost.input` / `cost.output` and stored in `usage.cost_u
 
 ## Built-in scorers
 
-Seven built-in scorers plus three permanent aliases for `file`:
+Seven built-in scorers:
 
 | `ref` | `dimension` | Target | Behavior |
 |---|---|---|---|
@@ -72,7 +72,7 @@ Seven built-in scorers plus three permanent aliases for `file`:
 | `llm_judge` | `quality` | Answer & trace | Rubric-based scoring (`0`–`1`) by judge model(s) |
 | `command` | `correctness` | External program | Custom grader via JSON stdin/stdout |
 
-**`file` aliases**: `file_exists` (`path` only), `file_contains` (`text` → `contains`), `file_equals` (`text` → `equals`).
+`file_exists`, `file_contains`, and `file_equals` are removed; use `file` with `contains`, `equals`, or `regex` instead.
 
 `exact`, `contains`, and `regex` read extracted `answer` first and fall back to `final`. Assign unique `id` values (defaulting to `ref`) whenever reusing the same `ref` in one Benchmark.
 
@@ -123,7 +123,7 @@ Additional rules:
 | `include_diff` | bool | `false` | Inject workspace file change summary and bounded diff content |
 | `include_files` | string list | Empty | Inject workspace files matching paths or globs (bounded bytes) |
 
-Model keys from `eval.yaml` take precedence over `models.dev` lookup. Judge requests default to `temperature: 0` unless the model explicitly sets a temperature. Replies tolerate markdown fences and prose around a balanced JSON object, with one correction retry on malformed JSON. The judge uses the shared runner client and shares per-endpoint `rate_limit` gates with subjects. Falls back to `AGORE_EVAL_JUDGE_BASE_URL`, `AGORE_EVAL_JUDGE_MODEL`, and `AGORE_EVAL_JUDGE_API_KEY`. Returns `skipped` if no key is configured; judge costs add to `cost_usd`.
+Model keys from `eval.yaml` take precedence over `models.dev` lookup. Judge requests default to `temperature: 0` unless the model explicitly sets a temperature, and honor `params.max_tokens` exactly as subjects do (see the decoupled `limits.output` rules above). Replies tolerate markdown fences and prose around a balanced JSON object, with one correction retry on malformed JSON. The judge uses the shared runner client, shares per-endpoint `rate_limit` gates with subjects, and resolves provider API keys through the same mapping as subjects. Falls back to `AGORE_EVAL_JUDGE_BASE_URL`, `AGORE_EVAL_JUDGE_MODEL`, and `AGORE_EVAL_JUDGE_API_KEY`. Returns `skipped` if no key is configured; judge costs add to `cost_usd`.
 
 ### `command` (external grader protocol)
 
@@ -203,7 +203,7 @@ Default `metrics` when omitted: `pass_rate`, `mean_score`, `cost_usd`, `latency_
 - `ci gate` and PR comments accept `[0, 1]` floats or explicit percentage strings such as `"80%"` for all ratio metrics (`pass_rate`, `pass@k`, `pass^k`, `mean_score`, `error_rate`, `scorer.<id>`).
 - `summary.json` carries top-level `schema: "agore-eval.summary/v1"`. Cells sharing `(agent, model, mcp)` where the baseline is `skill=none` (or empty) and the candidate is `skill=<name>` are paired automatically into `comparisons`, with `delta_pass_rate`, `delta_mean_score`, `delta_cost_usd`, and `delta_latency_ms`. When candidate session trajectories are available, `skill_activation_rate` reports the share of results that called `load_skill` or recorded skill activation.
 - When `comparisons` is non-empty, `report.md` and PR comments render a `## Skill Lift (vs Baseline)` table showing `Baseline → With Skill` with signed deltas.
-- `ci gate` supports optional relative gates. `comparisons` accepts `min_delta_pass_rate`, `min_delta_mean_score`, `max_delta_cost_usd`, and `max_delta_latency_ms`, while `rules` accepts `delta_pass_rate`, `delta_mean_score`, `delta_cost_usd`, and `delta_latency_ms` metrics plus an optional `skill` selector. Existing `gate.yaml` files remain unchanged when these fields are omitted.
+- `gate.yaml` uses top-level `check_name` and a flat `rules` list only. Relative gates use `delta_pass_rate`, `delta_mean_score`, `delta_cost_usd`, and `delta_latency_ms` rules with an optional `skill` selector; the removed `comparisons` block is no longer accepted. Rule thresholds accept `[0, 1]` floats, explicit percentages such as `"80%"`, and USD values such as `"$0.02"`.
 - JUnit generates one `testsuite` per Cell, mapping results to `<failure>`, `<error>`, and `<skipped>`.
 
 ### Result status precedence

@@ -11,7 +11,6 @@ A Benchmark defines only how to test (cases, datasets, answer extraction, scorer
 name: echo
 version: "1"
 data:
-  source: file
   path: ./data.jsonl
 cases:
   - id: "{{ .Row.id }}"
@@ -100,14 +99,13 @@ Extracted text populates `answer` while raw text stays in `final`. `exact`, `con
 
 | Field | Type / Values | Required / Default | Notes |
 |---|---|---|---|
-| `source` | `file` or `huggingface` | No, inferred from `path`/`repo` | Fails if omitted and uninferable |
-| `path` | string | Required for `source: file` | Local JSONL path relative to the Benchmark file |
-| `repo` | string | Required for `source: huggingface` | HuggingFace dataset ID |
+| `path` | string | Exactly one of `path` or `repo` is required | Local JSONL path relative to the Benchmark file; selects the file source |
+| `repo` | string | Exactly one of `path` or `repo` is required | HuggingFace dataset ID; selects the HuggingFace source |
 | `config` | string | No | Dataset config name (optional when locked) |
 | `split` | string | No | Dataset split (optional when locked) |
 | `limit` | int | No, `0` (all) | Max rows; **incompatible with locked row hashes** |
 
-When a lockfile exists, `config` and `split` default to locked values, and row count or hash mismatches fail `inspect` and `eval`.
+`path` and `repo` are mutually exclusive; the source type is inferred from whichever is set. When a lockfile exists, `config` and `split` default to locked values, and row count or hash mismatches fail `inspect` and `eval`.
 
 ## `cases`
 
@@ -138,7 +136,7 @@ scorers:
 | Field | Type / Values | Required / Default | Notes |
 |---|---|---|---|
 | `id` | string | No, defaults to `ref` | Unique within the Benchmark; referenced as `scorer.<id>` in `metrics` |
-| `ref` | `exact`, `contains`, `regex`, `file`, `trajectory`, `llm_judge`, `command` | Yes | `file_exists`, `file_contains`, `file_equals` alias `file` |
+| `ref` | `exact`, `contains`, `regex`, `file`, `trajectory`, `llm_judge`, `command` | Yes | `file` supports `path` plus optional `contains`, `equals`, and `regex`; aliases were removed |
 | `args` | map | Depends on `ref` | String values render Go templates at grading time |
 
 ## Constraints

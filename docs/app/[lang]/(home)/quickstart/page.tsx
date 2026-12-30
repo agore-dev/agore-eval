@@ -21,8 +21,7 @@ agore-eval version`;
 
 const GATE_YAML = `# .agore/gate.yaml
 version: 1
-check:
-  name: agore-eval / gate
+check_name: agore-eval / gate
 rules:
   - metric: errors
     op: "=="
@@ -50,7 +49,7 @@ jobs:
       - uses: agore-dev/setup-agore@v0
 
       - id: eval
-        run: agore eval eval.yaml --out eval-out --github-step-summary --github-output
+        run: agore eval eval eval.yaml --out eval-out --github-step-summary --github-output
         env:
           OPENAI_API_KEY: \${{ secrets.OPENAI_API_KEY }}
 
@@ -95,13 +94,13 @@ jobs:
       - uses: agore-dev/setup-agore@v0
 
       - name: Gate
-        run: agore ci gate --runs-dir eval-out --policy .agore/gate.yaml
+        run: agore eval ci gate --out eval-out --policy .agore/gate.yaml
         env:
           GITHUB_TOKEN: \${{ secrets.GITHUB_TOKEN }}
 
       - name: Comment
         if: always()
-        run: agore ci comment --runs-dir eval-out
+        run: agore eval ci comment --out eval-out
         env:
           GITHUB_TOKEN: \${{ secrets.GITHUB_TOKEN }}`;
 

@@ -61,14 +61,13 @@ agore-eval eval <evaluation.yaml> [flags]
 | `--max-steps` | `0` | When `> 0`, override `limits.max_steps` for all `builtin` agents |
 | `--replay` | Empty | Re-score from an existing run (`run-id`, directory, or `latest`) without running the subject |
 | `--cache` | `on` | Cache mode: `on`, `off`, `read`, `refresh`, or `rollout` |
-| `--no-cache` | `false` | Disable cache reads and writes (equivalent to `--cache=off`, takes precedence over `--cache`) |
-| `--offline` | `false` | Use local catalog cache only; custom Models still run without cache |
+| `--offline` | `false` | Use local caches only (`models.dev` catalog and HuggingFace dataset row cache); custom Models still run without a catalog |
 | `--keep-workspace` | `false` | Preserve per-case temporary workspaces on disk |
 | `--quiet` | `false` | Suppress per-result progress logs |
 | `--github-step-summary` | `false` | Append the Markdown summary to the file in `GITHUB_STEP_SUMMARY` |
-| `--github-output` | `false` | Append `run-id` and `run-dir` to the file in `GITHUB_OUTPUT` |
+| `--github-output` | `false` | Append `run_id` and `run_dir` to the file in `GITHUB_OUTPUT` |
 
-**Behavior**: On a TTY, `eval` renders inline Charm v2 live progress on stderr (spinner, progress bar, per-Cell table); non-TTY runs or `--quiet` degrade to plain single-line logs on stderr. After completion it prints the summary table, run directory, and next steps to stdout, and writes `summary.json`, `report.md`, and a self-contained offline interactive `report.html` into every run directory. Use `report --format json` for script consumption. Cache hits materialize self-contained sessions into the current run directory and preserve recorded usage and judge cost. Project defaults live in the optional `eval.yaml` top-level `cache` section (`ttl` and `salt`), with `AGORE_EVAL_CACHE_DIR`, `AGORE_EVAL_CACHE_TTL`, and `AGORE_EVAL_CACHE_SALT` environment overrides. See [Cache](/en/reference/cache) for key inputs, modes, and maintenance behavior.
+**Behavior**: On a TTY, `eval` renders inline Charm v2 live progress on stderr (spinner, progress bar, per-Cell table); non-TTY runs or `--quiet` degrade to plain single-line logs on stderr. After completion it prints the summary table, run directory, and next steps to stdout, and writes `summary.json`, `report.md`, and a self-contained offline interactive `report.html` into every run directory. Use `report --format json` for script consumption. Cache hits materialize self-contained sessions into the current run directory and preserve recorded usage and judge cost. Project defaults live in the optional `eval.yaml` top-level `cache` section (`ttl` and `salt`), with `AGORE_EVAL_CACHE_DIR`, `AGORE_EVAL_CACHE_TTL`, and `AGORE_EVAL_CACHE_SALT` environment overrides. See [Cache](/en/docs/reference/cache) for key inputs, modes, and maintenance behavior.
 
 **Exit codes**: `0` when the run finishes (including when cases are `failed` or `error`); `1` on runtime execution error; `2` on flag or config error.
 
@@ -82,7 +81,7 @@ agore-eval inspect <evaluation.yaml> [flags]
 
 | Flag | Default | Description |
 |---|---|---|
-| `--format` | `text` | Output format: `text`, `json`, `sarif`, or `markdown` |
+| `--format` | `text` | Output format: `text`, `json`, `sarif`, or `md` (alias `markdown`) |
 | `--output`, `-o` | stdout | Write output to a file |
 | `--strict` | `false` | Treat warnings as failures |
 | `--offline` | `false` | Do not contact `models.dev` or remote datasets |
@@ -106,7 +105,7 @@ agore-eval report <run-id|run-dir|latest> [flags]
 | `--output`, `-o` | stdout | Output file path (a directory appends a default filename); Markdown files include per-case Details |
 | `--template` | built-in template | Path to a custom self-contained HTML template (with `__AGORE_REPORT_DATA__` or a `<script id="report-data">` element); applies only to `--format html` |
 | `--github-step-summary` | `false` | Append the Markdown summary to the file in `GITHUB_STEP_SUMMARY` |
-| `--github-output` | `false` | Append `run-id` and `run-dir` to the file in `GITHUB_OUTPUT` |
+| `--github-output` | `false` | Append `run_id` and `run_dir` to the file in `GITHUB_OUTPUT` |
 
 **Behavior**: With no `-o`, `report` writes the selected format to stdout. `md` on stdout is a summary (Overview, Summary, a `Skill Lift (vs Baseline)` table when A/B comparisons exist, Scorers, Case Matrix, Failures); `md` with `-o` includes full per-case Details. By default, `html` produces a self-contained offline shadcn/ui + Recharts dashboard with sidebar views (Overview, Dimensions, Cases, Failures, Results), cross-filtering, multi-level dimension drill-down (group → Cell/Case → Trial), a Case × Cell matrix, and a per-case drawer (Input, Final, Answer, Scores, Tool Calls, Turns, Workspace Diff, and multi-trial switching). The same HTML file is written automatically to `<run-dir>/report.html` by `eval`.
 
@@ -120,30 +119,28 @@ Evaluate PR gate policies and post/update GitHub PR comments. The full workflow 
 agore-eval ci gate [run] [flags]
 agore-eval ci comment [run] [flags]
 agore-eval ci trigger [flags]
-agore-eval ci check [flags]
+agore-eval ci check [run|summary.json] [flags]
 ```
 
-`agore eval ci ...` is accepted as an alias for `agore-eval ci ...` and is used by the GitHub Actions examples.
+The `agore eval <args>` command from `agore-dev/setup-agore` is a wrapper that dispatches to `agore-eval <args>` (for example `agore eval eval eval.yaml` invokes `agore-eval eval eval.yaml`, and `agore eval ci trigger` invokes `agore-eval ci trigger`). There is no nested `agore-eval eval ci` command. All four subcommands share one `ci` persistent flag set and one context resolution path. Run artifacts for `ci gate`, `ci comment`, and `ci check` are resolved through the global `--out` flag (default `runs`).
 
-**Shared flags**:
+**Persistent `ci` flags** (available on all four subcommands):
 
 | Flag | Default | Description |
 |---|---|---|
-| `--runs-dir` | Global `--out` | Run output directory |
 | `--repo` | Detected CI repo | `owner/name`; enables GitHub reporting when set |
 | `--sha` | Event or CI env | Commit SHA |
-| `--pr` | Event, CI env, or API lookup | Pull request number |
-| `--run-url` | Event or CI env | Link to the CI run |
-| `--event` | `GITHUB_EVENT_PATH` | Path to GitHub event JSON |
-| `--token-env` | `GITHUB_TOKEN` | Env var holding the auth token |
-| `--api-url` | `GITHUB_API_URL` | GitHub API base URL |
+| `--event-path` | `GITHUB_EVENT_PATH` | Path to GitHub event JSON; enables GitHub reporting when set |
+| `--token-env` | `GITHUB_TOKEN` | Env var holding the GitHub token; when the default `GITHUB_TOKEN` is empty, `GH_TOKEN` is used as fallback |
+| `--api-url` | `GITHUB_API_URL` or `https://api.github.com` | GitHub API base URL |
+| `--details-url` | Event or GitHub Actions run URL | Link to run details |
 
 **`ci gate` flags**:
 
 | Flag | Default | Description |
 |---|---|---|
 | `--policy` | `.agore/gate.yaml` | Gate policy file path |
-| `--check-name` | Policy's `check.name` | GitHub Check Run name |
+| `--check-name` | Policy `check_name`, else `Agore Eval` | GitHub Check Run name |
 | `--check-run-id` | `0` | Existing Check Run ID to update |
 | `--format` | `text` | Output format: `text` or `json` |
 
@@ -151,49 +148,43 @@ agore-eval ci check [flags]
 
 | Flag | Default | Description |
 |---|---|---|
+| `--pr` | Event, CI env, or API lookup | Pull request number |
 | `--marker` | `<!-- agore-eval-report:v1 -->` | Hidden marker used to locate and update existing comments |
 | `--report-url` | Empty | External link to the full report |
-| `--max-failures` | `5` | Maximum failed cases listed in the comment |
 | `--dry-run` | `false` | Render comment only without calling GitHub |
-| `--output` | Empty | Write rendered comment to a file |
+| `--output`, `-o` | Empty | Write rendered comment to a file |
 
 **`ci trigger` flags**:
 
 | Flag | Default | Description |
 |---|---|---|
 | `--event-name` | `$GITHUB_EVENT_NAME` | Event to resolve: `issue_comment`, `pull_request`, `pull_request_target`, or `workflow_dispatch` |
-| `--event-path` | `$GITHUB_EVENT_PATH` | Path to the GitHub event JSON payload |
 | `--command` | `/eval` | Standalone PR comment command prefix |
 | `--label` | `run-eval` | PR label that triggers evaluation |
 | `--allow-roles` | `OWNER,MEMBER,COLLABORATOR` | Comma-separated allowed `author_association` values |
-| `--repo` | `$GITHUB_REPOSITORY` | Repository `owner/name` |
-| `--token` | `$GITHUB_TOKEN` or `$GH_TOKEN` | GitHub token |
-| `--api-base` | `$GITHUB_API_URL` or `https://api.github.com` | GitHub API base URL |
 | `--react` | `eyes` | Reaction added to authorized comments, empty disables |
 | `--github-output` | `false` | Append `should_run`, `trigger_source`, `pr_number`, `head_sha`, `head_ref`, `args`, `actor`, and `reason` to `GITHUB_OUTPUT` |
-| `--json` | `false` | Print the trigger result as JSON |
+| `--format` | `text` | Output format: `text` or `json` |
 | `--dry-run` | `false` | Resolve without calling GitHub |
 
 **`ci check` flags**:
 
+`ci check` accepts an optional positional `[run|summary.json]`: a run ID, `latest`, or a run directory resolved through the global `--out`, or a path to a `summary.json` file. Without it, in-progress checks and explicit conclusion fallbacks work without a summary.
+
 | Flag | Default | Description |
 |---|---|---|
-| `--repo` | `$GITHUB_REPOSITORY` | Repository `owner/name` |
-| `--sha` | `$GITHUB_SHA` | Commit SHA for a new Check Run |
-| `--name` | `Agore Eval` | Check Run name |
+| `--check-name` | Policy `check_name`, else `Agore Eval` | Check Run name |
 | `--status` | `completed` | `queued`, `in_progress`, or `completed` |
 | `--check-run-id` | `0` | Update an existing Check Run with PATCH instead of creating one |
-| `--summary` | Empty | `summary.json` path, optional for `in_progress` or explicit conclusion fallbacks |
 | `--policy` | Empty | Optional gate policy YAML reusing gate evaluation |
 | `--conclusion` | `auto` | `auto`, `success`, `failure`, `neutral`, `cancelled`, or `skipped` |
 | `--title` / `--message` | Empty | Custom Check Run output title and body |
-| `--details-url` | Actions run URL | Link to details |
-| `--token` | `$GITHUB_TOKEN` or `$GH_TOKEN` | GitHub token |
-| `--api-base` | `$GITHUB_API_URL` or `https://api.github.com` | GitHub API base URL |
 | `--github-output` | `false` | Append `check_run_id`, `check_run_url`, and `conclusion` to `GITHUB_OUTPUT` |
 | `--dry-run` | `false` | Print the request body and rendered summary without calling GitHub |
 
-**Policy and relative gates**: `rules` in `gate.yaml` evaluate absolute metrics and may also evaluate `delta_pass_rate`, `delta_mean_score`, `delta_cost_usd`, and `delta_latency_ms` with an optional `skill` selector. An optional `comparisons` block accepts `min_delta_pass_rate`, `min_delta_mean_score`, `max_delta_cost_usd`, and `max_delta_latency_ms`. Relative thresholds accept floats or percentage strings, and omitting both `comparisons` and `delta_*` rules keeps legacy policy behavior unchanged.
+When `ci check` receives `--policy`, auto conclusion matches `ci gate` exactly, including `neutral` for warning-only violations. The Check Run name prefers an explicit `--check-name`, then `policy.check_name`, then the shared default `Agore Eval`.
+
+**Policy and relative gates**: `gate.yaml` uses top-level `check_name` (default `Agore Eval`) and a flat `rules` list; the former `check.name` and `comparisons` blocks are removed. `rules` evaluate absolute metrics or `delta_pass_rate`, `delta_mean_score`, `delta_cost_usd`, and `delta_latency_ms` with an optional `skill` selector. Rule thresholds accept `[0, 1]` floats, explicit percentages such as `"90%"`, and `$`-prefixed USD values such as `"$0.02"`. Metric prefixes `total.`, `metrics.`, and `comparison.` are normalized when the policy loads.
 
 **Exit codes**:
 
@@ -207,14 +198,14 @@ agore-eval ci check [flags]
 Inspect and maintain the local content-addressed evaluation cache. All subcommands resolve the cache directory from `AGORE_EVAL_CACHE_DIR` or the default user cache directory.
 
 ```bash
-agore-eval cache stats [--json]
+agore-eval cache stats [--format text|json]
 agore-eval cache prune [--max-size 2GB] [--max-age 30d] [--dry-run]
 agore-eval cache clear
 ```
 
 | Command | Flags | Behavior |
 |---|---|---|
-| `cache stats` | `--json` | Print entry, object, orphan, and size statistics; JSON output includes the resolved directory |
+| `cache stats` | `--format text\|json` | Print entry, object, orphan, and size statistics; `json` output includes the resolved directory (default `text`) |
 | `cache prune` | `--max-size 2GB`, `--max-age 30d`, `--dry-run` | Evict old or oversized entries and mark-and-sweep unreferenced objects |
 | `cache clear` | None | Remove all cached rollouts, scores, objects, and orphan data |
 

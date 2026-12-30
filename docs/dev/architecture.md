@@ -169,7 +169,7 @@ Co-located with `benchmark.yaml` using schema `agore-eval.benchmark-lock/v1`:
 - Every write uses `util.WriteFileAtomic` (unique `.tmp-*` in the target directory, then rename). JSON parse failure, schema/key mismatch, or a missing referenced blob returns `cache.ErrMiss`, which the runner treats as a normal cache miss.
 - Hits refresh entry mtime; `cache prune` performs age eviction, size eviction by oldest mtime, and mark-and-sweep garbage collection of unreferenced objects.
 - `--replay` and cache hits both materialize a self-contained session directory under the new run and share the Stage 2 scorer path.
-- `eval` exposes only `--cache <on|off|read|refresh|rollout>` and `--no-cache`; project defaults come from the optional `eval.yaml` top-level `cache.ttl` and `cache.salt`, with `AGORE_EVAL_CACHE_DIR`, `AGORE_EVAL_CACHE_TTL`, and `AGORE_EVAL_CACHE_SALT` environment overrides. `ttl` never enters cache keys, and `salt` enters rollout keys only.
+- `eval` exposes only `--cache <on|off|read|refresh|rollout>`; project defaults come from the optional `eval.yaml` top-level `cache.ttl` and `cache.salt`, with `AGORE_EVAL_CACHE_DIR`, `AGORE_EVAL_CACHE_TTL`, and `AGORE_EVAL_CACHE_SALT` environment overrides. `ttl` never enters cache keys, and `salt` enters rollout keys only.
 
 ---
 

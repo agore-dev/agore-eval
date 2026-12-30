@@ -31,8 +31,7 @@ Subprocesses receive a minimal whitelisted base environment (`PATH`, `LANG`, `LC
 | `AGORE_EVAL_MODEL_PROVIDER` | Provider ID |
 | `AGORE_EVAL_MODEL_ID` | Upstream model ID |
 | `AGORE_EVAL_MODEL_PROTOCOL` | `openai`, `anthropic`, `google`, or `mock` |
-| `AGORE_EVAL_MODEL_BASE_URL` | Upstream base URL |
-| `AGORE_EVAL_MODEL_API_KEY_ENV` | API key env var name |
+| `AGORE_EVAL_MODEL_BASE_URL` | Model base URL; in `cli` proxy mode this points to the local LLM Proxy root URL |
 
 ### Skill & MCP
 
@@ -92,7 +91,7 @@ Subprocesses receive a minimal whitelisted base environment (`PATH`, `LANG`, `LC
 | `.Model.BaseURL` | Upstream base URL |
 | `.Model.APIKeyEnv` | Env var name holding the key |
 | `.Model.Context` | Context window (`limits.context`) |
-| `.Model.Output` | Output cap (`limits.output`) |
+| `.Model.Output` | Model output capability metadata (`limits.output`) |
 
 </Tab>
 <Tab>

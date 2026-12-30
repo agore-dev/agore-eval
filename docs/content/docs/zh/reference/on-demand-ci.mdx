@@ -143,7 +143,7 @@ jobs:
         run: |
           set -euo pipefail
           echo "trigger args: ${TRIGGER_ARGS}"
-          agore eval eval.yaml --out eval-out --github-step-summary --github-output
+          agore eval eval eval.yaml --out eval-out --github-step-summary --github-output
 
       - name: Prune evaluation cache
         if: always()
@@ -193,12 +193,12 @@ jobs:
             check_args+=(--check-run-id "${CHECK_RUN_ID}")
           fi
           if [ "${EVAL_RESULT}" = "success" ] && [ -n "${summary}" ]; then
-            check_args+=(--summary "${summary}")
+            check_args+=("${summary}")
             if [ -f .agore/gate.yaml ]; then
               check_args+=(--policy .agore/gate.yaml)
             fi
             agore eval ci check "${check_args[@]}" --github-output
-            agore eval ci comment --runs-dir eval-out --pr "${PR_NUMBER}"
+            agore eval ci comment --out eval-out --pr "${PR_NUMBER}"
           else
             check_args+=(--conclusion failure --message "Evaluation job did not complete successfully.")
             agore eval ci check "${check_args[@]}" --github-output
@@ -229,16 +229,18 @@ jobs:
 
 评论解析会忽略围栏代码块与引用行。`--allow-roles` 默认为 `OWNER,MEMBER,COLLABORATOR`，默认拒绝 `CONTRIBUTOR`、`FIRST_TIME_CONTRIBUTOR`、`FIRST_TIMER`、`MANNEQUIN` 与 `NONE`。授权通过的评论会通过 `--react` 尝试添加 `eyes` 回应，回应失败只输出告警。触发步骤会查询 PR 信息，PR 状态不是 `open` 时返回 `should_run=false`。
 
-使用 `--json` 获取结构化结果，使用 `--dry-run` 在不请求 GitHub 的前提下校验授权与参数解析。
+使用 `--format json` 获取结构化结果，使用 `--dry-run` 在不请求 GitHub 的前提下校验授权与参数解析。
 
 ## Check Run 契约
 
 `agore eval ci check` 默认创建 Check Run，提供 `--check-run-id` 时更新已有 Check Run。`--status` 接受 `queued`、`in_progress` 与 `completed`。
 
+`ci check` 接受可选位置参数 `[run|summary.json]`：可以是 run ID、`latest`、基于全局 `--out` 解析的运行目录，或 `summary.json` 路径；存在同目录 `results.jsonl` 时一并载入，并复用既有 Markdown 摘要渲染 Skill Lift 表格与 Case Matrix。`in_progress` 检查或显式结论兜底时可省略。
+
 | 选项 | 行为 |
 |---|---|
-| `--summary` | 读取 `summary.json`，存在同目录 `results.jsonl` 时一并载入，并复用既有 Markdown 摘要渲染 Skill Lift 表格与 Case Matrix |
-| `--policy` | 复用门禁策略判定，`auto` 模式下按策略结果给出 `success` 或 `failure` |
+| `[run|summary.json]` | 位置参数形式的运行引用或 `summary.json` 路径；进行中检查或显式结论兜底时可省略 |
+| `--policy` | 复用门禁策略判定；auto 结论与 `ci gate` 一致，仅 warning 违规时返回 `neutral`。未显式传入 `--check-name` 时，Check Run 名称优先取 `policy.check_name`，否则回退统一默认值 `Agore Eval` |
 | `--conclusion` | 显式指定 `success`、`failure`、`neutral`、`cancelled` 或 `skipped` 时覆盖 `auto`，支持没有摘要的取消或异常兜底 |
 | `--title` / `--message` | 为 `in_progress` 运行或无摘要的完成态兜底提供自定义标题与正文 |
 | `--github-output` | 将 `check_run_id`、`check_run_url` 与 `conclusion` 写入 `GITHUB_OUTPUT` |
@@ -259,7 +261,7 @@ jobs:
 ## 本地验证
 
 ```bash
-agore eval ci trigger --event-name issue_comment --event-path event.json --dry-run --json
-agore eval ci check --summary runs/latest/summary.json --policy .agore/gate.yaml --dry-run
+agore eval ci trigger --event-name issue_comment --event-path event.json --dry-run --format json
+agore eval ci check runs/latest/summary.json --policy .agore/gate.yaml --dry-run
 agore eval ci check --status completed --conclusion cancelled --title "Agore Eval" --message "Run cancelled" --dry-run
 ```

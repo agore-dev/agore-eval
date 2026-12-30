@@ -31,8 +31,7 @@ icon: Braces
 | `AGORE_EVAL_MODEL_PROVIDER` | Provider ID |
 | `AGORE_EVAL_MODEL_ID` | 上游模型 ID |
 | `AGORE_EVAL_MODEL_PROTOCOL` | `openai`、`anthropic`、`google` 或 `mock` |
-| `AGORE_EVAL_MODEL_BASE_URL` | 上游接口根地址 |
-| `AGORE_EVAL_MODEL_API_KEY_ENV` | 密钥环境变量名 |
+| `AGORE_EVAL_MODEL_BASE_URL` | Model 基础地址；`cli` 代理模式下统一指向本地 LLM Proxy 根地址 |
 
 ### Skill 与 MCP
 
@@ -92,7 +91,7 @@ icon: Braces
 | `.Model.BaseURL` | 上游接口根地址 |
 | `.Model.APIKeyEnv` | 密钥环境变量名 |
 | `.Model.Context` | 上下文窗口（来自 `limits.context`） |
-| `.Model.Output` | 输出窗口（来自 `limits.output`） |
+| `.Model.Output` | 模型输出能力元数据（来自 `limits.output`） |
 
 </Tab>
 <Tab>

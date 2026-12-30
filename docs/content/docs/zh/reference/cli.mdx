@@ -61,12 +61,11 @@ agore-eval eval <evaluation.yaml> [flags]
 | `--max-steps` | `0` | 大于 `0` 时覆盖所有 `builtin` Agent 的 `limits.max_steps` |
 | `--replay` | 空 | 复用已有运行（运行 ID、目录或 `latest`）的录制重新判分，不执行被测对象 |
 | `--cache` | `on` | 缓存模式：`on`、`off`、`read`、`refresh` 或 `rollout` |
-| `--no-cache` | `false` | 禁用缓存读写，等价于 `--cache=off`，并优先于 `--cache` |
-| `--offline` | `false` | 仅使用本地缓存目录；无缓存时自定义 Model 仍可运行 |
+| `--offline` | `false` | 仅使用本地缓存（`models.dev` 目录与 HuggingFace 数据集行缓存）；无目录缓存时自定义 Model 仍可运行 |
 | `--keep-workspace` | `false` | 保留每个用例的临时工作区目录 |
 | `--quiet` | `false` | 不打印逐条进度 |
 | `--github-step-summary` | `false` | 将 Markdown 摘要追加写入 `GITHUB_STEP_SUMMARY` 指向的文件 |
-| `--github-output` | `false` | 将 `run-id` 与 `run-dir` 追加写入 `GITHUB_OUTPUT` 指向的文件 |
+| `--github-output` | `false` | 将 `run_id` 与 `run_dir` 追加写入 `GITHUB_OUTPUT` 指向的文件 |
 
 **行为**：TTY 下 `eval` 在 stderr 渲染非全屏 Charm v2 实时进度（旋转指示器、进度条与按 Cell 更新的表格）；非 TTY 或 `--quiet` 退化为单行纯文本日志写到 stderr。结束后向 stdout 打印汇总表、运行目录与下一步提示，并在每个运行目录中写入 `summary.json`、`report.md` 与单文件离线可交互的 `report.html`。脚本消费请使用 `report --format json`。缓存命中会将自包含会话物化到当前运行目录，并保留记录的用量与 judge 成本。项目级默认值位于 `eval.yaml` 顶层可选 `cache` 配置段（`ttl` 与 `salt`），并支持 `AGORE_EVAL_CACHE_DIR`、`AGORE_EVAL_CACHE_TTL` 与 `AGORE_EVAL_CACHE_SALT` 环境变量覆盖。键输入、模式与维护行为见《缓存》参考。
 
@@ -82,7 +81,7 @@ agore-eval inspect <evaluation.yaml> [flags]
 
 | 选项 | 默认值 | 说明 |
 |---|---|---|
-| `--format` | `text` | 输出格式：`text`、`json`、`sarif` 或 `markdown` |
+| `--format` | `text` | 输出格式：`text`、`json`、`sarif` 或 `md`（兼容别名 `markdown`） |
 | `--output`, `-o` | stdout | 写入指定文件 |
 | `--strict` | `false` | 出现 warning 时也返回失败退出码 |
 | `--offline` | `false` | 不访问 `models.dev` 或远端数据集 |
@@ -106,7 +105,7 @@ agore-eval report <run-id|run-dir|latest> [flags]
 | `--output`, `-o` | stdout | 写入目标文件（传入目录时自动补文件名）；Markdown 文件包含完整 Details |
 | `--template` | 内置模板 | 自定义单文件 HTML 模板路径（包含 `__AGORE_REPORT_DATA__` 占位符或 `<script id="report-data">` 元素），仅对 `--format html` 生效 |
 | `--github-step-summary` | `false` | 将 Markdown 摘要追加写入 `GITHUB_STEP_SUMMARY` 指向的文件 |
-| `--github-output` | `false` | 将 `run-id` 与 `run-dir` 追加写入 `GITHUB_OUTPUT` 指向的文件 |
+| `--github-output` | `false` | 将 `run_id` 与 `run_dir` 追加写入 `GITHUB_OUTPUT` 指向的文件 |
 
 **行为**：未指定 `-o` 时，`report` 把所选格式写入 stdout。`md` 输出到 stdout 时为摘要报告（含 Overview、Summary、存在 A/B 基线配对时的 `Skill Lift (vs Baseline)`、Scorers、Case Matrix 与 Failures）；带 `-o` 写出完整逐条用例 Details。`html` 默认生成基于 shadcn/ui 与 Recharts 的单文件离线交互式看板，提供 Overview、Dimensions、Cases、Failures、Results 多视图侧边栏导航、全局联动筛选、维度逐级下钻（分组 → Cell/Case → Trial）、Case × Cell 矩阵，以及每条用例的 Input、Final、Answer、Scores、Tool Calls、Turns 与 Workspace Diff 抽屉详情（支持多 Trial 切换）。`eval` 也会自动把同一份 HTML 写入 `<run-dir>/report.html`。
 
@@ -120,30 +119,28 @@ agore-eval report <run-id|run-dir|latest> [flags]
 agore-eval ci gate [run] [flags]
 agore-eval ci comment [run] [flags]
 agore-eval ci trigger [flags]
-agore-eval ci check [flags]
+agore-eval ci check [run|summary.json] [flags]
 ```
 
-`agore eval ci ...` 是 `agore-eval ci ...` 的兼容别名，GitHub Actions 示例使用该写法。
+`agore-dev/setup-agore` 提供的 `agore eval <args>` 是转发到 `agore-eval <args>` 的外层调度器（例如 `agore eval eval eval.yaml` 调用 `agore-eval eval eval.yaml`，`agore eval ci trigger` 调用 `agore-eval ci trigger`），不存在嵌套的 `agore-eval eval ci` 子命令。四个子命令共享同一组 `ci` 持久化选项与同一套上下文解析逻辑。`ci gate`、`ci comment` 与 `ci check` 读取运行产物统一使用全局 `--out`（默认 `runs`）。
 
-**共用选项**：
+**`ci` 持久化共用选项**（四个子命令均可用）：
 
 | 选项 | 默认值 | 说明 |
 |---|---|---|
-| `--runs-dir` | 全局 `--out` | 运行产物目录 |
 | `--repo` | 自动识别 CI 仓库 | `owner/name`；显式指定后按 GitHub 模式上报 |
 | `--sha` | 事件或 CI 变量 | commit SHA |
-| `--pr` | 事件、CI 变量或 API 查询 | PR 编号 |
-| `--run-url` | 事件或 CI 变量 | 运行详情链接 |
-| `--event` | `GITHUB_EVENT_PATH` | GitHub 事件 JSON 路径 |
-| `--token-env` | `GITHUB_TOKEN` | 存放令牌的环境变量名 |
-| `--api-url` | `GITHUB_API_URL` | GitHub API 根地址 |
+| `--event-path` | `GITHUB_EVENT_PATH` | GitHub 事件 JSON 路径；显式指定后按 GitHub 模式上报 |
+| `--token-env` | `GITHUB_TOKEN` | 存放令牌的环境变量名；默认 `GITHUB_TOKEN` 为空时统一回退 `GH_TOKEN` |
+| `--api-url` | `GITHUB_API_URL` 或 `https://api.github.com` | GitHub API 根地址 |
+| `--details-url` | 事件或 GitHub Actions 运行链接 | 运行详情链接 |
 
 **`ci gate` 专属选项**：
 
 | 选项 | 默认值 | 说明 |
 |---|---|---|
 | `--policy` | `.agore/gate.yaml` | 门禁策略文件路径 |
-| `--check-name` | policy 中的 `check.name` | GitHub Check Run 名称 |
+| `--check-name` | policy 的 `check_name`，否则 `Agore Eval` | GitHub Check Run 名称 |
 | `--check-run-id` | `0` | 更新已有的 Check Run |
 | `--format` | `text` | 输出格式：`text` 或 `json` |
 
@@ -151,49 +148,43 @@ agore-eval ci check [flags]
 
 | 选项 | 默认值 | 说明 |
 |---|---|---|
+| `--pr` | 事件、CI 变量或 API 查询 | PR 编号 |
 | `--marker` | `<!-- agore-eval-report:v1 -->` | 用于查找并原地更新既有评论的隐藏标记 |
 | `--report-url` | 空 | 完整报告外链 |
-| `--max-failures` | `5` | 评论中最多展示的失败用例数 |
 | `--dry-run` | `false` | 仅渲染评论内容，不调用 GitHub API |
-| `--output` | 空 | 将渲染后的评论写入文件 |
+| `--output`, `-o` | 空 | 将渲染后的评论写入文件 |
 
 **`ci trigger` 专属选项**：
 
 | 选项 | 默认值 | 说明 |
 |---|---|---|
 | `--event-name` | `$GITHUB_EVENT_NAME` | 待解析事件：`issue_comment`、`pull_request`、`pull_request_target` 或 `workflow_dispatch` |
-| `--event-path` | `$GITHUB_EVENT_PATH` | GitHub 事件 JSON 路径 |
 | `--command` | `/eval` | PR 评论触发命令前缀 |
 | `--label` | `run-eval` | PR 标签触发名 |
 | `--allow-roles` | `OWNER,MEMBER,COLLABORATOR` | 允许触发的 `author_association` 逗号分隔列表 |
-| `--repo` | `$GITHUB_REPOSITORY` | 仓库 `owner/name` |
-| `--token` | `$GITHUB_TOKEN` 或 `$GH_TOKEN` | GitHub 令牌 |
-| `--api-base` | `$GITHUB_API_URL` 或 `https://api.github.com` | GitHub API 根地址 |
 | `--react` | `eyes` | 鉴权通过评论的自动回应，空字符串跳过 |
 | `--github-output` | `false` | 将 `should_run`、`trigger_source`、`pr_number`、`head_sha`、`head_ref`、`args`、`actor` 与 `reason` 追加写入 `GITHUB_OUTPUT` |
-| `--json` | `false` | 以 JSON 输出触发结果 |
+| `--format` | `text` | 输出格式：`text` 或 `json` |
 | `--dry-run` | `false` | 仅解析，不调用 GitHub |
 
 **`ci check` 专属选项**：
 
+`ci check` 接受可选位置参数 `[run|summary.json]`：可以是 run ID、`latest`、基于全局 `--out` 解析的运行目录，或 `summary.json` 文件路径。省略时可用于 `in_progress` 检查或显式结论兜底。
+
 | 选项 | 默认值 | 说明 |
 |---|---|---|
-| `--repo` | `$GITHUB_REPOSITORY` | 仓库 `owner/name` |
-| `--sha` | `$GITHUB_SHA` | 新建 Check Run 使用的 commit SHA |
-| `--name` | `Agore Eval` | Check Run 名称 |
+| `--check-name` | policy 的 `check_name`，否则 `Agore Eval` | Check Run 名称 |
 | `--status` | `completed` | `queued`、`in_progress` 或 `completed` |
 | `--check-run-id` | `0` | 提供时用 PATCH 更新已有 Check Run，否则 POST 创建 |
-| `--summary` | 空 | `summary.json` 路径，`in_progress` 或显式结论兜底时可省略 |
 | `--policy` | 空 | 可选门禁策略 YAML，复用 gate 判定逻辑 |
 | `--conclusion` | `auto` | `auto`、`success`、`failure`、`neutral`、`cancelled` 或 `skipped` |
 | `--title` / `--message` | 空 | 自定义 Check Run 输出标题与正文 |
-| `--details-url` | Actions 运行链接 | 详情链接 |
-| `--token` | `$GITHUB_TOKEN` 或 `$GH_TOKEN` | GitHub 令牌 |
-| `--api-base` | `$GITHUB_API_URL` 或 `https://api.github.com` | GitHub API 根地址 |
 | `--github-output` | `false` | 将 `check_run_id`、`check_run_url` 与 `conclusion` 追加写入 `GITHUB_OUTPUT` |
 | `--dry-run` | `false` | 打印请求体与渲染摘要，不调用 GitHub |
 
-**策略与相对门禁**：`gate.yaml` 的 `rules` 校验绝对指标，也可校验 `delta_pass_rate`、`delta_mean_score`、`delta_cost_usd` 与 `delta_latency_ms` 指标并使用可选 `skill` 字段筛选比较对象。可选 `comparisons` 块直接书写 `min_delta_pass_rate`、`min_delta_mean_score`、`max_delta_cost_usd` 与 `max_delta_latency_ms`。相对阈值可接受浮点数或百分比字符串，未配置 `comparisons` 与 `delta_*` 规则时行为与旧策略一致。
+`ci check` 传入 `--policy` 时，auto 结论与 `ci gate` 完全一致，仅 warning 违规同样返回 `neutral`。Check Run 名称优先取显式 `--check-name`，其次取 `policy.check_name`，都未指定时回退统一默认值 `Agore Eval`。
+
+**策略与相对门禁**：`gate.yaml` 使用顶层 `check_name`（默认 `Agore Eval`）与扁平的 `rules` 列表，旧的 `check.name` 与 `comparisons` 语法已删除。`rules` 可校验绝对指标，也可校验 `delta_pass_rate`、`delta_mean_score`、`delta_cost_usd` 与 `delta_latency_ms` 并使用可选 `skill` 字段筛选比较对象。规则阈值接受 `[0, 1]` 浮点数、显式百分比（如 `"90%"`）与 `$` 前缀美元值（如 `"$0.02"`）。指标名前缀 `total.`、`metrics.`、`comparison.` 在加载策略时统一规范化。
 
 **退出码**：
 
@@ -207,14 +198,14 @@ agore-eval ci check [flags]
 查看与维护本地通用内容寻址评测缓存。全部子命令通过 `AGORE_EVAL_CACHE_DIR` 或默认用户缓存目录解析缓存位置。
 
 ```bash
-agore-eval cache stats [--json]
+agore-eval cache stats [--format text|json]
 agore-eval cache prune [--max-size 2GB] [--max-age 30d] [--dry-run]
 agore-eval cache clear
 ```
 
 | 命令 | 选项 | 行为 |
 |---|---|---|
-| `cache stats` | `--json` | 输出条目、对象、孤儿对象与大小统计，JSON 输出包含解析后的目录路径 |
+| `cache stats` | `--format text\|json` | 输出条目、对象、孤儿对象与大小统计，`json` 输出包含解析后的目录路径（默认 `text`） |
 | `cache prune` | `--max-size 2GB`、`--max-age 30d`、`--dry-run` | 淘汰过期或超量条目，并通过标记清扫回收未引用对象 |
 | `cache clear` | 无 | 清除全部缓存 Rollout、Score、对象与孤儿数据 |
 
