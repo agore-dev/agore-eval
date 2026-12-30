@@ -1,4 +1,4 @@
-import { ArrowRight, ChevronDown, Filter, X } from "lucide-react"
+import { ArrowRight, ChevronDown, ChevronLeft, ChevronRight, Filter, X } from "lucide-react"
 import { Fragment, useMemo, useState } from "react"
 import { StatusBadge, StatusDot } from "@/components/status-badge"
 import { ScoreBar } from "@/components/score-bar"
@@ -13,6 +13,8 @@ import { formatCost, formatLatency, formatPercent, resultCellLabel, resultScore,
 import { cn } from "@/lib/utils"
 import { ViewHeader } from "@/components/views/view-header"
 import type { FilterState, ReportResult } from "@/types/report"
+
+const CASES_PAGE_SIZE = 100
 
 export function CasesView({
   results,
@@ -32,6 +34,7 @@ export function CasesView({
   onOpenResult: (id: string) => void
 }) {
   const [sortMode, setSortMode] = useState<"attention" | "alpha">("attention")
+  const [casePage, setCasePage] = useState(1)
 
   const allCaseStats = useMemo(() => buildCaseStats(results), [results])
   const cases = useMemo(() => {
@@ -42,6 +45,17 @@ export function CasesView({
       return da !== db ? da - db : a.caseId.localeCompare(b.caseId)
     })
   }, [allCaseStats, sortMode])
+
+  const casePageCount = Math.max(1, Math.ceil(cases.length / CASES_PAGE_SIZE))
+  const safeCasePage = Math.min(casePage, casePageCount)
+  const pagedCases = useMemo(
+    () => cases.slice((safeCasePage - 1) * CASES_PAGE_SIZE, safeCasePage * CASES_PAGE_SIZE),
+    [cases, safeCasePage],
+  )
+  const changeSortMode = (mode: "attention" | "alpha") => {
+    setSortMode(mode)
+    setCasePage(1)
+  }
 
   const focusedStat = focusCaseId ? allCaseStats.find((c) => c.caseId === focusCaseId) ?? null : null
   const focusedTrials = useMemo(() => {
@@ -68,7 +82,7 @@ export function CasesView({
           <div className="flex items-center gap-1 rounded-lg border border-border bg-muted/40 p-0.5">
             <button
               type="button"
-              onClick={() => setSortMode("attention")}
+              onClick={() => changeSortMode("attention")}
               aria-pressed={sortMode === "attention"}
               className={cn(
                 "h-6 rounded-md px-2 text-[11px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring",
@@ -79,7 +93,7 @@ export function CasesView({
             </button>
             <button
               type="button"
-              onClick={() => setSortMode("alpha")}
+              onClick={() => changeSortMode("alpha")}
               aria-pressed={sortMode === "alpha"}
               className={cn(
                 "h-6 rounded-md px-2 text-[11px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring",
@@ -198,36 +212,74 @@ export function CasesView({
               </EmptyHeader>
             </Empty>
           ) : (
-            <div className="scrollbar-thin overflow-x-auto rounded-lg border border-border/70">
-              <Table className="text-xs">
-                <TableHeader className="bg-muted/40">
-                  <TableRow className="hover:bg-transparent">
-                    <TableHead className="h-8 px-2.5 text-[11px]">Case</TableHead>
-                    <TableHead className="h-8 px-2 text-[11px]">Tags</TableHead>
-                    <TableHead className="h-8 px-2 text-right text-[11px]">Passed</TableHead>
-                    <TableHead className="h-8 px-2 text-right text-[11px]">Pass rate</TableHead>
-                    <TableHead className="h-8 px-2 text-[11px]">Mean score</TableHead>
-                    <TableHead className="h-8 px-2 text-right text-[11px]">Errors</TableHead>
-                    <TableHead className="h-8 px-2 text-right text-[11px]">Cost</TableHead>
-                    <TableHead className="h-8 px-2 text-right text-[11px]">Latency</TableHead>
-                    <TableHead className="h-8 px-2 text-center text-[11px]">Trial outcomes</TableHead>
-                    <TableHead className="h-8 w-10 px-2" />
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {cases.map((c) => (
-                    <CaseRow
-                      key={c.caseId}
-                      stat={c}
-                      expanded={focusCaseId === c.caseId && focusCell === null}
-                      onToggle={() =>
-                        onFocusCase(focusCaseId === c.caseId && focusCell === null ? null : c.caseId, null)
-                      }
-                      onOpenResult={onOpenResult}
-                    />
-                  ))}
-                </TableBody>
-              </Table>
+            <div className="space-y-3">
+              <div className="scrollbar-thin overflow-x-auto rounded-lg border border-border/70">
+                <Table className="text-xs">
+                  <TableHeader className="bg-muted/40">
+                    <TableRow className="hover:bg-transparent">
+                      <TableHead className="h-8 px-2.5 text-[11px]">Case</TableHead>
+                      <TableHead className="h-8 px-2 text-[11px]">Tags</TableHead>
+                      <TableHead className="h-8 px-2 text-right text-[11px]">Passed</TableHead>
+                      <TableHead className="h-8 px-2 text-right text-[11px]">Pass rate</TableHead>
+                      <TableHead className="h-8 px-2 text-[11px]">Mean score</TableHead>
+                      <TableHead className="h-8 px-2 text-right text-[11px]">Errors</TableHead>
+                      <TableHead className="h-8 px-2 text-right text-[11px]">Cost</TableHead>
+                      <TableHead className="h-8 px-2 text-right text-[11px]">Latency</TableHead>
+                      <TableHead className="h-8 px-2 text-center text-[11px]">Trial outcomes</TableHead>
+                      <TableHead className="h-8 w-10 px-2" />
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {pagedCases.map((c) => (
+                      <CaseRow
+                        key={c.caseId}
+                        stat={c}
+                        expanded={focusCaseId === c.caseId && focusCell === null}
+                        onToggle={() =>
+                          onFocusCase(focusCaseId === c.caseId && focusCell === null ? null : c.caseId, null)
+                        }
+                        onOpenResult={onOpenResult}
+                      />
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+              {cases.length > CASES_PAGE_SIZE && (
+                <nav className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground" aria-label="Case list pagination">
+                  <span className="tabular" aria-live="polite">
+                    Showing {(safeCasePage - 1) * CASES_PAGE_SIZE + 1}–{Math.min(cases.length, safeCasePage * CASES_PAGE_SIZE)} of {cases.length} cases
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-7 gap-1 text-xs"
+                      disabled={safeCasePage <= 1}
+                      onClick={() => setCasePage((p) => Math.max(1, Math.min(casePageCount, p) - 1))}
+                      aria-label="Previous case page"
+                    >
+                      <ChevronLeft className="size-3.5" />
+                      Prev
+                    </Button>
+                    <span className="tabular px-1.5 text-[11px]">
+                      Page {safeCasePage} of {casePageCount}
+                    </span>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-7 gap-1 text-xs"
+                      disabled={safeCasePage >= casePageCount}
+                      onClick={() => setCasePage((p) => Math.min(casePageCount, Math.max(1, p) + 1))}
+                      aria-label="Next case page"
+                    >
+                      Next
+                      <ChevronRight className="size-3.5" />
+                    </Button>
+                  </div>
+                </nav>
+              )}
             </div>
           )}
         </CardContent>

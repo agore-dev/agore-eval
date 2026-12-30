@@ -71,6 +71,13 @@ export function RunInfoCard({ payload }: { payload: ReportPayload }) {
             <MetaItem label="Started" value={formatTimestamp(run.started_at)} title={run.started_at} />
             <MetaItem label="Finished" value={run.finished_at ? formatTimestamp(run.finished_at) : "running"} title={run.finished_at} />
             <MetaItem label="Duration" value={formatDuration(run.started_at, run.finished_at)} />
+            {total.cache && (
+              <MetaItem
+                label="Cache"
+                value={`${total.cache.rollouts_hit}/${total.cache.rollouts_total} rollouts hit · saved $${total.cache.saved_cost_usd.toFixed(4)}`}
+                title={`Cache: ${total.cache.rollouts_hit}/${total.cache.rollouts_total} rollouts hit, ${total.cache.scores_hit} scores hit, saved $${total.cache.saved_cost_usd.toFixed(4)} and ${total.cache.saved_latency_ms} ms`}
+              />
+            )}
             {run.config_hash && <MetaItem label="Config hash" value={run.config_hash} mono copyable />}
             {run.source && <MetaItem label="Definition" value={run.source} mono />}
           </dl>

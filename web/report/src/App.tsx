@@ -11,6 +11,7 @@ import { FailuresView } from "@/components/views/failures-view"
 import { OverviewView } from "@/components/views/overview-view"
 import { ResultsView } from "@/components/views/results-view"
 import { TooltipProvider } from "@/components/ui/tooltip"
+import { useDebouncedValue } from "@/hooks/use-debounced-value"
 import { useReportData } from "@/hooks/use-report-data"
 import { useReportFilters } from "@/hooks/use-report-filters"
 import { useTheme } from "@/hooks/use-theme"
@@ -53,11 +54,17 @@ export default function App() {
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
 
   const payload = state.status === "ready" ? state.payload : null
-  const isFiltered = !isDefaultFilters(filters)
+  // Keep the input and URL sync immediate, but debounce full-haystack filtering by 150ms per keystroke.
+  const debouncedKeyword = useDebouncedValue(filters.keyword, 150)
+  const effectiveFilters = useMemo(
+    () => (debouncedKeyword === filters.keyword ? filters : { ...filters, keyword: debouncedKeyword }),
+    [filters, debouncedKeyword],
+  )
+  const isFiltered = !isDefaultFilters(effectiveFilters)
 
   const filteredResults = useMemo(
-    () => (payload ? filterResults(payload.results, filters) : []),
-    [payload, filters],
+    () => (payload ? filterResults(payload.results, effectiveFilters) : []),
+    [payload, effectiveFilters],
   )
   const sortedResults = useMemo(() => sortResults(filteredResults, sort), [filteredResults, sort])
   const pagedResults = useMemo(
@@ -94,13 +101,13 @@ export default function App() {
     () =>
       deriveDrawerScope({
         nav,
-        filters,
+        filters: effectiveFilters,
         filteredResults,
         sortedResults,
         selectedId,
         orderedCellLabels,
       }),
-    [nav, filters, filteredResults, sortedResults, selectedId, orderedCellLabels],
+    [nav, effectiveFilters, filteredResults, sortedResults, selectedId, orderedCellLabels],
   )
 
   const openResult = useCallback(
