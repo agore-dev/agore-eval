@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/), 
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-31
+
 ### Added
 
 - **Two-stage universal content-addressed cache (UCAC Phase 1)**: New `internal/cache` package with a minimal `Backend` interface (`HasBlob`, `GetBlob`, `PutBlob`, `GetEntry`, `PutEntry`, `Stats`, `Prune`) and a two-level-sharded `LocalStore` under the user cache directory (`agore-eval/cache/v1`, overridable by `AGORE_EVAL_CACHE_DIR`) with atomic writes, approximate LRU entry mtime refresh, corrupt-entry and missing-blob fallback to a miss, and mark-and-sweep orphan object pruning.
