@@ -12,13 +12,13 @@ Agore Eval 每次运行都会自动录下对话、模型请求、MCP 工具调�
 
 零成本重评（`--replay`）：
 
-1. 跑一次评测自动录制：无需额外开关，`agore-eval eval` 默认把每次会话、工具流量与产物写入运行目录。
+1. 跑一次评测自动录制：无需额外开关，`agore-eval run` 默认把每次会话、工具流量与产物写入运行目录。
 2. 放心迭代评分规则：修改 `benchmark.yaml` 里的答案抽取或评分器，甚至新增辅助指标列。
 3. `--replay` 零 API 成本重算：直接复用本地录制重新打分并对比新旧结果，不发一次外部模型请求。
 
 ```bash
-agore-eval eval eval.yaml --concurrency 4 --trials 3 --filter smoke
-agore-eval eval eval.yaml --replay latest
+agore-eval run eval.yaml --concurrency 4 --trials 3 --filter smoke
+agore-eval run eval.yaml --replay latest
 agore-eval report latest
 ```
 

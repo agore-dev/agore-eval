@@ -52,7 +52,7 @@ jobs:
           ./dx eval benchmark sync --offline ./examples/matharena-apex
       - name: Verify skills lock
         run: npx -y skills list >/dev/null
-      - name: Run the quickstart (init → inspect → eval → report) in a clean directory
+      - name: Run the quickstart (init → inspect → run → report) in a clean directory
         run: |
           set -euo pipefail
           tmp=$(mktemp -d)
@@ -60,7 +60,7 @@ jobs:
           "$GITHUB_WORKSPACE/bin/agore-eval" init
           test -f eval.yaml
           "$GITHUB_WORKSPACE/bin/agore-eval" inspect eval.yaml
-          "$GITHUB_WORKSPACE/bin/agore-eval" eval eval.yaml >eval.out 2>eval.err
+          "$GITHUB_WORKSPACE/bin/agore-eval" run eval.yaml >eval.out 2>eval.err
           grep -q "completed 1 results" eval.err
           grep -q '\[passed\] list-workspace' eval.err
           grep -q 'agent=solver model=mock' eval.out

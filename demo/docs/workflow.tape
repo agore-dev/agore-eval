@@ -83,7 +83,7 @@ Sleep 3s
 
 # @segment eval
 # @height 340
-Type "agore-eval eval eval.yaml" Enter
+Type "agore-eval run eval.yaml" Enter
 # Inline Charm v2 progress finishes on its own and prints the static summary.
 Sleep 3s
 

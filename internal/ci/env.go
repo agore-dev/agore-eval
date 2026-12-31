@@ -3,7 +3,6 @@ package ci
 import (
 	"fmt"
 	"os"
-	"strconv"
 	"strings"
 )
 
@@ -20,9 +19,18 @@ func detectEnvironment() environment {
 }
 func githubEnvironment() environment {
 	e := environment{Name: ProviderGitHub, Repo: os.Getenv("GITHUB_REPOSITORY"), SHA: os.Getenv("GITHUB_SHA"), EventPath: os.Getenv("GITHUB_EVENT_PATH"), APIURL: os.Getenv("GITHUB_API_URL")}
-	server := strings.TrimRight(os.Getenv("GITHUB_SERVER_URL"), "/")
-	if id := os.Getenv("GITHUB_RUN_ID"); server != "" && e.Repo != "" && id != "" { e.RunURL = fmt.Sprintf("%s/%s/actions/runs/%s", server, e.Repo, id) }
+	e.RunURL = DefaultRunURL()
 	return e
+}
+
+// DefaultRunURL builds the GitHub Actions run details URL from standard
+// environment variables, or returns an empty string when any part is missing.
+func DefaultRunURL() string {
+	server := strings.TrimRight(strings.TrimSpace(os.Getenv("GITHUB_SERVER_URL")), "/")
+	repo := strings.TrimSpace(os.Getenv("GITHUB_REPOSITORY"))
+	runID := strings.TrimSpace(os.Getenv("GITHUB_RUN_ID"))
+	if server == "" || repo == "" || runID == "" { return "" }
+	return fmt.Sprintf("%s/%s/actions/runs/%s", server, repo, runID)
 }
 func firstEnv(names ...string) string {
 	for _, n := range names {
@@ -30,7 +38,6 @@ func firstEnv(names ...string) string {
 	}
 	return ""
 }
-func parseInt(raw string) int { n, _ := strconv.Atoi(strings.TrimSpace(raw)); return n }
 func isTrue(raw string) bool {
 	switch strings.ToLower(strings.TrimSpace(raw)) {
 	case "1", "true", "yes", "on":

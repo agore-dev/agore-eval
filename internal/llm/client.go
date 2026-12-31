@@ -32,6 +32,7 @@ type Request struct {
 	Messages                         []Message
 	Tools                            []ToolDef
 	MaxTokens                        int
+	OutputLimit                      int
 	Temperature                      *float64
 	JSON                             bool
 	MaxRetries                       int
@@ -245,10 +246,4 @@ func (c *Client) post(ctx context.Context, req Request, endpoint string, headers
 		}
 		return raw, nil
 	}
-}
-func maxTokens(limit, fallback int) int {
-	if limit > 0 {
-		return limit
-	}
-	return fallback
 }

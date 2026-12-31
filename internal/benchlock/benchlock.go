@@ -89,13 +89,36 @@ func HashFiles(dir string, paths []string) (map[string]string, error) {
 	}
 	return out, nil
 }
-func LocalFiles(dir string) ([]string, error) {
+func LocalFiles(dir string, extra ...string) ([]string, error) {
 	var files []string
 	for _, name := range []string{"benchmark.yaml", "benchmark.yml"} {
 		if info, err := os.Stat(filepath.Join(dir, name)); err == nil && !info.IsDir() {
 			files = append(files, name)
 			break
 		}
+	}
+	for _, path := range extra {
+		path = strings.TrimSpace(path)
+		if path == "" {
+			continue
+		}
+		var abs string
+		if filepath.IsAbs(path) {
+			abs = path
+		} else if _, err := os.Stat(filepath.Join(dir, path)); err == nil {
+			abs, _ = filepath.Abs(filepath.Join(dir, path))
+		} else {
+			abs, _ = filepath.Abs(path)
+		}
+		absDir, err := filepath.Abs(dir)
+		if err != nil {
+			return nil, err
+		}
+		rel, err := filepath.Rel(absDir, abs)
+		if err != nil {
+			return nil, err
+		}
+		files = append(files, filepath.ToSlash(rel))
 	}
 	err := filepath.Walk(filepath.Join(dir, "grader"), func(path string, info os.FileInfo, err error) error {
 		if err != nil {
@@ -125,10 +148,17 @@ func LocalFiles(dir string) ([]string, error) {
 		return nil, err
 	}
 	sort.Strings(files)
-	return files, nil
+	dedup := files[:0]
+	for i, f := range files {
+		if i > 0 && f == files[i-1] {
+			continue
+		}
+		dedup = append(dedup, f)
+	}
+	return dedup, nil
 }
-func ScanLocal(dir string) (map[string]string, error) {
-	files, err := LocalFiles(dir)
+func ScanLocal(dir string, extra ...string) (map[string]string, error) {
+	files, err := LocalFiles(dir, extra...)
 	if err != nil {
 		return nil, err
 	}
@@ -202,6 +232,10 @@ func Sync(ctx context.Context, opts SyncOptions) (*SyncReport, error) {
 		return nil, err
 	}
 	rep := &SyncReport{Path: opts.Path, Name: opts.Name}
+	var extra []string
+	if opts.Data != nil && opts.Data.Path != "" {
+		extra = append(extra, opts.Data.Path)
+	}
 	if opts.Apply {
 		if lock == nil {
 			lock = &File{Schema: Schema}
@@ -215,7 +249,7 @@ func Sync(ctx context.Context, opts SyncOptions) (*SyncReport, error) {
 				return nil, err
 			}
 		}
-		local, err := ScanLocal(opts.SourceDir)
+		local, err := ScanLocal(opts.SourceDir, extra...)
 		if err != nil {
 			return nil, err
 		}
@@ -231,7 +265,7 @@ func Sync(ctx context.Context, opts SyncOptions) (*SyncReport, error) {
 		rep.Changes = append(rep.Changes, Change{Channel: "lock", Item: opts.Name, Detail: "benchmark.lock.json is missing"})
 		return rep, nil
 	}
-	got, err := ScanLocal(opts.SourceDir)
+	got, err := ScanLocal(opts.SourceDir, extra...)
 	if err != nil {
 		return nil, err
 	}
@@ -261,7 +295,7 @@ func Sync(ctx context.Context, opts SyncOptions) (*SyncReport, error) {
 }
 func applyData(ctx context.Context, d *SyncData, lock *File, rep *SyncReport) error {
 	if d.Limit > 0 {
-		return fmt.Errorf("data.limit cannot be combined with benchmark.lock.json; remove limit before sealing the lock")
+		return fmt.Errorf("data.select.limit cannot be combined with benchmark.lock.json; remove limit before sealing the lock")
 	}
 	if lock.Data == nil {
 		lock.Data = &Data{Repo: d.Repo}

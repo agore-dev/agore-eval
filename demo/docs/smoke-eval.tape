@@ -15,5 +15,5 @@ Env TERM "xterm-256color"
 Env NO_COLOR ""
 Env TERM_PROGRAM "Apple_Terminal"
 
-Type "agore-eval eval eval.yaml --limit 3 --concurrency 1 --out runs" Enter
+Type "agore-eval run eval.yaml --limit 3 --concurrency 1 --out runs" Enter
 Sleep 25s

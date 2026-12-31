@@ -129,7 +129,7 @@ func (c *Client) chatOpenAI(ctx context.Context, req Request) (Response, error) 
 	return res, nil
 }
 func (c *Client) chatAnthropic(ctx context.Context, req Request) (Response, error) {
-	body := map[string]any{"model": req.Model, "max_tokens": maxTokens(req.MaxTokens, 4096)}
+	body := map[string]any{"model": req.Model, "max_tokens": anthropicMaxTokens(req)}
 	if req.System != "" { body["system"] = req.System }
 	if req.Temperature != nil { body["temperature"] = *req.Temperature }
 	var msgs []any
@@ -344,6 +344,17 @@ func firstInt(v ...any) int {
 }
 func setPositive(dst *int, v int) {
 	if v > 0 { *dst = v }
+}
+
+func anthropicMaxTokens(req Request) int {
+	if req.MaxTokens > 0 {
+		return req.MaxTokens
+	}
+	fallback := 4096
+	if req.OutputLimit > 0 && req.OutputLimit < fallback {
+		fallback = req.OutputLimit
+	}
+	return fallback
 }
 
 func mergeExtra(body map[string]any, extra map[string]any, protected ...string) {

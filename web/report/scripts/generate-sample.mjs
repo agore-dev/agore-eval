@@ -22,7 +22,7 @@ if (!fs.existsSync(binary)) {
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "agore-report-sample-"))
 try {
-  execFileSync(binary, ["eval", "--out", path.join(tmp, "runs"), "--quiet", fixture], {
+  execFileSync(binary, ["run", "--out", path.join(tmp, "runs"), "--quiet", fixture], {
     stdio: ["ignore", "inherit", "inherit"],
   })
   const runsDir = path.join(tmp, "runs")

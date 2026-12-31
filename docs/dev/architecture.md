@@ -45,7 +45,7 @@ Direct Model runs bypass the Proxy. Every execution path still re-checks `agent.
 *Exact runner.runOne sequence: prompt prepending runs before workspace setup and driver dispatch so every path sees the same first-turn input*
 
 - **Concurrency & cancellation**: `--concurrency` sizes the worker pool; each job owns an isolated temp workspace; `store` appends under a mutex. On cancellation, dispatch stops, completed results stay intact, and `finished_at` is omitted.
-- **TTY routing**: in a TTY, `eval` renders inline Charm v2 progress on stderr (Bubble Tea v2 without fullscreen, spinner, progress bar, per-Cell table), then prints the static summary on stdout. Non-TTY runs or `--quiet` write plain single-line logs to stderr. `report` prints a Markdown summary to stdout, and `eval` writes a self-contained offline-interactive `report.html` into every run directory.
+- **TTY routing**: in a TTY, `run` renders inline Charm v2 progress on stderr (Bubble Tea v2 without fullscreen, spinner, progress bar, per-Cell table), then prints the static summary on stdout. Non-TTY runs or `--quiet` write plain single-line logs to stderr. `report` prints a Markdown summary to stdout, and `run` writes a self-contained offline-interactive `report.html` into every run directory.
 
 ---
 
@@ -79,7 +79,7 @@ runs/<run-id>/
 
 ### `summary.json` contract
 
-Shared by `eval` and `report --format json` (raw `[0, 1]` scores; 100-point scaling applies only to display layers):
+Shared by `run` and `report --format json` (raw `[0, 1]` scores; 100-point scaling applies only to display layers):
 
 ```json
 {
@@ -169,7 +169,7 @@ Co-located with `benchmark.yaml` using schema `agore-eval.benchmark-lock/v1`:
 - Every write uses `util.WriteFileAtomic` (unique `.tmp-*` in the target directory, then rename). JSON parse failure, schema/key mismatch, or a missing referenced blob returns `cache.ErrMiss`, which the runner treats as a normal cache miss.
 - Hits refresh entry mtime; `cache prune` performs age eviction, size eviction by oldest mtime, and mark-and-sweep garbage collection of unreferenced objects.
 - `--replay` and cache hits both materialize a self-contained session directory under the new run and share the Stage 2 scorer path.
-- `eval` exposes only `--cache <on|off|read|refresh|rollout>` and `--no-cache`; project defaults come from the optional `eval.yaml` top-level `cache.ttl` and `cache.salt`, with `AGORE_EVAL_CACHE_DIR`, `AGORE_EVAL_CACHE_TTL`, and `AGORE_EVAL_CACHE_SALT` environment overrides. `ttl` never enters cache keys, and `salt` enters rollout keys only.
+- `run` exposes only `--cache <on|off|read|refresh|rollout>`; project defaults come from the optional `eval.yaml` top-level `cache.ttl` and `cache.salt`, with `AGORE_EVAL_CACHE_DIR`, `AGORE_EVAL_CACHE_TTL`, and `AGORE_EVAL_CACHE_SALT` environment overrides. `ttl` never enters cache keys, and `salt` enters rollout keys only.
 
 ---
 
@@ -179,12 +179,12 @@ All CLI output renders through `internal/ui` (initialized in `internal/cli/root.
 
 | Output shape | Widget | Used in |
 |---|---|---|
-| Tabular data | `ui.NewTable(...)` (`Right`, `Footer`, strips ANSI off-TTY) | `eval`, `models show`, `inspect` |
+| Tabular data | `ui.NewTable(...)` (`Right`, `Footer`, strips ANSI off-TTY) | `run`, `models show`, `inspect` |
 | Bordered panel | `ui.Panel(title, body, width)` | `inspect` |
 | Nested file tree | `ui.Tree` / `ui.FileTree` (`lipgloss/v2/tree`) | `init` |
-| Status marks & lines | `ui.StatusMark` / `ui.StatusLine` | `inspect`, `eval`, `init`, `models refresh`, `benchmark sync` |
-| Inline live progress | Charm v2 Bubble Tea + bubbles spinner/progress + lipgloss table in `internal/cli/progress.go` | `eval` (TTY, stderr) |
-| Self-contained HTML report | `report.HTML(summary)` + embedded `template.html` | `eval`, `report --format html` |
+| Status marks & lines | `ui.StatusMark` / `ui.StatusLine` | `inspect`, `run`, `init`, `models refresh`, `benchmark sync` |
+| Inline live progress | Charm v2 Bubble Tea + bubbles spinner/progress + lipgloss table in `internal/cli/progress.go` | `run` (TTY, stderr) |
+| Self-contained HTML report | `report.HTML(summary)` + embedded `template.html` | `run`, `report --format html` |
 
 **`Status` marks**: `StatusSuccess` (`✓`), `StatusWarning` (`!`, yellow), `StatusFailure` (`✗`), `StatusError` (`!`, red), `StatusSkipped` (`-`), `StatusInfo` (`·`).
 

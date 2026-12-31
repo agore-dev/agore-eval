@@ -18,12 +18,12 @@ Driver 决定框架怎么驱动被测对象：配了 Agent 维度时走 `builtin
 
 - 由框架驱动模型与工具循环；默认开放 `read_file`、`write_file`、`list_dir`，`shell` 需显式加入。
 - `tools: [none]` 关闭全部工具（不可与其他工具混写），适合纯推理任务。
-- 所有文件工具均限定在当前临时工作区内。`max_steps` 限制最大 LLM 调用轮数，`builtin` 默认 `20`，显式配置或 `agore-eval eval --max-steps` 覆盖时以覆盖值为准。触达上限时返回结构化诊断 `agent max_steps exceeded: steps=<n> max_steps=<limit> last_tool=<name|none>`（实际步数、上限与最近一次工具调用名）。
-- 沙箱准备与 Skill 安装完成后，System Prompt 自动追加 `Workspace files` 初始文件树区块（按字典序排列的相对路径，目录以 `/` 结尾，附文件与目录数量汇总），并过滤隐藏目录与工具元数据（`.git/`、`.agore-eval/`、`.agore-skill/`、`node_modules/`、`__pycache__/`、`.venv/`、`evals/`、`tests/`、`*_test.*` 与已安装 Skill 目录）。`include_workspace_tree` 默认 `true`，`workspace_tree_max_entries` 默认 `200`，超限时截断并注明 `... (N more entries truncated)`。
+- 所有文件工具均限定在当前临时工作区内。`max_steps` 限制最大 LLM 调用轮数，`builtin` 默认 `20`，显式配置或 `agore-eval run --max-steps` 覆盖时以覆盖值为准。触达上限时返回结构化诊断 `agent max_steps exceeded: steps=<n> max_steps=<limit> last_tool=<name|none>`（实际步数、上限与最近一次工具调用名）。
+- 沙箱准备与 Skill 安装完成后，System Prompt 自动追加 `Workspace files` 初始文件树区块（按字典序排列的相对路径，目录以 `/` 结尾，附文件与目录数量汇总），并过滤隐藏目录与工具元数据（`.git/`、`.agore-eval/`、`.agore-skill/`、`node_modules/`、`__pycache__/`、`.venv/`、`evals/`、`tests/`、`*_test.*` 与已安装 Skill 目录）。`workspace_tree.enabled` 默认 `true`，`workspace_tree.max_entries` 默认 `200`（支持 `workspace_tree: false` 标量简写关闭），超限时截断并注明 `... (N more entries truncated)`。`model.transport`（`timeout_s`、`retry`、`rate_limit`）控制请求传输韧性，且不进入 Rollout 缓存键。
 - Skill 按 AAIF L1 渐进式披露挂载：System Prompt 追加 Skill 的 `name` 与 `description`（frontmatter 缺失时退回目录名），并指示模型仅在任务明确匹配时调用 `load_skill`，无关任务直接完成、禁止调用。
 - `load_skill` 的工具描述包含技能名称，返回 `SKILL.md` 全文以及 `references/` 下 L3 参考文件的工作区相对路径，供模型按需用 `read_file` 查看。
 - 未挂载 Skill（`none` 或空）时不追加 Skill 披露与 `load_skill`，工具列表保持原样（工作区文件树区块仍按配置生效）。MCP 工具经 MCP Gateway 注册为内置工具。
-- 采样参数优先取 Model 的 `params.temperature` 与 `params.max_tokens`，未配置时回退到 Agent 的 `temperature` 与 `limits.output`。
+- 采样参数只取 Model 的 `params.temperature` 与 `params.max_tokens`；`limits.output` 仅为能力元数据，不设置请求 `max_tokens`（Anthropic 使用 `min(limits.output, 4096)` 或 `4096` 兜底）。
 
 ### `cli` Agent 与 LLM Proxy
 
@@ -50,9 +50,9 @@ LLM Proxy 自动向子进程注入以下代理环境变量：
 
 | 协议 | 请求路径 | 认证头 | 输出与用量提取 | 补充 |
 |---|---|---|---|---|
-| `openai` | `POST {base}/chat/completions`（自动处理 `/v1`） | `Authorization: Bearer <key>` | `choices[0].message.content`、`usage.prompt_tokens` / `completion_tokens` | 输出上限优先 `params.max_tokens`，回退 `limits.output` |
-| `anthropic` | `POST /v1/messages` | `x-api-key` + `anthropic-version: 2023-06-01` | Messages 文本与用量 | `system` 取 `case.expected.system` 或 `system_prompt`；输出上限回退默认 `4096` |
-| `google` | `POST /v1beta/models/{model}:generateContent` | `x-goog-api-key` | `candidates[0].content.parts[].text`、`usageMetadata` | 通用 `case.expected.system` / `system_prompt` 支持 |
+| `openai` | `POST {base}/chat/completions`（自动处理 `/v1`） | `Authorization: Bearer <key>` | `choices[0].message.content`、`usage.prompt_tokens` / `completion_tokens` | 仅在 `params.max_tokens > 0` 时发送 `max_tokens`；`limits.output` 仅作元数据 |
+| `anthropic` | `POST /v1/messages` | `x-api-key` + `anthropic-version: 2023-06-01` | Messages 文本与用量 | `system` 取 `case.expected.system` 或 `system_prompt`；必填 `max_tokens` 使用 `params.max_tokens` 或 `min(limits.output, 4096)` / `4096` 兜底 |
+| `google` | `POST /v1beta/models/{model}:generateContent` | `x-goog-api-key` | `candidates[0].content.parts[].text`、`usageMetadata` | 支持 `case.expected.system` / `system_prompt`；仅在 `params.max_tokens > 0` 时发送 `maxOutputTokens` |
 
 成本统一按 Model 的 `cost.input` / `cost.output` 计算并写入 `usage.cost_usd`。
 
@@ -72,7 +72,7 @@ LLM Proxy 自动向子进程注入以下代理环境变量：
 | `llm_judge` | `quality` | 答案与轨迹 | 裁判模型按 rubric 打分（`0` 到 `1`） |
 | `command` | `correctness` | 外部程序输出 | 调用外部判分脚本 |
 
-**`file` 别名**：`file_exists`（只检查 `path`）、`file_contains`（`text` 映射为 `contains`）、`file_equals`（`text` 映射为 `equals`）。
+`file_exists`、`file_contains` 与 `file_equals` 已删除，请统一使用 `file` 搭配 `contains`、`equals` 或 `regex`。
 
 `exact`、`contains`、`regex` 优先比对 `answer`（答案抽取结果），为空时回退到模型最终输出 `final`。同一 Benchmark 使用多个相同 `ref` 时必须设置唯一的 `id`（默认等于 `ref`），供 `scorer.<id>` 指标引用。
 
@@ -123,7 +123,7 @@ LLM Proxy 自动向子进程注入以下代理环境变量：
 | `include_diff` | bool | `false` | 注入工作区文件变更摘要与有界 diff 内容 |
 | `include_files` | string list | 空 | 按路径或 glob 匹配并注入工作区文件内容（受字节上限截断） |
 
-`eval.yaml` 模型键名优先于 `models.dev` 解析。未显式设置温度时裁判请求默认 `temperature: 0`。回复解析容忍 Markdown 代码围栏与 JSON 对象前后的说明文字，格式错误时自动追加重试一次。裁判复用 Runner 共享客户端，并与受测模型共享按端点隔离的 `rate_limit` 限流器。未指定模型时读取 `AGORE_EVAL_JUDGE_BASE_URL`、`AGORE_EVAL_JUDGE_MODEL` 与 `AGORE_EVAL_JUDGE_API_KEY`。缺少密钥时返回 `skipped`，不导致用例失败，裁判费用累加进结果 `cost_usd`。
+`eval.yaml` 模型键名优先于 `models.dev` 解析。未显式设置温度时裁判请求默认 `temperature: 0`，并与受测模型同样遵守 `params.max_tokens`（以及上文 `limits.output` 解耦规则）。回复解析容忍 Markdown 代码围栏与 JSON 对象前后的说明文字，格式错误时自动追加重试一次。裁判复用 Runner 共享客户端，与受测模型共享按端点隔离的 `rate_limit` 限流器和同一套 Provider API Key 环境变量映射。未指定模型时读取 `AGORE_EVAL_JUDGE_BASE_URL`、`AGORE_EVAL_JUDGE_MODEL` 与 `AGORE_EVAL_JUDGE_API_KEY`。缺少密钥时返回 `skipped`，不导致用例失败，裁判费用累加进结果 `cost_usd`。
 
 ### `command`（外部判分协议）
 
@@ -203,7 +203,7 @@ LLM Proxy 自动向子进程注入以下代理环境变量：
 - `ci gate` 与 PR 评论对所有比例指标（`pass_rate`、`pass@k`、`pass^k`、`mean_score`、`error_rate`、`scorer.<id>`）统一接受 `[0, 1]` 浮点数或显式百分比字符串如 `"80%"`。
 - `summary.json` 顶层带 `schema: "agore-eval.summary/v1"`。同一次运行中相同 `(agent, model, mcp)` 的 `skill=none`（或空）基线与 `skill=<name>` 实验组 Cell 会自动配对进 `comparisons`，计算 `delta_pass_rate`、`delta_mean_score`、`delta_cost_usd` 与 `delta_latency_ms`。Candidate 会话轨迹可用时附带 `skill_activation_rate`，统计实际调用 `load_skill` 或记录 Skill 激活的结果比例。
 - 存在 `comparisons` 时，`report.md` 与 PR 评论自动输出 `## Skill Lift (vs Baseline)` 表格，展示 `Baseline → With Skill` 与带符号 Delta。
-- `ci gate` 支持可选相对门禁。`comparisons` 可设置 `min_delta_pass_rate`、`min_delta_mean_score`、`max_delta_cost_usd` 与 `max_delta_latency_ms`，`rules` 可使用 `delta_pass_rate`、`delta_mean_score`、`delta_cost_usd`、`delta_latency_ms` 指标和可选 `skill` 过滤。未配置时旧 `gate.yaml` 行为不变。
+- `gate.yaml` 只接受 `check` 分组（`check.name`）与扁平的 `rules` 列表，不包含 schema `version` 字段。相对门禁统一使用 `delta_pass_rate`、`delta_mean_score`、`delta_cost_usd` 与 `delta_latency_ms` 规则并支持可选 `skill` 过滤，已删除的 `comparisons` 语法不再接受。规则阈值接受 `[0, 1]` 浮点数、显式百分比（如 `"80%"`）与美元值（如 `"$0.02"`）。
 - JUnit 按 Cell 生成 `testsuite`，分别映射为 `<failure>`、`<error>`、`<skipped>`。
 
 ### 四态结果判定优先级
@@ -219,6 +219,6 @@ LLM Proxy 自动向子进程注入以下代理环境变量：
 
 ## 行内进度与 HTML 报告
 
-- TTY 下，`eval` 在 stderr 渲染非全屏的 Charm v2 实时进度：旋转指示器、进度条、任务计数，以及按 Cell 展示通过率、平均分、延迟与成本的表格。非 TTY 输出与 `--quiet` 退化为单行纯文本。
-- `eval` 在每个运行目录自动写入单文件、离线可交互的 `report.html`（同时写入 `report.md` 与 `summary.json`）。用浏览器打开即可查看指标卡、Cell 矩阵、按状态/Cell/tag/关键词筛选，以及每条用例的 Input、Final、Answer、Scores、Tool Calls、Turns 与 Workspace Diff。
+- TTY 下，`run` 在 stderr 渲染非全屏的 Charm v2 实时进度：旋转指示器、进度条、任务计数，以及按 Cell 展示通过率、平均分、延迟与成本的表格。非 TTY 输出与 `--quiet` 退化为单行纯文本。
+- `run` 在每个运行目录自动写入单文件、离线可交互的 `report.html`（同时写入 `report.md` 与 `summary.json`）。用浏览器打开即可查看指标卡、Cell 矩阵、按状态/Cell/tag/关键词筛选，以及每条用例的 Input、Final、Answer、Scores、Tool Calls、Turns 与 Workspace Diff。
 - 随时用 `agore-eval report <run> --format html -o report.html` 重新导出；其他格式为 `md`、`json` 与 `junit`。

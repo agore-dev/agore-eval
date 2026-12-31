@@ -15,6 +15,7 @@ import (
 
 	"github.com/agore-dev/agore-eval/internal/config"
 	"github.com/agore-dev/agore-eval/internal/core"
+	"github.com/agore-dev/agore-eval/internal/planes/llmproxy"
 	"github.com/agore-dev/agore-eval/internal/session"
 )
 
@@ -185,5 +186,37 @@ func TestB12CLICanceledIsNotTimeout(t *testing.T) {
 	out, err := (CLI{}).Run(ctx, rc)
 	if err != nil || !strings.Contains(out.Error, "canceled") || strings.Contains(out.Error, "timed out") {
 		t.Fatalf("outcome = %+v err=%v", out, err)
+	}
+}
+
+func TestCLITargetPropagatesTimeoutAndMaxTokens(t *testing.T) {
+	rc := &Context{Model: &ModelTarget{
+		Protocol: "openai", ID: "m", BaseURL: "https://upstream.example/v1",
+		Timeout: 7 * time.Second, MaxTokens: 123, Output: 4096,
+	}}
+	target := cliTarget(rc)
+	if target == nil || target.Timeout != 7*time.Second || target.MaxTokens != 123 || target.OutputLimit != 4096 {
+		t.Fatalf("target = %+v", target)
+	}
+}
+
+func TestInjectProxyEnvInjectsConfiguredProviderKeyAndBaseURL(t *testing.T) {
+	srv, err := llmproxy.Start(llmproxy.Config{Target: &llmproxy.Target{Protocol: "mock", ID: "mock"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer srv.Close()
+	env := map[string]string{"DEEPSEEK_API_KEY": "host-key"}
+	injectProxyEnv(env, srv, "DEEPSEEK_API_KEY")
+	if env["DEEPSEEK_API_KEY"] != srv.Token() {
+		t.Fatalf("DEEPSEEK_API_KEY = %q, want proxy token", env["DEEPSEEK_API_KEY"])
+	}
+	if env["AGORE_EVAL_MODEL_BASE_URL"] != srv.BaseURL() {
+		t.Fatalf("AGORE_EVAL_MODEL_BASE_URL = %q, want %q", env["AGORE_EVAL_MODEL_BASE_URL"], srv.BaseURL())
+	}
+	for _, key := range []string{"OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GOOGLE_API_KEY", "GEMINI_API_KEY"} {
+		if env[key] != srv.Token() {
+			t.Fatalf("%s = %q, want proxy token", key, env[key])
+		}
 	}
 }

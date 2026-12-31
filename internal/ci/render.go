@@ -79,7 +79,6 @@ func CheckOutputFor(p *Policy, r *GateResult, policyPath string) *CheckOutput {
 
 type CommentOptions struct {
 	Marker, RunURL, ReportURL string
-	MaxFailures               int
 }
 
 func safeLinkURL(raw string) string {

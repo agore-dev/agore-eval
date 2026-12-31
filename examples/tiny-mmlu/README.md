@@ -6,7 +6,7 @@ The recommended default demo: 100 MMLU questions, 1 trial, and grading does not 
 - Scale: 100 questions, 46 subjects
 - Input: each question's `input_formatted`, which includes its own 5-shot examples and ends with `Answer:`
 - Agent: `builtin` driver, `tools: [none]`, `max_steps: 1`
-- Model: DeepSeek-V4.1-Flash, `limits.output: 32768`
+- Model: DeepSeek-V4.1-Flash, `params.max_tokens: 32768`
 - Scoring: `answer.extract: choice` + `exact`, with zero additional API cost
 - Pinning: `benchmark.lock.json` records the local `benchmark.yaml` hash, dataset revision, row count, and row hashes
 
@@ -14,7 +14,7 @@ The recommended default demo: 100 MMLU questions, 1 trial, and grading does not 
 
 ```bash
 ./bin/agore-eval inspect examples/tiny-mmlu/eval.yaml
-./bin/agore-eval eval examples/tiny-mmlu/eval.yaml --out runs
+./bin/agore-eval run examples/tiny-mmlu/eval.yaml --out runs
 ./bin/agore-eval report latest --out runs
 ```
 
@@ -30,18 +30,18 @@ read -rs "DEEPSEEK_API_KEY?DeepSeek API key: "; export DEEPSEEK_API_KEY
 
 ```yaml
 data:
-  source: huggingface
-  repo: tinyBenchmarks/tinyMMLU
-  config: all
-  split: test
-answer:
-  extract: choice
-cases:
-  - id: "tiny-mmlu-{{ .RowIndex }}"
+  hf:
+    repo: tinyBenchmarks/tinyMMLU
+    config: all
+    split: test
+  map:
+    id: "tiny-mmlu-{{ .RowIndex }}"
     input: |
       {{ .Row.input_formatted }}
     expected:
       answer: "{{ letter .Row.answer }}"
+answer:
+  extract: choice
 scorers:
   - ref: exact
     args:
@@ -73,7 +73,7 @@ One run = 100 questions × 1 trial. Measured end-to-end:
 
 This run took place at 09:33 UTC, during peak hours. The report uses off-peak pricing, so actual billing is about 2× the reported cost.
 
-Conclusion: **about $0.03 per run off-peak and $0.06 peak**. The vast majority of questions output the option letter directly, while a few reason for several thousand tokens. Even if every question hit the `limits.output: 32768` ceiling, the worst case would only be about $3.84 peak.
+Conclusion: **about $0.03 per run off-peak and $0.06 peak**. The vast majority of questions output the option letter directly, while a few reason for several thousand tokens. Even if every question hit the `params.max_tokens: 32768` ceiling, the worst case would only be about $3.84 peak.
 
 All 7 failures are incorrect model choices, not extraction or grading errors:
 
@@ -104,7 +104,7 @@ config=all  split=test  rows=100
 ## Known limitations
 
 - 1 trial is only suitable for demos and smoke tests, not for stable ranking.
-- Thinking mode still consumes output tokens; `limits.output: 32768` is a cost-cap safeguard, not a recommended length.
+- Thinking mode still consumes output tokens; `params.max_tokens: 32768` is a cost-cap safeguard, not a recommended length.
 - When the account balance is insufficient, all calls return 402; top up and rerun.
 
-If an MMLU question produces `response output did not contain text or tool content`, reasoning consumed all of `limits.output`; raise `limits.output` in `model-deepseek-flash.yaml` and rerun.
+If an MMLU question produces `response output did not contain text or tool content`, reasoning consumed all of `params.max_tokens`; raise `params.max_tokens` in `model-deepseek-flash.yaml` and rerun.

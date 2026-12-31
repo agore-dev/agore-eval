@@ -1,5 +1,5 @@
 # agore-eval flagship README demo: the zero-key end-to-end loop
-# init -> inspect -> eval --trials 3 -> report latest --format html.
+# init -> inspect -> run --trials 3 -> report latest --format html.
 # Uses the scripted mock model; no API key or network access required.
 # Record with: ./dx demo (vhs + ffmpeg + ttyd; see demo/README.md)
 Output "demo/demo.gif"
@@ -49,7 +49,7 @@ Type "agore-eval inspect eval.yaml" Enter
 Sleep 3500ms
 
 # -- Scene 3 - run 3 trials of the mock agent with inline Charm v2 progress --
-Type "agore-eval eval eval.yaml --trials 3" Enter
+Type "agore-eval run eval.yaml --trials 3" Enter
 Sleep 5s
 
 # -- Scene 4 - export the self-contained offline HTML report --

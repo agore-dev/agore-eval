@@ -30,8 +30,8 @@ The rollout key uses canonical JSON with domain separation (`agore-eval.rollout-
 | Included | Excluded |
 |---|---|
 | Driver implementation version, Agent instruction and effective tools, workspace tree settings, active Skill and MCP install settings, Agent limits | API keys, authentication headers, and environment variables whose names contain `KEY`, `TOKEN`, `SECRET`, `AUTH`, or `PASSWORD` |
-| Resolved Model provider, id, protocol, normalized base URL, effective temperature and max tokens, `extra`, non-secret headers, mock script | `run_id`, `result_id`, `session_id`, timestamps, temporary workspace paths, YAML comments |
-| Benchmark prompt, case system, turn inputs, setup commands, fixture tree hash | Concurrency, rate limits, retry settings, model `timeout_s` |
+| Resolved Model provider, id, protocol, normalized base URL, configured `params.temperature` / `params.max_tokens`, `extra`, non-secret headers, mock script | `run_id`, `result_id`, `session_id`, timestamps, temporary workspace paths, YAML comments |
+| Benchmark prompt, case system, turn inputs, setup commands, fixture tree hash | Concurrency, the entire model `transport` block (`timeout_s`, `retry`, `rate_limit`) |
 | Current Cell Skill name and filtered tree hash, or null when Skill is `none` | Other matrix members in the same configuration file |
 | Current Cell MCP configuration, trial number, cache salt | Scorers, rubrics, `case.expected`, `case.trajectory` |
 
@@ -66,14 +66,13 @@ cache:
 |---|---|---|---|
 | Cache age limit | `AGORE_EVAL_CACHE_TTL` | Environment variable > `eval.yaml` > unset | Ignores entries older than this age. Never enters rollout or score keys, so changing it preserves unrelated cache behavior |
 | Sampling salt | `AGORE_EVAL_CACHE_SALT` | Environment variable > `eval.yaml` > empty | Appended to rollout keys only. Score keys are unaffected |
-| Cache directory | `AGORE_EVAL_CACHE_DIR` | Environment variable > default user cache directory `agore-eval/cache/v1` | Shared by `eval` and every `cache` subcommand |
+| Cache directory | `AGORE_EVAL_CACHE_DIR` | Environment variable > default user cache directory `agore-eval/cache/v1` | Shared by `run` and every `cache` subcommand |
 
-## `eval` cache flags
+## `run` cache flags
 
 | Flag | Default | Description |
 |---|---|---|
 | `--cache` | `on` | Cache mode: `on`, `off`, `read`, `refresh`, or `rollout` |
-| `--no-cache` | `false` | Disables cache reads and writes and takes precedence over `--cache` (equivalent to `--cache=off`) |
 
 | Mode | Behavior |
 |---|---|
@@ -88,11 +87,11 @@ An invalid `--cache` value fails with an error listing all five valid values. A 
 ## Cache management commands
 
 ```bash
-agore-eval cache stats [--json]
+agore-eval cache stats [--format text|json]
 agore-eval cache prune [--max-size 2GB] [--max-age 30d] [--dry-run]
 agore-eval cache clear
 ```
 
-Every command resolves its directory from `AGORE_EVAL_CACHE_DIR` or the default user cache directory. `cache stats` reports rollout and score entry counts, object counts, orphan object counts, and byte sizes, and `--json` emits machine-readable output including the resolved `dir`. `cache prune` removes entries older than `--max-age`, erases entries to stay under `--max-size`, and performs mark-and-sweep garbage collection of unreferenced objects. `--dry-run` reports planned removals without deleting data. Defaults are a 2 GiB size limit and a 30-day age limit, and `0` disables the corresponding eviction rule. `cache clear` removes all cached rollouts, scores, objects, and orphan data.
+Every command resolves its directory from `AGORE_EVAL_CACHE_DIR` or the default user cache directory. `cache stats` reports rollout and score entry counts, object counts, orphan object counts, and byte sizes, and `--format json` emits machine-readable output including the resolved `dir`. `cache prune` removes entries older than `--max-age`, erases entries to stay under `--max-size`, and performs mark-and-sweep garbage collection of unreferenced objects. `--dry-run` reports planned removals without deleting data. Defaults are a 2 GiB size limit and a 30-day age limit, and `0` disables the corresponding eviction rule. `cache clear` removes all cached rollouts, scores, objects, and orphan data.
 
 In GitHub Actions, combine `actions/cache@v4` with a unique key suffix and a shared `restore-keys` prefix so pull request runs reuse default-branch baselines, set `AGORE_EVAL_CACHE_TTL=14d` or `cache.ttl: 14d` in `eval.yaml`, and run `agore eval cache prune --max-size 2GB --max-age 30d` after evaluation to keep the saved cache bounded.

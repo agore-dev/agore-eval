@@ -4,7 +4,6 @@ instruction: |
   For the final question, answer with exactly one uppercase letter:
   A, B, C, or D. Do not add explanations.
 tools: [none]
-temperature: 0
 limits:
   timeout_s: 600
   max_steps: 1

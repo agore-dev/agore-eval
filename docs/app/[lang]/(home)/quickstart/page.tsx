@@ -20,7 +20,6 @@ const INSTALL_ARCHIVE = `# 从 GitHub Releases 下载对应系统与架构的压
 agore-eval version`;
 
 const GATE_YAML = `# .agore/gate.yaml
-version: 1
 check:
   name: agore-eval / gate
 rules:
@@ -50,7 +49,7 @@ jobs:
       - uses: agore-dev/setup-agore@v0
 
       - id: eval
-        run: agore eval eval.yaml --out eval-out --github-step-summary --github-output
+        run: agore eval run eval.yaml --out eval-out --github-step-summary --github-output
         env:
           OPENAI_API_KEY: \${{ secrets.OPENAI_API_KEY }}
 
@@ -95,13 +94,13 @@ jobs:
       - uses: agore-dev/setup-agore@v0
 
       - name: Gate
-        run: agore ci gate --runs-dir eval-out --policy .agore/gate.yaml
+        run: agore eval ci gate --out eval-out --policy .agore/gate.yaml
         env:
           GITHUB_TOKEN: \${{ secrets.GITHUB_TOKEN }}
 
       - name: Comment
         if: always()
-        run: agore ci comment --runs-dir eval-out
+        run: agore eval ci comment --out eval-out
         env:
           GITHUB_TOKEN: \${{ secrets.GITHUB_TOKEN }}`;
 
@@ -134,8 +133,8 @@ export default async function QuickstartPage({ params }: PageProps<'/[lang]'>) {
     ].map(async (tab) => ({ ...tab, body: await highlightCode(tab.code, tab.lang) })),
   );
 
-  const localCode = 'mkdir first-eval && cd first-eval\nagore-eval init\nagore-eval inspect eval.yaml\nagore-eval eval eval.yaml\nagore-eval report latest';
-  const datasetCode = 'agore-eval benchmark sync ./\nagore-eval eval eval.yaml --limit 3\nagore-eval eval eval.yaml';
+  const localCode = 'mkdir first-eval && cd first-eval\nagore-eval init\nagore-eval inspect eval.yaml\nagore-eval run eval.yaml\nagore-eval report latest';
+  const datasetCode = 'agore-eval benchmark sync ./\nagore-eval run eval.yaml --limit 3\nagore-eval run eval.yaml';
 
   const walkthroughTabs: WalkthroughTab[] = [
     {
@@ -153,7 +152,7 @@ export default async function QuickstartPage({ params }: PageProps<'/[lang]'>) {
           body: isZh ? '只读校验配置与组合数。' : 'Validate config and matrix cells.',
         },
         {
-          title: 'agore-eval eval eval.yaml',
+          title: 'agore-eval run eval.yaml',
           body: isZh ? '运行离线评测并实时打印进度。' : 'Run offline and stream progress.',
         },
         {
@@ -174,11 +173,11 @@ export default async function QuickstartPage({ params }: PageProps<'/[lang]'>) {
           body: isZh ? '拉取 tinyMMLU 并锁定版本。' : 'Fetch and lock tinyMMLU.',
         },
         {
-          title: 'agore-eval eval --limit 3',
+          title: 'agore-eval run --limit 3',
           body: isZh ? '先跑 3 题低成本冒烟验证。' : 'Smoke-test 3 cases first.',
         },
         {
-          title: 'agore-eval eval eval.yaml',
+          title: 'agore-eval run eval.yaml',
           body: isZh ? '确认无误后跑完完整数据集。' : 'Run the full benchmark.',
         },
       ],

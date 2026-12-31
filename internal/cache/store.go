@@ -22,7 +22,7 @@ type Mode string
 const (
 	ModeOff       Mode = "off"
 	ModeRead      Mode = "read"
-	ModeReadWrite Mode = "read-write"
+	ModeReadWrite Mode = "on"
 	ModeRefresh   Mode = "refresh"
 	ModeRollout   Mode = "rollout"
 )
@@ -59,7 +59,7 @@ func Open(opts Options) (*Cache, error) {
 	switch opts.Mode {
 	case ModeOff, ModeRead, ModeReadWrite, ModeRefresh, ModeRollout:
 	default:
-		return nil, fmt.Errorf("invalid cache mode %q (use off, read, read-write, refresh, or rollout)", opts.Mode)
+		return nil, fmt.Errorf("invalid cache mode %q (use on, off, read, refresh, or rollout)", opts.Mode)
 	}
 	if opts.Scope == "" {
 		opts.Scope = ScopeAll

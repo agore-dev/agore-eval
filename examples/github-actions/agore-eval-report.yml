@@ -33,12 +33,12 @@ jobs:
       - uses: agore-dev/setup-agore@v0
 
       - name: Gate
-        run: agore ci gate --runs-dir eval-out --policy .agore/gate.yaml
+        run: agore eval ci gate --out eval-out --policy .agore/gate.yaml
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Comment
         if: always()
-        run: agore ci comment --runs-dir eval-out
+        run: agore eval ci comment --out eval-out
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

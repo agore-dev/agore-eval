@@ -683,3 +683,38 @@ base: {agent: solver, model: mock}
 		t.Fatalf("corrupt fallback = %+v", corrupt[0])
 	}
 }
+
+func TestTransportSettingsDoNotInvalidateRolloutCache(t *testing.T) {
+	dir := t.TempDir()
+	body := func(transport string) string {
+		return fmt.Sprintf(`
+name: transport-cache
+models:
+  mock:
+    protocol: mock
+    script: [{text: done}]
+%s
+benchmark:
+  cases: [{id: c1, input: hello}]
+  scorers: [{ref: contains, args: {text: done}}]
+base: {model: mock}
+`, transport)
+	}
+	evalPath := write(t, dir, "eval.yaml", body(""))
+	cacheDir := filepath.Join(t.TempDir(), "cache")
+	first, _, _ := runWithCache(t, evalPath, cacheDir, cache.ModeReadWrite, 0, nil)
+	if len(first) != 1 || first[0].Cache == nil || first[0].Cache.RolloutHit {
+		t.Fatalf("first = %+v", first)
+	}
+	write(t, dir, "eval.yaml", body(`    transport:
+      timeout_s: 5
+      retry: {max_attempts: 2, base_delay_ms: 1, max_delay_ms: 1}
+      rate_limit: {concurrency: 1, rpm: 1}`))
+	second, _, _ := runWithCache(t, evalPath, cacheDir, cache.ModeReadWrite, 0, nil)
+	if len(second) != 1 || second[0].Cache == nil || !second[0].Cache.RolloutHit {
+		t.Fatalf("transport change invalidated rollout cache: %+v", second)
+	}
+	if first[0].Cache.RolloutKey != second[0].Cache.RolloutKey {
+		t.Fatalf("rollout key changed: %q != %q", first[0].Cache.RolloutKey, second[0].Cache.RolloutKey)
+	}
+}

@@ -27,18 +27,18 @@ const BENCHMARK_YAML = `name: tiny-mmlu
 version: "1.0.2"
 description: tinyMMLU (100-question MMLU subset) for a cheap default demo
 data:
-  source: huggingface
-  repo: tinyBenchmarks/tinyMMLU
-  config: all
-  split: test
-answer:
-  extract: choice
-cases:
-  - id: "tiny-mmlu-{{ .RowIndex }}"
+  hf:
+    repo: tinyBenchmarks/tinyMMLU
+    config: all
+    split: test
+  map:
+    id: "tiny-mmlu-{{ .RowIndex }}"
     input: |
       {{ .Row.input_formatted }}
     expected:
       answer: "{{ letter .Row.answer }}"
+answer:
+  extract: choice
 scorers:
   - ref: exact
     args:

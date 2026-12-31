@@ -106,26 +106,36 @@ func MergeEnv(base []string, overrides map[string]string) []string {
 	}
 	return out
 }
-func renderMap(m map[string]any, data any) (map[string]any, error) {
-	out := make(map[string]any, len(m))
-	for k, v := range m {
-		if t, ok := v.(map[string]any); ok {
-			child, err := renderMap(t, data)
+func renderMapValue(v any, data any) (any, error) {
+	switch t := v.(type) {
+	case string:
+		return Render(t, data)
+	case map[string]any:
+		return renderMap(t, data)
+	case []any:
+		out := make([]any, len(t))
+		for i, item := range t {
+			rendered, err := renderMapValue(item, data)
 			if err != nil {
 				return nil, err
 			}
-			out[k] = child
-			continue
+			out[i] = rendered
 		}
-		s, err := Render(fmt.Sprint(v), data)
+		return out, nil
+	case []string:
+		return RenderSlice(t, data)
+	default:
+		return v, nil
+	}
+}
+func renderMap(m map[string]any, data any) (map[string]any, error) {
+	out := make(map[string]any, len(m))
+	for k, v := range m {
+		rendered, err := renderMapValue(v, data)
 		if err != nil {
 			return nil, err
 		}
-		if _, ok := v.(string); ok {
-			out[k] = s
-		} else {
-			out[k] = v
-		}
+		out[k] = rendered
 	}
 	return out, nil
 }
@@ -147,12 +157,18 @@ func renderCalls(calls []core.ExpectedToolCall, data any) ([]core.ExpectedToolCa
 	return out, nil
 }
 func expandCase(c core.CaseSpec, data any) (core.CaseSpec, error) {
-	out := core.CaseSpec{Tags: c.Tags, System: c.System}
+	out := core.CaseSpec{}
 	var err error
 	if out.ID, err = Render(c.ID, data); err != nil {
 		return out, err
 	}
+	if out.System, err = Render(c.System, data); err != nil {
+		return out, err
+	}
 	if out.Input, err = Render(c.Input, data); err != nil {
+		return out, err
+	}
+	if out.Tags, err = RenderSlice(c.Tags, data); err != nil {
 		return out, err
 	}
 	if out.Setup, err = RenderSlice(c.Setup, data); err != nil {

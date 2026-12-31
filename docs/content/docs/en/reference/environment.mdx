@@ -31,8 +31,7 @@ Subprocesses receive a minimal whitelisted base environment (`PATH`, `LANG`, `LC
 | `AGORE_EVAL_MODEL_PROVIDER` | Provider ID |
 | `AGORE_EVAL_MODEL_ID` | Upstream model ID |
 | `AGORE_EVAL_MODEL_PROTOCOL` | `openai`, `anthropic`, `google`, or `mock` |
-| `AGORE_EVAL_MODEL_BASE_URL` | Upstream base URL |
-| `AGORE_EVAL_MODEL_API_KEY_ENV` | API key env var name |
+| `AGORE_EVAL_MODEL_BASE_URL` | Model base URL; in `cli` proxy mode this points to the local LLM Proxy root URL |
 
 ### Skill & MCP
 
@@ -92,7 +91,7 @@ Subprocesses receive a minimal whitelisted base environment (`PATH`, `LANG`, `LC
 | `.Model.BaseURL` | Upstream base URL |
 | `.Model.APIKeyEnv` | Env var name holding the key |
 | `.Model.Context` | Context window (`limits.context`) |
-| `.Model.Output` | Output cap (`limits.output`) |
+| `.Model.Output` | Model output capability metadata (`limits.output`) |
 
 </Tab>
 <Tab>
@@ -202,7 +201,7 @@ The repository ships 9 complete runnable configurations under `examples/`, cover
 | Turn | `Turn` | One user prompt sent to the subject; multi-turn cases execute turns sequentially in one session | [Benchmark config](/en/docs/reference/benchmark-config) |
 | Trial | `Trial` | One repetition of a `(Case, Cell)` pair to measure sampling variance | [Drivers & scorers](/en/docs/reference/drivers-and-scorers) |
 | Job | `Job` | Single execution unit `(Case, Cell, Trial)` producing one result row | [Evaluation config](/en/docs/reference/evaluation-config) |
-| Run | `Run` | One invocation of `agore-eval eval` together with all results, recordings, and summaries | [Recording](/en/recording) |
+| Run | `Run` | One invocation of `agore-eval run` together with all results, recordings, and summaries | [Recording](/en/recording) |
 | Scorer | `Scorer` | Grading rule (`exact`, `contains`, `regex`, `file`, `trajectory`, `llm_judge`, `command`) | [Drivers & scorers](/en/docs/reference/drivers-and-scorers) |
 | Grader | `Grader` | External scoring script invoked by the `command` scorer (commonly placed under `grader/`) | [Drivers & scorers](/en/docs/reference/drivers-and-scorers) |
 | Metric | `Metric` | Aggregated report column (`pass_rate`, `pass@k`, `pass^k`, `mean_score`, `cost_usd`, `latency_ms`, `error_rate`, `scorer.<id>`) | [Drivers & scorers](/en/docs/reference/drivers-and-scorers) |

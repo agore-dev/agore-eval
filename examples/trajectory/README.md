@@ -8,6 +8,6 @@ A zero-cost multi-turn case: the builtin Agent uses a `mock` model, calls `list_
 
 ```bash
 agore-eval inspect eval.yaml
-agore-eval eval eval.yaml
+agore-eval run eval.yaml
 agore-eval report latest
 ```

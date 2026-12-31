@@ -25,13 +25,24 @@ func TestInitInspectEvalReportHTMLFlow(t *testing.T) {
 	defer func() { _ = os.Chdir(oldWD) }()
 
 	initCmd := newInitCmd()
-	initCmd.SetOut(&bytes.Buffer{})
+	var initOut bytes.Buffer
+	initCmd.SetOut(&initOut)
 	if err := initCmd.Execute(); err != nil {
 		t.Fatal(err)
+	}
+	if !strings.Contains(initOut.String(), "agore-eval run eval.yaml") {
+		t.Fatalf("init output missing run next step:\n%s", initOut.String())
 	}
 	entries, err := os.ReadDir(dir)
 	if err != nil || len(entries) != 1 || entries[0].Name() != "eval.yaml" {
 		t.Fatalf("init entries = %v err=%v", entries, err)
+	}
+	initYAML, err := os.ReadFile(filepath.Join(dir, "eval.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(initYAML), "\nversion:") {
+		t.Fatalf("init template must not emit a misleading schema version:\n%s", initYAML)
 	}
 
 	inspectCmd := newInspectCmd()
@@ -48,7 +59,7 @@ func TestInitInspectEvalReportHTMLFlow(t *testing.T) {
 
 	evalCmd := NewRootCmd()
 	evalCmd.SetOut(&bytes.Buffer{})
-	evalCmd.SetArgs([]string{"--out", "runs", "eval", "--quiet", "eval.yaml"})
+	evalCmd.SetArgs([]string{"--out", "runs", "run", "--quiet", "eval.yaml"})
 	if err := evalCmd.Execute(); err != nil {
 		t.Fatal(err)
 	}

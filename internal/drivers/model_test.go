@@ -52,7 +52,7 @@ func TestAnthropicModelAndB5MaxTokens(t *testing.T) {
 	defer srv.Close()
 	out, err := (Model{}).Run(context.Background(), &Context{
 		Case:  core.CaseSpec{Input: "hi", System: "be brief"},
-		Model: &ModelTarget{Provider: "anthropic", ID: "claude", Protocol: "anthropic", BaseURL: srv.URL, APIKey: "secret", Output: 8192},
+		Model: &ModelTarget{Provider: "anthropic", ID: "claude", Protocol: "anthropic", BaseURL: srv.URL, APIKey: "secret", MaxTokens: 8192, Output: 8192},
 	})
 	if err != nil || out.Final != "hello there" || out.Usage.InputTokens != 3 {
 		t.Fatalf("outcome = %+v err=%v", out, err)
@@ -174,5 +174,56 @@ func TestOpenAIModelExtraReasoningRecordAndTimeout(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("reasoning record missing: %+v", records)
+	}
+}
+
+func TestModelMaxTokensDecoupledFromLimitsOutput(t *testing.T) {
+	var openAIBody, anthropicBody map[string]any
+	openaiSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewDecoder(r.Body).Decode(&openAIBody)
+		_, _ = io.WriteString(w, `{"choices":[{"message":{"content":"ok"}}]}`)
+	}))
+	defer openaiSrv.Close()
+	if _, err := (Model{}).Run(context.Background(), &Context{
+		Case:  core.CaseSpec{Input: "hi"},
+		Model: &ModelTarget{Provider: "openai", ID: "m", Protocol: "openai", BaseURL: openaiSrv.URL + "/v1", Output: 65536, MaxTokens: 0},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := openAIBody["max_tokens"]; ok {
+		t.Fatalf("limits.output leaked into OpenAI max_tokens: %#v", openAIBody)
+	}
+	if _, err := (Model{}).Run(context.Background(), &Context{
+		Case:  core.CaseSpec{Input: "hi"},
+		Model: &ModelTarget{Provider: "openai", ID: "m", Protocol: "openai", BaseURL: openaiSrv.URL + "/v1", Output: 65536, MaxTokens: 256},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if openAIBody["max_tokens"] != float64(256) {
+		t.Fatalf("params.max_tokens not sent: %#v", openAIBody)
+	}
+
+	anthropicSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewDecoder(r.Body).Decode(&anthropicBody)
+		_, _ = io.WriteString(w, `{"content":[{"type":"text","text":"ok"}]}`)
+	}))
+	defer anthropicSrv.Close()
+	if _, err := (Model{}).Run(context.Background(), &Context{
+		Case:  core.CaseSpec{Input: "hi"},
+		Model: &ModelTarget{Provider: "anthropic", ID: "claude", Protocol: "anthropic", BaseURL: anthropicSrv.URL, Output: 65536},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if anthropicBody["max_tokens"] != float64(4096) {
+		t.Fatalf("anthropic safe fallback = %v, want 4096", anthropicBody["max_tokens"])
+	}
+	if _, err := (Model{}).Run(context.Background(), &Context{
+		Case:  core.CaseSpec{Input: "hi"},
+		Model: &ModelTarget{Provider: "anthropic", ID: "claude", Protocol: "anthropic", BaseURL: anthropicSrv.URL, Output: 2048},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if anthropicBody["max_tokens"] != float64(2048) {
+		t.Fatalf("anthropic fallback cap = %v, want 2048", anthropicBody["max_tokens"])
 	}
 }

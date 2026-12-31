@@ -216,3 +216,21 @@ func TestFetchUsesCache(t *testing.T) {
 		t.Fatalf("expected one network fetch, got splits=%d rows=%d", splits, rowsCalls)
 	}
 }
+
+func TestFetchFileHonorsLimit(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "rows.jsonl")
+	writeJSONL(t, path, []map[string]any{
+		{"id": "1"}, {"id": "2"}, {"id": "3"},
+	})
+	rows, err := Fetch(context.Background(), Source{Source: "file", Path: path, Limit: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 2 || rows[0]["id"] != "1" || rows[1]["id"] != "2" {
+		t.Fatalf("rows = %+v, want first 2", rows)
+	}
+	all, err := Fetch(context.Background(), Source{Source: "file", Path: path})
+	if err != nil || len(all) != 3 {
+		t.Fatalf("all rows = %+v err=%v", all, err)
+	}
+}

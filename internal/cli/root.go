@@ -37,7 +37,7 @@ func NewRootCmd() *cobra.Command {
 		ui.Init(noColor)
 		return nil
 	}
-	root.AddCommand(newEvalCmd(), newInitCmd(), newInspectCmd(), newReportCmd(), newModelsCmd(), newBenchmarkCmd(), newCICmd(), newCacheCmd(), newVersionCmd())
+	root.AddCommand(newRunCmd(), newInitCmd(), newInspectCmd(), newReportCmd(), newModelsCmd(), newBenchmarkCmd(), newCICmd(), newCacheCmd(), newVersionCmd())
 	return root
 }
 
@@ -66,10 +66,7 @@ func outDir(cmd *cobra.Command) string {
 	}
 	return v
 }
-func parseCacheMode(raw string, noCache bool) (cache.Mode, error) {
-	if noCache {
-		return cache.ModeOff, nil
-	}
+func parseCacheMode(raw string) (cache.Mode, error) {
 	switch strings.ToLower(strings.TrimSpace(raw)) {
 	case "on", "":
 		return cache.ModeReadWrite, nil
@@ -85,17 +82,16 @@ func parseCacheMode(raw string, noCache bool) (cache.Mode, error) {
 		return "", fmt.Errorf("invalid --cache value %q (valid values: on, off, read, refresh, rollout)", raw)
 	}
 }
-func newEvalCmd() *cobra.Command {
+func newRunCmd() *cobra.Command {
 	var concurrency, trials, limit, maxSteps int
 	var filter, replay string
 	var cacheFlag string
-	var noCache bool
 	var offline, keepWorkspace, quiet bool
 	var githubStepSummary, githubOutput bool
-	cmd := &cobra.Command{Use: "eval <evaluation.yaml>", Short: "Run an Evaluation and persist its results", Args: cobra.ExactArgs(1),
+	cmd := &cobra.Command{Use: "run <evaluation.yaml>", Short: "Run an Evaluation and persist its results", Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
-			mode, err := parseCacheMode(cacheFlag, noCache)
+			mode, err := parseCacheMode(cacheFlag)
 			if err != nil {
 				return err
 			}
@@ -150,7 +146,7 @@ func newEvalCmd() *cobra.Command {
 			}
 			cells, _ := ld.Plan()
 			run, results, err := runWithProgress(ctx, cells, ui.Interactive() && replay == "", quiet, func(runCtx context.Context, onPlan func(int), onResult func(core.Result)) (*core.Run, []core.Result, error) {
-				return runner.Run(runCtx, runner.Options{Loaded: ld, Store: st, Catalog: catalog, Cache: cacheObj, Concurrency: concurrency, Trials: trials, Filter: re, Limit: limit, MaxSteps: maxSteps, Replay: replayData, KeepWorkspace: keepWorkspace, OnPlan: onPlan, Progress: onResult})
+				return runner.Run(runCtx, runner.Options{Loaded: ld, Store: st, Catalog: catalog, Cache: cacheObj, Concurrency: concurrency, Trials: trials, Filter: re, Limit: limit, MaxSteps: maxSteps, Replay: replayData, KeepWorkspace: keepWorkspace, Offline: offline, OnPlan: onPlan, Progress: onResult})
 			})
 			if err != nil {
 				return &ExitError{Code: 1, Err: err}
@@ -167,7 +163,7 @@ func newEvalCmd() *cobra.Command {
 			if err := appendGitHubStepSummary(githubStepSummary, summary); err != nil {
 				return err
 			}
-			if err := appendGitHubOutput(githubOutput, run, st.RunDir(run.ID)); err != nil {
+			if err := appendRunGitHubOutput(githubOutput, run, st.RunDir(run.ID)); err != nil {
 				return err
 			}
 			return nil
@@ -179,16 +175,11 @@ func newEvalCmd() *cobra.Command {
 	cmd.Flags().IntVar(&maxSteps, "max-steps", 0, "override max_steps for all builtin agents when > 0")
 	cmd.Flags().StringVar(&replay, "replay", "", "replay recorded results from a run instead of executing agents")
 	cmd.Flags().StringVar(&cacheFlag, "cache", "on", "cache mode: on, off, read, refresh, or rollout")
-	cmd.Flags().BoolVar(&noCache, "no-cache", false, "disable cache reads and writes (equivalent to --cache=off)")
-	cmd.Flags().BoolVar(&offline, "offline", false, "use only the cached models.dev catalog")
+	cmd.Flags().BoolVar(&offline, "offline", false, "use only local caches (models.dev catalog and HuggingFace dataset rows)")
 	cmd.Flags().BoolVar(&keepWorkspace, "keep-workspace", false, "keep case workspaces after the run")
 	cmd.Flags().BoolVar(&quiet, "quiet", false, "suppress progress output")
 	cmd.Flags().BoolVar(&githubStepSummary, "github-step-summary", false, "append the Markdown summary to GITHUB_STEP_SUMMARY")
-	cmd.Flags().BoolVar(&githubOutput, "github-output", false, "append run-id and run-dir outputs to GITHUB_OUTPUT")
-	ciAlias := newCICmd()
-	ciAlias.Use = "ci"
-	ciAlias.Hidden = false
-	cmd.AddCommand(ciAlias)
+	cmd.Flags().BoolVar(&githubOutput, "github-output", false, "append run_id and run_dir outputs to GITHUB_OUTPUT")
 	return cmd
 }
 func newInitCmd() *cobra.Command {
@@ -203,7 +194,7 @@ func newInitCmd() *cobra.Command {
 			}
 			w := cmd.OutOrStdout()
 			fmt.Fprintln(w, ui.Tree(".", "eval.yaml"), "\nnext:")
-			for _, s := range []string{"agore-eval inspect eval.yaml", "agore-eval eval eval.yaml", "agore-eval report latest --format html -o report.html"} {
+			for _, s := range []string{"agore-eval inspect eval.yaml", "agore-eval run eval.yaml", "agore-eval report latest --format html -o report.html"} {
 				fmt.Fprintf(w, "  → %s\n", s)
 			}
 			fmt.Fprintf(w, "\n%s\n", ui.StatusLine(ui.StatusSuccess, "created eval.yaml"))
@@ -214,7 +205,6 @@ func newInitCmd() *cobra.Command {
 }
 
 const initEvalYAML = `name: first-eval
-version: "1"
 description: My first agore-eval evaluation
 trials: 1
 agents:
@@ -312,7 +302,7 @@ func newReportCmd() *cobra.Command {
 			if err := appendGitHubStepSummary(githubStepSummary, summary); err != nil {
 				return err
 			}
-			if err := appendGitHubOutput(githubOutput, run, runDir); err != nil {
+			if err := appendRunGitHubOutput(githubOutput, run, runDir); err != nil {
 				return err
 			}
 			return nil
@@ -321,7 +311,7 @@ func newReportCmd() *cobra.Command {
 	cmd.Flags().StringVarP(&output, "output", "o", "", "write to a file instead of stdout")
 	cmd.Flags().StringVar(&templatePath, "template", "", "custom self-contained HTML template for --format html (e.g. web/report/dist/index.html)")
 	cmd.Flags().BoolVar(&githubStepSummary, "github-step-summary", false, "append the Markdown summary to GITHUB_STEP_SUMMARY")
-	cmd.Flags().BoolVar(&githubOutput, "github-output", false, "append run-id and run-dir outputs to GITHUB_OUTPUT")
+	cmd.Flags().BoolVar(&githubOutput, "github-output", false, "append run_id and run_dir outputs to GITHUB_OUTPUT")
 	return cmd
 }
 func extFor(format string) string {
@@ -455,7 +445,7 @@ func needsCatalog(ld *config.Loaded) bool {
 func finishEval(w io.Writer, st *store.Store, run *core.Run, summary *report.Summary, evalPath string) {
 	printSummary(w, summary)
 	fmt.Fprintf(w, "\n%s %s\n", ui.Render(ui.Dim, "run:"), st.RunDir(run.ID))
-	fmt.Fprintf(w, "\n%s\n  → %s\n  → %s\n", ui.Render(ui.Dim, "next:"), "agore-eval report latest --format html -o report.html", fmt.Sprintf("edit %s (try trials: 3) and run eval again", evalPath))
+	fmt.Fprintf(w, "\n%s\n  → %s\n  → %s\n", ui.Render(ui.Dim, "next:"), "agore-eval report latest --format html -o report.html", fmt.Sprintf("edit %s (try trials: 3) and run agore-eval run %s again", evalPath, evalPath))
 	kind, text := summaryStatus(summary)
 	fmt.Fprintf(w, "\n%s\n", ui.StatusLine(kind, text))
 }

@@ -40,6 +40,7 @@ type Options struct {
 	MaxSteps            int
 	Replay              *Replay
 	KeepWorkspace       bool
+	Offline             bool
 	WorkspaceRoot       string
 	Progress            func(core.Result)
 	OnPlan              func(total int)
@@ -194,7 +195,7 @@ type job struct {
 }
 
 func (r *Runner) execute(ctx context.Context) (*core.Run, []core.Result, error) {
-	cases, err := r.ld.BenchmarkCases(ctx)
+	cases, err := r.ld.BenchmarkCasesWithOptions(ctx, r.opts.Offline)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -630,9 +631,7 @@ func (r *Runner) computeRolloutKey(j job, keyCase core.CaseSpec, agent *config.A
 		ak.Command = append([]string(nil), agent.Command...)
 		ak.Env = agent.Env
 		ak.Instruction = agent.Instruction
-		ak.Temperature = agent.Temperature
-		ak.IncludeWorkspaceTree = agent.WorkspaceTreeEnabled()
-		ak.WorkspaceTreeMaxEntries = agent.WorkspaceTreeLimit()
+		ak.WorkspaceTree = cache.WorkspaceTreeKey{Enabled: agent.WorkspaceTreeEnabled(), MaxEntries: agent.WorkspaceTreeLimit()}
 		ak.Limits = map[string]any{"timeout_s": agent.Limits.TimeoutS, "max_steps": agent.Limits.MaxSteps, "max_usd": agent.Limits.MaxUSD}
 		if strings.EqualFold(strings.TrimSpace(agent.Driver), "builtin") {
 			names := agent.Tools
@@ -666,7 +665,7 @@ func (r *Runner) computeRolloutKey(j job, keyCase core.CaseSpec, agent *config.A
 	mk := cache.ModelKey{}
 	if mt != nil {
 		mk.Provider, mk.ID, mk.Protocol, mk.BaseURL = mt.Provider, mt.ID, mt.Protocol, mt.BaseURL
-		mk.Temperature, mk.MaxTokens, mk.Extra, mk.Headers = mt.Temperature, mt.Output, mt.Extra, mt.Headers
+		mk.Temperature, mk.MaxTokens, mk.Extra, mk.Headers = mt.Temperature, mt.MaxTokens, mt.Extra, mt.Headers
 	}
 	if def := r.ld.Models[j.cell.Model]; def != nil {
 		for _, step := range def.Script {
@@ -699,7 +698,7 @@ func (r *Runner) computeRolloutKey(j job, keyCase core.CaseSpec, agent *config.A
 		if def == nil {
 			return "", fmt.Errorf("mcp %q is not defined", j.cell.MCP)
 		}
-		mcpKey = &cache.MCPKey{Name: j.cell.MCP, Transport: def.Transport, Command: append([]string(nil), def.Command...),
+		mcpKey = &cache.MCPKey{Name: j.cell.MCP, Command: append([]string(nil), def.Command...),
 			Env: def.Env, URL: def.URL, Headers: def.Headers, Lifecycle: def.Lifecycle}
 	}
 	salt := ""
@@ -814,19 +813,19 @@ func (r *Runner) target(cell core.Cell) (*config.Agent, drivers.Driver, *drivers
 		if agent.Driver == "builtin" && cell.Model == "" {
 			return nil, nil, nil, fmt.Errorf("agent %q: builtin driver requires a model", cell.Agent)
 		}
-		return agent, driver, r.modelTarget(cell.Model, agent), nil
+		return agent, driver, r.modelTarget(cell.Model), nil
 	}
 	driver, err := newDriver("model")
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	t := r.modelTarget(cell.Model, nil)
+	t := r.modelTarget(cell.Model)
 	if t == nil {
 		return nil, nil, nil, fmt.Errorf("model axis requires a model")
 	}
 	return nil, driver, t, nil
 }
-func (r *Runner) modelTarget(name string, agent *config.Agent) *drivers.ModelTarget {
+func (r *Runner) modelTarget(name string) *drivers.ModelTarget {
 	if name == "" {
 		return nil
 	}
@@ -834,21 +833,15 @@ func (r *Runner) modelTarget(name string, agent *config.Agent) *drivers.ModelTar
 	if m == nil {
 		return nil
 	}
-	output := m.Limits.Output
-	if m.Params.MaxTokens > 0 {
-		output = m.Params.MaxTokens
+	timeout := time.Duration(m.Transport.EffectiveTimeoutS()) * time.Second
+	apiKey := models.ResolveAPIKey(m.APIKeyEnv, m.Protocol)
+	if apiKey != "" {
+		redact.RegisterSecret(apiKey)
 	}
-	temp := m.Params.Temperature
-	if temp == nil && agent != nil && !strings.EqualFold(m.Protocol, "mock") {
-		temp = agent.Temperature
-	}
-	timeout := time.Duration(0)
-	if m.TimeoutS > 0 {
-		timeout = time.Duration(m.TimeoutS) * time.Second
-	}
-	return &drivers.ModelTarget{Provider: m.Provider, ID: m.ID, Ref: m.String(), Protocol: m.Protocol, BaseURL: m.BaseURL, APIKey: drivers.APIKeyFromEnv(m.APIKeyEnv),
-		APIKeyEnv: m.APIKeyEnv, Headers: m.Headers, Context: m.Limits.Context, Output: output, Temperature: temp, CostInput: m.Cost.Input, CostOut: m.Cost.Output,
-		Timeout: timeout, Extra: m.Params.Extra, Gate: r.gateForResolved(m), Retry: drivers.RetryPolicyFromConfig(m.Retry)}
+	return &drivers.ModelTarget{Provider: m.Provider, ID: m.ID, Ref: m.String(), Protocol: m.Protocol, BaseURL: m.BaseURL, APIKey: apiKey,
+		APIKeyEnv: m.APIKeyEnv, Headers: m.Headers, Context: m.Limits.Context, Output: m.Limits.Output, MaxTokens: m.Params.MaxTokens,
+		Temperature: m.Params.Temperature, CostInput: m.Cost.Input, CostOut: m.Cost.Output,
+		Timeout: timeout, Extra: m.Params.Extra, Gate: r.gateForResolved(m), Retry: drivers.RetryPolicyFromConfig(m.Transport.Retry)}
 }
 func gateKey(m *models.Resolved) string {
 	base := strings.TrimRight(strings.TrimSpace(m.BaseURL), "/")
@@ -910,10 +903,10 @@ func (r *Runner) prepareGates() {
 		}
 		key := gateKey(m)
 		if !seen[key] {
-			merged[key] = m.RateLimit
+			merged[key] = m.Transport.RateLimit
 			seen[key] = true
 		} else {
-			merged[key] = mergeRateLimit(merged[key], m.RateLimit)
+			merged[key] = mergeRateLimit(merged[key], m.Transport.RateLimit)
 		}
 	}
 	for key, rl := range merged {
@@ -942,7 +935,7 @@ func (r *Runner) gateForResolved(m *models.Resolved) *llm.Gate {
 	if g, ok := r.gates[key]; ok {
 		return g
 	}
-	g := newGateForRateLimit(m.RateLimit)
+	g := newGateForRateLimit(m.Transport.RateLimit)
 	r.gates[key] = g
 	return g
 }
@@ -969,7 +962,7 @@ func (r *Runner) buildEnv(agent *config.Agent, model *drivers.ModelTarget, data 
 	env := map[string]string{"AGORE_EVAL_RUN_ID": r.run.ID, "AGORE_EVAL_CASE_ID": j.cse.ID, "AGORE_EVAL_CELL": j.cell.Label(), "AGORE_EVAL_WORKSPACE": data.Workspace}
 	if model != nil {
 		env["AGORE_EVAL_MODEL"], env["AGORE_EVAL_MODEL_PROVIDER"], env["AGORE_EVAL_MODEL_ID"] = model.Ref, model.Provider, model.ID
-		env["AGORE_EVAL_MODEL_PROTOCOL"], env["AGORE_EVAL_MODEL_BASE_URL"], env["AGORE_EVAL_MODEL_API_KEY_ENV"] = model.Protocol, model.BaseURL, model.APIKeyEnv
+		env["AGORE_EVAL_MODEL_PROTOCOL"], env["AGORE_EVAL_MODEL_BASE_URL"] = model.Protocol, model.BaseURL
 	}
 	if skillDir != "" {
 		env["AGORE_EVAL_SKILL"], env["AGORE_EVAL_SKILL_DIR"] = j.cell.Skill, skillDir
@@ -1077,7 +1070,7 @@ func (r *Runner) computeScoreKey(spec core.GraderSpec, j job, result *core.Resul
 		for _, name := range modelNames {
 			if t, err := judge.Describe(name); err == nil && t != nil {
 				in.JudgeModels = append(in.JudgeModels, cache.JudgeModelKey{Provider: t.Provider, ID: t.ID, Protocol: t.Protocol, BaseURL: t.BaseURL,
-					Temperature: t.Temperature, MaxTokens: t.Output, Extra: t.Extra, Headers: t.Headers})
+					Temperature: t.Temperature, MaxTokens: t.MaxTokens, Extra: t.Extra, Headers: t.Headers})
 			} else {
 				in.JudgeModels = append(in.JudgeModels, cache.JudgeModelKey{Provider: "unresolved", ID: name, Protocol: fmt.Sprint(err)})
 			}

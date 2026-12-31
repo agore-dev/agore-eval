@@ -11,18 +11,21 @@ import (
 	"github.com/agore-dev/agore-eval/internal/core"
 )
 
+type WorkspaceTreeKey struct {
+	Enabled    bool `json:"enabled"`
+	MaxEntries int  `json:"max_entries"`
+}
+
 type AgentKey struct {
-	Driver                  string            `json:"driver"`
-	Command                 []string          `json:"command,omitempty"`
-	Env                     map[string]string `json:"env,omitempty"`
-	Instruction             string            `json:"instruction,omitempty"`
-	Tools                   []string          `json:"tools"`
-	Temperature             *float64          `json:"temperature,omitempty"`
-	IncludeWorkspaceTree    bool              `json:"include_workspace_tree"`
-	WorkspaceTreeMaxEntries int               `json:"workspace_tree_max_entries"`
-	Skills                  map[string]any    `json:"skills,omitempty"`
-	MCP                     map[string]any    `json:"mcp,omitempty"`
-	Limits                  map[string]any    `json:"limits"`
+	Driver        string            `json:"driver"`
+	Command       []string          `json:"command,omitempty"`
+	Env           map[string]string `json:"env,omitempty"`
+	Instruction   string            `json:"instruction,omitempty"`
+	Tools         []string          `json:"tools"`
+	WorkspaceTree WorkspaceTreeKey  `json:"workspace_tree"`
+	Skills        map[string]any    `json:"skills,omitempty"`
+	MCP           map[string]any    `json:"mcp,omitempty"`
+	Limits        map[string]any    `json:"limits"`
 }
 
 type MockStepKey struct {
@@ -60,7 +63,6 @@ type SkillKey struct {
 
 type MCPKey struct {
 	Name      string            `json:"name,omitempty"`
-	Transport string            `json:"transport,omitempty"`
 	Command   []string          `json:"command,omitempty"`
 	Env       map[string]string `json:"env,omitempty"`
 	URL       string            `json:"url,omitempty"`

@@ -164,19 +164,16 @@ func ResolveCheckConclusion(status, requested string, summary *report.Summary, p
 	}
 	if policy != nil {
 		if summary == nil {
-			return "", nil, fmt.Errorf("policy evaluation requires --summary")
+			return "", nil, fmt.Errorf("policy evaluation requires a run or summary.json argument")
 		}
 		result, err := EvaluateSummary(policy, summary)
 		if err != nil {
 			return "", nil, err
 		}
-		if result.Conclusion == "failure" {
-			return "failure", result, nil
-		}
-		return "success", result, nil
+		return result.Conclusion, result, nil
 	}
 	if summary == nil {
-		return "", nil, fmt.Errorf("auto conclusion requires --summary or --policy; pass an explicit --conclusion")
+		return "", nil, fmt.Errorf("auto conclusion requires a run or summary.json argument, or --policy; pass an explicit --conclusion")
 	}
 	if summary.Total.Errors > 0 {
 		return "failure", nil, nil

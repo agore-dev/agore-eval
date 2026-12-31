@@ -12,13 +12,13 @@ Observation boundary: the harness observes strictly from the outside. LLM Proxy 
 
 Zero-cost replay (`--replay`):
 
-1. Run once, record automatically: no extra flags; `agore-eval eval` writes every session, tool call, and artifact to the run directory by default.
+1. Run once, record automatically: no extra flags; `agore-eval run` writes every session, tool call, and artifact to the run directory by default.
 2. Iterate on scoring rules: edit answer extraction or scorers in `benchmark.yaml`, or add new metric columns.
 3. `--replay` re-scores for zero API cost: re-grade from local recordings and compare old vs. new results without a single external model call.
 
 ```bash
-agore-eval eval eval.yaml --concurrency 4 --trials 3 --filter smoke
-agore-eval eval eval.yaml --replay latest
+agore-eval run eval.yaml --concurrency 4 --trials 3 --filter smoke
+agore-eval run eval.yaml --replay latest
 agore-eval report latest
 ```
 

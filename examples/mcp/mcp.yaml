@@ -1,4 +1,3 @@
-transport: stdio
 command:
   - python3
   - "{{ .Workspace }}/mcp_server.py"

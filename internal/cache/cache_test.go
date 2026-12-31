@@ -77,7 +77,7 @@ func TestRolloutKeyCanonicalExclusions(t *testing.T) {
 		DriverImplVersion: DriverImplVersion("builtin"),
 		Agent: AgentKey{
 			Driver: "builtin", Instruction: "solve", Tools: []string{"read_file"},
-			IncludeWorkspaceTree: true, WorkspaceTreeMaxEntries: 200,
+			WorkspaceTree: WorkspaceTreeKey{Enabled: true, MaxEntries: 200},
 			Env:    map[string]string{"SAFE": "1", "OPENAI_API_KEY": "secret-a", "AUTH_TOKEN": "tok-a"},
 			Limits: map[string]any{"max_steps": 5},
 		},
@@ -114,6 +114,8 @@ func TestRolloutKeyCanonicalExclusions(t *testing.T) {
 		func(in *RolloutKeyInput) { in.BenchmarkPrompt = "other" },
 		func(in *RolloutKeyInput) { in.Case.Turns[0].Input = "other" },
 		func(in *RolloutKeyInput) { in.Agent.Tools = []string{"write_file"} },
+		func(in *RolloutKeyInput) { in.Agent.WorkspaceTree.Enabled = false },
+		func(in *RolloutKeyInput) { in.Agent.WorkspaceTree.MaxEntries = 25 },
 		func(in *RolloutKeyInput) { in.Model.Extra = map[string]any{"thinking": false} },
 		func(in *RolloutKeyInput) { in.Model.Script[0].Text = "other" },
 		func(in *RolloutKeyInput) { in.DriverImplVersion = DriverImplVersion("cli") },

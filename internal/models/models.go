@@ -301,6 +301,50 @@ func defaultAPIKeyEnv(id string) string {
 	return ""
 }
 
+// DefaultProtocolAPIKeyEnvs returns the canonical API key environment
+// variable names for a protocol, in lookup order. Subject models and LLM
+// judges share this mapping so both sides resolve provider credentials the
+// same way.
+func DefaultProtocolAPIKeyEnvs(protocol string) []string {
+	switch normalizeProtocol(protocol) {
+	case "openai":
+		return []string{"OPENAI_API_KEY"}
+	case "anthropic":
+		return []string{"ANTHROPIC_API_KEY"}
+	case "google":
+		return []string{"GEMINI_API_KEY", "GOOGLE_API_KEY", "GOOGLE_GENERATIVE_AI_API_KEY"}
+	}
+	return nil
+}
+
+func normalizeProtocol(p string) string {
+	switch strings.ToLower(strings.TrimSpace(p)) {
+	case "openai", "openai-compatible", "openai_compatible", "chat":
+		return "openai"
+	case "anthropic", "claude":
+		return "anthropic"
+	case "google", "gemini", "google-generative-ai":
+		return "google"
+	}
+	return strings.ToLower(strings.TrimSpace(p))
+}
+
+// ResolveAPIKey resolves a model API key from an explicit env var first and
+// then the protocol's default env var list.
+func ResolveAPIKey(envName, protocol string) string {
+	if envName = strings.TrimSpace(envName); envName != "" {
+		if v := strings.TrimSpace(os.Getenv(envName)); v != "" {
+			return v
+		}
+	}
+	for _, name := range DefaultProtocolAPIKeyEnvs(protocol) {
+		if v := strings.TrimSpace(os.Getenv(name)); v != "" {
+			return v
+		}
+	}
+	return ""
+}
+
 type Params struct {
 	Temperature *float64
 	MaxTokens   int
@@ -320,26 +364,28 @@ type Resolved struct {
 	Headers                                               map[string]string
 	Params                                                Params
 	Limits                                                Limits
-	Cost                                                  Cost
-	TimeoutS                                              int
-	RateLimit                                             config.ModelRateLimit
-	Retry                                                 config.RetryConfig
+	Cost      Cost
+	Transport config.ModelTransport
 }
 
 func ResolveModel(catalog *Catalog, m *config.Model) (*Resolved, error) {
 	if m == nil {
 		return nil, fmt.Errorf("model is not defined")
 	}
+	transport := m.Transport
+	if transport.TimeoutS == 0 {
+		transport.TimeoutS = config.DefaultModelTimeoutS
+	}
 	if strings.EqualFold(m.Protocol, "mock") {
 		return &Resolved{Provider: "mock", ID: "mock", Name: "mock", Protocol: "mock", Params: Params{Temperature: m.Params.Temperature, MaxTokens: m.Params.MaxTokens, Extra: m.Params.Extra},
-			Limits: Limits{m.Limits.Context, m.Limits.Output}, Cost: Cost{m.Cost.Input, m.Cost.Output}, TimeoutS: m.TimeoutS, RateLimit: m.RateLimit, Retry: m.Retry}, nil
+			Limits: Limits{m.Limits.Context, m.Limits.Output}, Cost: Cost{m.Cost.Input, m.Cost.Output}, Transport: transport}, nil
 	}
 	r, err := catalog.Resolve(Spec{Ref: m.Ref, Provider: m.Provider, ID: m.ID, BaseURL: m.BaseURL, Protocol: m.Protocol, APIKeyEnv: m.APIKeyEnv, Headers: m.Headers,
 		Params: Params{Temperature: m.Params.Temperature, MaxTokens: m.Params.MaxTokens, Extra: m.Params.Extra}, Limits: Limits{m.Limits.Context, m.Limits.Output}, Cost: Cost{m.Cost.Input, m.Cost.Output}})
 	if err != nil {
 		return nil, err
 	}
-	r.TimeoutS, r.RateLimit, r.Retry = m.TimeoutS, m.RateLimit, m.Retry
+	r.Transport = transport
 	return r, nil
 }
 func ResolveRef(catalog *Catalog, ref string) (*Resolved, error) {

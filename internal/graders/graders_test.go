@@ -59,26 +59,17 @@ func TestFileGrader(t *testing.T) {
 	}
 }
 
-func TestFileAliases(t *testing.T) {
-	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "out.txt"), []byte("total 42"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	gc := &core.GradeContext{Workspace: dir}
-	for _, tc := range []struct {
-		ref  string
-		args map[string]any
-	}{
-		{"file_exists", map[string]any{"path": "out.txt"}},
-		{"file_contains", map[string]any{"path": "out.txt", "text": "42"}},
-		{"file_equals", map[string]any{"path": "out.txt", "text": "total 42"}},
-	} {
-		s, err := (Builtin{Ref: tc.ref, Args: tc.args}).Grade(context.Background(), gc)
-		if err != nil {
-			t.Fatalf("%s: %v", tc.ref, err)
+func TestFileAliasesRemoved(t *testing.T) {
+	gc := &core.GradeContext{Workspace: t.TempDir()}
+	for _, ref := range []string{"file_exists", "file_contains", "file_equals"} {
+		if Known(ref) {
+			t.Fatalf("%s should be removed", ref)
 		}
-		if s.Value != 1 {
-			t.Fatalf("%s: expected pass: %+v", tc.ref, s)
+		if err := ValidateSpec(core.GraderSpec{Ref: ref, Args: map[string]any{"path": "out.txt", "text": "42"}}); err == nil {
+			t.Fatalf("%s should be rejected by validation", ref)
+		}
+		if _, err := (Builtin{Ref: ref, Args: map[string]any{"path": "out.txt"}}).Grade(context.Background(), gc); err == nil {
+			t.Fatalf("%s should be rejected by grader", ref)
 		}
 	}
 }
@@ -333,7 +324,7 @@ func TestValidateSpecRemovedScorers(t *testing.T) {
 	if err := ValidateSpec(core.GraderSpec{Ref: "file"}); err == nil || !strings.Contains(err.Error(), "args.path") {
 		t.Fatalf("file without path: err = %v", err)
 	}
-	for _, ref := range []string{"exact", "regex", "file", "trajectory", "llm_judge", "command", "contains", "file_exists", "file_contains", "file_equals"} {
+	for _, ref := range []string{"exact", "regex", "file", "trajectory", "llm_judge", "command", "contains"} {
 		if !Known(ref) {
 			t.Fatalf("%s should be known", ref)
 		}

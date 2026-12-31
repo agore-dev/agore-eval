@@ -31,8 +31,7 @@ icon: Braces
 | `AGORE_EVAL_MODEL_PROVIDER` | Provider ID |
 | `AGORE_EVAL_MODEL_ID` | 上游模型 ID |
 | `AGORE_EVAL_MODEL_PROTOCOL` | `openai`、`anthropic`、`google` 或 `mock` |
-| `AGORE_EVAL_MODEL_BASE_URL` | 上游接口根地址 |
-| `AGORE_EVAL_MODEL_API_KEY_ENV` | 密钥环境变量名 |
+| `AGORE_EVAL_MODEL_BASE_URL` | Model 基础地址；`cli` 代理模式下统一指向本地 LLM Proxy 根地址 |
 
 ### Skill 与 MCP
 
@@ -92,7 +91,7 @@ icon: Braces
 | `.Model.BaseURL` | 上游接口根地址 |
 | `.Model.APIKeyEnv` | 密钥环境变量名 |
 | `.Model.Context` | 上下文窗口（来自 `limits.context`） |
-| `.Model.Output` | 输出窗口（来自 `limits.output`） |
+| `.Model.Output` | 模型输出能力元数据（来自 `limits.output`） |
 
 </Tab>
 <Tab>
@@ -202,7 +201,7 @@ scorers:
 | 轮次（Turn） | `Turn` | 一次发给被测对象的输入；多轮对话由多个 Turn 顺序组成 | [Benchmark 配置](/zh/docs/reference/benchmark-config) |
 | 重复次数（Trial） | `Trial` | 同一用例与同一组合重复执行的次数，用于衡量采样稳定性 | [驱动与评分器](/zh/docs/reference/drivers-and-scorers) |
 | 评测任务（Job） | `Job` | 单个 `(Case, Cell, Trial)` 构成的执行单元，对应报告中的一条结果 | [Evaluation 配置](/zh/docs/reference/evaluation-config) |
-| 评测运行（Run） | `Run` | 执行一次 `agore-eval eval` 产生的全部结果、录制与汇总 | [流量录制](/zh/recording) |
+| 评测运行（Run） | `Run` | 执行一次 `agore-eval run` 产生的全部结果、录制与汇总 | [流量录制](/zh/recording) |
 | 评分器（Scorer） | `Scorer` | 判分规则，如 `exact`、`contains`、`regex`、`file`、`trajectory`、`llm_judge`、`command` | [驱动与评分器](/zh/docs/reference/drivers-and-scorers) |
 | 外部评分器 | `Grader` | 通过 `command` 评分器调用的外部脚本（通常放在 `grader/` 目录） | [驱动与评分器](/zh/docs/reference/drivers-and-scorers) |
 | 指标（Metric） | `Metric` | 报告表格中的聚合口径，如 `pass_rate`、`pass@k`、`pass^k`、`mean_score`、`scorer.<id>` | [驱动与评分器](/zh/docs/reference/drivers-and-scorers) |

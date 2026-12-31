@@ -23,7 +23,7 @@ agore-eval version
 mkdir first-eval && cd first-eval
 agore-eval init
 agore-eval inspect eval.yaml
-agore-eval eval eval.yaml
+agore-eval run eval.yaml
 agore-eval report latest
 ```
 
@@ -31,12 +31,12 @@ agore-eval report latest
 
 ```bash
 agore-eval inspect eval.yaml
-agore-eval eval eval.yaml --limit 3 --concurrency 1
+agore-eval run eval.yaml --limit 3 --concurrency 1
 agore-eval report latest
-agore-eval eval eval.yaml
+agore-eval run eval.yaml
 ```
 
-接入 GitHub Actions 门禁：通过 `agore-dev/setup-agore@v0` 安装 CLI，拆分「无写权限评测流」与「读取 `.agore/gate.yaml` 的门禁上报流」，`agore eval` 支持 `--github-step-summary` 与 `--github-output`，`agore ci gate` 卡住回归指标，`agore ci comment` 自动更新 PR 汇总评论。仓库 `examples/github-actions` 提供 `.agore/gate.yaml` 与双工作流模板。
+接入 GitHub Actions 门禁：通过 `agore-dev/setup-agore@v0` 安装 CLI，拆分「无写权限评测流」与「读取 `.agore/gate.yaml` 的门禁上报流」，`agore eval` 支持 `--github-step-summary` 与 `--github-output`，`agore eval ci gate` 卡住回归指标，`agore eval ci comment` 自动更新 PR 汇总评论。仓库 `examples/github-actions` 提供 `.agore/gate.yaml` 与双工作流模板。
 
 ## 继续探索
 

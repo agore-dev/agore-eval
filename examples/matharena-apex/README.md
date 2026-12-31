@@ -107,7 +107,7 @@ As a result, `\boxed{\frac{1980}{169}}` and `1980/169` are judged equal.
 
 `benchmark.lock.json` records:
 
-- `data.repo`, `revision`, `config`, `split`, `rows`, and `sha256`;
+- the `data` block fields `repo`, `revision`, `config`, `split`, `rows`, and `sha256`;
 - SHA-256 hashes of local `benchmark.yaml`, grader, and vendored parser files.
 
 Check and update:
@@ -140,13 +140,13 @@ export DEEPSEEK_API_KEY=...
 Low-cost smoke test: run only the shortest question, #9, with 1 trial.
 
 ```bash
-agore-eval eval examples/matharena-apex/eval.yaml --filter apex-9 --trials 1
+agore-eval run examples/matharena-apex/eval.yaml --filter apex-9 --trials 1
 ```
 
 Full 16 trials:
 
 ```bash
-agore-eval eval examples/matharena-apex/eval.yaml
+agore-eval run examples/matharena-apex/eval.yaml
 agore-eval report latest
 ```
 

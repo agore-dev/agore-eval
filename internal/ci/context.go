@@ -32,6 +32,7 @@ func ResolveContext(opts ContextOptions) (*Context, error) {
 	explicitEvent, explicitRepo := strings.TrimSpace(opts.EventPath), strings.TrimSpace(opts.Repo)
 	c := &Context{Provider: env.Name, Repo: explicitRepo, SHA: strings.TrimSpace(opts.SHA), PR: opts.PR, RunURL: strings.TrimSpace(opts.RunURL), APIURL: strings.TrimSpace(opts.APIURL)}
 	if c.APIURL == "" { c.APIURL = env.APIURL }
+	if c.APIURL == "" { c.APIURL = firstEnv("GITHUB_API_URL") }
 	if c.APIURL == "" {
 		c.APIURL = "https://api.github.com"
 	}
@@ -83,18 +84,22 @@ func ResolveContext(opts ContextOptions) (*Context, error) {
 		}
 	}
 	if c.Repo == "" { c.Repo = env.Repo }
-	if c.Repo == "" { c.Repo = firstEnv("AGORE_EVAL_CI_REPO") }
 	if c.SHA == "" { c.SHA = env.SHA }
-	if c.SHA == "" { c.SHA = firstEnv("AGORE_EVAL_CI_SHA") }
-	if c.PR == 0 { c.PR = parseInt(firstEnv("AGORE_EVAL_CI_PR")) }
 	if c.RunURL == "" { c.RunURL = env.RunURL }
-	if c.RunURL == "" { c.RunURL = firstEnv("AGORE_EVAL_CI_RUN_URL") }
+	if c.RunURL == "" { c.RunURL = DefaultRunURL() }
 	if explicitEvent != "" || explicitRepo != "" { c.Provider = ProviderGitHub }
 	if c.Provider == ProviderGitHub {
-		te := strings.TrimSpace(opts.TokenEnv)
-		if te == "" { te = "GITHUB_TOKEN" }
-		c.Token = os.Getenv(te)
-		if c.Token == "" { c.Token = firstEnv("GH_TOKEN", "AGORE_EVAL_CI_TOKEN") }
+		c.Token = ResolveToken(opts.TokenEnv)
 	}
 	return c, nil
+}
+
+// ResolveToken reads the configured token environment variable. When using the
+// default GITHUB_TOKEN variable and it is empty, GH_TOKEN is used as fallback.
+func ResolveToken(tokenEnv string) string {
+	te := strings.TrimSpace(tokenEnv)
+	if te == "" { te = "GITHUB_TOKEN" }
+	token := strings.TrimSpace(os.Getenv(te))
+	if token == "" && te == "GITHUB_TOKEN" { token = firstEnv("GH_TOKEN") }
+	return token
 }

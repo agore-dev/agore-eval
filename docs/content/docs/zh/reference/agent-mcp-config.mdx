@@ -35,6 +35,9 @@ skills:
 mcp:
   config: .mcp.json
   env: AGENT_MCP_CONFIG
+workspace_tree:
+  enabled: true
+  max_entries: 200
 limits:
   timeout_s: 300
   max_steps: 50
@@ -48,9 +51,7 @@ limits:
 | `env` | map | 否 | 注入的环境变量，值支持 Go 模板，键不支持 |
 | `instruction` | string | 否 | 仅 `builtin`，系统提示词（不参与模板渲染） |
 | `tools` | `read_file`、`write_file`、`list_dir`、`shell`、`none` | 否，`[read_file, write_file, list_dir]` | 仅 `builtin`，`none` 不可与其他工具混写 |
-| `temperature` | number，`0` 到 `2` | 否 | 仅 `builtin`，越界报错 |
-| `include_workspace_tree` | bool | 否，`true` | 仅 `builtin`，是否在 System Prompt 注入初始工作区文件树 |
-| `workspace_tree_max_entries` | int，`>= 0` | 否，`200` | 仅 `builtin`，文件树最多展示的条目数，超出时截断并注明剩余数量 |
+| `workspace_tree` | bool 或对象 `{enabled, max_entries}` | 否，`enabled: true`，`max_entries: 200` | 仅 `builtin`；支持简写 `workspace_tree: false` / `true`，`max_entries` 须 `>= 0`，超出时截断并注明剩余数量 |
 | `skills.install` | string | 否，`.agore-eval/skills` | 相对工作区的安装目录，禁止逃逸出工作区 |
 | `skills.env` | 环境变量名 | 否 | 额外写入已安装 Skill 绝对路径的变量名 |
 | `mcp.config` | string | 否，`.mcp.json` | 相对工作区生成的 MCP 客户端配置路径 |
@@ -59,8 +60,9 @@ limits:
 | `limits.max_steps` | int，`>= 0` | 否，`builtin` 为 `20`，`cli` 为 `0`（不限） | 最大 LLM 调用步数，显式配置优先于默认值 |
 | `limits.max_usd` | number | 否，`0`（不限） | 最大美元预算上限 |
 
+- 采样温度只配置在 `model.params.temperature`，`agent.temperature` 不属于 schema。
 - `builtin` 通过统一的 `internal/llm` 客户端运行原生 ReAct 工具循环，必须配合 Model 维度使用。
-- `builtin` 在沙箱准备与 Skill 安装完成后扫描工作区，把按字典序排列的相对路径清单（目录以 `/` 结尾）以 `Workspace files (<N> files, <M> directories):` 区块追加到 System Prompt。隐藏文件与目录（包括 `.git/`、`.agore-eval/`、`.agore-skill/`、`.venv/`）、`node_modules/`、`__pycache__/`、`evals/`、`tests/`、`*_test.*` 以及已安装的 Skill 目录都会被过滤。条目超过 `workspace_tree_max_entries` 时截断并追加 `... (N more entries truncated)`。`include_workspace_tree: false` 显式关闭该区块，工作区没有可见条目时不追加区块。
+- `builtin` 在沙箱准备与 Skill 安装完成后扫描工作区，把按字典序排列的相对路径清单（目录以 `/` 结尾）以 `Workspace files (<N> files, <M> directories):` 区块追加到 System Prompt。隐藏文件与目录（包括 `.git/`、`.agore-eval/`、`.agore-skill/`、`.venv/`）、`node_modules/`、`__pycache__/`、`evals/`、`tests/`、`*_test.*` 以及已安装的 Skill 目录都会被过滤。条目超过 `workspace_tree.max_entries` 时截断并追加 `... (N more entries truncated)`。设置 `workspace_tree: false` 或 `workspace_tree.enabled: false` 可显式关闭该区块，工作区没有可见条目时不追加区块。
 - 触达 `max_steps` 时错误信息附带结构化诊断 `agent max_steps exceeded: steps=<n> max_steps=<limit> last_tool=<name|none>`，用于区分探路超时与循环。
 - `cli` 以子进程启动外部命令，并自动经本地 LLM Proxy 录制模型请求、工具调用与用量，实时执行 `max_steps` 和 `max_usd` 限制。
 
@@ -80,14 +82,13 @@ lifecycle: session
 
 | 字段 | 类型 / 取值 | 必填 / 默认值 | 说明与约束 |
 |---|---|---|---|
-| `transport` | `stdio` 或 `http` | 否，自动推断 | 可选的显式传输类型提示 |
 | `command` | string list | 与 `url` 互斥二选一 | 本地 stdio Server 的 argv，支持 Go 模板，首项不能为空 |
 | `env` | map | 否 | 启动 stdio Server 时附加的环境变量 |
 | `url` | string | 与 `command` 互斥二选一 | 远端 HTTP Server 地址，须以 `http://` 或 `https://` 开头 |
 | `headers` | map | 否 | 访问远端 HTTP Server 时附加的请求头 |
 | `lifecycle` | `session` 或 `run` | 否，`session` | `session` 按结果独立启动并跨轮次保活；`run` 在整次运行内共享 |
 
-同时设置 `command` 和 `url` 会直接报错。运行时 MCP Gateway 托管连接并暴露标准本地 HTTP 端点：`builtin` Agent 自动注册全部工具，`cli` Agent 读取自动生成的 `.mcp.json`（或 `mcp.config` 指定路径）。
+传输类型由 `command` 与 `url` 互斥二选一唯一决定，同时设置或都不设置会直接报错。`headers` 仅可与 `url`（HTTP）搭配，`env` 仅可与 `command`（stdio）搭配。运行时 MCP Gateway 托管连接并暴露标准本地 HTTP 端点：`builtin` Agent 自动注册全部工具，`cli` Agent 读取自动生成的 `.mcp.json`（或 `mcp.config` 指定路径）。
 
 ## Skill 目录
 

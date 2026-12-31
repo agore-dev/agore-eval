@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"bytes"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -16,6 +15,7 @@ import (
 	"github.com/agore-dev/agore-eval/internal/ci"
 	"github.com/agore-dev/agore-eval/internal/core"
 	"github.com/agore-dev/agore-eval/internal/report"
+	"github.com/agore-dev/agore-eval/internal/store"
 )
 
 func clearTriggerEnv(t *testing.T) {
@@ -43,23 +43,21 @@ func writeEvent(t *testing.T, payload any) string {
 
 func runTriggerCmd(t *testing.T, args ...string) (ci.TriggerResult, string, string, error) {
 	t.Helper()
-	cmd := newCITriggerCmd()
-	var out, errOut bytes.Buffer
-	cmd.SetOut(&out)
-	cmd.SetErr(&errOut)
-	cmd.SetArgs(append(args, "--json"))
-	err := cmd.Execute()
+	full := append([]string{"ci", "trigger"}, args...)
+	full = append(full, "--format", "json")
+	out, errOut, err := runRootCLI(t, full...)
 	var result ci.TriggerResult
-	if out.Len() > 0 {
-		if uerr := json.Unmarshal(out.Bytes(), &result); uerr != nil {
-			t.Fatalf("parse trigger json: %v\n%s", uerr, out.String())
+	if out != "" {
+		if uerr := json.Unmarshal([]byte(out), &result); uerr != nil {
+			t.Fatalf("parse trigger json: %v\n%s", uerr, out)
 		}
 	}
-	return result, out.String(), errOut.String(), err
+	return result, out, errOut, err
 }
 
 func TestCITriggerAuthorizedCommentAndReaction(t *testing.T) {
 	clearTriggerEnv(t)
+	t.Setenv("GITHUB_TOKEN", "secret")
 	var reacted bool
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if got := r.Header.Get("Authorization"); got != "Bearer secret" {
@@ -95,7 +93,7 @@ func TestCITriggerAuthorizedCommentAndReaction(t *testing.T) {
 	t.Setenv("GITHUB_OUTPUT", outputPath)
 	result, _, _, err := runTriggerCmd(t,
 		"--event-name", "issue_comment", "--event-path", event,
-		"--repo", "o/r", "--token", "secret", "--api-base", srv.URL,
+		"--repo", "o/r", "--api-url", srv.URL,
 		"--github-output")
 	if err != nil {
 		t.Fatal(err)
@@ -117,6 +115,7 @@ func TestCITriggerAuthorizedCommentAndReaction(t *testing.T) {
 
 func TestCITriggerCommandArgsAndSafetyGuards(t *testing.T) {
 	clearTriggerEnv(t)
+	t.Setenv("GITHUB_TOKEN", "secret")
 	var hits int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		atomic.AddInt32(&hits, 1)
@@ -130,7 +129,7 @@ func TestCITriggerCommandArgsAndSafetyGuards(t *testing.T) {
 			"comment": map[string]any{"id": 1, "body": "/eval clean-code", "author_association": "OWNER"},
 		})
 		result, _, _, err := runTriggerCmd(t, "--event-name", "issue_comment", "--event-path", event,
-			"--repo", "o/r", "--token", "secret", "--api-base", srv.URL)
+			"--repo", "o/r", "--api-url", srv.URL)
 		if err != nil || !result.ShouldRun || result.Args != "clean-code" {
 			t.Fatalf("result = %+v err=%v", result, err)
 		}
@@ -143,7 +142,7 @@ func TestCITriggerCommandArgsAndSafetyGuards(t *testing.T) {
 			"comment": map[string]any{"id": 1, "body": body, "author_association": "OWNER"},
 		})
 		result, _, _, err := runTriggerCmd(t, "--event-name", "issue_comment", "--event-path", event,
-			"--repo", "o/r", "--token", "secret", "--api-base", srv.URL)
+			"--repo", "o/r", "--api-url", srv.URL)
 		if err != nil || result.ShouldRun || !strings.Contains(result.Reason, "does not contain") {
 			t.Fatalf("result = %+v err=%v", result, err)
 		}
@@ -156,7 +155,7 @@ func TestCITriggerCommandArgsAndSafetyGuards(t *testing.T) {
 			"comment": map[string]any{"id": 1, "body": "/eval", "author_association": "CONTRIBUTOR"},
 		})
 		result, _, _, err := runTriggerCmd(t, "--event-name", "issue_comment", "--event-path", event,
-			"--repo", "o/r", "--token", "secret", "--api-base", srv.URL)
+			"--repo", "o/r", "--api-url", srv.URL)
 		if err != nil || result.ShouldRun || !strings.Contains(result.Reason, "CONTRIBUTOR") {
 			t.Fatalf("result = %+v err=%v", result, err)
 		}
@@ -171,7 +170,7 @@ func TestCITriggerCommandArgsAndSafetyGuards(t *testing.T) {
 			"comment": map[string]any{"id": 1, "body": "/eval", "author_association": "OWNER"},
 		})
 		result, _, _, err := runTriggerCmd(t, "--event-name", "issue_comment", "--event-path", event,
-			"--repo", "o/r", "--token", "secret", "--api-base", srv.URL)
+			"--repo", "o/r", "--api-url", srv.URL)
 		if err != nil || result.ShouldRun || !strings.Contains(result.Reason, "not on a pull request") {
 			t.Fatalf("result = %+v err=%v", result, err)
 		}
@@ -183,7 +182,7 @@ func TestCITriggerCommandArgsAndSafetyGuards(t *testing.T) {
 			"comment": map[string]any{"id": 1, "body": "/eval", "author_association": "OWNER"},
 		})
 		result, _, _, err := runTriggerCmd(t, "--event-name", "issue_comment", "--event-path", event,
-			"--repo", "o/r", "--token", "secret", "--api-base", srv.URL)
+			"--repo", "o/r", "--api-url", srv.URL)
 		if err != nil || result.ShouldRun || !strings.Contains(result.Reason, "created") {
 			t.Fatalf("result = %+v err=%v", result, err)
 		}
@@ -192,6 +191,7 @@ func TestCITriggerCommandArgsAndSafetyGuards(t *testing.T) {
 
 func TestCITriggerClosedPRAndReactionFailure(t *testing.T) {
 	clearTriggerEnv(t)
+	t.Setenv("GITHUB_TOKEN", "secret")
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
@@ -212,7 +212,7 @@ func TestCITriggerClosedPRAndReactionFailure(t *testing.T) {
 		"comment": map[string]any{"id": 8, "body": "/eval", "author_association": "OWNER", "user": map[string]any{"login": "m"}},
 	})
 	result, _, errOut, err := runTriggerCmd(t, "--event-name", "issue_comment", "--event-path", open,
-		"--repo", "o/r", "--token", "secret", "--api-base", srv.URL)
+		"--repo", "o/r", "--api-url", srv.URL)
 	if err != nil || !result.ShouldRun || !strings.Contains(errOut, "reaction") {
 		t.Fatalf("result = %+v err=%v stderr=%q", result, err, errOut)
 	}
@@ -222,7 +222,7 @@ func TestCITriggerClosedPRAndReactionFailure(t *testing.T) {
 		"comment": map[string]any{"id": 9, "body": "/eval", "author_association": "OWNER"},
 	})
 	result, _, _, err = runTriggerCmd(t, "--event-name", "issue_comment", "--event-path", closed,
-		"--repo", "o/r", "--token", "secret", "--api-base", srv.URL, "--react", "")
+		"--repo", "o/r", "--api-url", srv.URL, "--react", "")
 	if err != nil || result.ShouldRun || !strings.Contains(result.Reason, "closed") {
 		t.Fatalf("closed result = %+v err=%v", result, err)
 	}
@@ -309,20 +309,15 @@ func writeSummaryFixture(t *testing.T, description string) string {
 
 func runCheckCmd(t *testing.T, args ...string) (string, string, error) {
 	t.Helper()
-	cmd := newCICheckCmd()
-	var out, errOut bytes.Buffer
-	cmd.SetOut(&out)
-	cmd.SetErr(&errOut)
-	cmd.SetArgs(args)
-	err := cmd.Execute()
-	return out.String(), errOut.String(), err
+	return runRootCLI(t, append([]string{"ci", "check"}, args...)...)
 }
 
 func TestCICheckInProgressAndCompletedPatch(t *testing.T) {
 	clearTriggerEnv(t)
+	t.Setenv("GITHUB_TOKEN", "secret")
 	summaryPath := writeSummaryFixture(t, "")
 	policy := filepath.Join(t.TempDir(), "gate.yaml")
-	if err := os.WriteFile(policy, []byte("version: 1\nrules:\n  - metric: pass_rate\n    op: \">=\"\n    value: 0.9\n"), 0o644); err != nil {
+	if err := os.WriteFile(policy, []byte("rules:\n  - metric: pass_rate\n    op: \">=\"\n    value: 0.9\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
@@ -357,8 +352,8 @@ func TestCICheckInProgressAndCompletedPatch(t *testing.T) {
 	outputPath := filepath.Join(t.TempDir(), "github-output.txt")
 	t.Setenv("GITHUB_OUTPUT", outputPath)
 	out, _, err := runCheckCmd(t,
-		"--repo", "o/r", "--sha", "abc", "--token", "secret", "--api-base", srv.URL,
-		"--status", "in_progress", "--name", "Agore Eval", "--title", "Running", "--message", "evaluating", "--github-output")
+		"--repo", "o/r", "--sha", "abc", "--api-url", srv.URL,
+		"--status", "in_progress", "--check-name", "Agore Eval", "--title", "Running", "--message", "evaluating", "--github-output")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -376,8 +371,8 @@ func TestCICheckInProgressAndCompletedPatch(t *testing.T) {
 	}
 
 	out, _, err = runCheckCmd(t,
-		"--repo", "o/r", "--sha", "abc", "--token", "secret", "--api-base", srv.URL,
-		"--status", "completed", "--check-run-id", "88", "--summary", summaryPath, "--policy", policy,
+		"--repo", "o/r", "--sha", "abc", "--api-url", srv.URL,
+		"--status", "completed", "--check-run-id", "88", summaryPath, "--policy", policy,
 		"--github-output")
 	if err != nil {
 		t.Fatal(err)
@@ -401,9 +396,10 @@ func TestCICheckInProgressAndCompletedPatch(t *testing.T) {
 
 func TestCICheckPolicyPassAndCancelledFallback(t *testing.T) {
 	clearTriggerEnv(t)
+	t.Setenv("GITHUB_TOKEN", "secret")
 	summaryPath := writeSummaryFixture(t, "")
 	policy := filepath.Join(t.TempDir(), "gate.yaml")
-	if err := os.WriteFile(policy, []byte("version: 1\nrules:\n  - metric: pass_rate\n    op: \">=\"\n    value: 0.5\n"), 0o644); err != nil {
+	if err := os.WriteFile(policy, []byte("rules:\n  - metric: pass_rate\n    op: \">=\"\n    value: 0.5\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	var conclusions []string
@@ -421,11 +417,11 @@ func TestCICheckPolicyPassAndCancelledFallback(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	if _, _, err := runCheckCmd(t, "--repo", "o/r", "--sha", "abc", "--token", "secret", "--api-base", srv.URL,
-		"--summary", summaryPath, "--policy", policy); err != nil {
+	if _, _, err := runCheckCmd(t, "--repo", "o/r", "--sha", "abc", "--api-url", srv.URL,
+		summaryPath, "--policy", policy); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := runCheckCmd(t, "--repo", "o/r", "--sha", "abc", "--token", "secret", "--api-base", srv.URL,
+	if _, _, err := runCheckCmd(t, "--repo", "o/r", "--sha", "abc", "--api-url", srv.URL,
 		"--status", "completed", "--conclusion", "cancelled", "--title", "Cancelled by workflow", "--message", "Run cancelled"); err != nil {
 		t.Fatal(err)
 	}
@@ -436,6 +432,7 @@ func TestCICheckPolicyPassAndCancelledFallback(t *testing.T) {
 
 func TestCICheckTruncationAndDryRun(t *testing.T) {
 	clearTriggerEnv(t)
+	t.Setenv("GITHUB_TOKEN", "secret")
 	bigSummaryPath := writeSummaryFixture(t, strings.Repeat("x", 80000))
 	summaryPath := writeSummaryFixture(t, "")
 	var posted ci.CheckRequest
@@ -446,7 +443,7 @@ func TestCICheckTruncationAndDryRun(t *testing.T) {
 		_, _ = w.Write([]byte(`{"id":5,"html_url":"https://example/check/5"}`))
 	}))
 	defer srv.Close()
-	if _, _, err := runCheckCmd(t, "--repo", "o/r", "--sha", "abc", "--token", "secret", "--api-base", srv.URL, "--summary", bigSummaryPath); err != nil {
+	if _, _, err := runCheckCmd(t, "--repo", "o/r", "--sha", "abc", "--api-url", srv.URL, bigSummaryPath); err != nil {
 		t.Fatal(err)
 	}
 	if posted.Output == nil || len(posted.Output.Summary) > ci.CheckFieldByteLimit || len(posted.Output.Text) > ci.CheckFieldByteLimit ||
@@ -460,8 +457,8 @@ func TestCICheckTruncationAndDryRun(t *testing.T) {
 		http.Error(w, "should not be called", http.StatusInternalServerError)
 	}))
 	defer blocked.Close()
-	out, _, err := runCheckCmd(t, "--repo", "o/r", "--sha", "abc", "--token", "secret", "--api-base", blocked.URL,
-		"--summary", summaryPath, "--dry-run")
+	out, _, err := runCheckCmd(t, "--repo", "o/r", "--sha", "abc", "--api-url", blocked.URL,
+		summaryPath, "--dry-run")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -472,5 +469,75 @@ func TestCICheckTruncationAndDryRun(t *testing.T) {
 		if !strings.Contains(out, want) {
 			t.Fatalf("dry-run output missing %q:\n%s", want, out[:min(2000, len(out))])
 		}
+	}
+}
+
+func TestCICheckPositionalRunRefAndWarningNeutral(t *testing.T) {
+	clearTriggerEnv(t)
+	t.Setenv("GITHUB_TOKEN", "secret")
+	runsDir := t.TempDir()
+	st := store.New(runsDir)
+	now := time.Now().UTC()
+	run := &core.Run{
+		ID: "run_check_pos", Evaluation: "demo", StartedAt: now, FinishedAt: &now, Trials: 1,
+		Cells: []core.Cell{{Agent: "a", Model: "m"}},
+	}
+	if err := st.Create(run); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Append(run, &core.Result{
+		ID: "1", RunID: run.ID, CaseID: "case-1", Cell: run.Cells[0], Trial: 1,
+		Status: core.StatusFailed, Scores: []core.Score{{GraderID: "exact", Value: 0, Label: "fail", Status: "scored"}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	policy := filepath.Join(t.TempDir(), "gate.yaml")
+	if err := os.WriteFile(policy, []byte("check: {name: policy-gate}\nrules:\n  - metric: pass_rate\n    op: \">=\"\n    value: 0.9\n    level: warning\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, _, err := runCheckCmd(t, "--out", runsDir, "--repo", "o/r", "--sha", "abc",
+		"--policy", policy, "--dry-run", run.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`"name": "policy-gate"`, `"conclusion": "neutral"`, "Case Matrix"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("dry-run output missing %q:\n%s", want, out)
+		}
+	}
+	out, _, err = runCheckCmd(t, "--out", runsDir, "--repo", "o/r", "--sha", "abc", "--dry-run", "latest")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`"name": "Agore Eval"`, `"conclusion": "success"`} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("default check dry-run output missing %q:\n%s", want, out)
+		}
+	}
+}
+
+func TestEvalOfflinePropagatesToDataset(t *testing.T) {
+	clearTriggerEnv(t)
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	dir := t.TempDir()
+	evalPath := filepath.Join(dir, "eval.yaml")
+	body := `name: offline-data
+models:
+  mock:
+    protocol: mock
+    script: [{text: ok}]
+benchmark:
+  data:
+    hf: {repo: offline-test/not-cached-anywhere, split: test}
+    map: {id: "{{ .RowIndex }}", input: hi}
+  scorers: [{ref: exact, args: {value: ok}}]
+base: {model: mock}
+`
+	if err := os.WriteFile(evalPath, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, _, err := runRootCLI(t, "--out", filepath.Join(dir, "runs"), "run", "--quiet", "--offline", evalPath)
+	if err == nil || !strings.Contains(err.Error(), "offline mode") {
+		t.Fatalf("err = %v, want offline dataset error", err)
 	}
 }
